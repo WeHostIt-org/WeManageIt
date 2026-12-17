@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,19 +33,30 @@ import (
 // pending is a task from queueing until it ends. Its hand-over and lease
 // (m.mu guards these fields):
 //
-//	queued     delivered=false: the next poll of its agent takes it
-//	handed     delivered, not acknowledged: a poll answered with it at
-//	           deliveredAt; if neither a lease nor a result follows within
-//	           handoverTimeout, the answer was lost and it is queued again
-//	           (with the same ID, so the agent never runs it twice), at most
-//	           maxOffers times
-//	running    acknowledged by a lease or a result; every lease or result
-//	           renews it (heard); with none for leaseTimeout it fails
+//	queued     delivered=false: the next poll of its agent takes it; a
+//	           poll whose request is already gone takes nothing
+//	handed     delivered, not confirmed: a poll answered it to instance
+//	           (one process of the agent) at deliveredAt. An agent that
+//	           reports SafeReoffer starts nothing before Core confirms its
+//	           first lease, so if none follows within handover.timeout the
+//	           task is queued again (same ID), at most handover.offers
+//	           times, and then fails as never run. Terminals, whose single
+//	           accepted WebSocket is their confirmation, are offered again
+//	           the same way. Any other agent may already run it and might
+//	           run it twice: it is never offered again, and fails after
+//	           handover.lease with its outcome unknown
+//	running    confirmed by the first lease or result Core accepted from
+//	           instance (from any other process: 410); every lease or
+//	           result renews it (heard); with none for handover.lease it
+//	           fails with its outcome unknown
 //	ended      its context is done (finished, canceled, failed, offline or
 //	           past its deadline) and it leaves m.tasks
 //
 // Whoever waits for it waits on results and ctx; every way out of running
-// ends ctx with a cause (see failed), so no wait outlives the task.
+// ends ctx with a cause (see failed), so no wait outlives the task. A task
+// Core gave up on with its outcome unknown leaves a doubt: the same
+// operation on that server waits until the agent reported or its grace is
+// over (see awaitDoubt).
 type pending struct {
 	agent  string
 	task   agentprotocol.Task
@@ -55,13 +67,22 @@ type pending struct {
 	delivered   bool
 	deliveredAt time.Time
 	offers      int
-	acked       bool
-	heard       time.Time
-	results     chan agentprotocol.Result
-	sequence    int
-	resultMu    sync.Mutex
-	// terminal receives the agent's terminal connection for terminal tasks.
+	// gone counts offers whose poll was gone as it was answered: they do
+	// not count as offers, up to goneOffers of them.
+	gone int
+	// instance is the agent process the task was last offered to, and
+	// capable whether it reports SafeReoffer.
+	instance string
+	capable  bool
+	acked    bool
+	heard    time.Time
+	results  chan agentprotocol.Result
+	sequence int
+	resultMu sync.Mutex
+	// terminal receives the agent's terminal connection for terminal
+	// tasks; socket is set once one was accepted.
 	terminal chan terminalHandoff
+	socket   bool
 	// artifact is a local file the agent may download for this task.
 	artifact string
 }
@@ -346,6 +367,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	case "poll":
 		var in agentprotocol.Poll
 		_ = json.Unmarshal(body, &in)
+		in.Instance = clip(in.Instance, 64)
 		// An agent that runs other collection settings than Core's gets
 		// them as a task, which this poll delivers.
 		m.observeCheck(id, in.Observe)
@@ -356,7 +378,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer m.limits().pollEnd(id)
-		m.poll(w, r, id, in.Mode)
+		m.poll(w, r, id, in)
 	case "telemetry":
 		m.telemetry(w, r, id, body)
 	case "result":
@@ -367,16 +389,21 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		}
 		m.result(w, r, id, result)
 	case "lease":
-		var in struct{ ID string }
+		var in agentprotocol.Lease
 		if json.Unmarshal(body, &in) != nil {
 			platform.Error(w, 400, "Invalid lease")
 			return
 		}
 		m.mu.Lock()
 		p := m.tasks[in.ID]
-		valid := p != nil && p.agent == id && p.ctx.Err() == nil
+		// Only the process the task was offered to may have it: a lease from
+		// another one (it was offered again elsewhere) is refused, and that
+		// process drops the task unstarted.
+		valid := p != nil && p.agent == id && p.ctx.Err() == nil && p.instance == clip(in.Instance, 64)
 		if valid {
 			p.heardFrom()
+		} else {
+			m.heardLate(id, in.ID, false)
 		}
 		m.mu.Unlock()
 		if !valid {
@@ -447,7 +474,10 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 	agentprotocol.SignTrust(id, r.Header.Get("X-WMI-Nonce"), &answer, m.taskKey)
 	platform.JSON(w, 200, answer)
 }
-func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
+func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agentprotocol.Poll) {
+	mode := in.Mode
+	capable := in.Instance != "" && slices.Contains(in.Capabilities, agentprotocol.SafeReoffer)
+	h := m.bounds()
 	// Agents restarted in standard mode leave asynchronous mode.
 	if mode != "async" {
 		_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET mode='standard',checkin_seconds=0 WHERE id=$1 AND mode<>'standard'`, id)
@@ -486,15 +516,18 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	defer tick.Stop()
 	for {
 		m.mu.Lock()
-		if m.queued == nil {
-			m.queued = make(chan struct{})
-		}
-		queued := m.queued
+		queued := m.pollWake(id)
 		var task *agentprotocol.Task
+		// A poll whose request is already gone (the agent gave up on it)
+		// takes nothing: its answer could not reach the agent.
 		for _, p := range m.tasks {
+			if r.Context().Err() != nil {
+				break
+			}
 			if p.agent == id && !p.delivered && p.ctx.Err() == nil {
 				p.delivered, p.deliveredAt = true, time.Now()
 				p.offers++
+				p.instance, p.capable = in.Instance, capable
 				t := p.task
 				agentprotocol.SignTask(id, &t, m.taskKey)
 				task = &t
@@ -505,14 +538,23 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		if task != nil {
 			m.busy(id)
 			platform.JSON(w, 200, task)
-			// The agent gave up on this poll (its client timed out, the
-			// connection dropped): the answer did not reach it, so the task
-			// is offered again at once rather than after handoverTimeout.
+			// The agent gave up on this poll as it was answered (its client
+			// timed out, the connection dropped): the answer most likely did
+			// not reach it. A task that may be offered again is offered at
+			// once rather than after the hand-over timeout, and the lost
+			// offer does not count (up to goneOffers of them); the next one
+			// does. Any other task stays with this agent.
 			if r.Context().Err() != nil {
 				m.mu.Lock()
-				if p := m.tasks[task.ID]; p != nil && !p.acked {
-					p.delivered = false
-					m.notifyQueued()
+				if p := m.tasks[task.ID]; p != nil && !p.acked && p.delivered && p.instance == in.Instance && p.reofferable() && p.ctx.Err() == nil {
+					if p.gone < goneOffers*h.offers {
+						p.gone++
+						p.offers--
+					}
+					if p.offers < h.offers {
+						p.delivered = false
+						m.notifyQueued(id)
+					}
 				}
 				m.mu.Unlock()
 			}
@@ -560,17 +602,44 @@ func (m *Module) working(id string) bool {
 	return false
 }
 
-// notifyQueued wakes every waiting poll; m.mu must be held.
-func (m *Module) notifyQueued() {
-	if m.queued != nil {
-		close(m.queued)
+// pollWake is the channel closed when a task is queued for agent; m.mu
+// must be held.
+func (m *Module) pollWake(agent string) chan struct{} {
+	if m.queued == nil {
+		m.queued = map[string]chan struct{}{}
 	}
-	m.queued = make(chan struct{})
+	ch := m.queued[agent]
+	if ch == nil {
+		ch = make(chan struct{})
+		m.queued[agent] = ch
+	}
+	return ch
+}
+
+// notifyQueued wakes the waiting polls of agent, and no other agent's;
+// m.mu must be held.
+func (m *Module) notifyQueued(agent string) {
+	if ch := m.queued[agent]; ch != nil {
+		close(ch)
+		delete(m.queued, agent)
+	}
+}
+
+// clip shortens s to at most n bytes.
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
 }
 
 // handover holds the bounds of a task's hand-over and lease (see pending).
-// Agents renew a lease every 5 seconds; current agents also acknowledge a
-// task at once. Tests shorten them on their own Module.
+// Agents renew a lease every 5 seconds; current agents also confirm a task
+// at once, and stop a task none of whose renewals got through for their
+// grace of 90 seconds, within 125 seconds of the last renewal (agents from
+// before stopped within about 110 seconds, or at the first failed
+// renewal). lease is longer than all of these, so Core never gives up on
+// a task its agent still runs. Tests shorten them on their own Module.
 type handover struct {
 	// timeout is how long a poll's answer may go unacknowledged before
 	// Core takes it as lost and offers the task again.
@@ -578,14 +647,105 @@ type handover struct {
 	// offers bounds how often a task is offered.
 	offers int
 	// lease is how long a running task may go without a lease or a result
-	// before Core gives up on it.
+	// before Core gives up on it, how long an agent that cannot be offered
+	// a task again has to confirm it, and how long the same operation then
+	// waits (see awaitDoubt).
 	lease time.Duration
 	// every is how often a task's hand-over and lease are checked.
 	every time.Duration
 }
 
 // defaultHandover are the bounds Core runs with.
-var defaultHandover = handover{timeout: 15 * time.Second, offers: 4, lease: 90 * time.Second, every: time.Second}
+var defaultHandover = handover{timeout: 15 * time.Second, offers: 4, lease: 150 * time.Second, every: time.Second}
+
+// goneOffers bounds, per allowed offer, the offers lost to polls that were
+// gone as they were answered, which do not count: an agent whose polls all
+// fail still ends.
+const goneOffers = 3
+
+// bounds are the hand-over bounds this Core runs with.
+func (m *Module) bounds() handover {
+	if m.handover.every == 0 {
+		return defaultHandover
+	}
+	return m.handover
+}
+
+// reofferable reports whether the task may be offered again while it is
+// not confirmed: its agent starts nothing before Core confirmed it, or it
+// is a terminal, whose confirmation is the one WebSocket Core accepts.
+func (p *pending) reofferable() bool {
+	return p.capable || p.task.Kind == "terminal"
+}
+
+// unknownOutcome ends the task with its outcome unknown. Unless it only
+// reads, the same operation on its server then waits (awaitDoubt) until
+// the agent reports on it or h.lease is over. m.mu must be held.
+func (m *Module) unknownOutcome(p *pending, h handover, why string) {
+	if !readOnlyTask(p.task) {
+		if m.doubts == nil {
+			m.doubts, m.doubtOf = map[string]time.Time{}, map[string]string{}
+		}
+		key := doubtKey(p.agent, p.task)
+		m.doubts[key] = time.Now().Add(h.lease)
+		m.doubtOf[p.task.ID] = key
+	}
+	p.fail(errors.New(why + ". Its outcome is unknown: it may have run partly, fully or not at all. Check the server before running it again"))
+}
+
+// doubtKey identifies an operation on a server: the same kind with the
+// same target.
+func doubtKey(agent string, t agentprotocol.Task) string {
+	return strings.Join([]string{agent, t.Kind, t.Method, t.Action, t.Project, t.Path}, "\x00")
+}
+
+// heardLate records a lease (done false) or a final result (done true)
+// for a task Core no longer has: one it gave up on still runs, so the same
+// operation waits longer; one that reports its end no longer holds it up.
+// m.mu must be held.
+func (m *Module) heardLate(agent, task string, done bool) {
+	key, ok := m.doubtOf[task]
+	if !ok || !strings.HasPrefix(key, agent+"\x00") {
+		return
+	}
+	if done {
+		delete(m.doubts, key)
+		delete(m.doubtOf, task)
+		return
+	}
+	if until := time.Now().Add(m.bounds().lease); until.After(m.doubts[key]) {
+		m.doubts[key] = until
+	}
+}
+
+// awaitDoubt waits, before an operation is queued, while the same
+// operation on that server ended with its outcome unknown and may still
+// run: until its agent reported on it, or its grace is over.
+func (m *Module) awaitDoubt(ctx context.Context, agent string, t agentprotocol.Task) error {
+	key := doubtKey(agent, t)
+	for {
+		m.mu.Lock()
+		until, ok := m.doubts[key]
+		if ok && !time.Now().Before(until) {
+			delete(m.doubts, key)
+			for id, k := range m.doubtOf {
+				if k == key {
+					delete(m.doubtOf, id)
+				}
+			}
+			ok = false
+		}
+		m.mu.Unlock()
+		if !ok {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("An earlier run of this operation on this server ended with its outcome unknown and may still be running, so this one waited for it: %w", failed(ctx))
+		case <-time.After(min(time.Until(until), time.Second)):
+		}
+	}
+}
 
 // duplicateRefusal is how an agent from before re-offered hand-overs
 // refuses a task ID it has already accepted.
@@ -597,24 +757,44 @@ func (p *pending) heardFrom() {
 	p.delivered, p.acked, p.heard = true, true, time.Now()
 }
 
-// supervise offers a task again whose hand-over was lost, and fails one
-// whose agent stopped renewing its lease or never took it.
-func (m *Module) supervise(p *pending, h handover) error {
+// supervise offers a task again whose hand-over was lost, and ends one
+// whose agent stopped renewing its lease or never confirmed it. It ends a
+// task under m.mu, so no lease is confirmed after Core gave up.
+func (m *Module) supervise(p *pending, h handover) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if p.ctx.Err() != nil {
+		return
+	}
 	switch {
-	case p.delivered && !p.acked && time.Since(p.deliveredAt) > h.timeout:
+	case p.delivered && !p.acked && p.reofferable() && time.Since(p.deliveredAt) > h.timeout:
 		if p.offers >= h.offers {
-			return fmt.Errorf("The server's agent did not confirm the operation after %d offers; it may be overloaded or have lost its connection to Core", p.offers)
+			p.fail(fmt.Errorf("The server's agent did not confirm the operation after %d offers, so it did not run; the agent may be overloaded or have lost its connection to Core", p.offers))
+			return
 		}
 		slog.Warn("Agent did not confirm a task; offering it again", "agent", p.agent, "task_id", p.task.ID, "kind", p.task.Kind)
 		p.delivered = false
-		m.notifyQueued()
+		m.notifyQueued(p.agent)
+	case p.delivered && !p.acked && !p.reofferable() && time.Since(p.deliveredAt) > h.lease:
+		m.unknownOutcome(p, h, fmt.Sprintf("The server's agent did not confirm the operation within %s, and its version cannot safely be offered an operation again (upgrading the agent avoids this)", h.lease))
 	// A terminal has its own connection once handed over.
 	case p.acked && p.task.Kind != "terminal" && time.Since(p.heard) > h.lease:
-		return fmt.Errorf("The server's agent stopped reporting on this operation for %s; it may have been restarted or lost its connection to Core. Check the server, then try again", h.lease)
+		m.unknownOutcome(p, h, fmt.Sprintf("The server's agent stopped reporting on this operation for %s; it may have been restarted or lost its connection to Core", h.lease))
 	}
-	return nil
+}
+
+// offline ends a task whose server went offline or was revoked: one its
+// agent never confirmed, and that could be offered again, did not run.
+func (m *Module) offline(p *pending, h handover) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case p.ctx.Err() != nil:
+	case !p.acked && (!p.delivered || p.reofferable()):
+		p.fail(errors.New("The server went offline or was revoked before it took the operation, so it did not run"))
+	default:
+		m.unknownOutcome(p, h, "The server went offline or was revoked during the operation")
+	}
 }
 
 // failed is why a task's context ended: the error it failed with, or the
@@ -629,11 +809,14 @@ func failed(ctx context.Context) error {
 func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, result agentprotocol.Result) {
 	m.mu.Lock()
 	p := m.tasks[result.ID]
-	if p != nil && p.agent == id {
+	mine := p != nil && p.agent == id && p.instance == clip(result.Instance, 64)
+	if mine {
 		p.heardFrom()
+	} else {
+		m.heardLate(id, result.ID, result.Done || result.Error != "")
 	}
 	m.mu.Unlock()
-	if p == nil || p.agent != id {
+	if !mine {
 		platform.Error(w, 410, "Operation is no longer active")
 		return
 	}
@@ -689,6 +872,12 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 		}
 		task.ArtifactSHA256 = sum
 	}
+	// The same operation, ended with its outcome unknown, may still run.
+	if !readOnlyTask(task) {
+		if err := m.awaitDoubt(ctx, id, task); err != nil {
+			return nil, err
+		}
+	}
 	m.controlMu.Lock()
 	defer m.controlMu.Unlock()
 	var online, approved bool
@@ -733,17 +922,14 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	}
 	m.tasks[task.ID] = p
 	m.activity[id] = time.Now()
-	m.notifyQueued()
+	m.notifyQueued(id)
 	m.mu.Unlock()
 	// A sleeping asynchronous agent picks the task up after its next check-in.
 	// (Standard agents are always connected: no write for them.)
 	if mode == "async" {
 		_, _ = m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)
 	}
-	h := m.handover
-	if h.every == 0 {
-		h = defaultHandover
-	}
+	h := m.bounds()
 	go func() {
 		ticker := time.NewTicker(h.every)
 		defer ticker.Stop()
@@ -753,8 +939,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 			select {
 			case <-ctx.Done():
 			case <-ticker.C:
-				if err := m.supervise(p, h); err != nil {
-					p.fail(err)
+				if m.supervise(p, h); ctx.Err() != nil {
 					break
 				}
 				if time.Since(checked) < 10*time.Second {
@@ -768,7 +953,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 				// When Core's database does not answer in time, the server is
 				// not known to be offline: the next check decides.
 				if err == nil && !alive {
-					p.fail(errors.New("The server went offline or was revoked during the operation"))
+					m.offline(p, h)
 				}
 			}
 		}
