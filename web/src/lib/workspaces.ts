@@ -127,6 +127,7 @@ export const pageAreas = {
   // Recovery orchestration (docs/RECOVERY.md).
   Recovery: "Backup & recovery",
   "Recovery objectives": "Backup & recovery",
+  "Recovery plans": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -401,6 +402,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Backups: ["restore", "snapshots", "restic"],
   Recovery: ["disaster recovery", "readiness", "dr"],
   "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
+  "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],

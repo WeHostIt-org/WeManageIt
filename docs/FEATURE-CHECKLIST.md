@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 93 | 20 |
+| Backup & recovery | 99 | 16 |
 | Security & access | 171 | 53 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **1176** | **495** |
+| **Total** | **1182** | **491** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1349,6 +1349,15 @@ Lives in the plugins repository.
 - [x] WMI-1471 — Readiness score with an explanation of every point lost.
 - [x] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
 
+**Recovery: RO2**
+
+- [x] WMI-1473 — Recovery plans with ordered stages and steps in a visual stage builder, where every move is also a button and works by keyboard; plans are archived and restored, never deleted.
+- [x] WMI-1474 — Step types that reuse what exists: restore from a backup policy, run an Action, Procedure, Flow or Runbook, check a service, wait, and manual tasks with instructions; unknown step types are refused.
+- [x] WMI-1475 — Step dependencies suggested from the service map, applied with one button.
+- [x] WMI-1476 — Variables, per-environment overrides and a dry run that checks Credentials, backups, targets and variables without running anything.
+- [x] WMI-1477 — Plan versions with a diff, and an Approval to publish a plan where the settings ask for one.
+- [x] WMI-1478 — Import from runbooks and from YAML, and export as YAML for GitOps.
+
 ### Security & access
 
 #### Authentication
@@ -2134,12 +2143,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO2**
 
-- [ ] WMI-1473 — Recovery plans with ordered stages, steps, owners and verification, in a visual stage builder.
-- [ ] WMI-1474 — Step types that reuse existing actions: restore backup, start stack or container, wait for health, run a Flow or runbook, DNS or route cutover, manual task, approval gate, notify and verify.
-- [ ] WMI-1475 — Stage dependencies suggested from the service map.
-- [ ] WMI-1476 — Variables, per-environment overrides and dry-run validation of credentials, backups and targets.
-- [ ] WMI-1477 — Plan versions with diff, and Approvals to publish a plan.
-- [ ] WMI-1478 — Import from runbooks and export as YAML for GitOps.
+- [ ] WMI-1907 — Owners for plan stages and steps.
+- [ ] WMI-1908 — Step types for DNS or route cutover, approval gates and notifications.
 
 **Recovery: RO3**
 

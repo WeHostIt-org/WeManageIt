@@ -261,6 +261,7 @@ import {
   EyeOff,
   LifeBuoy,
   ListChecks,
+  ListOrdered,
 } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
@@ -479,6 +480,7 @@ const Recovery = lazy(() => import("./modules/recovery/Recovery"));
 const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
 );
+const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -2194,6 +2196,7 @@ export default function App() {
       ? ([
           ["Recovery", LifeBuoy],
           ["Recovery objectives", ListChecks],
+          ["Recovery plans", ListOrdered],
         ] as typeof nav)
       : []),
     ...(admin
@@ -3321,6 +3324,9 @@ export default function App() {
                 )}
                 {page === "Recovery objectives" &&
                   (admin || recoveryAccess) && <RecoveryObjectives />}
+                {page === "Recovery plans" && (admin || recoveryAccess) && (
+                  <RecoveryPlans />
+                )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
                   <Suspense

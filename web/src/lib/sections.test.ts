@@ -129,6 +129,8 @@ test("Recovery pages hide like any other", () => {
   const pages = sectionCatalogue().flatMap((e) => e.pages.map((p) => p.key));
   assert.ok(pages.includes("backup-recovery/recovery"));
   assert.ok(pages.includes("backup-recovery/recovery-objectives"));
+  assert.equal(pageSection("Recovery plans"), "backup-recovery/recovery-plans");
+  assert.ok(pages.includes("backup-recovery/recovery-plans"));
   const base = { sidebarCollapsed: false, locks: {} };
   assert.equal(
     visible(

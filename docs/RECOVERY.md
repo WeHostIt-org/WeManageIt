@@ -1,9 +1,10 @@
 # Recovery
 
 **Backup & Recovery → Recovery** says how ready the services you can see are to come back after a failure, and
-**Recovery Objectives** sets each service's targets and shows what stands between it and them. Recovery reads what
+**Recovery Objectives** sets each service's targets and shows what stands between it and them. **Recovery Plans**
+holds the plans that bring services back, checked with a dry run and published as versions. Recovery reads what
 WeManageIt already knows about backups, restore tests and the service map; it collects nothing new from Servers and
-changes nothing on them.
+changes nothing on them. Running plans, drills and cutover come in later releases.
 
 Recovery is in the full WeManageIt and in WeRecoverIt. Without the inventory (WeRecoverIt), only Servers are listed.
 
@@ -104,21 +105,100 @@ Both types can be turned off in the settings and silenced by hiding **Recovery O
 minutes, 30 by default), how recent restore evidence must be (90 days by default), the two alert switches and the site
 of each backup location. **Evaluate Now** collects the facts at once instead of at the next interval.
 
+**Publishing Plans** asks for an Approval before a plan is published. **Approver Groups** limits who may answer to
+groups of the Default workspace (empty lets any approver answer), and **Let Whoever Asked Approve** allows the person who
+asked to answer too; it is off by default.
+
+## Recovery plans
+
+**Backup & Recovery → Recovery Plans** lists the plans you can see. A plan has stages that run in order; the steps of a
+stage may run side by side unless one waits for another. Nothing on this page runs a plan.
+
+Start a plan with **New Plan** (empty, or drafted from services: one stage per level of the service map, with what
+others depend on first and a restore step wherever a backup policy you may use protects the service), **Import YAML**
+or **Import Runbook**.
+
+### Steps
+
+| Type | Does | Refers to |
+| --- | --- | --- |
+| Restore | Restores a service from a backup policy onto a Server | Backup policy, target Server, optional Credential |
+| Action, Procedure, Flow | Runs it, with arguments | The item, optional target Server and Credential |
+| Runbook | Works through a published Runbook | The Runbook |
+| Check | Checks that a service or Server answers | Service or Server |
+| Wait | Waits a number of minutes | |
+| Manual | A task for a person, with instructions | Optional service or Server |
+
+Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. Steps refer to Credentials
+by ID and never hold a secret: a value that looks like a secret (in a variable, an argument, instructions or a
+description) is refused, and secrets in an imported runbook are masked.
+
+To move a step, drag it, or use its **Move Up** and **Move Down** buttons or its stage list; stages have the same
+buttons. Every move works by keyboard.
+
+### Variables and environments
+
+Steps use a plan variable as `{{vars.name}}` in arguments and instructions. An environment (such as a drill target or a
+second site) overrides some values; the others keep their defaults.
+
+### Suggested order
+
+**Suggested Order** lists where the service map says a step should wait for another: an app after its database, a
+stack after its Server or a stack it calls. **Apply** adds the wait. A suggestion that needs a step to move to an
+earlier stage says so.
+
+### Dry run
+
+**Run Dry Run** checks the saved draft in an environment without running anything:
+
+- every Action, Procedure, Flow, Runbook, Credential, backup policy, Server and service still exists, and whether you
+  may use it (whoever runs the plan must be able to);
+- Runbooks have a published version;
+- each restore step's backup has a copy, with a warning when it was never restore-tested;
+- target Servers are known, with a warning when their state is unknown;
+- every variable used has a value in that environment;
+- the suggested order is kept.
+
+Errors block publishing; warnings do not. When the coverage facts are missing or old, backups and targets are not
+checked and the dry run says so rather than passing them.
+
+### Versions and publishing
+
+**Publish** turns the saved draft into the next version, with a change note, once the dry run finds no errors in any
+environment. Published versions never change and are never deleted; **Compare** lists what changed between a version and
+the draft (what changed and which fields, never the values). Where the settings ask for an Approval, the version waits:
+it is published when an administrator or a holder of `recovery.approve` who may see the whole plan approves it, and
+never by the person who asked unless the settings allow it. **Withdraw** cancels the request. Archiving a plan withdraws
+a waiting publish; **Restore** brings an archived plan back.
+
+### YAML
+
+**Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
+**Import YAML** takes one such document of up to 512 KiB, 12 levels deep, without anchors or aliases, with only known
+fields and step types. References are IDs, so a file imports only where they exist.
 ## Rights and visibility
 
 | Right | Gives |
 | --- | --- |
-| `recovery.view` | Recovery and Recovery Objectives |
-| `recovery.manage` | The same, plus editing objectives and Evaluate Now |
+| `recovery.view` | Recovery, Recovery Objectives and Recovery Plans, with dry runs, versions and YAML export |
+| `recovery.manage` | The same, plus editing objectives, Evaluate Now, and building, importing, publishing and archiving plans |
+| `recovery.approve` | Approving the publish of a plan, where the settings ask for an Approval |
 
 Administrators have both and the settings. Every list, count, score and alert covers only the services the person may
 read, by the same rules as the inventory (or, without it, the Servers they may read). A service someone may not see is
 answered as not found, whether or not it exists. A backup policy that protects a service but that the person may not
 open is counted as "1 you cannot open", without its name. A right gives no visibility of its own.
 
+A plan that refers to anything the person may not see (a service, Server, backup policy, Action, Procedure, Flow,
+Runbook or Credential) is not shown to them at all: not listed, not counted, not exported, and answered as not found.
+Putting a reference in a step needs the right to use it (run an Action, Procedure or Flow, use a Credential, see the
+rest). A step left unchanged keeps what it refers to, so moving a reference into another step, importing or copying a
+plan never gains a right.
 Inside tenants, Recovery is closed for now.
 
 ## API
 
 `GET /api/recovery/overview`, `GET /api/recovery/services`, `PUT /api/recovery/objectives`,
-`POST /api/recovery/evaluate`, `GET` and `PUT /api/recovery/settings`. See the [API catalogue](API.md).
+`POST /api/recovery/evaluate`, `GET` and `PUT /api/recovery/settings`, `/api/recovery/plans` and its routes (create, import,
+read, change, archive, restore, validate, suggestions, publish, withdraw, versions, diff, export) and
+`GET /api/recovery/catalog`. See the [API catalogue](API.md).

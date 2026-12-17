@@ -1,0 +1,369 @@
+// Recovery plans (docs/RECOVERY.md#recovery-plans): the API's shapes and
+// the pure helpers the plan builder uses. Every move a drag makes is also a
+// function here, so the buttons and the keyboard do the same.
+import type { Tone } from "../../components/workspace";
+
+export type StepType =
+  | "manual"
+  | "action"
+  | "procedure"
+  | "flow"
+  | "runbook"
+  | "restore"
+  | "check"
+  | "wait";
+
+export type Step = {
+  id: string;
+  type: StepType;
+  title: string;
+  service?: string;
+  target?: string;
+  item?: string;
+  backup?: string;
+  credential?: string;
+  arguments?: Record<string, string>;
+  instructions?: string;
+  minutes?: number;
+  timeoutMinutes?: number;
+  dependsOn?: string[];
+  optional?: boolean;
+};
+
+export type Stage = { id: string; name: string; steps: Step[] };
+export type Variable = { name: string; value: string; description?: string };
+export type Environment = { name: string; values: Record<string, string> };
+export type Definition = {
+  variables: Variable[];
+  environments: Environment[];
+  stages: Stage[];
+};
+
+export type RefView = { name: string; missing?: boolean; usable: boolean };
+
+export type Plan = {
+  id: string;
+  name: string;
+  description: string;
+  draft: Definition;
+  publishedVersion: number;
+  pending: {
+    definition: Definition;
+    note: string;
+    by: string;
+    approvalId: string;
+  } | null;
+  archived: boolean;
+  archivedAt: string | null;
+  archivedBy: string;
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedBy: string;
+  updatedAt: string;
+  refs: Record<string, RefView>;
+  changed: boolean;
+  canEdit: boolean;
+  canManage: boolean;
+};
+
+export type PlanSummary = {
+  id: string;
+  name: string;
+  description: string;
+  publishedVersion: number;
+  pending: boolean;
+  changed: boolean;
+  archived: boolean;
+  stages: number;
+  steps: number;
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
+};
+
+export type CatalogEntry = { id: string; name: string; kind?: string };
+export type Catalog = {
+  services: CatalogEntry[];
+  servers: CatalogEntry[];
+  policies: CatalogEntry[];
+  actions: CatalogEntry[];
+  procedures: CatalogEntry[];
+  flows: CatalogEntry[];
+  runbooks: CatalogEntry[];
+  credentials: CatalogEntry[];
+  stepTypes: StepType[];
+};
+
+export type Issue = {
+  level: "error" | "warning";
+  stage?: string;
+  step?: string;
+  message: string;
+};
+export type Validation = {
+  environment: string;
+  issues: Issue[];
+  errors: number;
+  warnings: number;
+  steps: number;
+};
+export type Suggestion = { step: string; after: string; reason: string };
+export type Change = {
+  kind: "added" | "removed" | "changed" | "moved";
+  of: "stage" | "step" | "variable" | "environment";
+  id: string;
+  name: string;
+  fields?: string[];
+};
+export type VersionInfo = {
+  version: number;
+  changeNote: string;
+  publishedBy: string;
+  approvedBy: string;
+  publishedAt: string;
+};
+
+export const stepTypeLabels: Record<StepType, string> = {
+  manual: "Manual",
+  action: "Action",
+  procedure: "Procedure",
+  flow: "Flow",
+  runbook: "Runbook",
+  restore: "Restore",
+  check: "Check",
+  wait: "Wait",
+};
+
+// stepFields says which fields each step type takes (the server refuses
+// the others).
+export const stepFields: Record<StepType, string[]> = {
+  manual: ["service", "target", "instructions"],
+  action: ["service", "target", "item", "credential", "arguments"],
+  procedure: ["service", "target", "item", "credential", "arguments"],
+  flow: ["service", "target", "item", "credential", "arguments"],
+  runbook: ["service", "target", "item"],
+  restore: ["service", "target", "backup", "credential"],
+  check: ["service", "target"],
+  wait: ["minutes"],
+};
+
+// itemKind is the reference kind of a step's item.
+export function itemKind(type: StepType) {
+  return type === "runbook" ? "runbook" : type;
+}
+
+// cleanStep drops the fields a step's type does not take.
+export function cleanStep(s: Step): Step {
+  const f = stepFields[s.type];
+  const out: Step = { id: s.id, type: s.type, title: s.title.trim() };
+  if (f.includes("service") && s.service) out.service = s.service;
+  if (f.includes("target") && s.target) out.target = s.target;
+  if (f.includes("item") && s.item) out.item = s.item;
+  if (f.includes("backup") && s.backup) out.backup = s.backup;
+  if (f.includes("credential") && s.credential) out.credential = s.credential;
+  if (f.includes("arguments") && s.arguments) {
+    const args = Object.fromEntries(
+      Object.entries(s.arguments).filter(([k]) => k.trim() !== ""),
+    );
+    if (Object.keys(args).length) out.arguments = args;
+  }
+  if (s.instructions?.trim()) out.instructions = s.instructions;
+  if (s.type === "wait") out.minutes = s.minutes ?? 5;
+  if (s.timeoutMinutes) out.timeoutMinutes = s.timeoutMinutes;
+  if (s.dependsOn?.length) out.dependsOn = [...s.dependsOn];
+  if (s.optional) out.optional = true;
+  return out;
+}
+
+// newID is the next free ID with a prefix.
+export function newID(d: Definition, prefix: "stage" | "step") {
+  const used = new Set<string>();
+  for (const st of d.stages) {
+    used.add(st.id);
+    for (const s of st.steps) used.add(s.id);
+  }
+  for (let n = 1; ; n++) {
+    const id = `${prefix}-${n}`;
+    if (!used.has(id)) return id;
+  }
+}
+
+function clone(d: Definition): Definition {
+  return JSON.parse(JSON.stringify(d)) as Definition;
+}
+
+// moveStage moves a stage up (-1) or down (+1).
+export function moveStage(d: Definition, index: number, by: -1 | 1) {
+  const to = index + by;
+  if (to < 0 || to >= d.stages.length) return d;
+  const out = clone(d);
+  const [st] = out.stages.splice(index, 1);
+  out.stages.splice(to, 0, st);
+  return dropBadWaits(out);
+}
+
+// moveStep moves a step to a stage and position; a wait that would point at
+// a later stage is dropped, since stages run in order.
+export function moveStep(
+  d: Definition,
+  from: { stage: number; index: number },
+  to: { stage: number; index: number },
+) {
+  const out = clone(d);
+  const src = out.stages[from.stage];
+  const dst = out.stages[to.stage];
+  if (!src || !dst || !src.steps[from.index]) return d;
+  const [s] = src.steps.splice(from.index, 1);
+  const at = Math.max(0, Math.min(to.index, dst.steps.length));
+  dst.steps.splice(at, 0, s);
+  return dropBadWaits(out);
+}
+
+// dropBadWaits removes waits for steps in a later stage or gone.
+export function dropBadWaits(d: Definition) {
+  const stageOf = new Map<string, number>();
+  d.stages.forEach((st, i) => st.steps.forEach((s) => stageOf.set(s.id, i)));
+  d.stages.forEach((st, i) =>
+    st.steps.forEach((s) => {
+      if (!s.dependsOn) return;
+      s.dependsOn = s.dependsOn.filter((id) => {
+        const at = stageOf.get(id);
+        return at !== undefined && at <= i && id !== s.id;
+      });
+      if (s.dependsOn.length === 0) delete s.dependsOn;
+    }),
+  );
+  return d;
+}
+
+// removeStep takes a step out of the draft and out of every wait.
+export function removeStep(d: Definition, id: string) {
+  const out = clone(d);
+  for (const st of out.stages) st.steps = st.steps.filter((s) => s.id !== id);
+  return dropBadWaits(out);
+}
+
+// waitCandidates are the steps a step may wait for: in its stage or an
+// earlier one, not itself.
+export function waitCandidates(d: Definition, id: string) {
+  const out: Step[] = [];
+  for (const st of d.stages) {
+    const here = st.steps.some((s) => s.id === id);
+    for (const s of st.steps) if (s.id !== id) out.push(s);
+    if (here) break;
+  }
+  return out;
+}
+
+// applySuggestion makes a step wait for another, where the order allows.
+export function applySuggestion(d: Definition, sg: Suggestion) {
+  if (!waitCandidates(d, sg.step).some((s) => s.id === sg.after)) return d;
+  const out = clone(d);
+  for (const st of out.stages)
+    for (const s of st.steps)
+      if (s.id === sg.step) {
+        const deps = new Set(s.dependsOn ?? []);
+        deps.add(sg.after);
+        s.dependsOn = [...deps].sort();
+      }
+  return out;
+}
+
+// stepTitle finds a step's title by ID.
+export function stepTitle(d: Definition, id: string) {
+  for (const st of d.stages)
+    for (const s of st.steps) if (s.id === id) return s.title;
+  return id;
+}
+
+export function stepCount(d: Definition) {
+  return d.stages.reduce((n, st) => n + st.steps.length, 0);
+}
+
+// planStatus is a plan's state in words and tone.
+export function planStatus(p: {
+  archived: boolean;
+  pending: unknown;
+  publishedVersion: number;
+  changed: boolean;
+}): [string, Tone] {
+  if (p.archived) return ["Archived", "neutral"];
+  if (p.pending) return ["Waiting for Approval", "warn"];
+  if (p.publishedVersion === 0) return ["Draft", "neutral"];
+  if (p.changed)
+    return [`Version ${p.publishedVersion}, Changes Not Published`, "warn"];
+  return [`Version ${p.publishedVersion}`, "good"];
+}
+
+export function changeText(c: Change) {
+  const what = {
+    stage: "Stage",
+    step: "Step",
+    variable: "Variable",
+    environment: "Environment",
+  }[c.of];
+  const fields = c.fields?.length ? `: ${c.fields.join(", ")}` : "";
+  return `${what} ${c.name} ${c.kind}${fields}`;
+}
+
+export function issueTone(i: Issue): Tone {
+  return i.level === "error" ? "bad" : "warn";
+}
+
+// refName is what to show for a reference: its name from the plan or the
+// catalog, or that it is missing.
+export function refName(
+  refs: Record<string, RefView>,
+  catalog: CatalogEntry[] | undefined,
+  kind: string,
+  id: string | undefined,
+) {
+  if (!id) return "";
+  const r = refs[`${kind}:${id}`];
+  if (r?.missing) return "Missing";
+  if (r?.name) return r.name;
+  return catalog?.find((e) => e.id === id)?.name ?? "Unknown";
+}
+
+// variablesIn lists the {{vars.name}} a step uses.
+export function variablesIn(s: Step) {
+  const texts = [s.instructions ?? "", ...Object.values(s.arguments ?? {})];
+  const out = new Set<string>();
+  for (const t of texts)
+    for (const m of t.matchAll(/\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}/g))
+      out.add(m[1]);
+  return [...out].sort();
+}
+
+// stepProblems are what stops a step from saving, checked before the server
+// does.
+export function stepProblems(s: Step) {
+  const out: string[] = [];
+  if (!s.title.trim()) out.push("Give the step a title.");
+  if (s.type === "manual" && !s.instructions?.trim())
+    out.push("A manual step needs instructions.");
+  if (["action", "procedure", "flow", "runbook"].includes(s.type) && !s.item)
+    out.push("Pick what the step runs.");
+  if (s.type === "restore" && (!s.backup || !s.target))
+    out.push("A restore step needs a backup policy and a target Server.");
+  if (s.type === "check" && !s.service && !s.target)
+    out.push("A check step needs a service or a Server.");
+  if (s.type === "wait" && !((s.minutes ?? 0) >= 1 && (s.minutes ?? 0) <= 1440))
+    out.push("A wait step waits 1 to 1440 minutes.");
+  return out;
+}
+
+export function emptyDefinition(): Definition {
+  return {
+    variables: [],
+    environments: [],
+    stages: [{ id: "stage-1", name: "Stage 1", steps: [] }],
+  };
+}
+
+export function plansLink(plan = "") {
+  return (
+    "#Recovery%20plans" + (plan ? "?plan=" + encodeURIComponent(plan) : "")
+  );
+}

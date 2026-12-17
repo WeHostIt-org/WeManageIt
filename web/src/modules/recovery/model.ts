@@ -111,6 +111,9 @@ export type Settings = {
   alertRpo: boolean;
   alertUntested: boolean;
   locationSites: Record<string, string>;
+  publishApproval: boolean;
+  approvalGroups: string[];
+  selfApproval: boolean;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -120,6 +123,7 @@ export type SettingsView = {
   settings: Settings;
   locations: Location[];
   kinds: string[];
+  approvals?: boolean;
 };
 
 export const kindLabels: Record<string, string> = {

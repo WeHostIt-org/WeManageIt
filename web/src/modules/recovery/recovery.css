@@ -22,6 +22,10 @@
   overflow-wrap: anywhere;
   min-width: 12rem;
 }
+.recovery-choice .check,
+.recovery-pick .check {
+  margin: var(--space-4) 0;
+}
 .recovery-fieldset {
   border: 0;
   padding: 0;
@@ -84,5 +88,123 @@
   }
   .recovery-facts dd {
     margin-bottom: var(--space-8);
+  }
+}
+
+/* Recovery plans: the stage builder. */
+.recovery-choice {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-16);
+  min-width: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.recovery-choice legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: var(--space-8);
+}
+.recovery-pick {
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius, 6px);
+  padding: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+.recovery-code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  width: 100%;
+}
+.recovery-plan-head {
+  margin-bottom: var(--gap);
+}
+.recovery-stages {
+  display: grid;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+  justify-items: start;
+}
+.recovery-stages > * {
+  width: 100%;
+}
+.recovery-stages > button {
+  width: auto;
+}
+.recovery-plan-steps {
+  list-style: none;
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  counter-reset: step;
+}
+.recovery-step {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.recovery-step:last-child {
+  border-bottom: 0;
+}
+.recovery-step[draggable="true"] {
+  cursor: grab;
+}
+.recovery-step-main {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.recovery-step-type {
+  color: var(--secondary);
+  font-size: var(--text-detail, 0.8125rem);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.recovery-row-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: flex-end;
+}
+.recovery-row-actions select {
+  width: auto;
+  min-width: 7.5rem;
+}
+.recovery-arg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--space-8);
+  align-items: center;
+}
+.recovery-envs > li {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-end;
+}
+.recovery-issues > li {
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+.recovery-issues > li:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 600px) {
+  .recovery-step {
+    flex-direction: column;
+  }
+  .recovery-row-actions {
+    justify-content: flex-start;
+  }
+  .recovery-arg {
+    grid-template-columns: 1fr auto;
+  }
+  .recovery-arg input:first-child {
+    grid-column: 1 / -1;
   }
 }

@@ -22,12 +22,14 @@ export default function RecoverySettings({
   const [view, setView] = useState<SettingsView | null>(null),
     [s, setS] = useState<Settings | null>(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [groups, setGroups] = useState("");
   useEffect(() => {
     api<SettingsView>("/recovery/settings")
       .then((v) => {
         setView(v);
         setS(v.settings);
+        setGroups((v.settings.approvalGroups ?? []).join(", "));
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -129,6 +131,57 @@ export default function RecoverySettings({
               rules like any other alert.
             </p>
           </fieldset>
+          {view.approvals && (
+            <fieldset className="recovery-fieldset">
+              <legend>Publishing Plans</legend>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={s.publishApproval}
+                  onChange={(e) =>
+                    setS({ ...s, publishApproval: e.target.checked })
+                  }
+                />{" "}
+                Ask for an Approval to Publish a Plan
+              </label>
+              {s.publishApproval && (
+                <>
+                  <Field
+                    label="Approver Groups"
+                    hint="Groups of the Default workspace, separated by commas. Empty lets any approver answer."
+                  >
+                    <input
+                      value={groups}
+                      onChange={(e) => {
+                        setGroups(e.target.value);
+                        setS({
+                          ...s,
+                          approvalGroups: e.target.value
+                            .split(",")
+                            .map((g) => g.trim())
+                            .filter(Boolean),
+                        });
+                      }}
+                    />
+                  </Field>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={s.selfApproval}
+                      onChange={(e) =>
+                        setS({ ...s, selfApproval: e.target.checked })
+                      }
+                    />{" "}
+                    Let Whoever Asked Approve
+                  </label>
+                </>
+              )}
+              <p className="help-text">
+                Approvers need the Recovery approval right or to be an
+                administrator, and must see everything the plan refers to.
+              </p>
+            </fieldset>
+          )}
           <fieldset className="recovery-fieldset">
             <legend>Sites of Backup Locations</legend>
             {view.locations.length === 0 ? (

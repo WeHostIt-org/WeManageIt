@@ -451,7 +451,7 @@
         {
           "file": "RECOVERY.md",
           "label": "Recovery orchestration",
-          "pages": ["Recovery", "Recovery objectives"]
+          "pages": ["Recovery", "Recovery objectives", "Recovery plans"]
         },
         {
           "file": "PBS.md",
