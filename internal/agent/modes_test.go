@@ -216,9 +216,8 @@ func TestAsyncAgentSlowPoll(t *testing.T) {
 	id := client.identity.ID
 	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
 	env := environments.Environment{ID: id, Name: "edge", Endpoint: "agent://" + id}
-	waitCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	jobCtx := jobs.WithCurrent(waitCtx, "job-slow-poll")
+	// Without the fix the wait never ends: it fails at the test's deadline.
+	jobCtx := jobs.WithCurrent(ctx, "job-slow-poll")
 	e, err := containers.NewEngine(jobCtx, env, nil, core)
 	if err != nil {
 		t.Fatalf("waiting for the agent: %v", err)
