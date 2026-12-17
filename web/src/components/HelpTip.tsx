@@ -7,6 +7,13 @@
 // One pop-up is open at a time. Escape, a click outside or Tab past its
 // link closes it; Escape returns focus to the "?". The text element keeps
 // its id, so an aria-describedby that points at it works in both modes.
+//
+// The pop-up is in the "?"'s own span, so it is inside whatever holds the
+// "?": a menu or dropdown that closes when a click or focus leaves it, or
+// a modal dialog that makes the rest of the page inert, counts it as its
+// own. It is shown as a popover (the top layer), so no dialog, drawer or
+// scrolling box covers or clips it. Escape and its keys stay in it: they
+// close only the pop-up, never the menu or dialog around it.
 import {
   useEffect,
   useId,
@@ -526,6 +533,12 @@ export function HelpTip({
         }),
       );
     }
+    // In the top layer, above a modal dialog and outside every box that
+    // clips or moves its contents (browsers without popovers keep it
+    // fixed in the page).
+    const shown = pop.current;
+    if (shown?.showPopover && !shown.matches(":popover-open"))
+      shown.showPopover();
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       const p = pop.current;
@@ -583,6 +596,8 @@ export function HelpTip({
       document.activeElement === pop.current,
       document.activeElement === last || !last,
     );
+    // Its keys are its own: a menu's arrow keys or Enter, or a dialog's
+    // Escape, never act on what is around it.
     e.stopPropagation();
     if (act === "close") {
       e.preventDefault();
@@ -622,49 +637,55 @@ export function HelpTip({
               else helpTips.open(id);
             }}
             onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape" && open) helpTips.close(id);
+              // Enter and Space open the help, not the menu item beside it;
+              // Escape with the help open closes only the help. Other keys
+              // (Escape with it closed, a menu's arrows) are the menu's.
+              if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+              if (e.key === "Escape" && open) {
+                e.stopPropagation();
+                e.preventDefault();
+                helpTips.close(id);
+              }
             }}
             {...stop}
           >
             <CircleHelp size={16} aria-hidden="true" />
           </button>
-          {open &&
-            createPortal(
-              <div
-                ref={pop}
-                id={popId}
-                className="help-tip-pop"
-                role="dialog"
-                aria-labelledby={titleId}
-                tabIndex={-1}
-                onKeyDown={onKey}
-                onClick={(e) => e.stopPropagation()}
-                {...stop}
-                style={
-                  (pos
-                    ? { left: pos.left, top: pos.top }
-                    : { visibility: "hidden" }) as CSSProperties
-                }
-              >
-                <strong id={titleId} className="help-tip-title">
-                  {name}
-                </strong>
-                <div className="help-tip-body">{children}</div>
-                <div className="help-tip-body help-tip-more" />
-                {helpGuides() && (
-                  <a
-                    className="help-tip-guide"
-                    href={helpLink(doc, section)}
-                    onClick={() => helpTips.close(id)}
-                  >
-                    <BookOpen size={16} aria-hidden="true" />
-                    Open The Guide
-                  </a>
-                )}
-              </div>,
-              document.body,
-            )}
+          {open && (
+            <div
+              ref={pop}
+              id={popId}
+              className="help-tip-pop"
+              role="dialog"
+              aria-labelledby={titleId}
+              tabIndex={-1}
+              popover="manual"
+              onKeyDown={onKey}
+              onClick={(e) => e.stopPropagation()}
+              {...stop}
+              style={
+                (pos
+                  ? { left: pos.left, top: pos.top }
+                  : { visibility: "hidden" }) as CSSProperties
+              }
+            >
+              <strong id={titleId} className="help-tip-title">
+                {name}
+              </strong>
+              <div className="help-tip-body">{children}</div>
+              <div className="help-tip-body help-tip-more" />
+              {helpGuides() && (
+                <a
+                  className="help-tip-guide"
+                  href={helpLink(doc, section)}
+                  onClick={() => helpTips.close(id)}
+                >
+                  <BookOpen size={16} aria-hidden="true" />
+                  Open The Guide
+                </a>
+              )}
+            </div>
+          )}
         </>,
         host,
       )

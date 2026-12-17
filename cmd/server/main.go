@@ -220,7 +220,7 @@ func main() {
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts})
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, StartLeaderLater: true})
 	if err != nil {
 		fatal("Core startup failed", "error", err)
 	}
@@ -373,6 +373,11 @@ func main() {
 			})
 		}()
 	} else {
+		// The single Core is the active one; its background work starts now,
+		// once everything above has configured the App.
+		if err := app.StartLeader(workerCtx); err != nil {
+			fatal("Core startup failed", "error", err)
+		}
 		leaderDone = make(chan struct{})
 		go func() { defer close(leaderDone); leaderWork(workerCtx, app, tlsOn, stop) }()
 	}

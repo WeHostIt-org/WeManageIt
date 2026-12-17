@@ -178,4 +178,15 @@ func TestKernelStep(t *testing.T) {
 	if item, rest := kernelStep(base, "debian 13", findings[2:]); item != nil || len(rest) != 2 {
 		t.Fatalf("flavourless %+v", item)
 	}
+	// Debian 13 with findings only in the cloud kernel's headers, the
+	// common headers and kbuild: a kernel upgrade, not a package upgrade.
+	cloud := []PlanFinding{
+		{ID: "h", Package: "linux-headers-6.12.69+deb13-cloud-amd64", Installed: "6.12.69-1", Fixed: "6.12.73-1"},
+		{ID: "c", Package: "linux-headers-6.12.69+deb13-common", Installed: "6.12.69-1", Fixed: "6.12.73-1"},
+		{ID: "k", Package: "linux-kbuild-6.12.69+deb13", Installed: "6.12.69-1", Fixed: "6.12.73-1"},
+	}
+	if item, rest := kernelStep(base, "debian 13", cloud); item == nil || item.Action != "kernel-upgrade" || len(item.Findings) != 3 || len(rest) != 0 ||
+		item.Command != "apt-get update && apt-get install --only-upgrade linux-image-cloud-amd64 linux-headers-cloud-amd64" {
+		t.Fatalf("Debian 13 cloud kernel: %+v %+v", item, rest)
+	}
 }

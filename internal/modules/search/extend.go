@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Other modules extend search in three ways:
@@ -58,7 +59,7 @@ func (m *Module) Seed(ctx context.Context, docs []Doc) error {
 		byType[d.Type] = append(byType[d.Type], d)
 	}
 	for typ, list := range byType {
-		if err := m.write(ctx, typ, list, false, nil); err != nil {
+		if err := m.write(ctx, typ, list, false, nil, time.Time{}); err != nil {
 			return err
 		}
 	}
