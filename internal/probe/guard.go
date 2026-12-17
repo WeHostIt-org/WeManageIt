@@ -239,6 +239,30 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 
 var errPrivate = errors.New("private network address blocked")
 
+// PrivateOnlyDialer dials private and loopback addresses only, never
+// link-local or metadata ones: for calls the AI policy allowed because
+// they stay on the private network, checked against the address actually
+// dialled.
+func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return err
+		}
+		ip = ip.Unmap()
+		if IsMetadata(ip) || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || !IsPrivate(ip) {
+			return errNotPrivate
+		}
+		return nil
+	}}
+}
+
+var errNotPrivate = errors.New("only private network addresses may be reached for a local AI provider")
+
 // checkConn checks a connection made by a replaced dial function (tests,
 // agents' bound interfaces) by its remote address, closing it when it may
 // not be used.

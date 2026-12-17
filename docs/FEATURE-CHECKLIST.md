@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 55 | 141 |
-| Artificial intelligence | 0 | 46 |
-| **Total** | **1177** | **494** |
+| Platform | 61 | 135 |
+| Artificial intelligence | 12 | 38 |
+| **Total** | **1195** | **480** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1787,6 +1787,17 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 
+#### Docs workspace
+
+[Docs workspace](DOCS-WORKSPACE.md)
+
+- [x] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
+- [x] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
+- [x] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
+- [x] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
+- [x] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
+- [x] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
+
 #### Tenancy
 
 [Tenancy](TENANCY.md) · [Tenants](TENANTS.md)
@@ -1806,6 +1817,25 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
 - [x] WMI-1728 — Daily metering per tenant and a usage API for billing.
 - [x] WMI-1730 — Tenant usage page and a platform view of the top consumers.
+
+### Artificial intelligence
+
+#### Artificial Intelligence workspace
+
+[Artificial Intelligence](AI.md)
+
+- [x] WMI-1775 — Artificial Intelligence workspace with Overview, My AI, Providers, Permissions, Policy, Usage and Evaluations pages.
+- [x] WMI-1776 — Rights `ai.use`, `ai.manage` and `ai.act` on the existing role and group model.
+- [x] WMI-1777 — Instance AI policy per provider: enabled groups (none by default), key mode (per user, global, group, disabled), optional global or group key, redaction override and model allow-list; local providers allowed by default.
+- [x] WMI-1778 — Global kill switch that stops all AI calls, Flows included, and AI MCP access, audited, with a notice on the AI pages.
+- [x] WMI-1779 — Per-user provider keys on My AI, sealed, testable, rotatable and deletable, resolved as user, then group, then global key, with a refusal that names the blocking policy.
+- [x] WMI-1780 — AI usage, limits, prices and Evaluations moved from Automation with redirects, plus optional per-user limits and use by user.
+- [x] WMI-1781 — Provider model list and connection test, with each provider marked Local or Cloud in text.
+- [x] WMI-1782 — Existing Flow cloud calls gated by the policy after upgrade, with a one-time notice and a migration prompt.
+- [x] WMI-1783 — Permission engine: a rule tree from the page registry (category, page, tab, item) with available, read by data class, logs, explain, error help, propose and act, off by default; secrets are never readable.
+- [x] WMI-1909 — Kill switch banner on every page while it is on.
+- [x] WMI-1910 — Item and page-tab overrides offered on the Permissions page.
+- [x] WMI-1784 — Layered evaluation where the most restrictive layer wins and deny beats allow, with presets, bulk edit, item overrides, an effective permissions viewer with test as user, export and import, and audit.
 
 ## Remaining
 
@@ -2466,12 +2496,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW1**
 
-- [ ] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
-- [ ] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
-- [ ] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
-- [ ] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
-- [ ] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
-- [ ] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
 - [ ] WMI-1755 — The built-in wiki from repo `docs/` kept as a read-only Product space.
 
 **Docs: DW2**
@@ -2622,19 +2646,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI1**
 
-- [ ] WMI-1775 — Artificial Intelligence workspace with Overview, My AI, Providers, Permissions, Policy, Connect a client, Tools and access, Assistant, Knowledge, Usage and prices, Evaluations and Local models pages.
-- [ ] WMI-1776 — Rights `ai.use`, `ai.manage`, `ai.connect` and `ai.act` on the existing role and group model.
-- [ ] WMI-1777 — Instance AI policy per provider: enabled groups (none by default), key mode (per user, global, group, disabled), optional global or group key, redaction override and model allow-list; local providers allowed by default.
-- [ ] WMI-1778 — Global kill switch that stops all AI calls and AI MCP access, audited, with a banner.
-- [ ] WMI-1779 — Per-user provider keys on My AI, sealed, testable, rotatable and deletable, resolved as user, then group, then global key, with a refusal that names the blocking policy.
-- [ ] WMI-1780 — AI usage, limits, prices and Evaluations moved from Automation with redirects, plus optional per-user limits and use by user.
-- [ ] WMI-1781 — Provider model list and connection test, with each provider marked Local or Cloud in text.
-- [ ] WMI-1782 — Existing Flow cloud calls gated by the policy after upgrade, with a one-time notice and a migration prompt.
-- [ ] WMI-1783 — Permission engine: a rule tree from the page registry (category, page, tab, item) with available, read by data class, logs, explain, error help, propose and act, off by default; secrets are never readable.
-- [ ] WMI-1784 — Layered evaluation where the most restrictive layer wins and deny beats allow, with presets, bulk edit, item overrides, an effective permissions viewer with test as user, export and import, and audit.
+- [ ] WMI-1907 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
 **Artificial Intelligence: AI2**
 
+- [ ] WMI-1908 — Right `ai.connect` for connecting AI clients over MCP.
 - [ ] WMI-1785 — MCP read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs search.
 - [ ] WMI-1786 — MCP propose tools that create drafts (plans, Flows, Actions, alert rules, dashboards), and act tools behind `ai.act` with an Approval for each call.
 - [ ] WMI-1787 — Consistent `wmi_<domain>_<verb>` tool names, read-only annotations, result caps and pagination.

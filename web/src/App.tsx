@@ -10,6 +10,8 @@ import {
 } from "react";
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
+  Bot,
+  FlaskConical,
   Building2,
   GitBranch,
   Workflow,
@@ -114,6 +116,7 @@ import {
   Inbox,
   Link2,
   Camera,
+  BookText,
 } from "lucide-react";
 import {
   api,
@@ -184,6 +187,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
+import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -385,6 +389,16 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Docs workspace (docs/DOCS-WORKSPACE.md).
+const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsTrash = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
+);
+const DocsSettings = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({
+    default: m.DocsSettingsPage,
+  })),
+);
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
@@ -456,7 +470,13 @@ const SecretBackends = lazy(
 );
 const StoragePage = lazy(() => import("./modules/connections/Storage"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
-const AIUsage = lazy(() => import("./modules/flows/AIUsage"));
+const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
+const MyAI = lazy(() => import("./modules/ai/MyAI"));
+const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
+const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
+const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
+const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
+const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -2067,6 +2087,10 @@ export default function App() {
     ...(admin || fileSharing.manage
       ? [["File Connections", Cable] as [Page, typeof Server]]
       : []),
+    // Docs: everyone may read the spaces shared with them.
+    ["Spaces", BookText],
+    ["Docs trash", Trash2],
+    ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2151,6 +2175,21 @@ export default function App() {
           ["HTTP routes", Globe],
         ] as [Page, typeof Server][])
       : []),
+    // Artificial Intelligence (docs/AI.md): everyone sees what AI may do for
+    // them and keeps their own keys; administrators set the policy.
+    ["AI overview", Sparkles],
+    ["My AI", Bot],
+    ["AI providers", KeyRound],
+    ["AI permissions", ShieldCheck],
+    ...(admin
+      ? [["AI policy", SlidersHorizontal] as [Page, typeof Server]]
+      : []),
+    ...(admin || automation.length > 0
+      ? ([
+          ["AI usage", Gauge],
+          ["AI evaluations", FlaskConical],
+        ] as [Page, typeof Server][])
+      : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
     ...(admin || automation.length > 0
@@ -2159,7 +2198,6 @@ export default function App() {
           ["Connections", Plug],
           ["Storage", Archive],
           ["Data tables", Table2],
-          ["AI usage", Sparkles],
           ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
@@ -2532,6 +2570,12 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           {serves(edition, "changes") && <FreezeBanner />}
+          {serves(edition, "ai") && (
+            <KillSwitchBanner
+              admin={user.role === "admin"}
+              policyHash={pageHash("AI policy")}
+            />
+          )}
           {!hiddenByAdmin &&
             !detail &&
             !wiki &&
@@ -2781,8 +2825,16 @@ export default function App() {
                 {page === "Data tables" && workspace && (
                   <DataTables workspace={workspace} />
                 )}
-                {page === "AI usage" && workspace && (
-                  <AIUsage workspace={workspace} />
+                {page === "AI overview" && <AIOverview onOpen={go} />}
+                {page === "My AI" && <MyAI />}
+                {page === "AI providers" && <AIProviders admin={admin} />}
+                {page === "AI policy" && admin && <AIPolicy />}
+                {page === "AI permissions" && <AIPermissions admin={admin} />}
+                {page === "AI usage" && (
+                  <AIUsagePage workspace={workspace} admin={admin} />
+                )}
+                {page === "AI evaluations" && (
+                  <AIEvaluations workspace={workspace} />
                 )}
                 {page === "Connections" && workspace && (
                   <Connections workspace={workspace} />
@@ -3114,6 +3166,9 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
+                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs trash" && <DocsTrash />}
+                {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}

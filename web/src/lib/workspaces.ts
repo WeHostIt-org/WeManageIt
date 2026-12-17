@@ -14,6 +14,8 @@ export const workspaceAreas = [
   "Notifications",
   "Observe",
   "Remote access",
+  "Docs",
+  "Artificial intelligence",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -35,6 +37,8 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Notifications: "notifications",
   Observe: "observe",
   "Remote access": "remote-access",
+  Docs: "docs",
+  "Artificial intelligence": "ai",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -64,7 +68,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
-  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
@@ -110,7 +114,6 @@ export const pageAreas = {
   Connections: "Automation",
   Storage: "Automation",
   "Data tables": "Automation",
-  "AI usage": "Automation",
   Pipelines: "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
@@ -216,6 +219,20 @@ export const pageAreas = {
   Snapshots: "Observe",
   "Grafana migration": "Observe",
   "Remote connections": "Remote access",
+  // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
+  // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
+  Spaces: "Docs",
+  "Docs trash": "Docs",
+  "Docs settings": "Docs",
+  // Artificial Intelligence (docs/AI.md). AI usage and AI evaluations moved
+  // here from Automation; their old links still open them.
+  "AI overview": "Artificial intelligence",
+  "My AI": "Artificial intelligence",
+  "AI providers": "Artificial intelligence",
+  "AI permissions": "Artificial intelligence",
+  "AI policy": "Artificial intelligence",
+  "AI usage": "Artificial intelligence",
+  "AI evaluations": "Artificial intelligence",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -261,6 +278,14 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "Docs trash": "Trash",
+  "Docs settings": "Settings",
+  "AI overview": "Overview",
+  "AI providers": "Providers",
+  "AI permissions": "Permissions",
+  "AI policy": "Policy",
+  "AI usage": "Usage",
+  "AI evaluations": "Evaluations",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -324,6 +349,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "shared queries",
   ],
   Overview: ["home", "summary", "health"],
+  "AI overview": ["artificial intelligence", "llm", "assistant", "kill switch"],
+  "My AI": ["api key", "provider key", "own key", "default model"],
+  "AI providers": ["ollama", "anthropic", "openai", "gemini", "models", "llm"],
+  "AI policy": ["kill switch", "redaction", "cloud ai", "local only"],
+  "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
+  "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
+  "AI evaluations": ["evals", "test cases", "ai judge"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
@@ -705,6 +737,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
+  Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
   "Change calendar": [
     "freeze",
     "change freeze",
@@ -746,7 +779,7 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
-/** A provider link's outcome (?auth=linked or link-…), shown on Account &
+/** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
   return auth === "linked" || !!auth?.startsWith("link-");
@@ -790,6 +823,8 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
+  // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
+  if (location.hash.startsWith("#docs/")) return "Spaces";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

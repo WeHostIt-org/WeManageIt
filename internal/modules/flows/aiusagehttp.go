@@ -13,7 +13,7 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// The AI Usage API (Settings → Flows → AI Usage): a workspace's usage by
+// The AI Usage API (Artificial Intelligence → AI Usage): a workspace's usage by
 // provider and model, its limits, and the prices usage is costed at.
 // Members of a workspace see its usage; instance administrators set the
 // instance's limit for a workspace, and the workspace's Admins may set a

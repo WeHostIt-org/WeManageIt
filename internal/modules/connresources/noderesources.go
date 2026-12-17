@@ -39,6 +39,9 @@ func (m *Module) Resource(ctx context.Context, use credentials.Use, kinds ...str
 	if len(kinds) > 0 && !slices.Contains(kinds, kind) {
 		return credentials.Resource{}, m.refuse(ctx, use, u, "", fmt.Errorf("Resource %s is a %s resource; this node takes %v", name, kind, kinds))
 	}
+	if credentials.IsAIType(kind) {
+		return credentials.Resource{}, m.refuse(ctx, use, u, "", credentials.AIRefusal(name))
+	}
 	// resolve checks use access, follows references and masks the secrets.
 	v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, name, nil)
 	if err != nil {

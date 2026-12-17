@@ -54,6 +54,7 @@
     "test:live-updates": "node tests/live-updates.mjs",
     "test:observe-live": "node tests/observe-live.mjs",
     "test:automation-workspaces": "node tests/automation-workspaces.mjs",
+    "test:ai": "node tests/ai.mjs",
     "test:action-runtimes": "node tests/action-runtimes.mjs",
     "test:action-authoring": "node tests/action-authoring.mjs",
     "test:action-dependencies": "node tests/action-dependencies.mjs",
@@ -83,7 +84,9 @@
     "test:notifications": "node tests/notifications.mjs",
     "test:loading": "node tests/loading-states.mjs",
     "test:help-tips": "node tests/help-tips.mjs",
-    "test:remote-access": "node tests/remote-access.mjs"
+    "test:remote-access": "node tests/remote-access.mjs",
+    "test:docs-visual": "node tests/docs-visual.mjs",
+    "test:docs-workspace": "node tests/docs-workspace.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -92,6 +95,7 @@
     "apache-arrow": "21.2.0",
     "elkjs": "0.9.3",
     "lucide-react": "^0.577.0",
+    "mermaid": "11.17.2",
     "monaco-editor": "^0.52.2",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
