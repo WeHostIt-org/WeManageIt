@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 65 | 132 |
+| Platform | 72 | 129 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1209** | **469** |
+| **Total** | **1216** | **466** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2517,9 +2517,13 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW3**
 
-- [ ] WMI-1760 — Live cards for Inventory assets, Observe charts and check status, runbooks, Action and Flow buttons and recovery plans, rendered with the viewer's rights and a safe fallback.
-- [ ] WMI-1761 — Create a runbook from a page, and link a page to a service so it shows on the service detail.
-- [ ] WMI-1762 — Templates: runbook, incident postmortem, server onboarding, change record and customer FAQ.
+- [x] WMI-1760 — Live cards for Inventory assets, Observe charts and check status, runbooks, Action and Flow buttons and recovery plans, rendered with the viewer's rights and a safe fallback.
+- [x] WMI-1761 — Create a runbook from a page, and link a page to a service so it shows on the service detail.
+- [x] WMI-1762 — Templates: runbook, incident postmortem, server onboarding, change record and customer FAQ.
+- [x] WMI-1965 — Live blocks show the same "not available" for items that are hidden, missing or failed to read, keep only a few fields of each item and never a secret, at most 20 a page, kept 30 seconds per reader and never stored with the page, its versions, search or exports.
+- [x] WMI-1966 — Run a Runbook, Action or Flow from a page after confirming the version shown, as the reader through its own run path (rights, Approvals, change windows), refused when the item changed and never with inputs from the page.
+- [x] WMI-1967 — Live blocks of every kind are left out of public sites.
+- [x] WMI-1968 — Live blocks for Observe SLOs (target, achieved, error budget left) and uptime checks with a response-time chart described in words.
 
 **Docs: DW4**
 

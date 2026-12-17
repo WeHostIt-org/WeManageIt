@@ -83,6 +83,37 @@ Pages are untrusted text: HTML in a page is shown as text, links with other sche
 
 **When two people edit at once.** Each save says which version it was made from. If someone saved the page while you were editing, nothing is overwritten: the editor merges their changes with yours and asks you to check before saving again. Where you both changed the same lines, both versions are shown between `<<<<<<<`, `=======` and `>>>>>>>` markers; keep what you want and remove the markers. A page with markers left in cannot be saved.
 
+## Templates
+
+**New Page** offers templates to start from: **Runbook**, **Incident Postmortem**, **Server Onboarding** (following the Servers screen: onboarding key, install command, approval, then checks, backups, Inventory and access), **Change Record** and **Customer FAQ**. A template only fills in the new page's text; edit it like any page.
+
+## Live Blocks
+
+A live block shows current data from WeManageIt on a page: an **Inventory Asset**, an **Uptime Check** (its status, response time and uptime, with a chart of the last 24 hours), an **SLO** from Observe (target, achieved and error budget left), a **Runbook**, an **Action**, a **Flow** or a **Recovery Plan**. Add one with **Live Block** in the editor's toolbar: choose the kind and give the item's ID. In the page's text it is a code block:
+
+````markdown
+```live
+runbook 6f1c0d7e-…
+```
+````
+
+What a live block shows is never stored with the page:
+
+- each reader sees the item as they could open it themselves, with their own rights, never with the rights of whoever wrote the page. An item someone may not see, that does not exist or that could not be read shows the same **Not Available** to them;
+- only a few fields are shown (a name, a status and some facts). Secrets, scripts, a check's settings and a step's inputs never are, and nothing a block shows reaches the page's versions, search or downloads;
+- a page holds at most 20 live blocks. What a block shows is kept for 30 seconds for each reader, then read again.
+- in an edition without the item's module (Runbooks, Observe, Status and so on), its blocks show **Not Available**.
+
+**Running from a page.** A Runbook, Action or Flow block offers **Start Run** or **Run** to people who may run it. You are asked to confirm, with the version that will run. It runs as you, through the same path as in its own screen, so your rights, its Approvals and change windows apply, and the page cannot add inputs. If the item changed after you were shown it, the run is refused and you are asked to look again.
+
+**Public sites.** Live blocks never appear on a public site, whatever their kind: they show data only signed-in people with rights to it may see.
+
+## Assets and Runbooks
+
+**Linked Assets** (in a page's menu) links a page to Inventory assets: a service, a server, a database. Editors of the page may link only assets they can see themselves. The page is then listed under **Docs Pages** on the asset's page in Inventory, for people who may read both, and the page names the assets it is about under its title.
+
+**Create Runbook From This Page** (in a page's menu) makes a Runbook draft from the page, in a workspace you choose: headings start sections, list items become instructions, task items become checks with **Done** and **Not Done**, and text under a heading with no list becomes one instruction. Check its steps and publish it from Runbooks. Making it needs the right to create Runbooks in that workspace.
+
 ## History
 
 **History** lists every version of a page with its author, time and note. Choose a version to compare it with the version before it or with the current page: added lines are marked + and removed lines −. **Restore This Version** makes that version's title and text the newest version; every version in between is kept.
@@ -141,4 +172,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages and the trash.

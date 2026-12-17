@@ -11,7 +11,8 @@ import {
   type Ctx,
 } from "../wiki/markdown";
 import type { Doc } from "../wiki/catalog";
-import { docsHash, isAttachment, linkTarget } from "./model";
+import { docsHash, isAttachment, linkTarget, liveRefsOf } from "./model";
+import { LiveBlock, LiveProvider } from "./Live";
 
 // The Docs workspace's Markdown view. Pages are written by people, so the
 // text is untrusted: it is parsed into React elements and never set as
@@ -142,6 +143,7 @@ export function calloutOf(
 
 function Code({ code, lang }: { code: string; lang: string }) {
   if (lang.toLowerCase() === "mermaid") return <Mermaid source={code} />;
+  if (lang.toLowerCase() === "live") return <LiveBlock code={code} />;
   return (
     <figure className="wiki-code docs-code">
       <figcaption>
@@ -352,20 +354,22 @@ export function DocsMarkdown({ source, view }: { source: string; view: View }) {
   const blocks = parse(source, slugger());
   const ctx = docsCtx(view);
   return (
-    <div
-      className="wiki-prose docs-prose"
-      onClick={(e) => {
-        // Page links stay in the app without a full reload.
-        const a = (e.target as HTMLElement).closest("a");
-        const href = a?.getAttribute("href");
-        if (!href?.startsWith("#docs/") || !view.onNavigate) return;
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        view.onNavigate(href);
-      }}
-    >
-      {blocks.map((b, n) => render(b, ctx, view, "b" + n, false))}
-    </div>
+    <LiveProvider refs={liveRefsOf(blocks)}>
+      <div
+        className="wiki-prose docs-prose"
+        onClick={(e) => {
+          // Page links stay in the app without a full reload.
+          const a = (e.target as HTMLElement).closest("a");
+          const href = a?.getAttribute("href");
+          if (!href?.startsWith("#docs/") || !view.onNavigate) return;
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          view.onNavigate(href);
+        }}
+      >
+        {blocks.map((b, n) => render(b, ctx, view, "b" + n, false))}
+      </div>
+    </LiveProvider>
   );
 }
 

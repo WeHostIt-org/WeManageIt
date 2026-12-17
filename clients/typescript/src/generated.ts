@@ -439,12 +439,17 @@ export type DocsDraft = { baseRevision: number; body: string; savedAt: string; t
 export type DocsDraftInput = { baseRevision: number; body: string; title?: string; };
 export type DocsJobProgress = { files: number; links: number; search: number; unscanned: number; };
 export type DocsLinkedPage = { pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
+export type DocsLiveCard = { available: boolean; facts: ({ label: string; value: string; })[] | null; kind: string; link: string; points: number[] | null; ref: string; run: { label: string; version: number; } | null; status: string; title: string; };
+export type DocsLiveInput = { blocks: ({ kind?: string; ref?: string; })[] | null; };
+export type DocsLiveRun = { confirm: boolean; kind: string; ref: string; version: number; };
+export type DocsLiveRunResult = { result: unknown; status: number; };
 export type DocsMarkdown = string;
 export type DocsMove = { parentId?: string; position?: number; };
 export type DocsPage = { access: string; body: string; breadcrumbs: ({ id: string; path: string; title: string; })[] | null; createdAt: string; createdByName: string; deletedAt: string | null; hasDraft: boolean; id: string; ownerId: string; ownerName: string; parentId: string; path: string; position: number; reviewBy: string; revision: number; slug: string; spaceId: string; spaceKey: string; spaceName: string; tags: string[] | null; title: string; updatedAt: string; updatedByName: string; };
-export type DocsPageInput = { body?: string; parentId?: string; slug?: string; spaceId: string; title: string; };
+export type DocsPageInput = { body?: string; parentId?: string; slug?: string; spaceId: string; template?: string; title: string; };
 export type DocsPageRestore = { parentId?: string | null; withParents?: boolean; };
 export type DocsPageSave = { baseRevision: number; body: string; note?: string; slug?: string; title: string; };
+export type DocsPageService = { assetId: string; available: boolean; kind: string; name: string; };
 export type DocsPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
 export type DocsProperties = { ownerId?: string; reviewBy?: string; tags?: string[] | null; };
 export type DocsRecentSearch = { query: string; searchedAt: string; space: string; tags: string[] | null; };
@@ -452,12 +457,15 @@ export type DocsResolved = { pageId: string; path: string; redirected: boolean; 
 export type DocsRestore = { baseRevision: number; };
 export type DocsRules = { fingerprint: string; inherited: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; ownerName: string; rules: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; visibility: string; };
 export type DocsRulesInput = { fingerprint: string; rules: ({ access?: string; principalId?: string; principalKind?: string; })[] | null; };
+export type DocsRunbookFromPage = { name?: string; workspaceId?: string; };
 export type DocsSearchResult = { pageId: string; path: string; snippet: string; spaceId: string; spaceKey: string; spaceName: string; tags: string[] | null; title: string; };
+export type DocsServiceInput = { assetId: string; };
 export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; canSetScanner: boolean; createRole: string; defaultVisibility: string; fileTypes: string[] | null; jobs: { files: number; links: number; search: number; unscanned: number; } | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages: boolean; scannerAddress: string; scannerInstalled: boolean; scannerMaxMb: number; scannerRequired: boolean; searchLanguage: string; svgImages: boolean; tocMinHeadings: number; unscannedDownload: string; updatedAt: string; updatedBy: string; version: number; };
 export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; fileTypes: string[] | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages?: boolean; scannerAddress?: string; scannerMaxMb?: number; scannerRequired?: boolean; searchLanguage: string; svgImages?: boolean; tocMinHeadings: number; unscannedDownload?: string; version: number; };
 export type DocsSpace = { access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; };
 export type DocsSpaceInput = { description?: string; homePageId?: string; icon?: string; key?: string; name: string; ownerId?: string; version?: number; visibility?: string; };
 export type DocsTagCount = { count: number; tag: string; };
+export type DocsTemplate = { body: string; description: string; key: string; title: string; };
 export type DocsTrash = { pages: ({ deletedAt: string; deletedBy: string; pageId: string; pages: number; parentInTrash: boolean; path: string; spaceId: string; spaceName: string; title: string; })[] | null; spaces: ({ access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; })[] | null; };
 export type DocsTreeNode = { access: string; id: string; parentId: string; path: string; position: number; slug: string; title: string; };
 export type DocsVersion = { authorName: string; body: string; createdAt: string; kind: string; note: string; revision: number; size: number; slug: string; title: string; };
@@ -10170,10 +10178,58 @@ export interface Operations {
   setSpaceSRights(space: string, body: DocsRulesInput): Promise<DocsRules>;
   /**
    * Create a Docs page.
-   * Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.
+   * Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. template (a key from GET /api/docs/templates) starts an empty body from that template. Audited.
    * `POST /api/docs/pages` · requires any role.
    */
   createDocsPage(body: DocsPageInput): Promise<DocsPage>;
+  /**
+   * List Docs page templates.
+   * The built-in templates: runbook, incident postmortem, server onboarding, change record and customer FAQ, each with its Markdown.
+   * `GET /api/docs/templates` · requires any role.
+   */
+  listDocsPageTemplates(query?: Query): Promise<DocsTemplate[]>;
+  /**
+   * Read live blocks.
+   * At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. Answers are kept 30 seconds per person. Nothing is stored with the page. Live blocks never appear on public sites.
+   * `POST /api/docs/live` · requires any role.
+   */
+  readLiveBlocks(body: DocsLiveInput): Promise<DocsLiveCard[]>;
+  /**
+   * Run a live block's item.
+   * Runbooks, Actions and Flows. confirm must be true and version must be the version the caller was shown (the Runbook's published version, the Action's or Flow's current version): 409 when it changed. Runs through the item's own run endpoint as the caller, so its rights, Approvals and change calendar apply; a page never supplies inputs. status and result are that endpoint's answer. 404 when the caller may not run it. Audited.
+   * `POST /api/docs/live/run` · requires any role.
+   */
+  runLiveBlockSItem(body: DocsLiveRun): Promise<DocsLiveRunResult>;
+  /**
+   * Create a Runbook from a Docs page.
+   * Read access to the page. Makes a Runbook draft through the Runbooks API as the caller (workspace developers): headings start sections, list items become instructions, task items checks with Done and Not Done, and text under a heading with no list one instruction. workspaceId empty means the default workspace; name defaults to the page title. 400 when the page has no steps. Audited.
+   * `POST /api/docs/pages/{id}/runbook` · requires any role.
+   */
+  createRunbookFromDocsPage(id: string, body: DocsRunbookFromPage): Promise<Runbook>;
+  /**
+   * List a Docs page's assets.
+   * The Inventory assets the page is linked to, at most 50, each read as the caller: available false, with no name, for one they may not see.
+   * `GET /api/docs/pages/{id}/services` · requires any role.
+   */
+  listDocsPageSAssets(id: string, query?: Query): Promise<DocsPageService[]>;
+  /**
+   * Link a Docs page to an asset.
+   * Edit access to the page and read access to the asset (404 otherwise). At most 50 a page. The page then shows on the asset's detail page. Audited.
+   * `POST /api/docs/pages/{id}/services` · requires any role.
+   */
+  linkDocsPageToAsset(id: string, body: DocsServiceInput): Promise<DocsPageService>;
+  /**
+   * Unlink a Docs page from an asset.
+   * Edit access to the page. Audited.
+   * `DELETE /api/docs/pages/{id}/services/{asset}` · requires any role.
+   */
+  unlinkDocsPageFromAsset(id: string, asset: string): Promise<OK>;
+  /**
+   * List the Docs pages about an asset.
+   * 404 unless the caller may read the asset. Only pages they may read, not in the trash, at most 50, by title.
+   * `GET /api/docs/services/{asset}/pages` · requires any role.
+   */
+  listDocsPagesAboutAsset(asset: string, query?: Query): Promise<DocsLinkedPage[]>;
   /**
    * Read a Docs page.
    * With its Markdown, path, breadcrumbs (readable pages above it only), revision and the caller's access. A page in the trash needs edit access.
@@ -14874,6 +14930,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createRule: ["POST","/api/observe/rules",[],true],
   createRuleFromThreshold: ["POST","/api/observe/rules/from-threshold",[],true],
   createRunbook: ["POST","/api/runbooks",[],true],
+  createRunbookFromDocsPage: ["POST","/api/docs/pages/{id}/runbook",["id"],true],
   createSLO: ["POST","/api/observe/slos",[],true],
   createSSHLoginRule: ["POST","/api/ssh-logins",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
@@ -15147,6 +15204,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   keepFirewallChange: ["POST","/api/firewall/changes/{id}/keep",["id"],false],
   keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
+  linkDocsPageToAsset: ["POST","/api/docs/pages/{id}/services",["id"],true],
   linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -15250,6 +15308,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerSocketHosts: ["GET","/api/uptime/docker-hosts",[],false],
   listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
+  listDocsPageSAssets: ["GET","/api/docs/pages/{id}/services",["id"],false],
+  listDocsPageTemplates: ["GET","/api/docs/templates",[],false],
+  listDocsPagesAboutAsset: ["GET","/api/docs/services/{asset}/pages",["asset"],false],
   listDocsSpaces: ["GET","/api/docs/spaces",[],false],
   listDocsTrash: ["GET","/api/docs/trash",[],false],
   listDrift: ["GET","/api/compliance/drift",[],false],
@@ -15876,6 +15937,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
   readLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}",["uid"],false],
   readListenerTriggerNodeSState: ["GET","/api/flows/{id}/nodes/{node}/listener",["id","node"],false],
+  readLiveBlocks: ["POST","/api/docs/live",[],true],
   readMITREATTCKCoverage: ["GET","/api/detections/coverage",[],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
@@ -16276,6 +16338,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runHunt: ["POST","/api/hunt/run",[],true],
   runKubectlCommand: ["POST","/api/environments/{id}/kubernetes/kubectl",["id"],true],
+  runLiveBlockSItem: ["POST","/api/docs/live/run",[],true],
   runObservabilityQueries: ["POST","/api/observe/query",[],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
@@ -16500,6 +16563,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
+  unlinkDocsPageFromAsset: ["DELETE","/api/docs/pages/{id}/services/{asset}",["id","asset"],false],
   unsealOpenBao: ["POST","/api/addons/openbao/installations/{installation}/unseal",["installation"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],

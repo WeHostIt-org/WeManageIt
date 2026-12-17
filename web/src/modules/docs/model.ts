@@ -2,6 +2,8 @@
 // the links of its spaces and pages. A space or page opens over the Spaces
 // page at #docs/<space key>/<page path>, optionally ?h=<heading>.
 
+import type { Block } from "../wiki/markdown";
+
 export type Access = "view" | "edit" | "admin" | "pages";
 export type Visibility = "restricted" | "internal" | "public";
 
@@ -537,4 +539,94 @@ export function slugify(title: string, max = 80) {
     .slice(0, max)
     .replace(/-+$/, "");
   return s || "page";
+}
+
+// --- Live blocks and assets (DW3) -------------------------------------------
+
+/** The kinds of live block, with the words shown for each. */
+export const liveKinds: Record<string, string> = {
+  asset: "Inventory Asset",
+  monitor: "Uptime Check",
+  slo: "SLO",
+  runbook: "Runbook",
+  action: "Action",
+  flow: "Flow",
+  "recovery-plan": "Recovery Plan",
+};
+
+/** At most this many live blocks on a page (Core refuses more). */
+export const maxLiveBlocks = 20;
+
+export type LiveRef = { kind: string; ref: string };
+
+export type LiveCard = {
+  kind: string;
+  ref: string;
+  available: boolean;
+  title?: string;
+  status?: string;
+  facts?: { label: string; value: string }[];
+  points?: number[];
+  run?: { label: string; version: number };
+  link?: string;
+};
+
+export type LiveRunResult = { status: number; result: unknown };
+
+export type PageService = {
+  assetId: string;
+  available: boolean;
+  name?: string;
+  kind?: string;
+};
+
+export type Template = {
+  key: string;
+  title: string;
+  description: string;
+  body: string;
+};
+
+/** liveRefOf reads a live block's text: a kind and an ID. */
+export function liveRefOf(code: string): LiveRef {
+  const line = code.split("\n").find((l) => l.trim() !== "") ?? "";
+  const f = line.trim().split(/\s+/);
+  return f.length === 2
+    ? { kind: f[0].toLowerCase(), ref: f[1] }
+    : { kind: "", ref: "" };
+}
+
+export const liveKey = (r: LiveRef) => r.kind + " " + r.ref;
+
+/** liveRefsOf lists a page's live blocks, each once, in order. */
+export function liveRefsOf(blocks: Block[]): LiveRef[] {
+  const out: LiveRef[] = [];
+  const seen = new Set<string>();
+  const walk = (bs: Block[]) => {
+    for (const b of bs) {
+      if (b.t === "code" && b.lang.toLowerCase() === "live") {
+        const r = liveRefOf(b.code);
+        if (r.kind && !seen.has(liveKey(r))) {
+          seen.add(liveKey(r));
+          out.push(r);
+        }
+      } else if (b.t === "quote") walk(b.blocks);
+      else if (b.t === "list") b.items.forEach(walk);
+    }
+  };
+  walk(blocks);
+  return out.slice(0, maxLiveBlocks);
+}
+
+/** liveSource is the Markdown of a live block. */
+export const liveSource = (kind: string, ref: string) =>
+  "```live\n" + kind + " " + ref.trim() + "\n```";
+
+/** sparkSummary says in words what a response-time chart shows. */
+export function sparkSummary(points: number[]): string {
+  const seen = points.filter((p) => p > 0);
+  if (!seen.length) return "No response times in the last 24 hours.";
+  const lo = Math.min(...seen),
+    hi = Math.max(...seen);
+  return `Response times over the last 24 hours, from ${lo} to ${hi} ms; the latest ${points[points.length - 1] || "not measured"}${points[points.length - 1] ? " ms" : ""}.`;
 }

@@ -43,6 +43,7 @@ import {
 } from "./visual";
 import { blockRanges } from "../wiki/markdown";
 import { errorOf, Notice } from "./ui";
+import { LiveDialog, liveTool } from "./Live";
 
 type Mode = "write" | "split" | "preview" | "visual";
 const modeKey = "wmi.docs.editorMode";
@@ -92,6 +93,7 @@ const tools: Tool[] = [
   { id: "diagram", label: "Diagram", Icon: Network },
   { id: "hr", label: "Divider", Icon: Minus },
   { id: "image", label: "Image or File", Icon: ImagePlus },
+  liveTool,
 ];
 
 const blocks: Record<string, string> = {
@@ -135,6 +137,7 @@ export function Editor({
     by: string;
   }>(null);
   const [linking, setLinking] = useState<null | { text: string }>(null);
+  const [addingLive, setAddingLive] = useState(false);
   const [uploading, setUploading] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const visual = useRef<HTMLDivElement>(null);
@@ -321,6 +324,7 @@ export function Editor({
 
   function tool(id: string) {
     if (id === "image") return file.current?.click();
+    if (id === "live") return setAddingLive(true);
     if (id === "link") {
       const text =
         mode === "visual"
@@ -735,9 +739,9 @@ export function Editor({
         )}
       </div>
       <p className="help-text">
-        Markdown with tables, task lists, callouts (&gt; [!NOTE]), code blocks
-        and Mermaid diagrams. Paste or drop images and files to add them; files
-        are linked for download. Ctrl+S saves.
+        Markdown with tables, task lists, callouts (&gt; [!NOTE]), code blocks,
+        Mermaid diagrams and live blocks (Live Block). Paste or drop images and
+        files to add them; files are linked for download. Ctrl+S saves.
       </p>
       <div className="docs-editor-foot">
         <Field label="Change Note" hint="Optional, shown in the page history.">
@@ -776,6 +780,15 @@ export function Editor({
           </Button>
         </div>
       </div>
+      {addingLive && (
+        <LiveDialog
+          onClose={() => setAddingLive(false)}
+          onAdd={(md) => {
+            setAddingLive(false);
+            insertBlock(md);
+          }}
+        />
+      )}
       {linking && (
         <LinkDialog
           text={linking.text}

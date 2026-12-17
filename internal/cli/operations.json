@@ -18855,12 +18855,119 @@
     "Method": "POST",
     "Path": "/api/docs/pages",
     "Title": "Create a Docs page",
-    "Note": "Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.",
+    "Note": "Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. template (a key from GET /api/docs/templates) starts an empty body from that template. Audited.",
     "Access": "user",
     "Input": "DocsPageInput",
     "Output": "DocsPage",
     "Params": [],
     "Status": 201
+  },
+  {
+    "Name": "listDocsPageTemplates",
+    "Method": "GET",
+    "Path": "/api/docs/templates",
+    "Title": "List Docs page templates",
+    "Note": "The built-in templates: runbook, incident postmortem, server onboarding, change record and customer FAQ, each with its Markdown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readLiveBlocks",
+    "Method": "POST",
+    "Path": "/api/docs/live",
+    "Title": "Read live blocks",
+    "Note": "At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. Answers are kept 30 seconds per person. Nothing is stored with the page. Live blocks never appear on public sites.",
+    "Access": "user",
+    "Input": "DocsLiveInput",
+    "Output": "DocsLiveCard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "runLiveBlockSItem",
+    "Method": "POST",
+    "Path": "/api/docs/live/run",
+    "Title": "Run a live block's item",
+    "Note": "Runbooks, Actions and Flows. confirm must be true and version must be the version the caller was shown (the Runbook's published version, the Action's or Flow's current version): 409 when it changed. Runs through the item's own run endpoint as the caller, so its rights, Approvals and change calendar apply; a page never supplies inputs. status and result are that endpoint's answer. 404 when the caller may not run it. Audited.",
+    "Access": "user",
+    "Input": "DocsLiveRun",
+    "Output": "DocsLiveRunResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRunbookFromDocsPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/runbook",
+    "Title": "Create a Runbook from a Docs page",
+    "Note": "Read access to the page. Makes a Runbook draft through the Runbooks API as the caller (workspace developers): headings start sections, list items become instructions, task items checks with Done and Not Done, and text under a heading with no list one instruction. workspaceId empty means the default workspace; name defaults to the page title. 400 when the page has no steps. Audited.",
+    "Access": "user",
+    "Input": "DocsRunbookFromPage",
+    "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listDocsPageSAssets",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/services",
+    "Title": "List a Docs page's assets",
+    "Note": "The Inventory assets the page is linked to, at most 50, each read as the caller: available false, with no name, for one they may not see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPageService[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "linkDocsPageToAsset",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/services",
+    "Title": "Link a Docs page to an asset",
+    "Note": "Edit access to the page and read access to the asset (404 otherwise). At most 50 a page. The page then shows on the asset's detail page. Audited.",
+    "Access": "user",
+    "Input": "DocsServiceInput",
+    "Output": "DocsPageService",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "unlinkDocsPageFromAsset",
+    "Method": "DELETE",
+    "Path": "/api/docs/pages/{id}/services/{asset}",
+    "Title": "Unlink a Docs page from an asset",
+    "Note": "Edit access to the page. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "asset"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDocsPagesAboutAsset",
+    "Method": "GET",
+    "Path": "/api/docs/services/{asset}/pages",
+    "Title": "List the Docs pages about an asset",
+    "Note": "404 unless the caller may read the asset. Only pages they may read, not in the trash, at most 50, by title.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsLinkedPage[]",
+    "Params": [
+      "asset"
+    ],
+    "Status": 200
   },
   {
     "Name": "readDocsPage",
