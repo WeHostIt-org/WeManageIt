@@ -52,7 +52,7 @@ func TestAutomationWorkspaces(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{11}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,7 @@ func TestAutomationWorkspaces(t *testing.T) {
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	app.Jobs.PollInterval = 50 * time.Millisecond
+	startLeader(t, app)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
 	defer func() {
 		stopWorker()

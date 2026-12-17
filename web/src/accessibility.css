@@ -230,11 +230,22 @@ label > input:is([type="radio"], [type="checkbox"]) {
   width: 1rem;
   height: 1rem;
 }
+/* A popover in the "?"'s span (HelpTip): placed by its left and top, not
+   the browser's centring, and with none of the type of the heading, label
+   or menu item it sits in. */
 .help-tip-pop {
   position: fixed;
   z-index: 60;
+  inset: auto;
+  margin: 0;
   width: min(20rem, calc(100vw - 1rem));
+  height: auto;
   max-height: calc(100dvh - 1rem);
+  font-family: var(--font-body);
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  word-spacing: normal;
   overflow: auto;
   display: flex;
   flex-direction: column;

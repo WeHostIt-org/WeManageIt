@@ -159,6 +159,29 @@ func TestExportOtherPlatform(t *testing.T) {
 	if got := localPlatform(context.Background(), fakeEngine("1.47", nil), "sha256:abc", "linux/amd64"); got != "" {
 		t.Fatalf("1.47: %q", got)
 	}
+	// Several platforms on the server: the one its running container runs,
+	// asked through the engine's own path prefix.
+	several := `{"Id":"sha256:abc","Manifests":[
+ {"Kind":"image","Available":true,"ImageData":{"Platform":{"os":"linux","architecture":"amd64"}}},
+ {"Kind":"image","Available":true,"ImageData":{"Platform":{"os":"linux","architecture":"arm64","variant":"v8"}}}]}`
+	ctrs := `[{"ImageID":"sha256:abc","State":"exited","ImageManifestDescriptor":{"platform":{"os":"linux","architecture":"amd64"}}},
+ {"ImageID":"sha256:abc","State":"running","ImageManifestDescriptor":{"platform":{"os":"linux","architecture":"arm64","variant":"v8"}}}]`
+	e = fakeEngine("1.48", func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/engine/v1.48/images/sha256:abc/json":
+			return reply(200, several), nil
+		case "/engine/v1.48/containers/json":
+			return reply(200, ctrs), nil
+		}
+		return reply(404, "{}"), nil
+	})
+	e.Prefix = "/engine/v1.47"
+	if got := localPlatform(context.Background(), e, "sha256:abc", "linux/amd64"); got != "linux/arm64/v8" {
+		t.Fatalf("several platforms: %q", got)
+	}
+	if got := exportPath(e.Prefix, "1.48", "sha256:abc", "linux/arm64/v8"); !strings.HasPrefix(got, "/engine/v1.48/images/") {
+		t.Fatalf("export path %q", got)
+	}
 }
 
 // TestWatchStep: a step that writes nothing for the stall time is stopped;
@@ -239,15 +262,19 @@ func TestRescanScope(t *testing.T) {
 		t.Fatalf("made %v failed %v kept %v", made, failed, kept)
 	}
 	// A run's failures are shared between its rescans, by copy.
-	ctx := withRunFailures(context.Background(), map[string]string{})
-	first := runFailures(ctx)
+	ctx := withRunFailures(context.Background())
+	first := runFailures(ctx, "web-01")
 	first["sha256:broken"] = "export stalled"
-	if len(runFailures(ctx)) != 0 {
+	if len(runFailures(ctx, "web-01")) != 0 {
 		t.Fatal("a rescan changed the run's failures before recording them")
 	}
-	recordFailures(ctx, first)
-	if runFailures(ctx)["sha256:broken"] != "export stalled" {
+	recordFailures(ctx, "web-01", first)
+	if runFailures(ctx, "web-01")["sha256:broken"] != "export stalled" {
 		t.Fatal("failures not kept for the run")
+	}
+	// The same image on another server is tried there.
+	if len(runFailures(ctx, "web-02")) != 0 {
+		t.Fatal("a failure on one server skipped the image on another")
 	}
 }
 
@@ -313,12 +340,13 @@ func TestRunOutput(t *testing.T) {
 	io.WriteString(o, strings.Join(lines, "\n")[200:]+"\n")
 	o.Flush()
 	got := out.String()
-	for _, gone := range []string{"Downloading", "Extracting", "Pulling fs layer", "\n1 s\n", "db Pulling\n", "Pulling from", "Digest:"} {
+	for _, gone := range []string{"Downloading", "Extracting", "Pulling fs layer", "\n1 s\n", "db Pulling\n", "Pulling from"} {
 		if strings.Contains(got, gone) {
 			t.Errorf("%q is still there:\n%s", gone, got)
 		}
 	}
-	for _, want := range []string{" db Pulled (3 layers, 33.4 MB)\n", " Status: Image is up to date for web:1 (1 layer, 4.0 MB)\n", "Running Compose up for shop.\n", " ✔ Container shop-db-1  Running\n"} {
+	// The digest says what was pulled, so it stays.
+	for _, want := range []string{" db Pulled (3 layers, 33.4 MB)\n", " Status: Image is up to date for web:1 (1 layer, 4.0 MB)\n", "Running Compose up for shop.\n", " ✔ Container shop-db-1  Running\n", " Digest: sha256:" + strings.Repeat("d", 64) + "\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q:\n%s", want, got)
 		}
@@ -332,6 +360,29 @@ func TestRunOutput(t *testing.T) {
 	o.Flush()
 	if out.String() != "Downloading the advisory database from mirror.\n" {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+// TestPullOutput: only Compose and pull output is filtered, and its layer
+// lines still count as the step's progress; the run's own lines and a
+// Procedure's output reach the log as they are.
+func TestPullOutput(t *testing.T) {
+	var log bytes.Buffer
+	progress := newProgressWriter(&log)
+	progress.last.Store(0)
+	ctx := context.WithValue(context.Background(), progressKey{}, progress)
+	w, done := pullOutput(ctx, progress)
+	io.WriteString(w, " 3f4ca61aafcd Downloading [==>      ]  5.243MB/31.4MB\n")
+	if progress.quiet() > time.Minute {
+		t.Fatal("a filtered layer line did not count as progress")
+	}
+	io.WriteString(w, " db Pulled\n")
+	done()
+	// A Procedure's output, written to the run's writer.
+	io.WriteString(progress, "Extracting 1B\nDigest: sha256:abc\n")
+	got := log.String()
+	if strings.Contains(got, "Downloading") || !strings.Contains(got, " db Pulled (1 layer, 31.4 MB)\n") || !strings.Contains(got, "Extracting 1B\nDigest: sha256:abc\n") {
+		t.Fatalf("%q", got)
 	}
 }
 

@@ -293,7 +293,49 @@ func (m *Module) staleReason(ctx context.Context, item PlanItem, scope string) s
 	if why := m.scopeReason(ctx, item, scope); why != "" {
 		return why
 	}
+	if why := m.plannerReason(ctx, item); why != "" {
+		return why
+	}
 	return m.inputsReason(ctx, item)
+}
+
+// plannerReason says why a step an older version planned is planned
+// differently now, although its findings did not change: a package upgrade
+// of versioned kernel packages, which installs nothing, is a kernel upgrade
+// now (kernelStep). Running it would only leave the kernel to a person.
+func (m *Module) plannerReason(ctx context.Context, item PlanItem) string {
+	if item.Kind != "host" || item.Action != "upgrade-packages" {
+		return ""
+	}
+	var os string
+	_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
+	kernel, _ := kernelStep(PlanItem{}, os, item.Findings)
+	if kernel == nil {
+		return ""
+	}
+	names := []string{}
+	for _, f := range kernel.Findings {
+		if !slices.Contains(names, f.Package) {
+			names = append(names, f.Package)
+		}
+	}
+	return "an older version of " + product() + " planned the kernel packages " + strings.Join(names, ", ") +
+		" as a package upgrade, which cannot install their fix; plans made now upgrade the kernel for them"
+}
+
+// outdatedSteps lists the steps of a plan that an older version planned
+// differently (plannerReason), leaving out those a Procedure replaces.
+func (m *Module) outdatedSteps(ctx context.Context, plan Plan) []string {
+	out := []string{}
+	for i, item := range plan.Items {
+		if plan.Procedures[strconv.Itoa(i)] != "" {
+			continue
+		}
+		if why := m.plannerReason(ctx, item); why != "" {
+			out = append(out, fmt.Sprintf("step %d: %s", i+1, why))
+		}
+	}
+	return out
 }
 
 // inputsReason says why a step's findings or update changed.

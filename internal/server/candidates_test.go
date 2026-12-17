@@ -104,7 +104,7 @@ func TestVulnerabilityCandidates(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{11}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +182,7 @@ func TestVulnerabilityCandidates(t *testing.T) {
 		t.Fatal("containers are replaced with their new image, not redeployed")
 		return nil
 	}
+	startLeader(t, app)
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 50 * time.Millisecond

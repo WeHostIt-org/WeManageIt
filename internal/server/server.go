@@ -245,6 +245,11 @@ type Options struct {
 	// state with other Cores (docs/CACHE.md). cmd/server requires it; nil
 	// keeps the cache in this process, as tests do.
 	Valkey *valkey.Options
+	// StartLeaderLater leaves the background work to the caller's
+	// StartLeader without HighAvailability too, so fields set on the App
+	// after New (Actions.APIBase, Plugins, Certificates) are in place before
+	// any background work reads them.
+	StartLeaderLater bool
 }
 
 // Edition is the edition Core runs.
@@ -2793,7 +2798,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
-	if !opts.HighAvailability {
+	if !opts.HighAvailability && !opts.StartLeaderLater {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
 		if err := app.StartLeader(ctx); err != nil {

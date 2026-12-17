@@ -69,6 +69,8 @@ Stopping, restarting or removing a container, and stopping, deploying or taking 
 | Managers of the owner group | — | Criticality and stage of what the group owns |
 | Administrators | Everything | Everything, sources and settings |
 
+An Automation item in a [restricted folder](WORKSPACES.md) is read only by those who can open it in its workspace (the folder's owners, workspace administrators and members with a permission on the item or folder), everywhere in the Inventory: lists, its page, relationships and the service map of what it is linked to, history, impact and exports.
+
 Attribute changes, relationships, merges, imports, exports and settings are audited. History is kept as long as the audit trail.
 
 ## In the desktop app
