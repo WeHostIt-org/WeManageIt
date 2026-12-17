@@ -1,11 +1,15 @@
 package ai
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"wemanageit/internal/secretscan"
 )
 
 // The redaction pipeline (docs/AI-ASSISTANT.md#redaction): before text
@@ -30,11 +34,20 @@ const (
 	kindIP      = "ip"
 	kindHost    = "host"
 	kindPattern = "pattern"
+	// kindForged is text in the data shaped like a placeholder: masked as a
+	// pattern that restores to itself.
+	kindForged = "forged"
 )
 
 var (
-	rePEM      = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----`)
-	reSecretKV = regexp.MustCompile(`(?i)\b(?:pass(?:word|wd|phrase)?|pwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|token|credentials?|session[_-]?id)\b["']?\s*[:=]\s*["']?([^\s"',;&]{3,})`)
+	rePEM = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----`)
+	// reSecretKV is a secret's name, with any prefix (DB_PASSWORD,
+	// dbPassword, AWS_SECRET_ACCESS_KEY), then = or :, then the value,
+	// quoted or not, also inside JSON-escaped text (password: \"x\").
+	reSecretKV = regexp.MustCompile(`(?i)[A-Za-z0-9_.-]*(?:pass(?:word|wd|phrase)?|pwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|token|credentials?|session[_-]?id)\\?["']?\s*[:=]\s*\\?["']?([^\s"'\\,;&}\]]{3,})`)
+	// reSecretName is a JSON field's name that holds a secret: its value
+	// is masked whole, whatever it looks like.
+	reSecretName = regexp.MustCompile(`(?i)(?:pass(?:word|wd|phrase)?|pwd|secret|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|bearer|credentials?|session[_-]?id|^token)$`)
 	reURLCreds = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@]+:([^\s@/]+)@`)
 	reTokens   = regexp.MustCompile(`\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|wmi[ko]?_[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`)
 	reBearer   = regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{12,})`)
@@ -133,10 +146,44 @@ func (r *Redactor) Mask(text string) string {
 			}
 		}
 	}
+	// Text that already looks like a placeholder came from the data, not
+	// from this redactor (Mask never runs twice on one text): it is masked
+	// as itself, so a model repeating it can never restore a real value
+	// that hostile data guessed at.
+	whole(rePlaceholder, kindForged, -1)
 	if r.rules.Secrets {
 		whole(rePEM, kindSecret, 0)
-		group(reSecretKV, kindSecret, 1)
+		for _, m := range reSecretKV.FindAllStringSubmatchIndex(text, -1) {
+			if len(m) >= 4 && m[2] >= 0 && !maskedAlready(text[m[2]:m[3]]) {
+				add(m[2], m[3], kindSecret, 1)
+			}
+		}
 		group(reURLCreds, kindSecret, 1)
+	}
+	if r.rules.Secrets || r.rules.Tokens {
+		// The shared secret scanner's patterns too (in windows, as it reads
+		// at most secretscan.MaxText at once). High-entropy guesses are left
+		// out: they would hide IDs the model needs, beyond restoring.
+		const overlap = 1024
+		for at := 0; at < len(text); at += secretscan.MaxText - overlap {
+			end := min(at+secretscan.MaxText, len(text))
+			for _, f := range secretscan.Find(text[at:end]) {
+				switch f.Kind {
+				case secretscan.HighEntropy:
+				case secretscan.Password, secretscan.URLPassword, secretscan.PrivateKey:
+					if r.rules.Secrets && !maskedAlready(text[at+f.Start:at+f.End]) {
+						add(at+f.Start, at+f.End, kindSecret, 1)
+					}
+				default:
+					if r.rules.Tokens {
+						add(at+f.Start, at+f.End, kindToken, 2)
+					}
+				}
+			}
+			if end == len(text) {
+				break
+			}
+		}
 	}
 	if r.rules.Tokens {
 		whole(reTokens, kindToken, 2)
@@ -190,24 +237,30 @@ func (r *Redactor) Mask(text string) string {
 	if len(spans) == 0 {
 		return text
 	}
-	// Earliest first; at one start the stronger kind, then the longer.
+	// Earliest first. Overlapping matches merge into their union, masked
+	// as the strongest kind among them, so no tail of one is left out.
 	slices.SortFunc(spans, func(a, b span) int {
 		if a.start != b.start {
 			return a.start - b.start
 		}
-		if a.prio != b.prio {
-			return a.prio - b.prio
-		}
-		return b.end - a.end
+		return a.prio - b.prio
 	})
+	merged := spans[:0:0]
+	for _, s := range spans {
+		if n := len(merged); n > 0 && s.start < merged[n-1].end {
+			last := &merged[n-1]
+			last.end = max(last.end, s.end)
+			if s.prio < last.prio {
+				last.prio, last.kind = s.prio, s.kind
+			}
+			continue
+		}
+		merged = append(merged, s)
+	}
 	var b strings.Builder
 	b.Grow(len(text))
 	at := 0
-	for _, s := range spans {
-		if s.start < at {
-			// Overlaps one already masked: extend it rather than leak a tail.
-			continue
-		}
+	for _, s := range merged {
 		b.WriteString(text[at:s.start])
 		b.WriteString(r.placeholder(s.kind, text[s.start:s.end]))
 		at = s.end
@@ -228,8 +281,12 @@ func (r *Redactor) placeholder(kind, value string) string {
 		// A full map still masks; the value is just not restored.
 		return "[masked]"
 	}
-	r.Next[kind]++
-	n := strconv.Itoa(r.Next[kind])
+	counter := kind
+	if kind == kindForged {
+		counter = kindPattern
+	}
+	r.Next[counter]++
+	n := strconv.Itoa(r.Next[counter])
 	var p string
 	switch kind {
 	case kindSecret, kindToken:
@@ -251,24 +308,49 @@ func (r *Redactor) placeholder(kind, value string) string {
 	return p
 }
 
-// Restore puts real values back in place of restorable placeholders.
+// Restore puts real values back in place of restorable placeholders, in a
+// tool's arguments: the tool acts on the real names.
 func (r *Redactor) Restore(text string) string {
 	if len(r.Back) == 0 || text == "" {
 		return text
 	}
-	return rePlaceholder.ReplaceAllStringFunc(text, func(m string) string {
-		sub := rePlaceholder.FindStringSubmatch(m)
-		for i, prefix := range []string{"h", "e", "i", "m"} {
-			if sub[i+1] != "" {
-				if v, ok := r.Back[prefix+sub[i+1]]; ok {
-					return v
-				}
-			}
-		}
-		return m
-	})
+	return rePlaceholder.ReplaceAllStringFunc(text, r.back)
 }
 
+func (r *Redactor) back(m string) string {
+	sub := rePlaceholder.FindStringSubmatch(m)
+	for i, prefix := range []string{"h", "e", "i", "m"} {
+		if sub[i+1] != "" {
+			if v, ok := r.Back[prefix+sub[i+1]]; ok {
+				return v
+			}
+		}
+	}
+	return m
+}
+
+// reLink is a link to anywhere: a URL with a scheme, or one starting with
+// www. Placeholders inside one are never restored in a reply, so a click
+// cannot carry real names or addresses to another site.
+var reLink = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*:)?//[^\s<>()\[\]"'` + "`" + `]*|\bwww\.[^\s<>()\[\]"'` + "`" + `]*`)
+
+// RestoreText restores a reply for the person to read: everywhere except
+// inside links, which keep their placeholders (the page shows them as
+// text, with a note).
+func (r *Redactor) RestoreText(text string) string {
+	if len(r.Back) == 0 || text == "" {
+		return text
+	}
+	var b strings.Builder
+	at := 0
+	for _, l := range reLink.FindAllStringIndex(text, -1) {
+		b.WriteString(r.Restore(text[at:l[0]]))
+		b.WriteString(text[l[0]:l[1]])
+		at = l[1]
+	}
+	b.WriteString(r.Restore(text[at:]))
+	return b.String()
+}
 // RestoreValue restores placeholders in every string of a tool's
 // arguments, so a tool acts on the real names.
 func (r *Redactor) RestoreValue(v any) any {
@@ -285,6 +367,59 @@ func (r *Redactor) RestoreValue(v any) any {
 		out := make([]any, len(x))
 		for i, vv := range x {
 			out[i] = r.RestoreValue(vv)
+		}
+		return out
+	}
+	return v
+}
+
+// MaskValue masks a tool's result field by field: each string is masked
+// as decoded (so quotes and escapes of the JSON around it change nothing),
+// field names too, and a field whose name says it holds a secret
+// (password, dbPassword, AWS_SECRET_ACCESS_KEY, token) is masked whole.
+// It returns the result as indented JSON.
+func (r *Redactor) MaskValue(v any) string {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	if !r.Active() {
+		out, _ := json.MarshalIndent(json.RawMessage(raw), "", " ")
+		return string(out)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var x any
+	if dec.Decode(&x) != nil {
+		return r.Mask(string(raw))
+	}
+	out, _ := json.MarshalIndent(r.maskWalk(x, ""), "", " ")
+	return string(out)
+}
+
+func (r *Redactor) maskWalk(v any, key string) any {
+	secret := r.rules.Secrets && key != "" && reSecretName.MatchString(key)
+	switch x := v.(type) {
+	case string:
+		if secret && strings.TrimSpace(x) != "" && !maskedAlready(x) {
+			return r.placeholder(kindSecret, x)
+		}
+		return r.Mask(x)
+	case json.Number:
+		if secret {
+			return r.placeholder(kindSecret, x.String())
+		}
+		return x
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, vv := range x {
+			out[r.Mask(k)] = r.maskWalk(vv, k)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, vv := range x {
+			out[i] = r.maskWalk(vv, key)
 		}
 		return out
 	}
@@ -333,40 +468,52 @@ func mayBePlaceholder(tail string) bool {
 	return false
 }
 
-// Restorer restores a streamed reply: a placeholder split between two
-// pieces of the stream is held back until it is whole.
+// Restorer restores a streamed reply: the last word of each piece is held
+// back until the next space, so a placeholder split between pieces is
+// whole when restored, and a link is whole when told apart from the text
+// around it. A run of more than maxHeld bytes without a space goes out,
+// holding back only an ending that could still become a placeholder.
 type Restorer struct {
 	r    *Redactor
 	held string
 }
 
+const maxHeld = 2048
+
 // Write takes the next piece of the stream and returns what may be shown.
 func (s *Restorer) Write(piece string) string {
 	text := s.held + piece
-	s.held = ""
-	cut := strings.LastIndexAny(text, " \t\r\n\"'()<>,;!?`*|")
-	tail := text[cut+1:]
-	if tail != "" && len(tail) <= 48 && mayBePlaceholder(tail) {
-		s.held = tail
-		text = text[:cut+1]
+	hold := strings.LastIndexAny(text, " \t\r\n") + 1
+	if len(text)-hold > maxHeld {
+		hold = len(text)
+		for i := max(0, len(text)-48); i < len(text); i++ {
+			if mayBePlaceholder(text[i:]) {
+				hold = i
+				break
+			}
+		}
 	}
-	return s.r.Restore(text)
+	s.held = text[hold:]
+	return s.r.RestoreText(text[:hold])
 }
 
 // Flush returns whatever is held at the end of the stream.
 func (s *Restorer) Flush() string {
 	text := s.held
 	s.held = ""
-	return s.r.Restore(text)
+	return s.r.RestoreText(text)
 }
-
 // NewRestorer restores a stream with r's placeholders.
 func (r *Redactor) NewRestorer() *Restorer { return &Restorer{r: r} }
 
 // MaskThenCut masks text whole and only then cuts it to at most max bytes
 // (on a rune boundary), so nothing sensitive can straddle the cut.
 func (r *Redactor) MaskThenCut(text string, max int) (string, bool) {
-	text = r.Mask(text)
+	return cutText(r.Mask(text), max)
+}
+
+// cutText cuts text to at most max bytes, on a rune boundary.
+func cutText(text string, max int) (string, bool) {
 	if len(text) <= max {
 		return text, false
 	}
@@ -378,6 +525,11 @@ func (r *Redactor) MaskThenCut(text string, max int) (string, bool) {
 }
 
 func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
+
+// maskedAlready says a value is one of this redactor's own placeholders.
+func maskedAlready(v string) bool {
+	return strings.HasPrefix(v, "[secret-") || strings.HasPrefix(v, "[token-") || strings.HasPrefix(v, "[masked")
+}
 
 func isWordByte(b byte) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'

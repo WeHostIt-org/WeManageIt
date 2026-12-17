@@ -629,7 +629,7 @@ func (t *turn) call(msgs []llm.Message, tools []llm.Tool) (llm.Response, error) 
 	show(restorer.Flush())
 	if !wrote && err == nil {
 		// An adapter that did not stream: show the reply whole.
-		show(t.red.Restore(resp.Message.TextOf()))
+		show(t.red.RestoreText(resp.Message.TextOf()))
 	}
 	micros := int64(0)
 	if t.priced {
@@ -699,9 +699,9 @@ func (t *turn) callTool(c llm.Part) llm.Part {
 	}
 	t.tools = append(t.tools, use)
 	t.out.send("tool", map[string]any{"name": tool.Name, "title": tool.Title, "state": use.Outcome})
-	raw, _ := json.MarshalIndent(out, "", " ")
-	// Redaction runs on the whole result, before it is cut to size.
-	text, cut := t.red.MaskThenCut(string(raw), maxToolText)
+	// Redaction runs on the whole result, field by field, before it is cut
+	// to size.
+	text, cut := cutText(t.red.MaskValue(out), maxToolText)
 	if cut {
 		text += "\n(The result was cut; ask for less, with filters or a smaller limit.)"
 	}

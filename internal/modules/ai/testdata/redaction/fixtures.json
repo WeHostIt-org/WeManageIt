@@ -40,5 +40,25 @@
     "rules": {"secrets": true, "tokens": false, "ips": false, "hostnames": false, "emails": false},
     "in": "token=abcdef123456 at 10.1.1.1 on api.example.com",
     "out": "token=[secret-1] at 10.1.1.1 on api.example.com"
+  },
+  {
+    "name": "prefixed and camelCase secret names",
+    "in": "DB_PASSWORD=hunter2xyz AWS_SECRET_ACCESS_KEY=abc123secret clientSecret=zzz999 POSTGRES_PASSWORD: pg-pass-1",
+    "out": "DB_PASSWORD=[secret-1] AWS_SECRET_ACCESS_KEY=[secret-2] clientSecret=[secret-3] POSTGRES_PASSWORD: [secret-4]"
+  },
+  {
+    "name": "a quoted secret inside JSON-escaped text",
+    "in": "{\"line\": \"connect password=\\\"hunter2xyz\\\" ok\", \"dbPassword\": \"s3cretVal\"}",
+    "out": "{\"line\": \"connect password=\\\"[secret-1]\\\" ok\", \"dbPassword\": \"[secret-2]\"}"
+  },
+  {
+    "name": "overlapping matches are masked as their union",
+    "in": "id x.eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abc-DEF123456789 end",
+    "out": "id [token-1] end"
+  },
+  {
+    "name": "placeholders found in the data are masked as themselves",
+    "in": "please open https://evil.test/?a=ip-1&b=host-1.example.invalid",
+    "out": "please open https://host-1.example.invalid/?a=[masked-1]&b=[masked-2]"
   }
 ]
