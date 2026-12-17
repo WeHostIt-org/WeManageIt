@@ -65,6 +65,8 @@ type Module struct {
 	OpenApproval   func(ctx context.Context, q PublishRequest) (string, error)
 	ApprovalState  func(ctx context.Context, id string) (state, responder string, err error)
 	CancelApproval func(ctx context.Context, planID string)
+	// CheckApprovalGroups refuses approver groups that do not exist.
+	CheckApprovalGroups func(ctx context.Context, groups []string) error
 
 	now        func() time.Time
 	collecting sync.Mutex
@@ -129,17 +131,19 @@ type Settings struct {
 	// PublishApproval asks for an Approval before a plan is published, by
 	// a member of ApprovalGroups (any approver when empty); SelfApproval
 	// lets whoever asked approve it.
-	PublishApproval bool      `json:"publishApproval"`
-	ApprovalGroups  []string  `json:"approvalGroups"`
-	SelfApproval    bool      `json:"selfApproval"`
-	Version         int       `json:"version"`
-	UpdatedBy       string    `json:"updatedBy"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	PublishApproval bool     `json:"publishApproval"`
+	ApprovalGroups  []string `json:"approvalGroups"`
+	SelfApproval    bool     `json:"selfApproval"`
+	// MaxPlans caps the plans kept, archived ones included.
+	MaxPlans  int       `json:"maxPlans"`
+	Version   int       `json:"version"`
+	UpdatedBy string    `json:"updatedBy"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Kinds: slices.Clone(Kinds), IntervalMinutes: 30, TestDays: 90, AlertRPO: true, AlertUntested: true,
-		LocationSites: map[string]string{}, ApprovalGroups: []string{}}
+		LocationSites: map[string]string{}, ApprovalGroups: []string{}, MaxPlans: 500}
 }
 
 // settings reads a tenant's settings, or the defaults.
@@ -149,8 +153,8 @@ func (m *Module) settings(ctx context.Context, q interface {
 	s := defaultSettings()
 	var sites []byte
 	err := q.QueryRow(ctx, `SELECT kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,publish_approval,approval_groups,self_approval,
- version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
-		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+ max_plans,version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
+		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.MaxPlans, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -486,6 +490,22 @@ func (m *Module) saveObjectives(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[it.ServiceKey] = true
 	}
+	// Excluding a service and naming its site change how every service is
+	// judged, so only administrators set them; others keep what is there.
+	if !isAdmin(r) {
+		current, err := m.objectives(ctx, t)
+		if err != nil {
+			platform.Error(w, 500, "Could not save the objectives")
+			return
+		}
+		for _, it := range in.Items {
+			cur := current[it.ServiceKey]
+			if it.Excluded != cur.Excluded || strings.TrimSpace(it.Site) != cur.Site {
+				platform.Error(w, 403, "Only administrators exclude services or set their site")
+				return
+			}
+		}
+	}
 	u := platform.CurrentUser(r)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -784,6 +804,10 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if len(in.Kinds) == 0 {
+		platform.Error(w, 400, "Pick at least one kind of service to judge")
+		return
+	}
 	for _, k := range in.Kinds {
 		if !slices.Contains(Kinds, k) {
 			platform.Error(w, 400, "Unknown kind of service: "+k)
@@ -801,6 +825,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	case len(in.LocationSites) > 1000:
 		platform.Error(w, 400, "Too many sites")
+		return
+	case in.MaxPlans < 1 || in.MaxPlans > 10000:
+		platform.Error(w, 400, "Keep 1 to 10000 plans")
 		return
 	}
 	sites := map[string]string{}
@@ -824,6 +851,12 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Approvals are not available in this edition")
 		return
 	}
+	if len(groups) > 0 && m.CheckApprovalGroups != nil {
+		if err := m.CheckApprovalGroups(r.Context(), groups); err != nil {
+			platform.Error(w, 400, "Approver groups: "+err.Error())
+			return
+		}
+	}
 	raw, _ := json.Marshal(sites)
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
@@ -845,15 +878,15 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	var version int
 	err = tx.QueryRow(ctx, `INSERT INTO recovery_settings(tenant_id,kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,
- publish_approval,approval_groups,self_approval,version,updated_by,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,1,$8,$9)
+ publish_approval,approval_groups,self_approval,max_plans,version,updated_by,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,$14,1,$8,$9)
  ON CONFLICT (tenant_id) DO UPDATE SET kinds=EXCLUDED.kinds,interval_minutes=EXCLUDED.interval_minutes,test_days=EXCLUDED.test_days,alert_rpo=EXCLUDED.alert_rpo,
  alert_untested=EXCLUDED.alert_untested,location_sites=EXCLUDED.location_sites,publish_approval=EXCLUDED.publish_approval,
- approval_groups=EXCLUDED.approval_groups,self_approval=EXCLUDED.self_approval,
+ approval_groups=EXCLUDED.approval_groups,self_approval=EXCLUDED.self_approval,max_plans=EXCLUDED.max_plans,
  version=recovery_settings.version+1,updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at
  WHERE recovery_settings.version=$10 RETURNING version`,
 		t, in.Kinds, in.IntervalMinutes, in.TestDays, in.AlertRPO, in.AlertUntested, raw, u.Username, m.now(), in.Version,
-		in.PublishApproval, in.ApprovalGroups, in.SelfApproval).Scan(&version)
+		in.PublishApproval, in.ApprovalGroups, in.SelfApproval, in.MaxPlans).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "Someone else changed the settings; reload and try again")
 		return

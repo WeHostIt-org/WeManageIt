@@ -182,6 +182,9 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 		return a.State, a.Responder, err
 	}
 	m.CancelApproval = func(ctx context.Context, planID string) { ap.Close(ctx, "recovery", planID) }
+	m.CheckApprovalGroups = func(ctx context.Context, groups []string) error {
+		return ap.Check(ctx, workspaces.DefaultID, groups, 0)
+	}
 	// Publishing a plan: whoever answers needs the Recovery approval right
 	// (or is an administrator) and must see the whole plan; the author may
 	// not answer unless the settings allow it.

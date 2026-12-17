@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -42,30 +41,27 @@ func (v *Validation) add(level, stage, step, format string, args ...any) {
 }
 
 // policyCopies says whether a backup policy has a copy and restore
-// evidence, from the facts, for one service or any.
+// evidence for one service, from the facts. Without the service (none
+// named, or not in the facts) nothing is known: a copy of the policy for
+// another service says nothing about this one.
 func policyCopies(services map[string]ServiceFacts, policy, service string) (known, copied, tested bool) {
-	check := func(s ServiceFacts) {
-		for _, p := range s.Parts {
-			for _, st := range p.Streams {
-				if st.PermKind != "backup-policy" || st.PermID != policy {
-					continue
-				}
-				known = true
-				if len(st.Copies) > 0 {
-					copied = true
-				}
-				if st.Evidence != "" || st.LastVerified != nil {
-					tested = true
-				}
-			}
-		}
-	}
-	if s, ok := services[service]; ok && service != "" {
-		check(s)
+	s, ok := services[service]
+	if service == "" || !ok {
 		return
 	}
-	for _, s := range services {
-		check(s)
+	for _, p := range s.Parts {
+		for _, st := range p.Streams {
+			if st.PermKind != "backup-policy" || st.PermID != policy {
+				continue
+			}
+			known = true
+			if len(st.Copies) > 0 {
+				copied = true
+			}
+			if st.Evidence != "" || st.LastVerified != nil {
+				tested = true
+			}
+		}
 	}
 	return
 }
@@ -75,6 +71,12 @@ func policyCopies(services map[string]ServiceFacts, policy, service string) (kno
 // values in the environment, and the service map's order is kept. It runs
 // nothing and costs one pass over the steps.
 func dryRun(d Definition, env string, pc planContext) Validation {
+	return check(d, env, pc, true)
+}
+
+// check is the dry run; suggest adds the service map's order, which does
+// not depend on the environment and gives only warnings.
+func check(d Definition, env string, pc planContext, suggest bool) Validation {
 	v := Validation{Environment: env, Issues: []Issue{}}
 	values, err := d.values(env)
 	if err != nil {
@@ -115,7 +117,12 @@ func dryRun(d Definition, env string, pc planContext) Validation {
 			}
 			if s.Type == StepRestore && pc.fresh {
 				known, copied, tested := policyCopies(services, s.Backup, s.Service)
+				_, serviceKnown := services[s.Service]
 				switch {
+				case s.Service == "":
+					v.add("warning", st.ID, s.ID, "The step names no service, so whether its backup has a copy is unknown")
+				case !serviceKnown:
+					v.add("warning", st.ID, s.ID, "The service is not in the coverage facts, so whether its backup has a copy is unknown")
 				case !known:
 					v.add("warning", st.ID, s.ID, "WeManageIt does not know this backup policy to protect the service")
 				case !copied:
@@ -142,9 +149,10 @@ func dryRun(d Definition, env string, pc planContext) Validation {
 	if v.Steps == 0 {
 		v.add("error", "", "", "The plan has no steps")
 	}
-	visible := visibleServices(pc)
-	for _, sg := range Suggest(d, visible) {
-		v.add("warning", "", sg.Step, "%s, but this step does not wait for it", sg.Reason)
+	if suggest {
+		for _, sg := range Suggest(d, visibleServices(pc)) {
+			v.add("warning", "", sg.Step, "%s, but this step does not wait for it", sg.Reason)
+		}
 	}
 	return v
 }
@@ -182,9 +190,9 @@ func (m *Module) validatePlan(w http.ResponseWriter, r *http.Request) {
 
 // errorsIn counts the errors of a dry run in every environment.
 func errorsIn(d Definition, pc planContext) int {
-	n := dryRun(d, "", pc).Errors
+	n := check(d, "", pc, false).Errors
 	for _, e := range d.Environments {
-		n += dryRun(d, e.Name, pc).Errors
+		n += check(d, e.Name, pc, false).Errors
 	}
 	return n
 }
@@ -232,31 +240,47 @@ func (m *Module) publishPlan(w http.ResponseWriter, r *http.Request) {
 	case p.Pending != nil:
 		platform.Error(w, 409, "A publish of this plan is waiting for approval")
 		return
-	case p.published != nil && reflect.DeepEqual(*p.published, p.Draft):
+	case !p.Changed:
 		platform.Error(w, 400, fmt.Sprintf("Nothing changed since version %d", p.PublishedVersion))
+		return
+	}
+	// Whoever publishes must be able to use everything the plan refers to,
+	// not only what they changed.
+	if err := pc.rs.mayUseAll(p.Draft); err != nil {
+		platform.Error(w, 403, "Publishing needs the right to use everything the plan refers to. "+err.Error())
 		return
 	}
 	if n := errorsIn(p.Draft, pc); n > 0 {
 		platform.Error(w, 400, fmt.Sprintf("The dry run finds %d problems; fix them before publishing", n))
 		return
 	}
-	raw, _ := json.Marshal(p.Draft)
+	raw, hash, err := encodeDefinition(p.Draft)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if s.PublishApproval {
 		if m.OpenApproval == nil {
 			platform.Error(w, 503, "Approvals are not available, and the settings ask for one to publish")
 			return
 		}
 		next := p.PublishedVersion + 1
-		approval, err := m.OpenApproval(ctx, PublishRequest{PlanID: p.ID, Key: fmt.Sprintf("publish-%d-%d", next, p.Version),
-			Title:       "Publish a Recovery plan",
-			Description: fmt.Sprintf("Version %d of a Recovery plan waits for approval. Open Recovery Plans to review the change: #Recovery%%20plans?plan=%s", next, p.ID),
-			Groups:      s.ApprovalGroups, DisallowSelf: !s.SelfApproval, StartedBy: pc.u})
+		approval, err := m.OpenApproval(ctx, PublishRequest{PlanID: p.ID, Key: fmt.Sprintf("publish-%d-%d-%s", next, p.Version, hash[:16]),
+			Title: "Publish a Recovery plan",
+			Description: fmt.Sprintf("Version %d of a Recovery plan waits for approval (definition %s). Open Recovery Plans to review the change: #Recovery%%20plans?plan=%s",
+				next, hash[:16], p.ID),
+			Groups: s.ApprovalGroups, DisallowSelf: !s.SelfApproval, StartedBy: pc.u})
 		if err != nil {
 			platform.Error(w, 400, "Could not ask for approval: "+err.Error())
 			return
 		}
-		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=$3,pending_note=$4,pending_by=$5,pending_by_id=$6,pending_approval=$7,version=version+1,
- updated_by=$5,updated_at=$8 WHERE tenant_id=$1 AND id::text=$2`, pc.t, p.ID, raw, in.ChangeNote, pc.u.Username, pc.u.ID, approval, m.now()); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=$3,pending_note=$4,pending_by=$5,pending_by_id=$6,pending_approval=$7,pending_hash=$9,
+ version=version+1,updated_by=$5,updated_at=$8 WHERE tenant_id=$1 AND id::text=$2`, pc.t, p.ID, raw, in.ChangeNote, pc.u.Username, pc.u.ID, approval, m.now(), hash); err != nil {
+			m.cancelApproval(ctx, p.ID)
+			platform.Error(w, 500, "Could not publish the plan")
+			return
+		}
+		if err := refreshMeta(ctx, tx, pc.t, p.ID); err != nil {
 			m.cancelApproval(ctx, p.ID)
 			platform.Error(w, 500, "Could not publish the plan")
 			return
@@ -284,6 +308,10 @@ func (m *Module) publishPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET published_version=$3,version=version+1,updated_by=$4,updated_at=$5 WHERE tenant_id=$1 AND id::text=$2`,
 		pc.t, p.ID, next, pc.u.Username, m.now()); err != nil {
+		platform.Error(w, 500, "Could not publish the plan")
+		return
+	}
+	if err := refreshMeta(ctx, tx, pc.t, p.ID); err != nil {
 		platform.Error(w, 500, "Could not publish the plan")
 		return
 	}
@@ -330,8 +358,12 @@ func (m *Module) withdrawPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Nothing is waiting for approval")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,version=version+1,
+	if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,pending_hash='',version=version+1,
  updated_by=$3,updated_at=$4 WHERE tenant_id=$1 AND id::text=$2`, pc.t, p.ID, pc.u.Username, m.now()); err != nil {
+		platform.Error(w, 500, "Could not withdraw the publish")
+		return
+	}
+	if err := refreshMeta(ctx, tx, pc.t, p.ID); err != nil {
 		platform.Error(w, 500, "Could not withdraw the publish")
 		return
 	}
@@ -363,8 +395,8 @@ func (m *Module) PermitApproval(ctx context.Context, planID string, u platform.U
 	if err != nil {
 		return false, "Could not check the Recovery settings"
 	}
-	if !s.SelfApproval && u.ID == p.pendingByID {
-		return false, "You asked to publish this plan; someone else must approve it"
+	if !s.SelfApproval && u.ID != "" && (u.ID == p.pendingByID || u.ID == p.draftByID) {
+		return false, "You asked to publish this plan or last changed it; someone else must approve it"
 	}
 	if d, ok := platform.DelegationFrom(ctx); ok {
 		u.Role = d.Role
@@ -376,12 +408,25 @@ func (m *Module) PermitApproval(ctx context.Context, planID string, u platform.U
 	if m.Viewer != nil {
 		see = m.Viewer(ctx, u)
 	}
-	f, _, err := m.loadFacts(ctx, t)
+	f, collected, err := m.loadFacts(ctx, t)
 	if err != nil {
 		return false, "Could not check the plan"
 	}
-	if !m.resolverFor(ctx, u, see, f).visible(p.Pending.Definition) {
+	rs := m.resolverFor(ctx, u, see, f)
+	if !rs.visiblePlan(p) || !rs.visible(p.Pending.Definition) {
 		return false, "This plan refers to things you cannot see"
+	}
+	// What the plan refers to must still be there, and the dry run must
+	// still pass now, as the approver sees it.
+	for _, ref := range p.Pending.Definition.refs() {
+		if !rs.state(ref).Found {
+			return false, "Something this plan refers to no longer exists"
+		}
+	}
+	fresh := collected && m.now().Sub(f.CollectedAt) <= s.rules().StaleAfter
+	pc := planContext{t: t, u: u, see: see, facts: f, fresh: fresh, rs: rs}
+	if n := errorsIn(p.Pending.Definition, pc); n > 0 {
+		return false, fmt.Sprintf("The dry run now finds %d problems in the waiting version", n)
 	}
 	return true, ""
 }
@@ -402,24 +447,32 @@ func (m *Module) Resolved(ctx context.Context, planID, approvalID, state, respon
 		return
 	}
 	entry := platform.AuditEntry{Actor: responder, Resource: "recovery-plan:" + p.ID, Outcome: "success"}
+	raw, _ := json.Marshal(p.Pending.Definition)
+	// What is published is exactly what was asked for: a waiting
+	// definition that no longer matches its hash is dropped, not published.
+	if state == "approved" && hashOf(raw) != p.pendingHash {
+		state = "changed"
+	}
 	if state == "approved" {
 		next := p.PublishedVersion + 1
-		raw, _ := json.Marshal(p.Pending.Definition)
 		if _, err := tx.Exec(ctx, `INSERT INTO recovery_plan_versions(tenant_id,plan_id,version,definition,change_note,published_by,approved_by,published_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t, p.ID, next, raw, p.Pending.Note, p.Pending.By, responder, m.now()); err != nil {
 			return
 		}
-		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET published_version=$3,pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,
+		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET published_version=$3,pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,pending_hash='',
  version=version+1,updated_at=$4 WHERE tenant_id=$1 AND id::text=$2`, t, p.ID, next, m.now()); err != nil {
 			return
 		}
 		entry.Action, entry.Details = "recovery.plan.publish", map[string]any{"name": p.Name, "version": next, "approvedBy": responder}
 	} else {
-		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,
+		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,pending_hash='',
  version=version+1,updated_at=$3 WHERE tenant_id=$1 AND id::text=$2`, t, p.ID, m.now()); err != nil {
 			return
 		}
 		entry.Action, entry.Details = "recovery.plan.publish.end", map[string]any{"name": p.Name, "state": state}
+	}
+	if err := refreshMeta(ctx, tx, t, p.ID); err != nil {
+		return
 	}
 	if err := platform.WriteAudit(ctx, tx, entry); err != nil {
 		return

@@ -2,11 +2,13 @@ package recovery
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -147,41 +149,109 @@ func (rs *resolver) state(ref Ref) refState {
 
 // visible reports whether the person may see everything a definition
 // refers to. A plan that refers to anything they may not see is not shown
-// to them at all, so its titles cannot name what is hidden. What no longer
-// exists hides nothing.
-func (rs *resolver) visible(d Definition) bool {
+// to them at all, so its titles cannot name what is hidden.
+func (rs *resolver) visible(d Definition) bool { return rs.visibleRefs(d.refs()) }
+
+// visibleRefs decides on stored references. A service that cannot be found
+// (it left the facts: another kind in scope, a Server gone) hides the plan
+// from everyone but administrators, since who may see it is no longer
+// known. Another item that no longer exists hides nothing: it names
+// nothing the person may not see.
+func (rs *resolver) visibleRefs(refs []Ref) bool {
 	if rs.see.Admin {
 		return true
 	}
-	for _, ref := range d.refs() {
-		if st := rs.state(ref); st.Found && st.Level < 1 {
+	for _, ref := range refs {
+		st := rs.state(ref)
+		if st.Found && st.Level < 1 || !st.Found && ref.Kind == "service" {
 			return false
 		}
 	}
 	return true
 }
 
+// visiblePlan is visibleRefs on what the plan stores.
+func (rs *resolver) visiblePlan(p Plan) bool { return rs.visibleRefs(p.refs) }
+
 // mayUse checks the references of every step the person added or changed:
-// each must exist and be theirs to use. An unchanged step keeps what it
-// refers to, so moving a reference into another step, importing or copying
-// a plan never gains a right. The error reads the same whether something
-// is missing or hidden.
+// each must exist and be theirs to use. A step counts as changed when it
+// differs, when its stage or its place in the stage changes, or when a
+// value it uses changes (a variable's default or an environment's
+// override, an environment added or removed). An unchanged step keeps
+// what it refers to, so moving a reference into another step, importing or
+// copying a plan never gains a right. The error reads the same whether
+// something is missing or hidden.
 func (rs *resolver) mayUse(before, after Definition) error {
-	old := map[string]Step{}
+	old := map[string]string{}
 	for _, p := range before.steps() {
-		old[p.Step.ID] = p.Step
+		old[p.Step.ID] = stepContext(before, p)
 	}
 	for _, p := range after.steps() {
-		if o, ok := old[p.Step.ID]; ok && reflect.DeepEqual(o, p.Step) {
+		if o, ok := old[p.Step.ID]; ok && o == stepContext(after, p) {
 			continue
 		}
-		for _, ref := range refsOf(p.Step) {
-			if st := rs.state(ref); !st.Found || st.Level < useLevel(ref.Kind) {
-				return planErr("Step %s: %s not found", p.Step.Title, refLabels[ref.Kind])
-			}
+		if err := rs.mayUseStep(p.Step); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// mayUseAll checks every step, for publishing: whoever publishes must be
+// able to use everything the plan refers to.
+func (rs *resolver) mayUseAll(d Definition) error {
+	for _, p := range d.steps() {
+		if err := rs.mayUseStep(p.Step); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (rs *resolver) mayUseStep(s Step) error {
+	for _, ref := range refsOf(s) {
+		if st := rs.state(ref); !st.Found || st.Level < useLevel(ref.Kind) {
+			return planErr("Step %s: %s not found", s.Title, refLabels[ref.Kind])
+		}
+	}
+	return nil
+}
+
+// stepContext is everything that decides what a step does: the step, its
+// stage and place, and the values of the variables it uses in every
+// environment.
+func stepContext(d Definition, p placed) string {
+	stage := d.Stages[p.Stage]
+	ctx := struct {
+		Step   Step
+		Stage  string
+		At     [2]int
+		Values map[string]map[string]string
+	}{p.Step, stage.ID, [2]int{p.Stage, p.Index}, map[string]map[string]string{}}
+	used := variablesUsed(p.Step)
+	envs := append([]string{""}, envNames(d)...)
+	for _, env := range envs {
+		values, _ := d.values(env)
+		m := map[string]string{}
+		for _, name := range used {
+			if v, ok := values[strings.ToLower(name)]; ok {
+				m[strings.ToLower(name)] = v
+			} else {
+				m[strings.ToLower(name)] = "\x00unset"
+			}
+		}
+		ctx.Values[strings.ToLower(env)] = m
+	}
+	raw, _ := json.Marshal(ctx)
+	return string(raw)
+}
+
+func envNames(d Definition) []string {
+	out := make([]string, 0, len(d.Environments))
+	for _, e := range d.Environments {
+		out = append(out, e.Name)
+	}
+	return out
 }
 
 // RefView is what a page shows about one reference.
@@ -230,9 +300,15 @@ type Plan struct {
 	Changed          bool               `json:"changed"`
 	CanEdit          bool               `json:"canEdit"`
 	// CanManage says the person may archive and restore it.
-	CanManage   bool `json:"canManage"`
-	pendingByID string
-	published   *Definition
+	CanManage bool `json:"canManage"`
+	// CanApprove says the person may answer the waiting publish.
+	CanApprove    bool `json:"canApprove"`
+	pendingByID   string
+	pendingHash   string
+	draftHash     string
+	draftByID     string
+	publishedHash string
+	refs          []Ref
 }
 
 // PlanSummary is a plan in the list.
@@ -253,38 +329,123 @@ type PlanSummary struct {
 
 const planColumns = `p.id::text,p.name,p.description,p.draft,p.published_version,p.pending_definition,p.pending_note,p.pending_by,p.pending_by_id,
  COALESCE(p.pending_approval::text,''),p.archived_at,p.archived_by,p.version,p.created_by,p.created_at,p.updated_by,p.updated_at,
- (SELECT v.definition FROM recovery_plan_versions v WHERE v.tenant_id=p.tenant_id AND v.plan_id=p.id AND v.version=p.published_version)`
+ p.pending_hash,p.draft_hash,p.draft_by_id,p.published_hash,p.refs`
+
+// maxDefinitionBytes caps one stored definition.
+const maxDefinitionBytes = 512 << 10
+
+// decodeDefinition reads a stored definition. Definitions are checked
+// (normalize, the secret scan) when written, so reading only decodes.
+func decodeDefinition(raw []byte) (Definition, error) {
+	var d Definition
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return d, err
+	}
+	d.fill()
+	return d, nil
+}
+
+// encodeDefinition writes a checked definition, refusing one over the cap,
+// with its hash.
+func encodeDefinition(d Definition) ([]byte, string, error) {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(raw) > maxDefinitionBytes {
+		return nil, "", planErr("A plan is up to %d KiB; this one is %d KiB", maxDefinitionBytes>>10, len(raw)>>10)
+	}
+	return raw, hashOf(raw), nil
+}
+
+// hashOf is the hash of an encoded definition.
+func hashOf(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// refKeys and refsFrom write references as "kind:id" and read them back.
+func refKeys(defs ...Definition) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, d := range defs {
+		for _, r := range d.refs() {
+			if !seen[r.key()] {
+				seen[r.key()] = true
+				out = append(out, r.key())
+			}
+		}
+	}
+	return out
+}
+
+func refsFrom(keys []string) []Ref {
+	out := make([]Ref, 0, len(keys))
+	for _, k := range keys {
+		if kind, id, ok := strings.Cut(k, ":"); ok {
+			out = append(out, Ref{kind, id})
+		}
+	}
+	return out
+}
 
 func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
-	var draft, pending, published []byte
+	var draft, pending []byte
 	var approval, note, by string
+	var refs []string
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &draft, &p.PublishedVersion, &pending, &note, &by, &p.pendingByID, &approval,
-		&p.ArchivedAt, &p.ArchivedBy, &p.Version, &p.CreatedBy, &p.CreatedAt, &p.UpdatedBy, &p.UpdatedAt, &published)
+		&p.ArchivedAt, &p.ArchivedBy, &p.Version, &p.CreatedBy, &p.CreatedAt, &p.UpdatedBy, &p.UpdatedAt,
+		&p.pendingHash, &p.draftHash, &p.draftByID, &p.publishedHash, &refs)
 	if err != nil {
 		return p, err
 	}
-	if err := json.Unmarshal(draft, &p.Draft); err != nil {
+	if p.Draft, err = decodeDefinition(draft); err != nil {
 		return p, err
 	}
-	_ = normalize(&p.Draft)
 	if approval != "" && pending != nil {
 		p.Pending = &Pending{ApprovalID: approval, Note: note, By: by}
-		if err := json.Unmarshal(pending, &p.Pending.Definition); err != nil {
+		if p.Pending.Definition, err = decodeDefinition(pending); err != nil {
 			return p, err
 		}
-		_ = normalize(&p.Pending.Definition)
 	}
-	if published != nil {
-		var d Definition
-		if err := json.Unmarshal(published, &d); err == nil {
-			_ = normalize(&d)
-			p.published = &d
-		}
-	}
+	p.refs = refsFrom(refs)
 	p.Archived = p.ArchivedAt != nil
-	p.Changed = p.published == nil || !reflect.DeepEqual(*p.published, p.Draft)
+	p.Changed = p.PublishedVersion == 0 || p.publishedHash != p.draftHash
 	return p, nil
+}
+
+// refreshMeta keeps a plan's hashes, references and counts after a write
+// in tx: the references of the draft, the waiting definition and the
+// published version.
+func refreshMeta(ctx context.Context, tx pgx.Tx, t int64, id string) error {
+	p, err := loadPlan(ctx, tx, t, id, false)
+	if err != nil {
+		return err
+	}
+	defs := []Definition{p.Draft}
+	if p.Pending != nil {
+		defs = append(defs, p.Pending.Definition)
+	}
+	published := ""
+	if p.PublishedVersion > 0 {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT definition FROM recovery_plan_versions WHERE tenant_id=$1 AND plan_id::text=$2 AND version=$3`,
+			t, id, p.PublishedVersion).Scan(&raw); err != nil {
+			return err
+		}
+		d, err := decodeDefinition(raw)
+		if err != nil {
+			return err
+		}
+		defs = append(defs, d)
+		enc, _ := json.Marshal(d)
+		published = hashOf(enc)
+	}
+	enc, _ := json.Marshal(p.Draft)
+	_, err = tx.Exec(ctx, `UPDATE recovery_plans SET draft_hash=$3,published_hash=$4,refs=$5,stages=$6,steps=$7 WHERE tenant_id=$1 AND id::text=$2`,
+		t, id, hashOf(enc), published, refKeys(defs...), len(p.Draft.Stages), len(p.Draft.steps()))
+	return err
 }
 
 // loadPlan reads a plan of the tenant; FOR UPDATE inside a transaction.
@@ -337,7 +498,31 @@ func (m *Module) shown(r *http.Request, pc planContext, p *Plan) {
 	}
 	p.Refs = pc.rs.views(defs...)
 	p.CanManage = m.may(r, RightManage)
-	p.CanEdit = !p.Archived && p.CanManage
+	p.CanEdit = !p.Archived && p.CanManage && p.Pending == nil
+	if p.Pending != nil {
+		p.CanApprove, _ = m.PermitApproval(tenant.With(r.Context(), tenant.ID(pc.t)), p.ID, realUser(r))
+	}
+}
+
+// settleWaiting settles the plans of a tenant that wait for an Approval,
+// before a list: few wait at a time.
+func (m *Module) settleWaiting(ctx context.Context, t int64) {
+	if m.ApprovalState == nil {
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_plans WHERE tenant_id=$1 AND pending_approval IS NOT NULL LIMIT 100`, t)
+	if err != nil {
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		if p, err := loadPlan(ctx, m.DB, t, id, false); err == nil {
+			m.settle(ctx, t, &p)
+		}
+	}
 }
 
 // settle applies an Approval answered or expired while nobody was told
@@ -366,41 +551,77 @@ func (m *Module) listPlans(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the plans")
 		return
 	}
-	archived := r.URL.Query().Get("archived") == "true"
-	ctx := r.Context()
-	rows, err := m.DB.Query(ctx, `SELECT `+planColumns+` FROM recovery_plans p WHERE p.tenant_id=$1 AND (p.archived_at IS NOT NULL)=$2 ORDER BY lower(p.name),p.id LIMIT 1000`,
-		pc.t, archived)
-	if err != nil {
-		platform.Error(w, 500, "Could not load the plans")
-		return
+	q := r.URL.Query()
+	archived := q.Get("archived") == "true"
+	limit := 100
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n >= 1 && n <= 500 {
+		limit = n
 	}
-	plans := []Plan{}
-	for rows.Next() {
-		p, err := scanPlan(rows)
+	afterName, afterID := "", ""
+	if c := q.Get("after"); c != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(c)
+		name, id, ok := strings.Cut(string(raw), "\x00")
+		if err != nil || !ok {
+			platform.Error(w, 400, "The page cursor is not valid")
+			return
+		}
+		afterName, afterID = name, id
+	}
+	ctx := r.Context()
+	// Pages read only the stored summary and references, never the
+	// definitions, and skip what the person may not see; a page of plans
+	// the person may see is filled from batches in name order.
+	m.settleWaiting(ctx, pc.t)
+	out := []PlanSummary{}
+	next := ""
+	more := false
+	for len(out) < limit {
+		rows, err := m.DB.Query(ctx, `SELECT p.id::text,p.name,p.description,p.published_version,COALESCE(p.pending_approval::text,''),p.draft_hash,p.published_hash,
+ p.archived_at IS NOT NULL,p.stages,p.steps,p.version,p.updated_by,p.updated_at,p.refs
+ FROM recovery_plans p WHERE p.tenant_id=$1 AND (p.archived_at IS NOT NULL)=$2 AND (lower(p.name),p.id::text)>(lower($3),$4)
+ ORDER BY lower(p.name),p.id::text LIMIT 200`, pc.t, archived, afterName, afterID)
 		if err != nil {
-			rows.Close()
 			platform.Error(w, 500, "Could not load the plans")
 			return
 		}
-		plans = append(plans, p)
+		batch := 0
+		for rows.Next() {
+			batch++
+			var s PlanSummary
+			var approval, draftHash, publishedHash string
+			var refs []string
+			if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.PublishedVersion, &approval, &draftHash, &publishedHash, &s.Archived,
+				&s.Stages, &s.Steps, &s.Version, &s.UpdatedBy, &s.UpdatedAt, &refs); err != nil {
+				rows.Close()
+				platform.Error(w, 500, "Could not load the plans")
+				return
+			}
+			afterName, afterID = s.Name, s.ID
+			if len(out) >= limit {
+				more = true
+				continue
+			}
+			if !pc.rs.visibleRefs(refsFrom(refs)) {
+				continue
+			}
+			s.Pending = approval != ""
+			s.Changed = s.PublishedVersion == 0 || draftHash != publishedHash
+			out = append(out, s)
+			next = base64.RawURLEncoding.EncodeToString([]byte(s.Name + "\x00" + s.ID))
+		}
+		rows.Close()
+		if len(out) >= limit {
+			if !more && batch < 200 {
+				next = ""
+			}
+			break
+		}
+		if batch < 200 {
+			next = ""
+			break
+		}
 	}
-	rows.Close()
-	out := []PlanSummary{}
-	for _, p := range plans {
-		if p.Pending != nil {
-			m.settle(ctx, pc.t, &p)
-		}
-		if !pc.rs.visible(p.Draft) {
-			continue
-		}
-		steps := 0
-		for _, st := range p.Draft.Stages {
-			steps += len(st.Steps)
-		}
-		out = append(out, PlanSummary{ID: p.ID, Name: p.Name, Description: p.Description, PublishedVersion: p.PublishedVersion, Pending: p.Pending != nil,
-			Changed: p.Changed, Archived: p.Archived, Stages: len(p.Draft.Stages), Steps: steps, Version: p.Version, UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt})
-	}
-	platform.JSON(w, 200, map[string]any{"plans": out, "canManage": m.may(r, RightManage)})
+	platform.JSON(w, 200, map[string]any{"plans": out, "next": next, "canManage": m.may(r, RightManage)})
 }
 
 // readPlan loads a plan the person may see, or answers not found.
@@ -415,7 +636,7 @@ func (m *Module) readPlan(w http.ResponseWriter, r *http.Request, pc planContext
 		return p, false
 	}
 	m.settle(r.Context(), pc.t, &p)
-	if !pc.rs.visible(p.Draft) || (p.Pending != nil && !pc.rs.visible(p.Pending.Definition)) {
+	if !pc.rs.visiblePlan(p) {
 		platform.Error(w, 404, planNotFound)
 		return p, false
 	}
@@ -525,17 +746,45 @@ func (m *Module) insertPlan(w http.ResponseWriter, r *http.Request, pc planConte
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	raw, _ := json.Marshal(d)
+	raw, _, err := encodeDefinition(d)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	ctx := r.Context()
 	id := platform.ID()
+	s, err := m.settings(ctx, m.DB, pc.t)
+	if err != nil {
+		platform.Error(w, 500, "Could not create the plan")
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not create the plan")
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO recovery_plans(id,tenant_id,name,description,draft,created_by,updated_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$7)`,
-		id, pc.t, name, description, raw, pc.u.Username, m.now()); err != nil {
+	// The cap counts archived plans too, since none is ever deleted; one
+	// lock per tenant keeps two creates from passing it together.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('recovery_plans:'||$1::bigint,0))`, pc.t); err != nil {
+		platform.Error(w, 500, "Could not create the plan")
+		return
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_plans WHERE tenant_id=$1`, pc.t).Scan(&count); err != nil {
+		platform.Error(w, 500, "Could not create the plan")
+		return
+	}
+	if count >= s.MaxPlans {
+		platform.Error(w, 400, fmt.Sprintf("Recovery keeps at most %d plans; an administrator can raise the limit in Recovery settings", s.MaxPlans))
+		return
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO recovery_plans(id,tenant_id,name,description,draft,draft_by_id,created_by,updated_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$8,$6,$6,$7,$7)`,
+		id, pc.t, name, description, raw, pc.u.Username, m.now(), pc.u.ID); err != nil {
+		platform.Error(w, 500, "Could not create the plan")
+		return
+	}
+	if err := refreshMeta(ctx, tx, pc.t, id); err != nil {
 		platform.Error(w, 500, "Could not create the plan")
 		return
 	}
@@ -589,7 +838,7 @@ func (m *Module) lockPlan(w http.ResponseWriter, r *http.Request, pc planContext
 		return fail(404, planNotFound)
 	case err != nil:
 		return fail(500, "Could not change the plan")
-	case !pc.rs.visible(p.Draft) || (p.Pending != nil && !pc.rs.visible(p.Pending.Definition)):
+	case !pc.rs.visiblePlan(p):
 		return fail(404, planNotFound)
 	case p.Version != version:
 		return fail(409, "Someone else changed the plan; reload and try again")
@@ -628,13 +877,27 @@ func (m *Module) updatePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	defer tx.Rollback(ctx)
+	// While a publish waits, the draft stays as it was asked for, so the
+	// approver reviews what will be published.
+	if p.Pending != nil {
+		platform.Error(w, 409, "A publish of this plan waits for approval; withdraw it to change the draft")
+		return
+	}
 	if err := pc.rs.mayUse(p.Draft, in.Definition); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	raw, _ := json.Marshal(in.Definition)
-	if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET name=$3,description=$4,draft=$5,version=version+1,updated_by=$6,updated_at=$7 WHERE tenant_id=$1 AND id::text=$2`,
-		pc.t, p.ID, in.Name, in.Description, raw, pc.u.Username, m.now()); err != nil {
+	raw, _, err := encodeDefinition(in.Definition)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET name=$3,description=$4,draft=$5,draft_by_id=$8,version=version+1,updated_by=$6,updated_at=$7 WHERE tenant_id=$1 AND id::text=$2`,
+		pc.t, p.ID, in.Name, in.Description, raw, pc.u.Username, m.now(), pc.u.ID); err != nil {
+		platform.Error(w, 500, "Could not change the plan")
+		return
+	}
+	if err := refreshMeta(ctx, tx, pc.t, p.ID); err != nil {
 		platform.Error(w, 500, "Could not change the plan")
 		return
 	}
@@ -696,10 +959,14 @@ func (m *Module) setArchived(w http.ResponseWriter, r *http.Request, archive boo
 	sql := `UPDATE recovery_plans SET archived_at=NULL,archived_by='',version=version+1,updated_by=$3,updated_at=$4 WHERE tenant_id=$1 AND id::text=$2`
 	if archive {
 		action = "recovery.plan.archive"
-		sql = `UPDATE recovery_plans SET archived_at=$4,archived_by=$3,pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,
+		sql = `UPDATE recovery_plans SET archived_at=$4,archived_by=$3,pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,pending_hash='',
  version=version+1,updated_by=$3,updated_at=$4 WHERE tenant_id=$1 AND id::text=$2`
 	}
 	if _, err := tx.Exec(ctx, sql, pc.t, p.ID, pc.u.Username, m.now()); err != nil {
+		platform.Error(w, 500, "Could not change the plan")
+		return
+	}
+	if err := refreshMeta(ctx, tx, pc.t, p.ID); err != nil {
 		platform.Error(w, 500, "Could not change the plan")
 		return
 	}
@@ -784,11 +1051,10 @@ func (m *Module) definitionOf(ctx context.Context, t int64, p Plan, which string
 	if err != nil {
 		return Definition{}, false, err
 	}
-	var d Definition
-	if err := json.Unmarshal(raw, &d); err != nil {
+	d, err := decodeDefinition(raw)
+	if err != nil {
 		return d, false, err
 	}
-	_ = normalize(&d)
 	return d, true, nil
 }
 
@@ -852,7 +1118,7 @@ func (m *Module) diffPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"changes": Diff(from, to)})
+	platform.JSON(w, 200, map[string]any{"changes": DiffValues(from, to)})
 }
 
 func (m *Module) exportPlan(w http.ResponseWriter, r *http.Request) {
@@ -970,7 +1236,9 @@ func fromRunbook(src RunbookSource, usable func(kind, id string) bool) (Definiti
 	d := Definition{Variables: []Variable{}, Environments: []Environment{}, Stages: []Stage{}}
 	masked := 0
 	mask := func(s string) string {
-		out, n := secretscan.MaskWith(s, func(m secretscan.Match, _ string) string { return "[masked " + secretscan.Label(m.Kind) + "]" })
+		// The redaction marker is what the secret scan skips, so the masked
+		// text passes the check that refuses secrets.
+		out, n := secretscan.MaskWith(s, func(m secretscan.Match, _ string) string { return "[redacted:" + m.Kind + "]" })
 		masked += n
 		return out
 	}

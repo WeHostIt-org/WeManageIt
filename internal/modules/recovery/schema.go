@@ -58,11 +58,14 @@ INSERT INTO module_migrations VALUES('recovery',1);`
 // deleted; plans are archived and restored, never deleted. A plan waiting
 // for an Approval keeps the definition it asked to publish. Names may
 // repeat: a unique name would tell someone that a plan they may not see
-// exists.
+// exists. The hashes, refs and counts are kept on every write, so a list
+// reads no definitions: refs are the references of the draft, the waiting
+// definition and the published one, which decide who may see the plan.
 const schemaV2 = `
 ALTER TABLE recovery_settings ADD COLUMN publish_approval boolean NOT NULL DEFAULT false,
  ADD COLUMN approval_groups text[] NOT NULL DEFAULT '{}',
- ADD COLUMN self_approval boolean NOT NULL DEFAULT false;
+ ADD COLUMN self_approval boolean NOT NULL DEFAULT false,
+ ADD COLUMN max_plans integer NOT NULL DEFAULT 500 CHECK(max_plans BETWEEN 1 AND 10000);
 CREATE TABLE recovery_plans(
  id uuid PRIMARY KEY,
  ` + tenantColumn + `,
@@ -75,6 +78,13 @@ CREATE TABLE recovery_plans(
  pending_by text NOT NULL DEFAULT '',
  pending_by_id text NOT NULL DEFAULT '',
  pending_approval uuid,
+ pending_hash text NOT NULL DEFAULT '',
+ draft_hash text NOT NULL DEFAULT '',
+ draft_by_id text NOT NULL DEFAULT '',
+ published_hash text NOT NULL DEFAULT '',
+ refs text[] NOT NULL DEFAULT '{}',
+ stages integer NOT NULL DEFAULT 0,
+ steps integer NOT NULL DEFAULT 0,
  archived_at timestamptz,
  archived_by text NOT NULL DEFAULT '',
  version integer NOT NULL DEFAULT 1,

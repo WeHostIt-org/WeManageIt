@@ -16,6 +16,11 @@ import (
 // may run side by side (RO3) unless one waits for another. Variables are
 // plain values steps use as {{vars.name}}; environments override them.
 // Secrets never go in a plan: steps pick a Credential by its ID.
+//
+// A plan holds references, never rights. Checks when it is built and
+// published only decide what goes in it; the run phase (RO3) must check
+// every reference again as the person who runs the plan, at run time,
+// before each step, and refuse a step they may not use.
 type Definition struct {
 	Variables    []Variable    `json:"variables" yaml:"variables"`
 	Environments []Environment `json:"environments" yaml:"environments"`
@@ -194,14 +199,22 @@ func (e errPlan) Error() string { return e.msg }
 
 func planErr(format string, args ...any) error { return errPlan{fmt.Sprintf(format, args...)} }
 
-// secretLike reports a value that looks like a secret.
+// secretLike reports a value that looks like a secret. It finds what the
+// secret scan knows: tokens and keys by their shape (cloud, Git, chat,
+// payment and API keys, JWTs, private keys), long random-looking strings,
+// passwords in URLs and command lines, and values given under a secret's
+// name (password=, token:, api_key=). It cannot catch a password that
+// looks like an ordinary word and is given under a harmless name.
 func secretLike(v string) bool { return v != "" && len(secretscan.Find(v)) > 0 }
 
-// normalize trims a definition and checks its shape: types, fields, sizes,
-// IDs, dependencies and that no value looks like a secret. It never looks
-// anything up; references are checked against what exists and what the
-// person may use elsewhere.
-func normalize(d *Definition) error {
+// secretNamed also checks a value under its name, so password with the
+// value Winter2026 reads as password=Winter2026.
+func secretNamed(name, v string) bool {
+	return secretLike(v) || v != "" && secretLike(name+"="+v)
+}
+
+// fill gives a decoded definition empty lists where it has none.
+func (d *Definition) fill() {
 	if d.Variables == nil {
 		d.Variables = []Variable{}
 	}
@@ -211,6 +224,24 @@ func normalize(d *Definition) error {
 	if d.Stages == nil {
 		d.Stages = []Stage{}
 	}
+	for i := range d.Environments {
+		if d.Environments[i].Values == nil {
+			d.Environments[i].Values = map[string]string{}
+		}
+	}
+	for i := range d.Stages {
+		if d.Stages[i].Steps == nil {
+			d.Stages[i].Steps = []Step{}
+		}
+	}
+}
+
+// normalize trims a definition and checks its shape: types, fields, sizes,
+// IDs, dependencies and that no value looks like a secret. It never looks
+// anything up; references are checked against what exists and what the
+// person may use elsewhere.
+func normalize(d *Definition) error {
+	d.fill()
 	if len(d.Stages) > maxStages {
 		return planErr("A plan has at most %d stages", maxStages)
 	}
@@ -231,8 +262,10 @@ func normalize(d *Definition) error {
 			return planErr("Variable %s is listed twice", v.Name)
 		case len(v.Value) > 2000 || len(v.Description) > 500:
 			return planErr("A variable's value is up to 2000 characters and its description up to 500")
-		case secretLike(v.Value):
+		case secretNamed(v.Name, v.Value):
 			return planErr("Variable %s looks like a secret: keep secrets in a Credential and pick it in the step", v.Name)
+		case secretLike(v.Description):
+			return planErr("The description of variable %s holds what looks like a secret", v.Name)
 		}
 		vars[strings.ToLower(v.Name)] = true
 	}
@@ -248,18 +281,25 @@ func normalize(d *Definition) error {
 			return planErr("An environment needs a name of up to 60 characters")
 		case envs[strings.ToLower(e.Name)]:
 			return planErr("Environment %s is listed twice", e.Name)
+		case secretLike(e.Name):
+			return planErr("An environment name holds what looks like a secret")
 		case len(e.Values) > maxVariables:
 			return planErr("Environment %s overrides too many variables", e.Name)
 		}
 		envs[strings.ToLower(e.Name)] = true
+		keys := map[string]bool{}
 		for k, v := range e.Values {
 			if !vars[strings.ToLower(k)] {
 				return planErr("Environment %s overrides %s, which is not a variable of the plan", e.Name, k)
 			}
+			if keys[strings.ToLower(k)] {
+				return planErr("Environment %s overrides %s twice", e.Name, k)
+			}
+			keys[strings.ToLower(k)] = true
 			if len(v) > 2000 {
 				return planErr("A variable's value is up to 2000 characters")
 			}
-			if secretLike(v) {
+			if secretNamed(k, v) {
 				return planErr("Environment %s gives %s a value that looks like a secret: keep secrets in a Credential", e.Name, k)
 			}
 		}
@@ -280,6 +320,8 @@ func normalize(d *Definition) error {
 			return planErr("ID %s is used twice", st.ID)
 		case st.Name == "" || len(st.Name) > 120:
 			return planErr("Each stage needs a name of up to 120 characters")
+		case secretLike(st.Name):
+			return planErr("A stage name holds what looks like a secret")
 		}
 		ids[st.ID] = true
 		total += len(st.Steps)
@@ -340,6 +382,8 @@ func normalizeStep(s *Step) error {
 		return planErr("Step %s waits for too many steps", s.Title)
 	case len(s.Arguments) > maxArguments:
 		return planErr("Step %s has too many arguments", s.Title)
+	case secretLike(s.Title):
+		return planErr("A step title holds what looks like a secret")
 	case secretLike(s.Instructions):
 		return planErr("Step %s: the instructions hold what looks like a secret; keep secrets in a Credential", s.Title)
 	}
@@ -364,7 +408,7 @@ func normalizeStep(s *Step) error {
 			return planErr("Step %s: argument names are 1 to 100 characters", s.Title)
 		case len(v) > 2000:
 			return planErr("Step %s: an argument is up to 2000 characters", s.Title)
-		case secretLike(v):
+		case secretNamed(k, v):
 			return planErr("Step %s: argument %s looks like a secret; keep secrets in a Credential and pick it in the step", s.Title, k)
 		}
 	}
@@ -476,17 +520,173 @@ func (d Definition) values(env string) (map[string]string, error) {
 	return nil, errors.New("Environment not found")
 }
 
-// Change is one difference between two versions of a plan. It names what
-// changed and which fields, never the values, so a diff shows no more than
-// the plan does.
+// Change is one difference between two versions of a plan. Diff names what
+// changed and which fields; DiffValues adds the values before and after,
+// for people who may see the plan (what looks like a secret masked), so an
+// approver reviews what will be published. The audit log keeps only the
+// fields.
 type Change struct {
 	// Kind is added, removed, changed or moved.
 	Kind string `json:"kind"`
 	// Of is stage, step, variable or environment.
-	Of     string   `json:"of"`
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Fields []string `json:"fields,omitempty"`
+	Of     string        `json:"of"`
+	ID     string        `json:"id"`
+	Name   string        `json:"name"`
+	Fields []string      `json:"fields,omitempty"`
+	Values []ValueChange `json:"values,omitempty"`
+}
+
+// ValueChange is one field's value before and after.
+type ValueChange struct {
+	Field  string `json:"field"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// DiffValues is Diff with the values of what changed.
+func DiffValues(a, b Definition) []Change {
+	out := Diff(a, b)
+	av, bv := map[string]Variable{}, map[string]Variable{}
+	for _, v := range a.Variables {
+		av[v.Name] = v
+	}
+	for _, v := range b.Variables {
+		bv[v.Name] = v
+	}
+	ae, be := map[string]Environment{}, map[string]Environment{}
+	for _, e := range a.Environments {
+		ae[e.Name] = e
+	}
+	for _, e := range b.Environments {
+		be[e.Name] = e
+	}
+	ast, bst := map[string]Stage{}, map[string]Stage{}
+	for _, s := range a.Stages {
+		ast[s.ID] = s
+	}
+	for _, s := range b.Stages {
+		bst[s.ID] = s
+	}
+	as, bs := map[string]Step{}, map[string]Step{}
+	for _, p := range a.steps() {
+		as[p.Step.ID] = p.Step
+	}
+	for _, p := range b.steps() {
+		bs[p.Step.ID] = p.Step
+	}
+	for i := range out {
+		ch := &out[i]
+		add := func(field, before, after string) {
+			ch.Values = append(ch.Values, ValueChange{Field: field, Before: shownValue(before), After: shownValue(after)})
+		}
+		switch ch.Of {
+		case "variable":
+			o, n := av[ch.ID], bv[ch.ID]
+			add("value", o.Value, n.Value)
+			if o.Description != n.Description {
+				add("description", o.Description, n.Description)
+			}
+		case "environment":
+			o, n := ae[ch.ID], be[ch.ID]
+			keys := ch.Fields
+			if ch.Kind != "changed" {
+				keys = nil
+				for k := range o.Values {
+					keys = append(keys, k)
+				}
+				for k := range n.Values {
+					if _, ok := o.Values[k]; !ok {
+						keys = append(keys, k)
+					}
+				}
+				sort.Strings(keys)
+			}
+			for _, k := range keys {
+				add(k, o.Values[k], n.Values[k])
+			}
+		case "stage":
+			if o, n := ast[ch.ID], bst[ch.ID]; o.Name != n.Name {
+				add("name", o.Name, n.Name)
+			}
+		case "step":
+			o, n := as[ch.ID], bs[ch.ID]
+			fields := ch.Fields
+			if ch.Kind == "added" || ch.Kind == "removed" {
+				fields = stepFields(Step{}, o)
+				if ch.Kind == "added" {
+					fields = stepFields(Step{}, n)
+				}
+			}
+			for _, f := range fields {
+				add(f, stepValue(o, f), stepValue(n, f))
+			}
+		}
+	}
+	return out
+}
+
+// shownValue masks what looks like a secret in a value shown in a diff.
+func shownValue(v string) string {
+	if v == "" {
+		return ""
+	}
+	return secretscan.Mask(v, true)
+}
+
+// stepValue is one field of a step as text.
+func stepValue(s Step, field string) string {
+	switch field {
+	case "type":
+		return s.Type
+	case "title":
+		return s.Title
+	case "service":
+		return s.Service
+	case "target":
+		return s.Target
+	case "item":
+		return s.Item
+	case "backup":
+		return s.Backup
+	case "credential":
+		return s.Credential
+	case "arguments":
+		keys := make([]string, 0, len(s.Arguments))
+		for k := range s.Arguments {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			// Each argument is masked under its name, as it was checked.
+			v := s.Arguments[k]
+			if secretNamed(k, v) {
+				v = secretscan.Redaction
+			}
+			parts = append(parts, k+"="+v)
+		}
+		return strings.Join(parts, "\n")
+	case "instructions":
+		return s.Instructions
+	case "minutes":
+		if s.Minutes == 0 {
+			return ""
+		}
+		return fmt.Sprint(s.Minutes)
+	case "timeout":
+		if s.TimeoutMinutes == 0 {
+			return ""
+		}
+		return fmt.Sprint(s.TimeoutMinutes)
+	case "dependencies":
+		return strings.Join(s.DependsOn, ", ")
+	case "optional":
+		if s.Optional {
+			return "yes"
+		}
+		return ""
+	}
+	return ""
 }
 
 // Diff lists what changed from a to b.
@@ -693,7 +893,9 @@ func nameOr(s ServiceFacts) string {
 }
 
 // waitsFor reports whether step a already waits for step b, directly or
-// through others, or b is in an earlier stage (stages run in order).
+// through others, or b is in an earlier stage (stages run in order). What
+// each step reaches is worked out once per definition, on first use, so
+// asking for every pair costs no more than the steps and their waits.
 func waitsFor(d Definition) func(a, b string) bool {
 	deps := map[string][]string{}
 	stage := map[string]int{}
@@ -701,27 +903,34 @@ func waitsFor(d Definition) func(a, b string) bool {
 		deps[p.Step.ID] = p.Step.DependsOn
 		stage[p.Step.ID] = p.Stage
 	}
+	reach := map[string]map[string]bool{}
+	var closure func(id string, visiting map[string]bool) map[string]bool
+	closure = func(id string, visiting map[string]bool) map[string]bool {
+		if r, ok := reach[id]; ok {
+			return r
+		}
+		r := map[string]bool{}
+		if visiting[id] {
+			return r // a circle (normalize refuses them): stop here
+		}
+		visiting[id] = true
+		for _, dep := range deps[id] {
+			r[dep] = true
+			for k := range closure(dep, visiting) {
+				r[k] = true
+			}
+		}
+		delete(visiting, id)
+		reach[id] = r
+		return r
+	}
 	return func(a, b string) bool {
 		if sa, ok := stage[a]; ok {
 			if sb, ok := stage[b]; ok && sb < sa {
 				return true
 			}
 		}
-		seen := map[string]bool{}
-		stack := slices.Clone(deps[a])
-		for len(stack) > 0 {
-			n := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			if n == b {
-				return true
-			}
-			if seen[n] {
-				continue
-			}
-			seen[n] = true
-			stack = append(stack, deps[n]...)
-		}
-		return false
+		return closure(a, map[string]bool{})[b]
 	}
 }
 
