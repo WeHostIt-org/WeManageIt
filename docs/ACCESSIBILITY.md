@@ -18,6 +18,7 @@ While Help is off, a small question mark in a circle stands beside each heading,
 - **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.
 - With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open The Guide**, and **Tab** again closes the box and carries on through the page.
 - A screen reader names each question mark after its item, such as "Help: Forwarding To Syslog And SIEM". A field's explanation is still read as the field's description, whether Help is on or off.
+- In a dialog, a menu, a pop-up panel, a drawer or the workspace switcher, the box opens over it, and reading it leaves that open. Choosing the question mark beside a menu item opens the help, not the item. **Escape** closes only the box: press it again to close the dialog or menu.
 - On a narrow screen the box stays inside the screen, and it opens beside, above or below the question mark so it covers the item as little as it can. It does not cover the header at the top of the page when there is room below.
 
 While Help is on, every explanation is already on the page, so the question marks are hidden.
