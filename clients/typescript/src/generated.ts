@@ -431,26 +431,32 @@ export type DockerContainer = { Id: string; Image: string; Names: string[]; Stat
 export type DockerNetwork = { attachable: boolean; containers: ({ id: string; ipv4: string; ipv6: string; mac: string; name: string; })[] | null; created: string; driver: string; id: string; internal: boolean; ipv6: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; predefined: boolean; scope: string; subnets: ({ gateway: string; ipRange: string; subnet: string; })[] | null; };
 export type DockerObject = Record<string, unknown>;
 export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name: string; readOnly: boolean; state: string; target: string; })[] | null; created: string; driver: string; labels: Record<string, string> | null; mountpoint: string; name: string; options: Record<string, string> | null; scope: string; size: number; };
-export type DocsAttachment = { contentType: string; id: string; name: string; size: number; url: string; };
+export type DocsAlias = { path: string; };
+export type DocsAttachment = { contentType: string; createdAt: string; createdByName: string; height: number; id: string; kind: string; name: string; optimised: boolean; scan: string; size: number; url: string; width: number; };
+export type DocsBrokenLink = { href: string; pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
 export type DocsDeleted = { pageId: string; pages: number; };
 export type DocsDraft = { baseRevision: number; body: string; savedAt: string; title: string; };
 export type DocsDraftInput = { baseRevision: number; body: string; title?: string; };
+export type DocsLinkedPage = { pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
 export type DocsMarkdown = string;
 export type DocsMove = { parentId?: string; position?: number; };
-export type DocsPage = { access: string; body: string; breadcrumbs: ({ id: string; path: string; title: string; })[] | null; createdAt: string; createdByName: string; deletedAt: string | null; hasDraft: boolean; id: string; parentId: string; path: string; position: number; revision: number; slug: string; spaceId: string; spaceKey: string; spaceName: string; title: string; updatedAt: string; updatedByName: string; };
+export type DocsPage = { access: string; body: string; breadcrumbs: ({ id: string; path: string; title: string; })[] | null; createdAt: string; createdByName: string; deletedAt: string | null; hasDraft: boolean; id: string; ownerId: string; ownerName: string; parentId: string; path: string; position: number; reviewBy: string; revision: number; slug: string; spaceId: string; spaceKey: string; spaceName: string; tags: string[] | null; title: string; updatedAt: string; updatedByName: string; };
 export type DocsPageInput = { body?: string; parentId?: string; slug?: string; spaceId: string; title: string; };
 export type DocsPageRestore = { parentId?: string | null; withParents?: boolean; };
 export type DocsPageSave = { baseRevision: number; body: string; note?: string; slug?: string; title: string; };
 export type DocsPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
+export type DocsProperties = { ownerId?: string; reviewBy?: string; tags?: string[] | null; };
+export type DocsRecentSearch = { query: string; searchedAt: string; space: string; tags: string[] | null; };
 export type DocsResolved = { pageId: string; path: string; redirected: boolean; };
 export type DocsRestore = { baseRevision: number; };
 export type DocsRules = { fingerprint: string; inherited: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; ownerName: string; rules: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; visibility: string; };
 export type DocsRulesInput = { fingerprint: string; rules: ({ access?: string; principalId?: string; principalKind?: string; })[] | null; };
-export type DocsSearchResult = { pageId: string; path: string; snippet: string; spaceId: string; spaceKey: string; spaceName: string; title: string; };
-export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; updatedAt: string; updatedBy: string; version: number; };
-export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; version: number; };
+export type DocsSearchResult = { pageId: string; path: string; snippet: string; spaceId: string; spaceKey: string; spaceName: string; tags: string[] | null; title: string; };
+export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; createRole: string; defaultVisibility: string; fileTypes: string[] | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages: boolean; scannerAddress: string; scannerRequired: boolean; searchLanguage: string; svgImages: boolean; tocMinHeadings: number; updatedAt: string; updatedBy: string; version: number; };
+export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; fileTypes: string[] | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages?: boolean; scannerAddress?: string; scannerRequired?: boolean; searchLanguage: string; svgImages?: boolean; tocMinHeadings: number; version: number; };
 export type DocsSpace = { access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; };
 export type DocsSpaceInput = { description?: string; homePageId?: string; icon?: string; key?: string; name: string; ownerId?: string; version?: number; visibility?: string; };
+export type DocsTagCount = { count: number; tag: string; };
 export type DocsTrash = { pages: ({ deletedAt: string; deletedBy: string; pageId: string; pages: number; parentInTrash: boolean; path: string; spaceId: string; spaceName: string; title: string; })[] | null; spaces: ({ access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; })[] | null; };
 export type DocsTreeNode = { access: string; id: string; parentId: string; path: string; position: number; slug: string; title: string; };
 export type DocsVersion = { authorName: string; body: string; createdAt: string; kind: string; note: string; revision: number; size: number; slug: string; title: string; };
@@ -10024,13 +10030,13 @@ export interface Operations {
   replaceRunbookSLinks(id: string, body: RunbookLinks): Promise<Runbook>;
   /**
    * Read Docs settings.
-   * Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+   * Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the attachments a page and a space may hold in all, the autosave interval, the search language, when pages show On This Page (tocMinHeadings), the file types and largest file pages hold, SVG pictures, image optimisation (maxImageWidth), and the malware scanner (clamd host:port, scannerRequired), with what the caller may do (canCreateSpaces, canManage).
    * `GET /api/docs/settings` · requires any role.
    */
   readDocsSettings(query?: Query): Promise<DocsSettings>;
   /**
    * Change Docs settings.
-   * Administrators. Current version required; 409 when it changed. Audited.
+   * Administrators. Current version required; 409 when it changed. A new search language reads every page again. scannerAddress is empty or host:port, reached through the outbound guard. Audited.
    * `PUT /api/docs/settings` · requires administrator.
    */
   changeDocsSettings(body: DocsSettingsInput): Promise<DocsSettings>;
@@ -10042,10 +10048,22 @@ export interface Operations {
   listWhoRightsCanApplyTo(query?: Query): Promise<DocsPrincipals>;
   /**
    * Search Docs pages.
-   * q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+   * Full-text search, ranked: q (2 to 200 characters; quotes, or and -word as on the web) in titles (weighted highest), tags and text, in the settings' search language. space (ID or key) narrows to one space; tags (comma-separated) to pages with all of them, and alone lists those pages. Only pages the caller may read, at most 50. snippet marks matched words between U+0002 and U+0003. record=1 keeps the search in the caller's recent searches.
    * `GET /api/docs/search` · requires any role.
    */
   searchDocsPages(query?: Query): Promise<DocsSearchResult[]>;
+  /**
+   * List your recent Docs searches.
+   * The caller's own newest 10, kept only when searched with record=1.
+   * `GET /api/docs/recent-searches` · requires any role.
+   */
+  listYourRecentDocsSearches(query?: Query): Promise<DocsRecentSearch[]>;
+  /**
+   * Clear your recent Docs searches.
+   * The caller's own.
+   * `DELETE /api/docs/recent-searches` · requires any role.
+   */
+  clearYourRecentDocsSearches(): Promise<unknown>;
   /**
    * List the Docs trash.
    * Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
@@ -10203,17 +10221,65 @@ export interface Operations {
    */
   setPageSRights(id: string, body: DocsRulesInput): Promise<DocsRules>;
   /**
-   * Add an image to a page.
-   * Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+   * Add an image or a file to a page.
+   * Edit access. The body is the bytes; name is a query parameter. Images (PNG, JPEG, GIF or WebP) are judged by their bytes, up to the settings' image limit and 20,000 pixels a side; large PNG and JPEG images also get a smaller copy without metadata when settings optimise images. SVG pictures (when settings allow) are cleaned of scripts, event handlers, foreignObject and outside links. Files are the settings' file types, by extension, with bytes that match it, up to the file limit. With a malware scanner set, 422 when it finds something and 503 while it cannot be reached and is required. The page's and space's totals are capped by settings. Audited.
    * `POST /api/docs/pages/{id}/attachments` · requires any role.
    */
-  addImageToPage(id: string, body: WebsiteImage): Promise<DocsAttachment>;
+  addImageOrFileToPage(id: string, body: WebsiteImage): Promise<DocsAttachment>;
   /**
-   * Read a page image.
-   * Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+   * List a page's attachments.
+   * Read access. Images and files, oldest first.
+   * `GET /api/docs/pages/{id}/attachments` · requires any role.
+   */
+  listPageSAttachments(id: string, query?: Query): Promise<DocsAttachment[]>;
+  /**
+   * Read a page attachment.
+   * Read access to its page. Images are served as their stored type (the smaller copy when there is one; original=1 for the upload), files always as a download; nosniff and a sandbox policy.
    * `GET /api/docs/attachments/{id}` · requires any role.
    */
-  readPageImage(id: string, query?: Query): Promise<WebsiteImageFile>;
+  readPageAttachment(id: string, query?: Query): Promise<WebsiteImageFile>;
+  /**
+   * Set a page's properties.
+   * Edit access. tags (up to 20, lowercase letters, digits and hyphens) replace the page's tags; ownerId (a person of the tenant, empty for none); reviewBy (YYYY-MM-DD, empty for none). Audited.
+   * `PUT /api/docs/pages/{id}/properties` · requires any role.
+   */
+  setPageSProperties(id: string, body: DocsProperties): Promise<DocsPage>;
+  /**
+   * List the pages that link to a page.
+   * Read access. Pages the caller may read whose text links to this page, through its path, an old path or an alias, from any space.
+   * `GET /api/docs/pages/{id}/backlinks` · requires any role.
+   */
+  listPagesThatLinkToPage(id: string, query?: Query): Promise<DocsLinkedPage[]>;
+  /**
+   * List a page's aliases.
+   * Read access.
+   * `GET /api/docs/pages/{id}/aliases` · requires any role.
+   */
+  listPageSAliases(id: string, query?: Query): Promise<DocsAlias[]>;
+  /**
+   * Add an alias to a page.
+   * Edit access. path is slugs joined by /, at most 10 parts, that is not the address of a live page or another alias (409, the same answer whether or not the caller may see that page). At most 20 per page. Audited.
+   * `POST /api/docs/pages/{id}/aliases` · requires any role.
+   */
+  addAliasToPage(id: string, body: DocsAlias): Promise<DocsAlias>;
+  /**
+   * Remove an alias from a page.
+   * Edit access. path is a query parameter. Audited.
+   * `DELETE /api/docs/pages/{id}/aliases` · requires any role.
+   */
+  removeAliasFromPage(id: string): Promise<unknown>;
+  /**
+   * Check a space's links.
+   * Links on the pages of the space the caller may read that lead to no page they may open (a page hidden from them reads the same as a missing one). At most 1000.
+   * `GET /api/docs/spaces/{space}/links` · requires any role.
+   */
+  checkSpaceSLinks(space: string, query?: Query): Promise<DocsBrokenLink[]>;
+  /**
+   * List a space's tags.
+   * Tags of the pages the caller may read, with how many carry each, most used first.
+   * `GET /api/docs/spaces/{space}/tags` · requires any role.
+   */
+  listSpaceSTags(space: string, query?: Query): Promise<DocsTagCount[]>;
   /**
    * Start a Runbook run.
    * Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
@@ -14193,6 +14259,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addAccountToTenant: ["POST","/api/tenants/{id}/members",["id"],true],
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
+  addAliasToPage: ["POST","/api/docs/pages/{id}/aliases",["id"],true],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
@@ -14210,7 +14277,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
   addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
-  addImageToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
+  addImageOrFileToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
   addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
@@ -14428,6 +14495,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
+  checkSpaceSLinks: ["GET","/api/docs/spaces/{space}/links",["space"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
@@ -14444,6 +14512,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
   clearAIConversation: ["POST","/api/flows/{id}/ai-sessions/clear",["id"],true],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
+  clearYourRecentDocsSearches: ["DELETE","/api/docs/recent-searches",[],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
@@ -15042,7 +15111,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
+  listPageSAliases: ["GET","/api/docs/pages/{id}/aliases",["id"],false],
+  listPageSAttachments: ["GET","/api/docs/pages/{id}/attachments",["id"],false],
   listPageSVersions: ["GET","/api/docs/pages/{id}/versions",["id"],false],
+  listPagesThatLinkToPage: ["GET","/api/docs/pages/{id}/backlinks",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
   listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
@@ -15140,6 +15212,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSourceSCapturedPayloads: ["GET","/api/notify/sources/{id}/samples",["id"],false],
   listSourceSRejectedRequests: ["GET","/api/notify/sources/{id}/rejects",["id"],false],
   listSourcesForNewShares: ["GET","/api/file-shares/sources",[],false],
+  listSpaceSTags: ["GET","/api/docs/spaces/{space}/tags",["space"],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
@@ -15201,6 +15274,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspacesPluginIsEnabledFor: ["GET","/api/plugins/{id}/workspaces",["id"],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
+  listYourRecentDocsSearches: ["GET","/api/docs/recent-searches",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   listenForWebhookOrFormNodeSTestEvent: ["POST","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
@@ -15561,7 +15635,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readOpenTelemetryExportSettings: ["GET","/api/opentelemetry",[],false],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
-  readPageImage: ["GET","/api/docs/attachments/{id}",["id"],false],
+  readPageAttachment: ["GET","/api/docs/attachments/{id}",["id"],false],
   readPageSRights: ["GET","/api/docs/pages/{id}/permissions",["id"],false],
   readPageVersion: ["GET","/api/docs/pages/{id}/versions/{revision}",["id","revision"],false],
   readPangolinAndProxyView: ["GET","/api/firewall/proxy",[],false],
@@ -15756,6 +15830,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeAddedEndpoint: ["DELETE","/api/compliance/endpoints/{id}",["id"],false],
+  removeAliasFromPage: ["DELETE","/api/docs/pages/{id}/aliases",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
@@ -16040,6 +16115,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
+  setPageSProperties: ["PUT","/api/docs/pages/{id}/properties",["id"],true],
   setPageSRights: ["PUT","/api/docs/pages/{id}/permissions",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPersonalAILimit: ["PUT","/api/ai/limits/users",[],true],

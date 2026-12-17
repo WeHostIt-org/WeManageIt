@@ -13634,7 +13634,7 @@ impl Client {
 
     /// Read Docs settings.
     ///
-    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the attachments a page and a space may hold in all, the autosave interval, the search language, when pages show On This Page (tocMinHeadings), the file types and largest file pages hold, SVG pictures, image optimisation (maxImageWidth), and the malware scanner (clamd host:port, scannerRequired), with what the caller may do (canCreateSpaces, canManage).
     ///
     /// `GET /api/docs/settings` · requires any role.
     pub async fn read_docs_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13643,7 +13643,7 @@ impl Client {
 
     /// Change Docs settings.
     ///
-    /// Administrators. Current version required; 409 when it changed. Audited.
+    /// Administrators. Current version required; 409 when it changed. A new search language reads every page again. scannerAddress is empty or host:port, reached through the outbound guard. Audited.
     ///
     /// `PUT /api/docs/settings` · requires administrator.
     ///
@@ -13663,11 +13663,29 @@ impl Client {
 
     /// Search Docs pages.
     ///
-    /// q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+    /// Full-text search, ranked: q (2 to 200 characters; quotes, or and -word as on the web) in titles (weighted highest), tags and text, in the settings' search language. space (ID or key) narrows to one space; tags (comma-separated) to pages with all of them, and alone lists those pages. Only pages the caller may read, at most 50. snippet marks matched words between U+0002 and U+0003. record=1 keeps the search in the caller's recent searches.
     ///
     /// `GET /api/docs/search` · requires any role.
     pub async fn search_docs_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/docs/search", query, None).await
+    }
+
+    /// List your recent Docs searches.
+    ///
+    /// The caller's own newest 10, kept only when searched with record=1.
+    ///
+    /// `GET /api/docs/recent-searches` · requires any role.
+    pub async fn list_your_recent_docs_searches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/recent-searches", query, None).await
+    }
+
+    /// Clear your recent Docs searches.
+    ///
+    /// The caller's own.
+    ///
+    /// `DELETE /api/docs/recent-searches` · requires any role.
+    pub async fn clear_your_recent_docs_searches(&self) -> Result<Value> {
+        self.call("DELETE", "/api/docs/recent-searches", &[], None).await
     }
 
     /// List the Docs trash.
@@ -13928,24 +13946,100 @@ impl Client {
         self.call("PUT", &crate::path("/api/docs/pages/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Add an image to a page.
+    /// Add an image or a file to a page.
     ///
-    /// Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+    /// Edit access. The body is the bytes; name is a query parameter. Images (PNG, JPEG, GIF or WebP) are judged by their bytes, up to the settings' image limit and 20,000 pixels a side; large PNG and JPEG images also get a smaller copy without metadata when settings optimise images. SVG pictures (when settings allow) are cleaned of scripts, event handlers, foreignObject and outside links. Files are the settings' file types, by extension, with bytes that match it, up to the file limit. With a malware scanner set, 422 when it finds something and 503 while it cannot be reached and is required. The page's and space's totals are capped by settings. Audited.
     ///
     /// `POST /api/docs/pages/{id}/attachments` · requires any role.
     ///
     /// Body schema: `WebsiteImage` in the OpenAPI contract.
-    pub async fn add_image_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+    pub async fn add_image_or_file_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/docs/pages/{id}/attachments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Read a page image.
+    /// List a page's attachments.
     ///
-    /// Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+    /// Read access. Images and files, oldest first.
+    ///
+    /// `GET /api/docs/pages/{id}/attachments` · requires any role.
+    pub async fn list_page_s_attachments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/attachments", &[("id", id)]), query, None).await
+    }
+
+    /// Read a page attachment.
+    ///
+    /// Read access to its page. Images are served as their stored type (the smaller copy when there is one; original=1 for the upload), files always as a download; nosniff and a sandbox policy.
     ///
     /// `GET /api/docs/attachments/{id}` · requires any role.
-    pub async fn read_page_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_page_attachment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/docs/attachments/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Set a page's properties.
+    ///
+    /// Edit access. tags (up to 20, lowercase letters, digits and hyphens) replace the page's tags; ownerId (a person of the tenant, empty for none); reviewBy (YYYY-MM-DD, empty for none). Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/properties` · requires any role.
+    ///
+    /// Body schema: `DocsProperties` in the OpenAPI contract.
+    pub async fn set_page_s_properties<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/properties", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the pages that link to a page.
+    ///
+    /// Read access. Pages the caller may read whose text links to this page, through its path, an old path or an alias, from any space.
+    ///
+    /// `GET /api/docs/pages/{id}/backlinks` · requires any role.
+    pub async fn list_pages_that_link_to_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/backlinks", &[("id", id)]), query, None).await
+    }
+
+    /// List a page's aliases.
+    ///
+    /// Read access.
+    ///
+    /// `GET /api/docs/pages/{id}/aliases` · requires any role.
+    pub async fn list_page_s_aliases(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), query, None).await
+    }
+
+    /// Add an alias to a page.
+    ///
+    /// Edit access. path is slugs joined by /, at most 10 parts, that is not the address of a live page or another alias (409, the same answer whether or not the caller may see that page). At most 20 per page. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/aliases` · requires any role.
+    ///
+    /// Body schema: `DocsAlias` in the OpenAPI contract.
+    pub async fn add_alias_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an alias from a page.
+    ///
+    /// Edit access. path is a query parameter. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}/aliases` · requires any role.
+    pub async fn remove_alias_from_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a space's links.
+    ///
+    /// Links on the pages of the space the caller may read that lead to no page they may open (a page hidden from them reads the same as a missing one). At most 1000.
+    ///
+    /// `GET /api/docs/spaces/{space}/links` · requires any role.
+    pub async fn check_space_s_links(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/links", &[("space", space)]), query, None).await
+    }
+
+    /// List a space's tags.
+    ///
+    /// Tags of the pages the caller may read, with how many carry each, most used first.
+    ///
+    /// `GET /api/docs/spaces/{space}/tags` · requires any role.
+    pub async fn list_space_s_tags(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/tags", &[("space", space)]), query, None).await
     }
 
     /// Start a Runbook run.
