@@ -98,7 +98,7 @@ export default function AIProviders({ admin }: { admin: boolean }) {
   }
 
   return (
-    <section className="page ai-providers">
+    <section className="page ai-provider-list">
       <SectionTitle
         helpDoc="ai"
         eyebrow="Artificial Intelligence"

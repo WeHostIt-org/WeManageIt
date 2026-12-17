@@ -215,7 +215,7 @@ export default function MyAI() {
                       <input
                         list={`ai-models-${p.name}`}
                         value={models[p.name] ?? ""}
-                        placeholder={p.suggestedModels[0] ?? "Model name"}
+                        placeholder="Model name"
                         disabled={!me.canUse}
                         onChange={(e) =>
                           setModels({ ...models, [p.name]: e.target.value })
