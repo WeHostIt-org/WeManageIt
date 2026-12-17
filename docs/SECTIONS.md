@@ -83,6 +83,7 @@ Each event type belongs to the section of the page it is about:
 | Compliance findings | Security & Access → Compliance |
 | Fail2ban | Security & Access → Fail2ban |
 | Tenant quota reached | Security & Access → Tenants |
+| Remote Access break-glass | Remote Access → Access Requests |
 | CrowdSec | Security & Access → CrowdSec |
 | Intrusion protection | Security & Access → Intrusion Protection |
 | Uptime monitors, certificates and domains, unreachable services | Status → Monitors |

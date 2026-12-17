@@ -33,10 +33,11 @@ Opening a connection never gives more than you already have. A launch is a Serve
 2. **Connect access:** administrators open every connection. Everyone else needs Connect access to the connection or to a folder that holds it (folder access covers the folders below it). Connect access to the **Servers** folder covers every Server's automatic connection.
 3. **Server rules:** the Server's terminal settings, security restrictions and step-up still apply.
 4. **Credential use:** a connection to a host also needs use access to its Credential, whose allowed hosts and pinned host keys apply.
+5. **Access policies:** [access policies](#access-policies) can narrow this further: hours, protocols, an approved access request, recording, a recent sign-in and session limits. An approved [access request](#access-requests) stands in for Connect access while it lasts.
 
 You only see the connections you could open: anything else is hidden, and opening it directly answers as if it did not exist. People who are not administrators do not see which Credential a connection uses. A connection opens with its own login only; a launch that asks for another is refused.
 
-An open session ends, within the live check's interval, when you lose Connect access, the Terminal permission or use of the Credential, or when an administrator deletes the connection or changes its Server, host, port, login or Credential.
+An open session ends, within the live check's interval, when you lose Connect access, the Terminal permission or use of the Credential, when an access request ends or a policy's hours close, or when an administrator deletes the connection or changes its Server, host, port, login or Credential.
 
 A terminal that reaches a host through a Server belongs to the person who opened it: only they and administrators (by their own role, not one a permission raised) can see it, attach to it, type into it or close it. The **attach** permission on the Server does not reach the hosts behind it.
 
@@ -140,6 +141,64 @@ Administrators also have:
 Watching live sessions and replaying recordings is a right of its own, apart from Connect access. Administrators grant it in **Connect Access** by choosing **Watch Sessions and Recordings**, on a connection or a folder, to a person or a group; Watch access to the **Servers** folder covers every Server's own connection and other terminals on Servers. Connect access does not include it, and Watch access does not let anyone open a connection. You do not get Watch access to your own sessions by opening them.
 
 Anyone without Watch access, or a share, gets the same answer for a recording or session as for one that does not exist, so they cannot learn that it does.
+## Access policies
+
+**Remote Access → Access Policies** (administrators) narrows who may open which connections, when, how and with which controls. A policy never gives access on its own: people still need Connect access (or an approved access request) and the Terminal permission on the connection's Server, as described in [Who can open what](#who-can-open-what).
+
+A policy has:
+
+| Part | What it does |
+|---|---|
+| **Applies To** | The people and groups it names (the Everyone group included). Administrators are covered when a policy names them or a group they are in. |
+| **Connections, Folders, Tags** | Which connections it covers. A folder covers the folders below it, and the **Servers** folder covers every Server's own connection. All three empty covers every connection. |
+| **When** | Days of the week with a start and end time in a time zone. An end before the start runs past midnight; the same start and end means the whole day. No days means any time. Outside these hours the connections cannot be opened, and open sessions end within 30 seconds of the window closing. |
+| **Protocols** | The protocols it allows; none ticked allows every protocol. |
+| **Allow Clipboard**, **Allow File Transfer** | Separate rights, off by default, each with a size limit (up to 1024 KB and 10240 MB). Terminal sessions have no clipboard or file channel yet, so these take effect with graphical and file sessions (see [Limitations](#limitations)); text pasted into a terminal is typed input. |
+| **Approval Required** | The people it names see the covered connections and open them only with an approved [access request](#access-requests), standing Connect access or not. **Approver Groups** name groups of the approval workspace that answer the requests; none leaves them to administrators. |
+| **Allow Break-Glass** | The people it names may open the covered connections at once in an emergency. See [Break-glass](#break-glass). |
+| **Recording Required** | Sessions are recorded, and refused when they cannot be, like a connection set to **Always Record**. Switching it on applies to sessions already open. |
+| **Recent Sign-In Required** | Opening a covered connection asks for a recent sign-in (step-up). |
+| **Longest Session (Minutes)** | Sessions end after this long (0 is no limit). |
+| **End After Idle (Minutes)** | Sessions end when nothing is typed for this long (0 is no limit). |
+
+When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, and the clipboard and file transfer stay off unless every policy allows them (with the smallest limit). Break-glass is allowed when any policy allows it. A policy that is switched off does nothing.
+
+The session limits are checked every 5 seconds, and the live check that ends sessions whose access went runs every 30 seconds.
+
+## Access requests
+
+**Remote Access → Access Requests** lists the access you asked for and your break-glass uses; administrators can show everyone's.
+
+- On **Remote Connections**, a connection that needs approval shows **Request Access** instead of **Open**. Give a reason (10 to 500 characters) and choose how long. The request opens an Approval in the approval workspace, answered by the policy's approver groups or by administrators, never by the person asking. Answering asks the approver for a recent sign-in.
+- Once approved, you can open the connection for the minutes you asked, counted from the approval. When the time is up, sessions it opened end within 5 seconds, and new launches are refused.
+- **Cancel Request** withdraws a request that waits; **End Access** gives access back early. Administrators can **Revoke Access**; sessions it allowed end at once on this Core and within 30 seconds on others.
+- A request no one answers expires after **Requests Wait (Hours)**. You can have up to 5 requests waiting.
+- An approved request does not lift the policy's hours, protocols or recording: only break-glass passes the hours.
+
+Administrators set requests up under **Access Policies → Access Settings**:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Approval Workspace | None | The workspace whose Approvals answer requests. Requests are refused until one is chosen. |
+| Longest Request (Minutes) | 240 | The longest a request may ask for (5 to 1440). |
+| Requests Wait (Hours) | 24 | How long a request waits for an answer (1 to 168). |
+| Break-Glass Lasts (Minutes) | 60 | How long break-glass access lasts (5 to 480). |
+| Review Standing Access Every (Days) | 90 | When standing access is due for review, and unused (7 to 365). |
+
+## Break-glass
+
+Break-glass is emergency access without waiting for approval. Where a policy allows it, **Break Glass** in the connection's menu asks for a reason of at least 20 characters and opens the connection at once for **Break-Glass Lasts (Minutes)**, inside or outside the policy's hours. Each use:
+
+- writes `remote.breakglass` to the audit trail; break-glass that cannot be audited is refused;
+- raises a critical `remote_break_glass` alert, delivered through your [notification routes](ALERTS.md) like any critical alert, and linked to **Access Requests**;
+- waits for a review: an administrator other than the person who used it reads the reason, replays the sessions and chooses **Review** with a note (`remote.breakglass.review`).
+
+Break-glass does not pass recording, the Terminal permission, the Server's own rules or a protocol a policy does not allow. Each person may use it 3 times a day.
+
+## Access reviews
+
+**Remote Access → Access Reviews** (administrators) lists every standing Connect and Watch grant with when it was last confirmed and, for Connect access, last used to open a connection. **Due For Review** shows grants nobody confirmed within the review period; **Unused** shows Connect grants older than the period that opened nothing in it. **Keep Access** confirms a grant (`remote.access.review`); **Revoke** removes it. Break-glass uses waiting for a review are counted at the top.
+
 ## Audit
 
 Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
@@ -148,6 +207,12 @@ Sessions and recordings write:
 
 - `remote.session.start` and `remote.session.end` (with the recording's chunk count and last MAC), `remote.session.terminate` and `remote.session.watch`.
 - `remote.recording.view`, `remote.recording.export`, `remote.recording.delete` (also by retention), `remote.recording.hold`, `remote.recording.share`, `remote.recording.unshare` and `remote.recording.settings`.
+
+Access policies and requests write:
+
+- `remote.policy.create`, `remote.policy.update`, `remote.policy.delete` and `remote.access.settings`.
+- `remote.request.create`, `remote.request.approve`, `remote.request.reject`, `remote.request.cancel` and `remote.request.revoke`; `remote.breakglass` and `remote.breakglass.review`; `remote.access.review`.
+- A launch an access request allowed names it (`request`) and the policies that applied (`policies`) in `remote.connection.launch`.
 
 A replay, download or watch that cannot be written to the audit trail is refused. A failed integrity check writes a `failure` entry.
 
@@ -169,6 +234,10 @@ A replay, download or watch that cannot be written to the audit trail is refused
 | Legal hold and shares (administrators) | `PUT /api/remote/recordings/{id}/hold`, `GET` and `POST /api/remote/recordings/{id}/shares`, `DELETE /api/remote/recordings/{id}/shares/{share}` |
 | Recording settings (administrators) | `GET` and `PUT /api/remote/recording-settings` |
 | Connect or Watch access | `right`: `connect` (default) or `watch` on `POST /api/remote/access` |
+| Access policies (administrators) | `GET` and `POST /api/remote/policies`, `PUT` and `DELETE /api/remote/policies/{id}` |
+| Access settings (administrators) | `GET` and `PUT /api/remote/access-settings` |
+| Access requests | `GET` and `POST /api/remote/requests` (`breakGlass: true` for break-glass, `?scope=all` for administrators), `POST /api/remote/requests/{id}/cancel`, `/revoke` and `/review` (administrators) |
+| Access reviews (administrators) | `GET /api/remote/reviews`, `POST /api/remote/access/{id}/review` |
 
 The full contract is in [openapi.json](openapi.json).
 
@@ -177,3 +246,8 @@ The full contract is in [openapi.json](openapi.json).
 - A second person cannot type into someone else's session yet; watching is read only.
 - With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
 - RDP and VNC sessions cannot be opened yet, so only terminal sessions are recorded.
+- Access policies store the clipboard and file transfer rights and their limits, but terminal sessions have no clipboard or file channel, so these rights have no effect yet.
+- Access policy hours are a weekly schedule; Change Calendar windows cannot be used as policy hours yet.
+- There is no command policy (allowed or blocked commands) yet.
+- Search lists only the connections you may open with standing Connect access, not those you may request.
+- Approval Required, break-glass and access limits apply to connections opened from Remote Access; other terminals follow the terminal rules only.
