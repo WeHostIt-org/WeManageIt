@@ -17,6 +17,10 @@ func TestExecutionQueue(t *testing.T) {
 	// queue as it stands.
 	f.call(f.admin, "PUT", "/api/jobs/settings", map[string]any{"concurrency": 3, "timeoutMinutes": 30, "paused": true}, 200)
 	f.call(f.admin, "POST", "/api/worker-groups", map[string]any{"name": "gpu", "tags": []string{"gpu"}, "concurrency": 4}, 200)
+	// The executions below are made up: none runs in this process, so the
+	// dispatcher's watchdog would record the running one as failed, at a
+	// moment the test does not choose. Stop the dispatcher first.
+	f.stopJobs()
 	live, lost := platform.ID(), platform.ID()
 	db.Exec(f.ctx, `INSERT INTO workers(id,group_name,name) VALUES($1,'gpu','gpu-1'),($2,'gpu','gpu-2')`, live, lost)
 	db.Exec(f.ctx, `UPDATE workers SET last_seen=now()-interval '10 minutes' WHERE id=$1`, lost)
