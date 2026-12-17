@@ -248,10 +248,29 @@ go-test-server:
   extends: .go-test
   # Shards are balanced by scripts/test-durations.txt: refresh it when tests
   # are added, or new tests pile onto one shard and it runs past the timeout.
+  # Each shard keeps its measured test durations (test-logs/durations-N.txt)
+  # for that, and its full verbose log.
   parallel: 8
-  timeout: 40m
+  # A shard takes about 15 minutes alone and close to twice that when two
+  # pipelines share the runner; the limits leave room for both.
+  timeout: 60m
+  variables:
+    TEST_LOG_DIR: $CI_PROJECT_DIR/test-logs
+  # go-test saves the cache: it builds every package the shards use with
+  # the race detector, and eight shards saving the same files only cost
+  # each of them a minute or more.
+  cache:
+    key:
+      prefix: go-test
+      files: [go.sum]
+    paths: [.cache/]
+    policy: pull
   script:
-    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
+    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 50m
+  artifacts:
+    when: always
+    paths: [test-logs/]
+    expire_in: 1 week
 
 # The web app's checks that its build does not run: formatting (Prettier,
 # with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
