@@ -229,12 +229,44 @@ async function session(role) {
 // Someone who may launch but not manage, opening a link with open=1.
 {
   const { context, page, calls } = await session("operator");
+  // A link from elsewhere starts nothing: it names the target and asks.
   await page.goto("http://wmi.test/#Remote%20connections?connection=c1&open=1");
+  const ask = page.getByRole("alertdialog");
+  await ask.waitFor();
+  assert.match(await ask.innerText(), /opens a terminal on/);
+  const launches = () =>
+    calls.filter((c) => c.method === "POST" && c.path === "/terminals");
+  assert.equal(launches().length, 0, "the link launched without asking");
+  await ask.getByRole("button", { name: "Open Connection" }).click();
   await page.getByRole("region", { name: "Split view" }).waitFor();
-  const launch = calls.find(
-    (c) => c.method === "POST" && c.path === "/terminals",
+  assert.equal(JSON.parse(launches()[0].body).connectionId, "c1");
+  // This app's own Open In New Tab hands a single-use token over and the
+  // new tab starts at once.
+  const token = await page.evaluate(() => {
+    const t = "0123abcd-0000-4000-8000-00000000c0de";
+    localStorage.setItem(
+      "wmi.remote.handoff." + t,
+      JSON.stringify({ id: "c1", at: Date.now() }),
+    );
+    return t;
+  });
+  const tab = await context.newPage();
+  await tab.goto(
+    "http://wmi.test/#Remote%20connections?connection=c1&open=1&handoff=" +
+      token,
   );
-  assert.equal(JSON.parse(launch.body).connectionId, "c1");
+  await tab.getByRole("region", { name: "Split view" }).waitFor();
+  assert.equal(await tab.getByRole("alertdialog").count(), 0);
+  assert.equal(launches().length, 2);
+  assert.equal(
+    await tab.evaluate(
+      (t) => localStorage.getItem("wmi.remote.handoff." + t),
+      token,
+    ),
+    null,
+    "the token is used up",
+  );
+  await tab.close();
   for (const name of ["Connect Access", "New Folder", "New Connection"])
     assert.equal(await page.getByRole("button", { name }).count(), 0);
 

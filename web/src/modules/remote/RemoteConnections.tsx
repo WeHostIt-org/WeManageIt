@@ -37,6 +37,7 @@ import {
   folderTree,
   grantAccess,
   jumpNote,
+  handOff,
   launchHash,
   launchRequest,
   linkedConnection,
@@ -52,6 +53,7 @@ import {
   saveFolder,
   serversFolder,
   setFavourite,
+  takeHandoff,
   targetText,
   type Catalogue,
   type ConnectAccess,
@@ -120,7 +122,26 @@ export default function RemoteConnections({
         return;
       }
       setHighlight(found.id);
-      if (link.open) void launch(found);
+      if (!link.open) return;
+      // Started directly only from this app's own Open In New Tab; a link
+      // from anywhere else shows the target and asks first.
+      const direct = takeHandoff(link.handoff, found.id);
+      history.replaceState(
+        null,
+        "",
+        "#Remote%20connections?connection=" + encodeURIComponent(found.id),
+      );
+      if (direct) {
+        void launch(found);
+        return;
+      }
+      void confirmAction({
+        title: `Open \u201c${found.name}\u201d?`,
+        body: `This opens a terminal on ${targetText(found)}. The link that brought you here asks to open it; continue only if you expected that.`,
+        confirmLabel: "Open Connection",
+      }).then((ok) => {
+        if (ok) void launch(found);
+      });
     });
   }, []);
   const manage = !!cat?.manage;
@@ -460,7 +481,7 @@ export default function RemoteConnections({
                                   reason: c.reason,
                                   onSelect: () =>
                                     window.open(
-                                      launchHash(c.id),
+                                      launchHash(c.id, handOff(c.id)),
                                       "_blank",
                                       "noopener",
                                     ),

@@ -211,15 +211,78 @@ export const allTags = (cat: Catalogue) =>
     a.localeCompare(b),
   );
 
-/** The link that opens the page with a connection launched, for a new
- * browser tab. */
-export const launchHash = (id: string) =>
-  "#Remote%20connections?connection=" + encodeURIComponent(id) + "&open=1";
+/** The link that opens the page with a connection to launch, for a new
+ * browser tab. Without a handoff token from handOff, the page asks first. */
+export const launchHash = (id: string, handoff = "") =>
+  "#Remote%20connections?connection=" +
+  encodeURIComponent(id) +
+  "&open=1" +
+  (handoff ? "&handoff=" + encodeURIComponent(handoff) : "");
 
-/** The connection and whether to launch it, from the page's link. */
+/** The connection, whether to launch it and its handoff token, from the
+ * page's link. */
 export function linkedConnection(hash: string) {
   const q = new URLSearchParams(hash.split("?")[1] ?? "");
-  return { id: q.get("connection") ?? "", open: q.get("open") === "1" };
+  return {
+    id: q.get("connection") ?? "",
+    open: q.get("open") === "1",
+    handoff: q.get("handoff") ?? "",
+  };
+}
+
+type HandoffStore = Pick<Storage, "getItem" | "setItem" | "removeItem"> & {
+  readonly length: number;
+  key(index: number): string | null;
+};
+
+const handoffPrefix = "wmi.remote.handoff.";
+const handoffLife = 60_000;
+
+/** handOff lets the tab Open In New Tab opens launch a connection without
+ * asking: a single-use token, kept in this origin's storage for a minute.
+ * A link from anywhere else has no token, so its page asks first. */
+export function handOff(
+  id: string,
+  store: HandoffStore = localStorage,
+  now = Date.now(),
+) {
+  for (let i = store.length - 1; i >= 0; i--) {
+    const key = store.key(i);
+    if (!key?.startsWith(handoffPrefix)) continue;
+    try {
+      if (now - JSON.parse(store.getItem(key) ?? "").at < handoffLife) continue;
+    } catch {
+      // Unreadable: removed below.
+    }
+    store.removeItem(key);
+  }
+  // getRandomValues also works where randomUUID does not (plain HTTP).
+  const hex = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const token = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  store.setItem(handoffPrefix + token, JSON.stringify({ id, at: now }));
+  return token;
+}
+
+/** takeHandoff uses up a handoff token: true only once, for the
+ * connection it was made for, within a minute. */
+export function takeHandoff(
+  token: string,
+  id: string,
+  store: HandoffStore = localStorage,
+  now = Date.now(),
+) {
+  if (!/^[0-9a-f-]{36}$/.test(token)) return false;
+  const key = handoffPrefix + token;
+  const raw = store.getItem(key);
+  store.removeItem(key);
+  try {
+    const v = JSON.parse(raw ?? "");
+    return v.id === id && now - v.at >= 0 && now - v.at < handoffLife;
+  } catch {
+    return false;
+  }
 }
 
 /** Tags typed as a comma-separated list. */

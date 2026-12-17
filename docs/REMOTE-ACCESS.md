@@ -18,7 +18,8 @@ The catalogue never holds a password or key. A connection to a host names an SSH
 ## Opening a connection
 
 - **Open** starts the connection in the split view below the catalogue. Up to 4 terminals show side by side, and stack on narrow screens.
-- **Open In New Tab** opens the page in a new browser tab with the connection started. The link is `#Remote%20connections?connection=<id>&open=1`.
+- **Open In New Tab** opens the page in a new browser tab with the connection started. It hands the new tab a single-use token, valid for a minute, so only this app's own button starts a connection directly.
+- A link `#Remote%20connections?connection=<id>&open=1` from anywhere else (a message, a bookmark, another site) never starts a session on its own: the page highlights the connection and asks first, naming its target. Choose **Open Connection** to start it.
 - **Open In Terminals** (administrators) hands the connection to the [Terminals](TERMINALS.md) page.
 - **CLI:** `wmi connections` lists your catalogue and `wmi connect <connection>` opens one; see [CLI](CLI.md#remote-connections).
 

@@ -1,6 +1,8 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   allTags,
+  handOff,
+  takeHandoff,
   filterConnections,
   folderTree,
   jumpNote,
@@ -104,12 +106,50 @@ test("a launch names the connection's own server", () => {
 test("links open the page with a connection", () => {
   const hash = launchHash("server:e1");
   assert.equal(hash, "#Remote%20connections?connection=server%3Ae1&open=1");
-  assert.deepEqual(linkedConnection(hash), { id: "server:e1", open: true });
+  assert.deepEqual(linkedConnection(hash), {
+    id: "server:e1",
+    open: true,
+    handoff: "",
+  });
   assert.deepEqual(linkedConnection("#Remote%20connections"), {
     id: "",
     open: false,
+    handoff: "",
   });
   assert.deepEqual(parseTags(" prod, eu ,prod,, "), ["prod", "eu"]);
+});
+
+test("only this app's own new tab launches without asking", () => {
+  const data = new Map<string, string>();
+  const store = {
+    get length() {
+      return data.size;
+    },
+    key: (i: number) => [...data.keys()][i] ?? null,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+  const now = 1_000_000;
+  const token = handOff("c1", store, now);
+  const link = linkedConnection(launchHash("c1", token));
+  assert.equal(link.handoff, token);
+  // A token works once, for its own connection, within a minute.
+  assert.equal(takeHandoff(token, "c2", store, now), false);
+  const again = handOff("c1", store, now);
+  assert.equal(takeHandoff(again, "c1", store, now + 1000), true);
+  assert.equal(takeHandoff(again, "c1", store, now + 1000), false);
+  const late = handOff("c1", store, now);
+  assert.equal(takeHandoff(late, "c1", store, now + 61_000), false);
+  // A link from elsewhere has no token, or a made-up one.
+  assert.equal(takeHandoff("", "c1", store, now), false);
+  assert.equal(
+    takeHandoff("00000000-0000-4000-8000-000000000000", "c1", store, now),
+    false,
+  );
+  // Stale tokens are cleared when the next one is made.
+  handOff("c1", store, now + 120_000);
+  assert.equal(data.size, 1);
 });
 
 test("a server that cannot jump says why in words", () => {
