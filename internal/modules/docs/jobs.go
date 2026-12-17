@@ -167,17 +167,12 @@ func (m *Module) linkBatch(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// searchBatch reads a few pages again in their tenant's search language
-// (setting search_lang runs the search trigger, which sets it to the
-// current language).
+// searchBatch reads a few pages again in their tenant's search language:
+// pages written before DW2 or by an older Core (an empty search_lang), and pages
+// indexed in a language the tenant has changed since.
 func (m *Module) searchBatch(ctx context.Context) (int, error) {
-	tag, err := m.DB.Exec(ctx, `WITH b AS (SELECT p.tenant_id,p.id FROM docs_pages p LEFT JOIN docs_settings s ON s.tenant_id=p.tenant_id
- WHERE p.search_lang<>COALESCE(s.search_language,'simple') LIMIT $1 FOR UPDATE OF p SKIP LOCKED)
- UPDATE docs_pages p SET search_lang=search_lang FROM b WHERE p.tenant_id=b.tenant_id AND p.id=b.id`, jobSearch)
-	if err != nil {
-		return 0, err
-	}
-	return int(tag.RowsAffected()), nil
+	n, err := indexPages(ctx, m.DB, `q.search_lang<>COALESCE(s.search_language,'simple') LIMIT $1 FOR UPDATE OF q SKIP LOCKED`, jobSearch)
+	return int(n), err
 }
 
 // fileBatch moves a few attachments' bytes to docs_blobs (one row at a

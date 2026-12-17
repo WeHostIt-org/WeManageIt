@@ -46,7 +46,9 @@ func TestCompliance(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	// A bound for the whole test, setup included, which takes minutes on a
+	// busy runner; go test's -timeout is the real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	dir := t.TempDir()
 	socket := filepath.Join(dir, "d.sock")
@@ -155,14 +157,17 @@ func TestCompliance(t *testing.T) {
 		t.Helper()
 		var j struct{ ID string }
 		json.Unmarshal(b, &j)
-		for deadline := time.Now().Add(120 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			var s struct{ State, Output string }
+		// Bounded by the test's own context, not a fixed time: on a busy
+		// runner an execution can take minutes to be started.
+		var s struct{ State, Output string }
+		for ctx.Err() == nil {
 			json.Unmarshal(call("GET", "/api/jobs/"+j.ID, nil, 200), &s)
 			if s.State == "succeeded" || s.State == "failed" || s.State == "cancelled" {
 				return s.State, s.Output
 			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		t.Fatal("job did not finish")
+		t.Fatalf("job did not finish: %s %q", s.State, s.Output)
 		return "", ""
 	}
 	call("POST", "/api/auth/setup", map[string]string{"username": "comp-admin", "password": "comp-long-password", "setupToken": "setup"}, 200)

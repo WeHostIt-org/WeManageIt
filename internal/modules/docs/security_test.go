@@ -285,6 +285,9 @@ func TestSearchReadsOnlyReadableSpaces(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := indexPages(h.ctx, h.m.DB, `q.search IS NULL`); err != nil {
+		t.Fatal(err)
+	}
 	got := decode[[]SearchResult](t, h.call(r, "GET", "/api/docs/search?q=zebra", nil, 200))
 	if len(got) != 1 || got[0].PageID != want.ID {
 		t.Fatalf("reader found %d pages, want the one readable", len(got))
