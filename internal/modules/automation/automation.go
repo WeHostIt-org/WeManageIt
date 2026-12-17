@@ -78,8 +78,9 @@ type Module struct {
 	Syncs *gitops.Module
 	// Now is replaced in tests.
 	Now func() time.Time
-	// Manual leaves every tick to the caller's Tick: tests that move Now
-	// tick by hand, and a background tick would take the lock under them.
+	// Manual leaves every tick to the caller's Tick, which then waits for
+	// the lock instead of skipping: tests that move Now tick by hand, and
+	// a tick that skipped would evaluate nothing.
 	Manual bool
 }
 
@@ -429,11 +430,19 @@ func (m *Module) Tick(ctx context.Context) {
 	// loops like this one take every connection and wait on each other.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	conn, err := platform.LockConn(ctx, m.DB, ":wmi.gitops.automation", false)
+	// A Manual caller waits for the lock: its tick must run.
+	conn, err := platform.LockConn(ctx, m.DB, ":wmi.gitops.automation", m.Manual)
 	if err != nil || conn == nil {
 		return
 	}
-	defer conn.Close(context.WithoutCancel(ctx))
+	defer func() {
+		// Released before the connection closes: PostgreSQL releases a
+		// closed session's locks only once its backend has exited, so
+		// the next tick could find the lock still held and skip.
+		done := context.WithoutCancel(ctx)
+		_, _ = conn.Exec(done, `SELECT pg_advisory_unlock_all()`)
+		conn.Close(done)
+	}()
 	// Automation outlives deleted targets only until the next tick.
 	_, _ = m.DB.Exec(ctx, `DELETE FROM gitops_automations a WHERE (a.target_kind='repository' AND NOT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id=a.target_id)) OR (a.target_kind='sync' AND NOT EXISTS(SELECT 1 FROM gitops_syncs s WHERE s.id=a.target_id)) OR (a.target_kind='stack' AND NOT EXISTS(SELECT 1 FROM stacks st WHERE st.id=a.target_id AND st.repository_id IS NOT NULL))`)
 	list, err := m.all(ctx, `WHERE a.enabled`)
