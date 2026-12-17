@@ -42,6 +42,10 @@ type Connection struct {
 	Favourite      bool     `json:"favourite"`
 	// Launchable says this version can launch the protocol; Reason says
 	// why not.
+	// Jump says whether the server's agent allows jumps to hosts behind
+	// it: allowed, off, or unknown for agents that do not report their
+	// options (older than jumps).
+	Jump       string     `json:"jump,omitempty"`
 	Launchable bool       `json:"launchable"`
 	Reason     string     `json:"reason,omitempty"`
 	CreatedBy  string     `json:"createdBy,omitempty"`
@@ -261,7 +265,14 @@ func (m *Module) folderExists(ctx context.Context, id string) bool {
 type server struct {
 	ID, Name string
 	Tags     []string
+	// Jump is whether the server's agent allows jumps: allowed, off, or
+	// unknown for agents that do not report their options.
+	Jump string
 }
+
+// serverColumns reads a server and whether its agent allows jumps.
+const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
+	`COALESCE((SELECT CASE WHEN a.options IS NULL THEN 'unknown' WHEN 'jump'=ANY(a.options) THEN 'allowed' ELSE 'off' END FROM agents a WHERE a.id=environments.id),'unknown')`
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
@@ -269,14 +280,14 @@ func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
 	if id == "" {
 		return s, false
 	}
-	err := m.DB.QueryRow(ctx, `SELECT id::text,name,COALESCE(tags,'{}') FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
-		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags)
+	err := m.DB.QueryRow(ctx, `SELECT `+serverColumns+` FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
+		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump)
 	return s, err == nil
 }
 
 // agentServers are the tenant's agent-managed servers by ID.
 func (m *Module) agentServers(ctx context.Context) (map[string]server, []string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,COALESCE(tags,'{}') FROM environments WHERE endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 1)+` ORDER BY lower(name)`, int64(tenant.Of(ctx)))
+	rows, err := m.DB.Query(ctx, `SELECT `+serverColumns+` FROM environments WHERE endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 1)+` ORDER BY lower(name)`, int64(tenant.Of(ctx)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -284,7 +295,7 @@ func (m *Module) agentServers(ctx context.Context) (map[string]server, []string,
 	out, order := map[string]server{}, []string{}
 	for rows.Next() {
 		var s server
-		if err = rows.Scan(&s.ID, &s.Name, &s.Tags); err != nil {
+		if err = rows.Scan(&s.ID, &s.Name, &s.Tags, &s.Jump); err != nil {
 			return nil, nil, err
 		}
 		out[s.ID] = s
@@ -373,13 +384,14 @@ func inventory(s server) Connection {
 		tags = []string{}
 	}
 	return Connection{ID: inventoryPrefix + s.ID, Source: "inventory", Name: s.Name, FolderID: ServersFolder, Protocol: "ssh",
-		EnvironmentID: s.ID, Environment: s.Name, Port: 22, Tags: tags}
+		EnvironmentID: s.ID, Environment: s.Name, Port: 22, Tags: tags, Jump: s.Jump}
 }
 
 // finish fills in what a listing shows.
 func finish(c *Connection, servers map[string]server) {
 	if s, ok := servers[c.EnvironmentID]; ok {
 		c.Environment = s.Name
+		c.Jump = s.Jump
 	}
 	c.Launchable = Launchable(c.Protocol)
 	if !c.Launchable {

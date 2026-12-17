@@ -5,7 +5,8 @@
 // (POST /api/agents/{id}/options-command); ids are the agent's flag names,
 // as it reports them.
 
-export type Risk = "Runs Commands" | "Root Access" | "Reads Every File";
+export type Risk =
+  "Runs Commands" | "Root Access" | "Reads Every File" | "Reaches Your Network";
 
 export type AgentOption = {
   id: string;
@@ -156,6 +157,14 @@ export const agentOptions: AgentOption[] = [
     about:
       "Let installed plugins reach the hosts they declare through this Server.",
     install: "pluginRelay",
+  },
+  {
+    id: "jump",
+    name: "Jump Connections",
+    about:
+      "Remote Access connections reach hosts on this Server's network through the agent, on the jump ports and networks below. Never this Server itself or cloud metadata addresses.",
+    risk: "Reaches Your Network",
+    plural: true,
   },
   {
     id: "system-roots",

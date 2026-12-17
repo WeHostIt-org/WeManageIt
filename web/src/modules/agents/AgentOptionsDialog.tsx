@@ -59,7 +59,9 @@ export default function AgentOptionsDialog({
     [result, setResult] = useState<OptionsCommand | null>(null),
     [error, setError] = useState(""),
     [copied, setCopied] = useState(false),
-    [reported, setReported] = useState<Server | null>(null);
+    [reported, setReported] = useState<Server | null>(null),
+    [jumpPorts, setJumpPorts] = useState(""),
+    [jumpNetworks, setJumpNetworks] = useState("");
   useEffect(() => {
     api<Server[]>("/agents")
       .then((list) => {
@@ -108,6 +110,8 @@ export default function AgentOptionsDialog({
       api<OptionsCommand>(`/agents/${host.id}/options-command`, "POST", {
         options: wanted,
         core: window.location.origin,
+        jumpPorts: wanted.includes("jump") ? jumpPorts : "",
+        jumpNetworks: wanted.includes("jump") ? jumpNetworks : "",
       })
         .then((r) => {
           if (id !== request.current) return;
@@ -117,7 +121,7 @@ export default function AgentOptionsDialog({
         .catch((e) => id === request.current && setError(message(e)));
     }, 400);
     return () => clearTimeout(timer);
-  }, [host?.id, wanted.join(",")]);
+  }, [host?.id, wanted.join(","), jumpPorts, jumpNetworks]);
   // Wait for the agent to come back reporting the options asked for.
   const done =
     !!reported?.online &&
@@ -188,6 +192,40 @@ export default function AgentOptionsDialog({
               current={current}
               method={method}
             />
+            {wanted.includes("jump") && (
+              <div className="agent-jump-fields">
+                <Field
+                  label="Jump Ports"
+                  hint="Ports Remote Access may reach through this Server, separated by commas. Empty allows SSH on port 22 only."
+                >
+                  <input
+                    value={jumpPorts}
+                    onChange={(e) => setJumpPorts(e.target.value)}
+                    placeholder="22"
+                    inputMode="numeric"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field
+                  label="Jump Networks"
+                  hint="Networks or addresses jumps may reach, such as 10.20.0.0/16, separated by commas. Empty allows any address except this Server itself, link-local and cloud metadata addresses."
+                >
+                  <input
+                    value={jumpNetworks}
+                    onChange={(e) => setJumpNetworks(e.target.value)}
+                    placeholder="10.20.0.0/16"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Field>
+                <p className="help-text">
+                  The agent does not report its jump ports and networks, so
+                  enter them again whenever you change this Server&rsquo;s
+                  options.
+                </p>
+              </div>
+            )}
             <HelpTip doc="agents" className="muted small">
               Other settings, such as stack directories, checkouts and
               Core&rsquo;s certificate authority, are kept as they are.

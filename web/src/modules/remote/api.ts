@@ -19,10 +19,23 @@ export type RemoteConnection = {
   tags: string[];
   description?: string;
   favourite: boolean;
+  // jump says whether the server's agent allows jumps to hosts behind it
+  // (unknown: an agent older than jumps).
+  jump?: JumpState;
   launchable: boolean;
   reason?: string;
 };
 export type Protocol = "ssh" | "sftp" | "rdp" | "vnc" | "telnet";
+export type JumpState = "allowed" | "off" | "unknown";
+
+/** jumpNote explains why a server cannot reach hosts behind it, or is
+ * empty when its agent allows jumps. */
+export function jumpNote(server: string, jump: JumpState | undefined) {
+  if (jump === "allowed") return "";
+  if (jump === "off")
+    return `${server}'s agent does not allow jumps. Turn on Jump Connections in Change Agent Options for ${server}.`;
+  return `${server}'s agent does not say whether it allows jumps, as it is older than this version. Upgrade it, then turn on Jump Connections in Change Agent Options.`;
+}
 export type RemoteFolder = {
   id: string;
   name: string;

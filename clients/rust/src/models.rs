@@ -2377,6 +2377,10 @@ pub struct AgentOptionsCommand {
 pub struct AgentOptionsCommandInput {
     #[serde(rename = "core", skip_serializing_if = "::std::option::Option::is_none")]
     pub core: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "jumpNetworks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jump_networks: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "jumpPorts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jump_ports: ::std::option::Option<::std::string::String>,
     #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
@@ -62351,6 +62355,8 @@ pub struct RemoteCatalogueConnectionsItem {
     pub host: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "jump")]
+    pub jump: ::std::string::String,
     #[serde(rename = "launchable")]
     pub launchable: bool,
     #[serde(rename = "login")]
@@ -62412,6 +62418,8 @@ pub struct RemoteConnection {
     pub host: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "jump")]
+    pub jump: ::std::string::String,
     #[serde(rename = "launchable")]
     pub launchable: bool,
     #[serde(rename = "login")]

@@ -65,6 +65,12 @@
   gap: var(--space-4);
   margin-top: var(--space-4);
 }
+/* A note that the server cannot reach the host yet; worded, so it never
+   relies on colour. */
+.remote-warning {
+  color: var(--secondary);
+  font-weight: 600;
+}
 .remote-target {
   overflow-wrap: break-word;
 }

@@ -41,7 +41,8 @@ Administrators manage Connect access with **Connect Access** on the page, or `GE
 
 A connection to a host needs the Server's agent to allow jumps:
 
-- Start the agent with `-jump` (`WMI_JUMP=true`). See [Agent setup](AGENT-SETUP.md#jump-connections).
+- Turn on **Jump Connections** in **Change Agent Options** for the server, or start the agent with `-jump` (`WMI_JUMP=true`). See [Agent setup](AGENT-SETUP.md#jump-connections).
+- The **New Connection** dialog says whether the chosen server's agent allows jumps, and the catalogue notes connections whose server does not (or whose agent is too old to say).
 - `-jump-ports` (`WMI_JUMP_PORTS`) lists the ports it may reach, by default only 22.
 - `-jump-networks` (`WMI_JUMP_NETWORKS`) limits the addresses it may reach, for example `10.20.0.0/16,192.168.10.0/24`.
 

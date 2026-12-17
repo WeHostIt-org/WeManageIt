@@ -54,6 +54,20 @@ func TestRemoteAccess(t *testing.T) {
 	if !cat.Manage || len(cat.Connections) != 1 || cat.Connections[0]["id"] != "server:"+agentEnv || cat.Connections[0]["folderId"] != "servers" {
 		t.Fatalf("admin catalogue %+v", cat)
 	}
+	// Whether the server's agent allows jumps, from what it reports: unknown
+	// without a report, then off, then allowed.
+	if cat.Connections[0]["jump"] != "unknown" {
+		t.Fatalf("jump without a report: %v", cat.Connections[0]["jump"])
+	}
+	for _, c := range []struct{ options, want string }{{"{uptime}", "off"}, {"{uptime,jump}", "allowed"}} {
+		if _, err := db.Exec(ctx, `INSERT INTO agents(id,options) VALUES($1::uuid,$2::text[]) ON CONFLICT (id) DO UPDATE SET options=EXCLUDED.options`, agentEnv, c.options); err != nil {
+			t.Fatal(err)
+		}
+		f.decode(f.call(f.admin, "GET", "/api/remote/connections", nil, 200), &cat)
+		if cat.Connections[0]["jump"] != c.want {
+			t.Fatalf("jump with %s: %v", c.options, cat.Connections[0]["jump"])
+		}
+	}
 
 	// Validation: names, hosts and logins cannot carry injection, and a
 	// host needs a Credential.

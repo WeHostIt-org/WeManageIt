@@ -3,6 +3,7 @@ import {
   allTags,
   filterConnections,
   folderTree,
+  jumpNote,
   launchHash,
   launchRequest,
   linkedConnection,
@@ -109,4 +110,11 @@ test("links open the page with a connection", () => {
     open: false,
   });
   assert.deepEqual(parseTags(" prod, eu ,prod,, "), ["prod", "eu"]);
+});
+
+test("a server that cannot jump says why in words", () => {
+  assert.equal(jumpNote("edge-01", "allowed"), "");
+  assert.match(jumpNote("edge-01", "off"), /does not allow jumps/);
+  assert.match(jumpNote("edge-01", "unknown"), /older than this version/);
+  assert.match(jumpNote("edge-01", undefined), /Upgrade it/);
 });

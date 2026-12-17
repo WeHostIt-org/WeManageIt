@@ -36,6 +36,7 @@ import {
   filterConnections,
   folderTree,
   grantAccess,
+  jumpNote,
   launchHash,
   launchRequest,
   linkedConnection,
@@ -54,6 +55,7 @@ import {
   targetText,
   type Catalogue,
   type ConnectAccess,
+  type JumpState,
   type Protocol,
   type RemoteConnection,
   type RemoteFolder,
@@ -132,7 +134,11 @@ export default function RemoteConnections({
     () =>
       (cat?.connections ?? [])
         .filter((c) => c.source === "inventory")
-        .map((c) => ({ id: c.environmentId, name: c.environment })),
+        .map((c) => ({
+          id: c.environmentId,
+          name: c.environment,
+          jump: c.jump,
+        })),
     [cat],
   );
 
@@ -428,6 +434,11 @@ export default function RemoteConnections({
                           {!c.launchable && c.reason && (
                             <small className="remote-sub">{c.reason}</small>
                           )}
+                          {c.host && jumpNote(c.environment, c.jump) && (
+                            <small className="remote-sub remote-warning">
+                              {jumpNote(c.environment, c.jump)}
+                            </small>
+                          )}
                         </td>
                         <td className="remote-actions">
                           <div className="remote-actions-row">
@@ -615,7 +626,7 @@ function ConnectionDialog({
 }: {
   connection: RemoteConnection | null;
   folders: RemoteFolder[];
-  servers: { id: string; name: string }[];
+  servers: { id: string; name: string; jump?: JumpState }[];
   defaultFolder: string;
   onClose: () => void;
   onSaved: () => void;
@@ -628,8 +639,12 @@ function ConnectionDialog({
     [workspace, setWorkspace] = useState(connection?.workspace ?? ""),
     [credentials, setCredentials] = useState<Credential[] | null>(null),
     [credential, setCredential] = useState(connection?.credential ?? ""),
+    [server, setServer] = useState(
+      connection?.environmentId ?? servers[0]?.id ?? "",
+    ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const chosen = servers.find((s) => s.id === server);
   const needsCredential =
     through === "host" && (protocol === "ssh" || protocol === "sftp");
   useEffect(() => {
@@ -734,7 +749,8 @@ function ConnectionDialog({
           <select
             name="server"
             required
-            defaultValue={connection?.environmentId ?? servers[0]?.id}
+            value={server}
+            onChange={(e) => setServer(e.target.value)}
           >
             {servers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -795,7 +811,7 @@ function ConnectionDialog({
             </Field>
             <Field
               label="Host"
-              hint="A host name or address the Server can reach, without a user or port. The Server's agent needs -jump."
+              hint="A host name or address the Server can reach, without a user or port. The Server's agent must allow Jump Connections."
               helpDoc="remote-access"
             >
               <input
@@ -808,6 +824,16 @@ function ConnectionDialog({
                 autoComplete="off"
               />
             </Field>
+            {chosen && (
+              <p
+                className={chosen.jump === "allowed" ? "help-text" : "notice"}
+                role="status"
+              >
+                {chosen.jump === "allowed"
+                  ? `${chosen.name}'s agent allows jumps. Its jump ports and networks still apply.`
+                  : jumpNote(chosen.name, chosen.jump)}
+              </p>
+            )}
             <Field label="Port">
               <input
                 key={protocol}

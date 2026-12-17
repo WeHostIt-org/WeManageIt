@@ -49,6 +49,14 @@
 #                       shares to its own network over P (nfs), listening
 #                       only on the private addresses an administrator picks
 #                       in Core (systemd only)
+#   --jump              Remote Access: Core may reach hosts on this server's
+#                       network through the agent, as a bastion (TCP to the
+#                       allowed ports only; never this server itself,
+#                       link-local or cloud metadata addresses)
+#   --jump-ports PORTS  comma-separated ports jumps may reach (default 22)
+#   --jump-networks NETS
+#                       comma-separated networks (CIDR) or addresses jumps
+#                       may reach (default: any the rules above allow)
 #   --system-roots      also trust the system's certificate authorities for
 #                       Core when its own authority is pinned, as while Core
 #                       moves to a publicly trusted certificate
@@ -63,7 +71,7 @@
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
 #                       --builds, --terminal, --os-updates, --host-scripts,
-#                       --uptime,
+#                       --uptime, --jump, --jump-ports, --jump-networks,
 #                       --system-roots, --ssh-certificates,
 #                       --file-connector), keeping its
 #                       identity and any other flags, and restart it;
@@ -99,7 +107,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= jump= jump_ports= jump_networks= mode=install
 # backup_commands, compliance_tools and plugin_relay are 1 (on), 0 (off) or
 # empty: --update-options keeps what the agent runs with unless given.
 backup_commands= compliance_tools= plugin_relay=
@@ -353,6 +361,9 @@ managed_flags() {
 	# go back to root only.
 	[ -z "$host_script_users" ] || f="$f -host-script-users $host_script_users"
 	[ -z "$uptime" ] || f="$f -uptime"
+	[ -z "$jump" ] || f="$f -jump"
+	[ -z "$jump" ] || [ -z "$jump_ports" ] || f="$f -jump-ports $jump_ports"
+	[ -z "$jump" ] || [ -z "$jump_networks" ] || f="$f -jump-networks $jump_networks"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
 	[ -z "$file_connector" ] || f="$f -file-connector $file_connector"
@@ -469,7 +480,8 @@ update_options() {
 			continue
 		fi
 		case "$t" in
-		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector) skip=$t ;;
+		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector | -jump-ports | -jump-networks) skip=$t ;;
+		-jump | -jump=* | -jump-ports=* | -jump-networks=*) ;;
 		-file-connector=*) ;;
 		-projects=* | -stack-dirs=* | -host-script-users=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -system-roots | -tunnel) ;;
@@ -729,6 +741,9 @@ install_docker() {
 		[ "$backup_commands" != 1 ] || echo "      - -backup-commands"
 		[ "$plugin_relay" != 1 ] || echo "      - -plugin-relay"
 		[ -z "$uptime" ] || echo "      - -uptime"
+		[ -z "$jump" ] || echo "      - -jump"
+		[ -z "$jump" ] || [ -z "$jump_ports" ] || echo "      - -jump-ports=$jump_ports"
+		[ -z "$jump" ] || [ -z "$jump_networks" ] || echo "      - -jump-networks=$jump_networks"
 		[ -z "$system_roots" ] || echo "      - -system-roots"
 		[ "$docker_restricted" != 1 ] || echo "      - -docker-restricted"
 		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
@@ -785,6 +800,9 @@ main() {
 		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
+		--jump) jump=1; shift ;;
+		--jump-ports) jump_ports=${2:-}; shift 2 ;;
+		--jump-networks) jump_networks=${2:-}; shift 2 ;;
 		--os-updates) os_updates=1 host_management=1; shift ;;
 		--host-scripts) host_scripts=1; shift ;;
 		--host-script-users) host_script_users=${2:-}; shift 2 ;;
@@ -814,6 +832,15 @@ main() {
 	fi
 	if [ -n "$host_script_users" ]; then
 		case ",$host_script_users," in *[!a-z0-9_.,-]* | *,[!a-z_]*) fail "--host-script-users takes user names separated by commas, such as root,deploy" ;; esac
+	fi
+	if [ -n "$jump_ports" ]; then
+		case ",$jump_ports," in *[!0-9,]* | *,,*) fail "--jump-ports takes port numbers separated by commas, such as 22,2222" ;; esac
+	fi
+	if [ -n "$jump_networks" ]; then
+		case ",$jump_networks," in *[!0-9A-Fa-f:./,]* | *,,*) fail "--jump-networks takes networks or addresses separated by commas, such as 10.20.0.0/16" ;; esac
+	fi
+	if [ -z "$jump" ] && [ -n "$jump_ports$jump_networks" ]; then
+		fail "--jump-ports and --jump-networks need --jump"
 	fi
 	case "$file_connector" in
 	'' | nfs) ;;

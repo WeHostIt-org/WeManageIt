@@ -138,3 +138,27 @@ func TestAgentOptionsReportAndCommand(t *testing.T) {
 		t.Fatalf("docker: %+v", out)
 	}
 }
+
+// TestJumpArgs: ports and networks reach the command only as digits,
+// addresses and commas, in one form.
+func TestJumpArgs(t *testing.T) {
+	ports, networks, err := jumpArgs(" 22, 2222,22 ", "10.20.0.7/16, 192.168.10.5,fd00::/8")
+	if err != nil || ports != "22,2222" || networks != "10.20.0.0/16,192.168.10.5/32,fd00::/8" {
+		t.Fatalf("%q %q %v", ports, networks, err)
+	}
+	if p, n, err := jumpArgs("", ""); err != nil || p != "" || n != "" {
+		t.Fatalf("empty: %q %q %v", p, n, err)
+	}
+	for _, c := range [][2]string{{"0", ""}, {"65536", ""}, {"22;reboot", ""}, {"022", ""}, {"", "10.0.0.0/8 -terminal"}, {"", "$(id)"}, {"", "fe80::1%eth0"}} {
+		if _, _, err := jumpArgs(c[0], c[1]); err == nil {
+			t.Fatalf("%q accepted", c)
+		}
+	}
+	flags, _ := dockerFlags([]string{"jump"})
+	if strings.Join(flags, " ") != "-jump" {
+		t.Fatalf("docker: %v", flags)
+	}
+	if got := strings.Join(optionArgs([]string{"jump"}, nil), " "); got != "--update-options --jump" {
+		t.Fatalf("args: %s", got)
+	}
+}
