@@ -685,3 +685,19 @@ func TestRemoteAccessClosedInTenants(t *testing.T) {
 		}
 	}
 }
+
+// Infrastructure as code stays closed inside tenants: no tenant route may
+// read projects, start plans or reach the webhook until it is opened on
+// purpose.
+func TestInfrastructureCodeClosedInTenants(t *testing.T) {
+	for _, r := range OpenRoutes() {
+		if strings.Contains(r, "/api/iac") || strings.Contains(r, "/hooks/iac") {
+			t.Errorf("tenant route %q opens infrastructure as code", r)
+		}
+	}
+	for _, table := range []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files"} {
+		if e, ok := Registry[table]; !ok || e.Class != Tenant {
+			t.Errorf("%s is not a tenant-owned table", table)
+		}
+	}
+}

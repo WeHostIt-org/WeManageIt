@@ -20239,3 +20239,226 @@ class Operations:
         Body schema: ``RemoteRecordingSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/remote/recording-settings", None, body)
+
+    def read_infrastructure_as_code_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the infrastructure-as-code overview.
+
+        Counts and the newest runs of the projects the caller may see. Needs an iac right or administrator.
+
+        ``GET /api/iac/overview`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/overview", query, None)
+
+    def list_infrastructure_as_code_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List infrastructure-as-code projects.
+
+        Projects the caller may see, with their environments and newest run. A project with an access list shows only to the people and groups on it (and instance administrators).
+
+        ``GET /api/iac/projects`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/projects", query, None)
+
+    def create_infrastructure_as_code_project(self, body: Any) -> Any:
+        """Create an infrastructure-as-code project.
+
+        repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create.
+
+        ``POST /api/iac/projects`` · requires administrator.
+        Body schema: ``IacProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/iac/projects", None, body)
+
+    def read_infrastructure_as_code_project(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an infrastructure-as-code project.
+
+        404 for a project the caller may not see. Sensitive variable values are never returned.
+
+        ``GET /api/iac/projects/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/projects/{id}", {"id": id}), query, None)
+
+    def update_infrastructure_as_code_project(self, id: str, body: Any) -> Any:
+        """Update an infrastructure-as-code project.
+
+        Current version required; 409 when it changed.
+
+        ``PUT /api/iac/projects/{id}`` · requires administrator.
+        Body schema: ``IacProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/iac/projects/{id}", {"id": id}), None, body)
+
+    def remove_infrastructure_as_code_project(self, id: str) -> Any:
+        """Remove an infrastructure-as-code project.
+
+        Removes its environments, variables, runs and plan files. 409 while a run is going or being cleaned up.
+
+        ``DELETE /api/iac/projects/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/projects/{id}", {"id": id}), None, None)
+
+    def set_or_turn_off_infrastructure_as_code_webhook(self, id: str, body: Any) -> Any:
+        """Set or turn off an infrastructure-as-code webhook.
+
+        Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off.
+
+        ``POST /api/iac/projects/{id}/webhook`` · requires administrator.
+        Body schema: ``IacWebhookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/projects/{id}/webhook", {"id": id}), None, body)
+
+    def add_environment_to_project(self, id: str, body: Any) -> Any:
+        """Add an environment to a project.
+
+        runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own socket) or builder (a Build Runner pool). network none or a Docker network on the runner (not host); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace.
+
+        ``POST /api/iac/projects/{id}/environments`` · requires administrator.
+        Body schema: ``IacEnvironmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/projects/{id}/environments", {"id": id}), None, body)
+
+    def update_environment_2(self, id: str, body: Any) -> Any:
+        """Update an environment.
+
+        Current version required.
+
+        ``PUT /api/iac/environments/{id}`` · requires administrator.
+        Body schema: ``IacEnvironmentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/iac/environments/{id}", {"id": id}), None, body)
+
+    def remove_environment(self, id: str) -> Any:
+        """Remove an environment.
+
+        409 while a run in it is going or being cleaned up.
+
+        ``DELETE /api/iac/environments/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/environments/{id}", {"id": id}), None, None)
+
+    def add_variable_to_project(self, id: str, body: Any) -> Any:
+        """Add a variable to a project.
+
+        kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
+
+        ``POST /api/iac/projects/{id}/variables`` · requires administrator.
+        Body schema: ``IacVariableInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/projects/{id}/variables", {"id": id}), None, body)
+
+    def update_variable(self, id: str, body: Any) -> Any:
+        """Update a variable.
+
+        An empty value keeps a saved sensitive value.
+
+        ``PUT /api/iac/variables/{id}`` · requires administrator.
+        Body schema: ``IacVariableInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/iac/variables/{id}", {"id": id}), None, body)
+
+    def remove_variable(self, id: str) -> Any:
+        """Remove a variable.
+
+        ``DELETE /api/iac/variables/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/variables/{id}", {"id": id}), None, None)
+
+    def start_plan(self, id: str, body: Any) -> Any:
+        """Start a plan.
+
+        Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. 429 when ten runs already wait.
+
+        ``POST /api/iac/environments/{id}/plan`` · requires administrator.
+        Body schema: ``IacPlanInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/plan", {"id": id}), None, body)
+
+    def list_plan_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plan runs.
+
+        Newest first, of the projects the caller may see; projectId narrows, limit 1–200 (50).
+
+        ``GET /api/iac/runs`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/runs", query, None)
+
+    def read_plan_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plan run.
+
+        With its output (secrets masked) and resource changes (sensitive values replaced). 404 for a run of a project the caller may not see.
+
+        ``GET /api/iac/runs/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/runs/{id}", {"id": id}), query, None)
+
+    def stop_plan_run(self, id: str) -> Any:
+        """Stop a plan run.
+
+        409 when it has ended. A running plan's container is removed.
+
+        ``POST /api/iac/runs/{id}/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/iac/runs/{id}/cancel", {"id": id}), None, None)
+
+    def list_runner_images(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List runner images.
+
+        Tool images pinned by digest, with their licence (OpenTofu MPL-2.0; Terraform BUSL-1.1, an image you supply).
+
+        ``GET /api/iac/runner-images`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/runner-images", query, None)
+
+    def add_runner_image(self, body: Any) -> Any:
+        """Add a runner image.
+
+        image must name its digest (…@sha256:<64 hex>). tool tofu or terraform.
+
+        ``POST /api/iac/runner-images`` · requires administrator.
+        Body schema: ``IacRunnerImageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/iac/runner-images", None, body)
+
+    def update_runner_image(self, id: str, body: Any) -> Any:
+        """Update a runner image.
+
+        ``PUT /api/iac/runner-images/{id}`` · requires administrator.
+        Body schema: ``IacRunnerImageInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/iac/runner-images/{id}", {"id": id}), None, body)
+
+    def remove_runner_image(self, id: str) -> Any:
+        """Remove a runner image.
+
+        409 while projects use it.
+
+        ``DELETE /api/iac/runner-images/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/runner-images/{id}", {"id": id}), None, None)
+
+    def look_up_image_s_digest(self, body: Any) -> Any:
+        """Look up an image's digest.
+
+        Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned.
+
+        ``POST /api/iac/runner-images/digest`` · requires administrator.
+        Body schema: ``IacDigestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/iac/runner-images/digest", None, body)
+
+    def read_infrastructure_as_code_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the infrastructure-as-code settings.
+
+        ``GET /api/iac/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/settings", query, None)
+
+    def save_infrastructure_as_code_settings(self, body: Any) -> Any:
+        """Save the infrastructure-as-code settings.
+
+        planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000).
+
+        ``PUT /api/iac/settings`` · requires administrator.
+        Body schema: ``IacSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/iac/settings", None, body)

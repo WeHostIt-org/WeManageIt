@@ -159,6 +159,14 @@ Terminals (Ctrl+] detaches and leaves the session running):
   recordings export <recording> [-o FILE]
                               Save a recording as asciicast v2 (audited)
 
+Infrastructure as code (docs/IAC.md; plans never apply):
+  iac projects [--json]       Projects you may see, with their environments
+  iac runs [--project ID] [--json]
+  iac run <run> [--json]      A run's output and resource changes
+  iac plan <environment> [--commit SHA] [--wait]
+  iac cancel <run>            Stop a run
+  iac images [--json]         Runner images and their licences
+
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
   firewall blocks [address|range] [--source S] [--json]
@@ -309,6 +317,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.remoteSessions(ctx, args[1:])
 	case "recordings", "recording":
 		err = c.recordings(ctx, args[1:])
+	case "iac":
+		err = c.iac(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":

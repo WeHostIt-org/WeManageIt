@@ -1,0 +1,64 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestIacPlanWait: wmi iac plan --wait queues a plan, follows the run and
+// prints its changes; a failed plan exits non-zero.
+func TestIacPlanWait(t *testing.T) {
+	state := "planned"
+	polls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/iac/environments/env1/plan":
+			var in map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in["commit"] != "" {
+				t.Errorf("commit %q", in["commit"])
+			}
+			w.WriteHeader(202)
+			w.Write([]byte(`{"id":"run1","state":"queued"}`))
+		case r.Method == "GET" && r.URL.Path == "/api/iac/runs/run1":
+			polls++
+			s := "running"
+			if polls > 1 {
+				s = state
+			}
+			json.NewEncoder(w).Encode(map[string]any{"id": "run1", "state": s, "output": "Plan: 1 to add\n",
+				"summary": map[string]int{"add": 1}, "error": "init failed",
+				"changes": []map[string]string{{"address": "fake_database.main", "action": "create"}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+	run := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	if code, out, errs := run("iac", "plan", "env1"); code != 0 || !strings.Contains(out, "run1") {
+		t.Fatalf("plan %d %q %q", code, out, errs)
+	}
+	code, out, errs := run("iac", "plan", "env1", "--wait")
+	if code != 0 || !strings.Contains(out, "create   fake_database.main") || !strings.Contains(out, "planned: +1 ~0 -0") {
+		t.Fatalf("wait %d %q %q", code, out, errs)
+	}
+	state, polls = "failed", 0
+	if code, _, _ := run("iac", "plan", "env1", "--wait"); code == 0 {
+		t.Fatal("a failed plan exited 0")
+	}
+	if code, _, _ := run("iac", "nothing"); code == 0 {
+		t.Fatal("an unknown iac command exited 0")
+	}
+}

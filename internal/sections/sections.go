@@ -520,6 +520,10 @@ var pageSections = map[string]string{
 	"Remote connections":   "remote-access/remote-connections",
 	"Remote sessions":      "remote-access/remote-sessions",
 	"Session recordings":   "remote-access/session-recordings",
+	"IaC overview":         "iac/iac-overview",
+	"IaC projects":         "iac/iac-projects",
+	"IaC runs":             "iac/iac-runs",
+	"IaC runners":          "iac/iac-runners",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

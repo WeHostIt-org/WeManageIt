@@ -28750,5 +28750,323 @@
     "Output": "RemoteRecordingSettings",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "readInfrastructureAsCodeOverview",
+    "Method": "GET",
+    "Path": "/api/iac/overview",
+    "Title": "Read the infrastructure-as-code overview",
+    "Note": "Counts and the newest runs of the projects the caller may see. Needs an iac right or administrator.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listInfrastructureAsCodeProjects",
+    "Method": "GET",
+    "Path": "/api/iac/projects",
+    "Title": "List infrastructure-as-code projects",
+    "Note": "Projects the caller may see, with their environments and newest run. A project with an access list shows only to the people and groups on it (and instance administrators).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacProject[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createInfrastructureAsCodeProject",
+    "Method": "POST",
+    "Path": "/api/iac/projects",
+    "Title": "Create an infrastructure-as-code project",
+    "Note": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
+    "Access": "admin",
+    "Input": "IacProjectInput",
+    "Output": "IacProject",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readInfrastructureAsCodeProject",
+    "Method": "GET",
+    "Path": "/api/iac/projects/{id}",
+    "Title": "Read an infrastructure-as-code project",
+    "Note": "404 for a project the caller may not see. Sensitive variable values are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacProject",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateInfrastructureAsCodeProject",
+    "Method": "PUT",
+    "Path": "/api/iac/projects/{id}",
+    "Title": "Update an infrastructure-as-code project",
+    "Note": "Current version required; 409 when it changed.",
+    "Access": "admin",
+    "Input": "IacProjectInput",
+    "Output": "IacProject",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeInfrastructureAsCodeProject",
+    "Method": "DELETE",
+    "Path": "/api/iac/projects/{id}",
+    "Title": "Remove an infrastructure-as-code project",
+    "Note": "Removes its environments, variables, runs and plan files. 409 while a run is going or being cleaned up.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setOrTurnOffInfrastructureAsCodeWebhook",
+    "Method": "POST",
+    "Path": "/api/iac/projects/{id}/webhook",
+    "Title": "Set or turn off an infrastructure-as-code webhook",
+    "Note": "Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off.",
+    "Access": "admin",
+    "Input": "IacWebhookInput",
+    "Output": "IacWebhookSecret",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addEnvironmentToProject",
+    "Method": "POST",
+    "Path": "/api/iac/projects/{id}/environments",
+    "Title": "Add an environment to a project",
+    "Note": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own socket) or builder (a Build Runner pool). network none or a Docker network on the runner (not host); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace.",
+    "Access": "admin",
+    "Input": "IacEnvironmentInput",
+    "Output": "IacEnvironment",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "updateEnvironment2",
+    "Method": "PUT",
+    "Path": "/api/iac/environments/{id}",
+    "Title": "Update an environment",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "IacEnvironmentInput",
+    "Output": "IacEnvironment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeEnvironment",
+    "Method": "DELETE",
+    "Path": "/api/iac/environments/{id}",
+    "Title": "Remove an environment",
+    "Note": "409 while a run in it is going or being cleaned up.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addVariableToProject",
+    "Method": "POST",
+    "Path": "/api/iac/projects/{id}/variables",
+    "Title": "Add a variable to a project",
+    "Note": "kind terraform (TF_VAR_\u003cname\u003e) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
+    "Access": "admin",
+    "Input": "IacVariableInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "updateVariable",
+    "Method": "PUT",
+    "Path": "/api/iac/variables/{id}",
+    "Title": "Update a variable",
+    "Note": "An empty value keeps a saved sensitive value.",
+    "Access": "admin",
+    "Input": "IacVariableInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeVariable",
+    "Method": "DELETE",
+    "Path": "/api/iac/variables/{id}",
+    "Title": "Remove a variable",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startPlan",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/plan",
+    "Title": "Start a plan",
+    "Note": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. 429 when ten runs already wait.",
+    "Access": "admin",
+    "Input": "IacPlanInput",
+    "Output": "IacRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listPlanRuns",
+    "Method": "GET",
+    "Path": "/api/iac/runs",
+    "Title": "List plan runs",
+    "Note": "Newest first, of the projects the caller may see; projectId narrows, limit 1–200 (50).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacRun[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPlanRun",
+    "Method": "GET",
+    "Path": "/api/iac/runs/{id}",
+    "Title": "Read a plan run",
+    "Note": "With its output (secrets masked) and resource changes (sensitive values replaced). 404 for a run of a project the caller may not see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacRunDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopPlanRun",
+    "Method": "POST",
+    "Path": "/api/iac/runs/{id}/cancel",
+    "Title": "Stop a plan run",
+    "Note": "409 when it has ended. A running plan's container is removed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRunnerImages",
+    "Method": "GET",
+    "Path": "/api/iac/runner-images",
+    "Title": "List runner images",
+    "Note": "Tool images pinned by digest, with their licence (OpenTofu MPL-2.0; Terraform BUSL-1.1, an image you supply).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacRunnerImage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addRunnerImage",
+    "Method": "POST",
+    "Path": "/api/iac/runner-images",
+    "Title": "Add a runner image",
+    "Note": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu or terraform.",
+    "Access": "admin",
+    "Input": "IacRunnerImageInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateRunnerImage",
+    "Method": "PUT",
+    "Path": "/api/iac/runner-images/{id}",
+    "Title": "Update a runner image",
+    "Note": "",
+    "Access": "admin",
+    "Input": "IacRunnerImageInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRunnerImage",
+    "Method": "DELETE",
+    "Path": "/api/iac/runner-images/{id}",
+    "Title": "Remove a runner image",
+    "Note": "409 while projects use it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "lookUpImageSDigest",
+    "Method": "POST",
+    "Path": "/api/iac/runner-images/digest",
+    "Title": "Look up an image's digest",
+    "Note": "Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned.",
+    "Access": "admin",
+    "Input": "IacDigestInput",
+    "Output": "IacDigest",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readInfrastructureAsCodeSettings",
+    "Method": "GET",
+    "Path": "/api/iac/settings",
+    "Title": "Read the infrastructure-as-code settings",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveInfrastructureAsCodeSettings",
+    "Method": "PUT",
+    "Path": "/api/iac/settings",
+    "Title": "Save the infrastructure-as-code settings",
+    "Note": "planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000).",
+    "Access": "admin",
+    "Input": "IacSettings",
+    "Output": "IacSettings",
+    "Params": [],
+    "Status": 200
   }
 ]
