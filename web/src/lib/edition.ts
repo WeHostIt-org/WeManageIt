@@ -131,6 +131,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Recovery objectives": "recovery",
   "Recovery plans": "recovery",
   "Recovery runs": "recovery",
+  "Recovery drills": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",

@@ -152,6 +152,9 @@ test("settings problems", () => {
     runApproval: false,
     maxActiveRuns: 0,
     notifyRuns: true,
+    drillTag: "recovery-drill",
+    maxDrillMinutes: 240,
+    notifyDrills: true,
     version: 0,
     updatedBy: "",
     updatedAt: "",
@@ -167,6 +170,19 @@ test("settings problems", () => {
       maxActiveRuns: 20,
     }).length,
     0,
+  );
+  assert.equal(
+    settingsProblems({
+      ...s,
+      kinds: ["server"],
+      intervalMinutes: 30,
+      testDays: 90,
+      maxPlans: 500,
+      maxActiveRuns: 20,
+      drillTag: "not a tag",
+      maxDrillMinutes: 5,
+    }).length,
+    2,
   );
 });
 

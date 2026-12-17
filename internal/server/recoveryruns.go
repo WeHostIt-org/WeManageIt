@@ -66,15 +66,21 @@ func (s recoveryRunSources) wire(m *recovery.Module) {
 			switch n.Type {
 			case "recovery.run.attention":
 				sev = "critical"
-			case "recovery.run.started", "recovery.step.waiting":
+			case "recovery.run.started", "recovery.step.waiting", "recovery.drill.failed", "recovery.drill.leftovers", "recovery.drill.paused":
 				sev = "warning"
 			}
 			fields := map[string]string{"run": n.RunID}
 			if n.Owner != "" {
 				fields["owner"] = n.Owner
 			}
+			subject, link := notify.Subject{Kind: "recovery-run", ID: n.RunID}, "#Recovery%20runs?run="+n.RunID
+			if n.RunID == "" {
+				// A paused drill schedule has no run: it links to the drills page.
+				subject, link = notify.Subject{Kind: "recovery-drills"}, "#Recovery%20drills"
+				delete(fields, "run")
+			}
 			s.notify.RecordInternal(ctx, notify.Mapped{Type: n.Type, Severity: sev, Title: n.Title, Body: n.Body, Fields: fields,
-				Subject: notify.Subject{Kind: "recovery-run", ID: n.RunID}, Link: s.notify.Link(ctx, "#Recovery%20runs?run="+n.RunID)})
+				Subject: subject, Link: s.notify.Link(ctx, link)})
 		}
 	}
 	if s.changes != nil && s.has("changes") {

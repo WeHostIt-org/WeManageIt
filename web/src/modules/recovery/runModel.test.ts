@@ -58,6 +58,7 @@ function run(steps: RunStep[], next: Run["next"]): Run {
     planVersion: 1,
     state: "running",
     mode: "forward",
+    kind: "live",
     environment: "",
     reason: "Outage",
     breakGlass: false,

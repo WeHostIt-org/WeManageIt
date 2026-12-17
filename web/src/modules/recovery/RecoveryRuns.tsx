@@ -43,6 +43,8 @@ import {
   type RunSummary,
 } from "./runModel";
 import { plansLink } from "./planModel";
+import { DrillFacts, ResultTable } from "./RecoveryDrills";
+import { drillsLink } from "./drillModel";
 import "./recovery.css";
 
 function runFromHash() {
@@ -72,18 +74,22 @@ export default function RecoveryRunsPage() {
 function RunList({ onOpen }: { onOpen: (id: string) => void }) {
   const [runs, setRuns] = useState<RunSummary[] | null>(null),
     [active, setActive] = useState(false),
+    [kind, setKind] = useState(""),
     [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
+      const q = new URLSearchParams();
+      if (active) q.set("active", "true");
+      if (kind) q.set("kind", kind);
       const r = await api<{ runs: RunSummary[] }>(
-        "/recovery/runs" + (active ? "?active=true" : ""),
+        "/recovery/runs" + (q.toString() ? "?" + q.toString() : ""),
       );
       setRuns(r.runs);
       setError("");
     } catch (e) {
       setError(message(e));
     }
-  }, [active]);
+  }, [active, kind]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -106,8 +112,19 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
           />{" "}
           Only Active Runs
         </label>
+        <label>
+          Kind{" "}
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All Runs</option>
+            <option value="live">Live Runs</option>
+            <option value="drill">Drills</option>
+          </select>
+        </label>
         <a className="button" href={plansLink()}>
           Recovery Plans
+        </a>
+        <a className="button" href={drillsLink()}>
+          Recovery Drills
         </a>
       </div>
       {!runs && !error && <LoadingPlaceholder label="Loading…" kind="table" />}
@@ -145,6 +162,9 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
                       <span className="muted">v{r.planVersion}</span>
                       {r.breakGlass && (
                         <span className="muted"> · Break-glass</span>
+                      )}
+                      {r.kind === "drill" && (
+                        <span className="muted"> · Drill</span>
                       )}
                     </td>
                     <td>
@@ -247,7 +267,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
       </button>
       <SectionTitle
         helpDoc="recovery"
-        eyebrow="RECOVERY RUN"
+        eyebrow={run.kind === "drill" ? "RECOVERY DRILL" : "RECOVERY RUN"}
         title={run.planName}
         description={`Version ${run.planVersion}${run.environment ? " in " + run.environment : ""}, started by ${run.startedBy}.`}
         keepDescription
@@ -271,6 +291,13 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         <div className="notice" role="status">
           {notice}
         </div>
+      )}
+      {run.kind === "drill" && (
+        <DrillFacts
+          target={run.drillTarget ?? ""}
+          cleanup={run.cleanup ?? ""}
+          leftovers={run.leftovers ?? []}
+        />
       )}
       <section
         className={`recovery-next tone-${run.next.kind === "none" ? "neutral" : stateTone}`}
@@ -394,6 +421,11 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
           </Panel>
         )}
       </div>
+      {run.results && run.results.length > 0 && (
+        <Panel title="Measured in This Drill" meta={` services`}>
+          <ResultTable results={run.results} />
+        </Panel>
+      )}
       <h2 className="recovery-subhead">Timeline</h2>
       {stagesOf(run).map((st) => (
         <Panel

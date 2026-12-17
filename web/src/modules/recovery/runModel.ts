@@ -2,6 +2,7 @@
 // pure helpers the live run view uses.
 import type { Tone } from "../../components/workspace";
 import type { StepType } from "./planModel";
+import type { Cleanup, DrillResult } from "./drillModel";
 
 export type RunState =
   | "approval"
@@ -114,6 +115,8 @@ export type RunSummary = {
   finishedAt: string | null;
   steps: number;
   done: number;
+  // kind is live (a real recovery) or drill (a rehearsal on a drill target).
+  kind: "live" | "drill";
 };
 
 export type Run = Omit<RunSummary, "steps"> & {
@@ -130,6 +133,11 @@ export type Run = Omit<RunSummary, "steps"> & {
   };
   hasRollback: boolean;
   canAct: boolean;
+  // Drills only.
+  drillTarget?: string;
+  cleanup?: Cleanup;
+  leftovers?: string[];
+  results?: DrillResult[];
 };
 
 export type RunPreview = {

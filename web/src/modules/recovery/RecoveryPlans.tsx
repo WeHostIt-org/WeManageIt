@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  FlaskConical,
   ShieldCheck,
   Trash2,
   Upload,
@@ -70,6 +71,7 @@ import {
 } from "./planModel";
 import { kindLabel } from "./model";
 import StartRun from "./StartRun";
+import StartDrill from "./StartDrill";
 import { runsLink } from "./runModel";
 import "./recovery.css";
 
@@ -601,6 +603,7 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
     ),
     [publishing, setPublishing] = useState(false),
     [starting, setStarting] = useState(false),
+    [drilling, setDrilling] = useState(false),
     [drag, setDrag] = useState<Drag>(null);
   const canEdit = !!plan?.canEdit;
   const { catalog } = useCatalog(canEdit);
@@ -763,6 +766,11 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
             onClick={() => setStarting(true)}
           >
             <Play size={16} aria-hidden="true" /> Start Run
+          </button>
+        )}
+        {plan.publishedVersion > 0 && !plan.archived && (
+          <button type="button" onClick={() => setDrilling(true)}>
+            <FlaskConical size={16} aria-hidden="true" /> Start Drill
           </button>
         )}
         <a className="button" href={runsLink()}>
@@ -1185,6 +1193,13 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
           planID={plan.id}
           planName={plan.name}
           onClose={() => setStarting(false)}
+        />
+      )}
+      {drilling && (
+        <StartDrill
+          planID={plan.id}
+          planName={plan.name}
+          onClose={() => setDrilling(false)}
         />
       )}
       {publishing && (

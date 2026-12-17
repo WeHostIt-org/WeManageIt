@@ -118,6 +118,9 @@ export type Settings = {
   runApproval: boolean;
   maxActiveRuns: number;
   notifyRuns: boolean;
+  drillTag: string;
+  maxDrillMinutes: number;
+  notifyDrills: boolean;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -343,6 +346,16 @@ export function settingsProblems(s: Settings): string[] {
     s.maxActiveRuns > 200
   )
     out.push("Allow 1 to 200 active runs.");
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(s.drillTag ?? ""))
+    out.push(
+      "The drill tag is 1 to 100 letters, digits, dots, dashes or underscores.",
+    );
+  if (
+    !Number.isInteger(s.maxDrillMinutes) ||
+    s.maxDrillMinutes < 10 ||
+    s.maxDrillMinutes > 2880
+  )
+    out.push("A drill may run 10 to 2880 minutes.");
   return out;
 }
 

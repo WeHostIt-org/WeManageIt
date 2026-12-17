@@ -239,6 +239,46 @@ export default function RecoverySettings({
             </p>
           </fieldset>
           <fieldset className="recovery-fieldset">
+            <legend>Drills</legend>
+            <Field
+              label="Drill Tag"
+              hint="Only a Server with this tag can be a drill target. Letters, digits, dots, dashes and underscores."
+            >
+              <input
+                maxLength={100}
+                value={s.drillTag}
+                onChange={(e) => setS({ ...s, drillTag: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Longest Drill"
+              hint="Minutes a drill may run before it stops and is cleaned up. 10 to 2880."
+            >
+              <input
+                type="number"
+                min={10}
+                max={2880}
+                value={s.maxDrillMinutes}
+                onChange={(e) =>
+                  setS({ ...s, maxDrillMinutes: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={s.notifyDrills}
+                onChange={(e) => setS({ ...s, notifyDrills: e.target.checked })}
+              />{" "}
+              Send Drill Notifications
+            </label>
+            <p className="help-text">
+              Notifications say a drill did not succeed, left something on its
+              target, or a schedule was paused. A failed drill also raises an
+              alert.
+            </p>
+          </fieldset>
+          <fieldset className="recovery-fieldset">
             <legend>Sites of Backup Locations</legend>
             {view.locations.length === 0 ? (
               <p className="muted">No copies have been found yet.</p>

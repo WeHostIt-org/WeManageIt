@@ -92,12 +92,13 @@ an administrator set.
 
 ## Alerts
 
-Two alert types follow the alert rules and Alerters like any other alert:
+Three alert types follow the alert rules and Alerters like any other alert:
 
 | Type | When | Resolves when |
 | --- | --- | --- |
 | `recovery_rpo_breach` | A service with an RPO has no copy newer than it | Recovery judges it again and the newest copy is within the RPO |
 | `recovery_untested` | A service with objectives has data with no restore evidence, or none within the setting | Every piece has recent evidence |
+| `recovery_drill_failed` | A drill of a plan did not succeed, or a drill left something on its target | The next drill of that plan succeeds; for leftovers, when it is resolved by hand |
 
 Only services with objectives raise alerts. A service that turns unknown keeps its alerts open. Alerts name Servers and
 stacks, which alerts already hide from people who may not read them; for databases, Proxmox guests and Kubernetes
@@ -117,6 +118,10 @@ are saved. **Most Plans Kept** caps the number of plans, archived ones included 
 
 **Runs**: **Most Active Runs** caps the runs that are not over, across all plans (20 by default, 1 to 200), and **Send
 Run Notifications** (on by default) sends the run notifications described under [Notifications](#run-notifications).
+
+**Drills**: **Drill Tag** (`recovery-drill` by default) is the tag a Server needs to be a drill target, **Longest Drill**
+stops a drill after 10 to 2880 minutes (240 by default) and cleans it up, and **Send Drill Notifications** (on by
+default) sends Recovery Drill Failed, Recovery Drill Leftovers and Recovery Drill Schedule Paused.
 
 ## Recovery plans
 
@@ -307,6 +312,62 @@ Message, whatever the setting. Route them like any notification event.
 **Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
 **Import YAML** takes one such document of up to 512 KiB, 12 levels deep, without anchors or aliases, with only known
 fields and step types. References are IDs, so a file imports only where they exist.
+## Drills
+
+A drill rehearses a published plan on a **drill target**, never on the Servers the plan names, and measures how long
+recovery takes. **Recovery → Recovery Drills** lists the targets, the schedules, recent drills and what they measured.
+Start a drill with **Start Drill** on a published plan.
+
+### Drill targets
+
+A drill target is a Server set apart for rehearsals. Add one with **Add Target** (`recovery.manage`): give it a name and
+choose the Server. Targets are never deleted; turn one off to stop using it. WeManageIt drills on a target only when it
+can show the target is set apart, and checks that when the drill starts, before every step and on every engine pass:
+
+- the target is turned on and its Server still exists;
+- the Server carries the drill tag of the settings;
+- the Server runs no service Recovery protects, and the Server itself has no RTO or RPO;
+- no step of the plan names that Server.
+
+When any of these cannot be shown, the drill is refused, or stops if it is under way, and says why.
+
+### What a drill does
+
+- **Restore** steps run as Backups restore tests on the drill target: the backup is restored into a temporary directory
+  there, verified and removed. Restores that would replace data in place are refused.
+- **Check** steps check the drill target, and **Approval** steps ask as in a run.
+- **Notify** steps are not sent; the run record says so.
+- **Action**, **Procedure**, **Flow** and **Runbook** steps, and any step that changes or removes data, cannot be part of a
+  drill: they act on what their own definitions name, which a drill cannot confine.
+
+A drill needs no run Approval, Change Calendar check or typed confirmation, since it changes nothing outside its target.
+It never holds back a live run and does not count towards **Most Active Runs**; one drill runs at a time per target.
+
+### Cleanup
+
+When a drill ends, however it ends (succeeded, failed, cancelled or stopped by **Longest Drill**), WeManageIt cleans up:
+it stops work still running on the target and removes what the restore tests left. Anything it cannot remove within an
+hour is reported as a leftover on the drill and raises a `recovery_drill_failed` alert for the target.
+
+### Measured RTO and RPO
+
+For each service a drill restores or checks, WeManageIt measures:
+
+- **RTO**: from the start of the drill to the end of that service's last step;
+- **RPO**: from the time of the oldest backup restored for it to the start of the drill.
+
+Each result says how it was measured. A service counts only when all of its steps succeeded by their own work: a
+skipped step, a step someone marked as done, or a service with no restore or check that succeeded is shown as not
+counted, with the reason. Counted results are compared with the service's objectives. A drill that does not succeed
+raises `recovery_drill_failed` for its plan; the next one that succeeds resolves it.
+
+### Scheduled drills
+
+**Add Schedule** (`recovery.drill`) runs a plan's drill on a target every 1 to 366 days. A schedule runs as the person who
+last saved it. Their account and `recovery.drill` right are checked again each time and at every step; if they lose
+one of them, or the plan or target can no longer be used, the schedule pauses with the reason and a drill under way stops.
+Saving the schedule again resumes it. A busy target delays the drill to the next time instead.
+
 ## Rights and visibility
 
 | Right | Gives |
@@ -314,6 +375,7 @@ fields and step types. References are IDs, so a file imports only where they exi
 | `recovery.view` | Recovery, Recovery Objectives and Recovery Plans, with dry runs, versions and YAML export |
 | `recovery.manage` | The same, plus editing objectives, Evaluate Now, and building, importing, publishing and archiving plans |
 | `recovery.run` | Starting runs of plans that refer only to what its holder may use, and pausing, resuming, cancelling, rolling back, skipping, retrying and deciding about their steps |
+| `recovery.drill` | Starting drills of plans its holder may see and use, scheduling them, and working the steps of drills |
 | `recovery.approve` | Approving the publish of a plan, the start of a run and a run's approval steps, where asked |
 
 Administrators have both and the settings. Every list, count, score and alert covers only the services the person may
@@ -343,4 +405,6 @@ Inside tenants, Recovery is closed for now.
 read, change, archive, restore, validate, suggestions, publish, withdraw, versions, diff, export, run-preview, runs),
 `GET /api/recovery/catalog`, `GET /api/recovery/runs`, `GET /api/recovery/runs/{id}`, and
 `POST /api/recovery/runs/{id}/` pause, resume, cancel and rollback, and `steps/{step}/` complete, skip, retry and
-decide. See the [API catalogue](API.md).
+decide. Drills: `GET` and `POST /api/recovery/drill-targets`, `PUT /api/recovery/drill-targets/{id}`, `GET` and
+`POST /api/recovery/drill-schedules`, `PUT /api/recovery/drill-schedules/{id}`, `GET /api/recovery/plans/{id}/drill-preview`,
+`POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills. See the [API catalogue](API.md).

@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 109 | 12 |
+| Backup & recovery | 117 | 11 |
 | Security & access | 176 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1215** | **468** |
+| **Total** | **1223** | **467** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1371,6 +1371,17 @@ Lives in the plugins repository.
 - [x] WMI-1944 — Runs kept in the database across Core restarts and several Cores: fenced step claims, and a step interrupted while starting waits for a person's decision unless it is safe to repeat.
 - [x] WMI-1945 — Right `recovery.run`, with each step's rights checked again as it starts and never with a higher role than when the run started.
 
+**Recovery: RO4**
+
+- [x] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks (a `recovery_drill_failed` alert).
+- [x] WMI-2020 — Drill targets: a Server set apart by the drill tag of the Recovery settings, never deleted, only turned off.
+- [x] WMI-2021 — Drill isolation shown when a drill starts and again before every step and engine pass: the target carries the drill tag, runs no service Recovery protects, has no objectives and is named by no step; a drill is refused or stops when it cannot be shown.
+- [x] WMI-2022 — Drills act on their target only: restores run as restore tests into a temporary directory there, checks check the target, and notify steps are not sent.
+- [x] WMI-2023 — Destructive steps, and Action, Procedure, Flow and Runbook steps, cannot be part of a drill.
+- [x] WMI-2024 — Automatic cleanup when a drill ends, whatever its end, with leftovers reported and alerted, and a longest-drill time limit.
+- [x] WMI-2025 — Scheduled drills that run as a named person whose account and drill right are checked again each time; losing either pauses the schedule and stops a drill under way.
+- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per target.
+
 ### Security & access
 
 #### Authentication
@@ -2204,10 +2215,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO4**
 
-- [ ] WMI-1483 — Drill targets: a scratch host by tag, an ephemeral cloud server or an isolated Docker network on a chosen host.
-- [ ] WMI-1484 — Drill isolation: no production dependencies, no real emails and no production-only credentials.
-- [ ] WMI-1485 — Scheduled drills with automatic cleanup and a cost cap.
-- [ ] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks.
+- [ ] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host.
+- [ ] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills.
+- [ ] WMI-1485 — A cost cap for drills on paid targets.
 - [ ] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps.
 
 **Recovery: RO5**
