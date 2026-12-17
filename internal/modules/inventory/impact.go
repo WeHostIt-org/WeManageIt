@@ -418,6 +418,7 @@ func (m *Module) computeImpact(ctx context.Context, s *snapshot, targets []strin
 			}
 		}
 		rows.Close()
+		imp.Changes = readableChanges(imp.Changes, s, vis)
 	}
 	policy := m.settings(ctx).ImpactPolicy
 	imp.Policy.TypedConfirmation = policy.TypedConfirmation > 0 && imp.Highest > 0 && imp.Highest <= policy.TypedConfirmation

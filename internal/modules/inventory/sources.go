@@ -1183,6 +1183,9 @@ func (m *Module) collectAutomation(ctx context.Context) (Batch, error) {
 			}
 			a, edges := fn(id, name, w, more)
 			a.Kind, a.Ref, a.WorkspaceID = kind, id, w
+			if a.Name == "" {
+				a.Name = name
+			}
 			if a.Key == "" {
 				a.Key = kind + ":" + id
 			}

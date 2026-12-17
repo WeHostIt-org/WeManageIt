@@ -49,12 +49,13 @@ func TestPlanArchive(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{15}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
 	app.Vulns.Scanner = &fakeScanner{updated: time.Now()}
+	startLeader(t, app)
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 

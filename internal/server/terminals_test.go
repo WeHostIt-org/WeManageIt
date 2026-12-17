@@ -52,7 +52,7 @@ func TestTerminals(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{9}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +60,7 @@ func TestTerminals(t *testing.T) {
 	app.Terminals.Direct = func(ctx context.Context, _ environments.Environment, _ *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error) {
 		return terminal.DockerExec(ctx, &http.Client{}, engine.URL, spec)
 	}
+	startLeader(t, app)
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	defer app.Terminals.Shutdown()
