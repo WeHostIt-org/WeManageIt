@@ -486,10 +486,12 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 			return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
 		}
 		// Recovery runs and drills are started, approved and decided by
-		// people only, and no AI client answers an Approval; Docs page actions (running a live block, making a
+		// people only, and no AI client answers an Approval; so are IaC plans
+		// (they run with Credentials) and their approvals, and Remote Access
+		// requests, reviews, break-glass and policies; Docs page actions (running a live block, making a
 		// Runbook from a page) are a person's too.
 		if method != "GET" && personOnly(path) {
-			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, or use Docs page actions")
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions")
 		}
 	}
 	// The call is authorized and audited afresh, as the client with their
@@ -1032,7 +1034,8 @@ func (e apiError) Error() string { return e.msg }
 // personOnly says whether a changing API call is for people only.
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
-	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") || strings.HasPrefix(p, "/api/docs/live") ||
+	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
 }
 

@@ -436,7 +436,8 @@ func TestAIPersonOnlyRoutes(t *testing.T) {
 	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })}
 	req := aiRequest(reviewKey, nil)
 	for _, path := range []string{"/api/recovery/plans/p1/runs", "/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete",
-		"/api/recovery/runs/r1/cancel", "/api/approvals/a1/approve", "/api/docs/live/run", "/api/docs/live", "/api/docs/pages/p1/runbook"} {
+		"/api/recovery/runs/r1/cancel", "/api/approvals/a1/approve", "/api/docs/live/run", "/api/docs/live", "/api/docs/pages/p1/runbook",
+		"/api/iac/environments/e1/plan", "/api/iac/runs/r1/approve", "/api/remote/requests", "/api/remote/requests/q1/review", "/api/remote/policies"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot start") {
 			t.Errorf("%s: %v", path, err)
 		}
