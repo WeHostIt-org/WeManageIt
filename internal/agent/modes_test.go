@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -103,9 +105,13 @@ func TestAsyncAgent(t *testing.T) {
 	// Idle: Core lets it sleep again.
 	eventually(t, "the agent to sleep again", func() bool { return core.Asleep(ctx, id) })
 
-	// Executions wait for the next check-in instead of failing.
+	// Executions wait for the next check-in instead of failing, and then
+	// run live: counted in check-ins, not seconds, as a busy machine is
+	// slow but makes the agent check in no more often.
 	jobCtx := jobs.WithCurrent(ctx, "job-1")
-	started := time.Now()
+	mu.Lock()
+	seen := len(checkins)
+	mu.Unlock()
 	e, err = containers.NewEngine(jobCtx, env, nil, core)
 	if err != nil {
 		t.Fatal(err)
@@ -114,8 +120,15 @@ func TestAsyncAgent(t *testing.T) {
 		t.Fatalf("execution after wake: %v", err)
 	}
 	e.Close()
-	if core.Asleep(ctx, id) || time.Since(started) > 10*time.Second {
-		t.Fatalf("execution did not run live after waking (%s)", time.Since(started))
+	mu.Lock()
+	waited := len(checkins) - seen
+	mu.Unlock()
+	// One check-in wakes it; one more may have been under way already.
+	if waited > 2 {
+		t.Fatalf("execution ran after %d check-ins, not the first after waking", waited)
+	}
+	if !strings.Contains(strings.Join(engine.Seen(), ","), "POST /v1.47/images/create") {
+		t.Fatalf("the engine did not see the execution's pull: %v", engine.Seen())
 	}
 	// Explicit wake through the API marks the next check-in.
 	if err = core.Wake(ctx, id); err != nil {
@@ -144,19 +157,19 @@ func (s slowPulls) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestAsyncAgentLongTask: a task that outlasts Core's idle time does not
 // send an awake asynchronous agent to sleep under the execution waiting
-// for it, so the execution's next request runs at once instead of after
-// the next check-in.
+// for it (its next request would wait for the next check-in), and the
+// agent sleeps once idle afterwards.
 func TestAsyncAgentLongTask(t *testing.T) {
+	watch := &pollWatch{}
 	ctx, core, client, _ := startAgent(t, func(c *Client, core *agents.Module) {
 		async(c, core)
-		// Check-ins far apart: a request that has to wait for one fails the
-		// timing below.
-		c.config.CheckinInterval = 4 * time.Second
-		next := c.docker.Transport
-		c.docker.Transport = slowPulls{next: next, delay: 3 * core.IdleSleep}
+		core.IdleSleep = 2 * time.Second
+		c.docker.Transport = slowPulls{next: c.docker.Transport, delay: 3 * core.IdleSleep}
+		watch.next = c.http.Transport
+		c.http.Transport = watch
 	})
 	id := client.identity.ID
-	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
+	eventually(t, "the agent to sleep", func() bool { return watch.settled() && core.Asleep(ctx, id) })
 	env := environments.Environment{ID: id, Name: "edge", Endpoint: "agent://" + id}
 	jobCtx := jobs.WithCurrent(ctx, "job-long")
 	e, err := containers.NewEngine(jobCtx, env, nil, core)
@@ -164,23 +177,15 @@ func TestAsyncAgentLongTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Close()
-	// The execution waits for a check-in, then the pull holds the agent
-	// for three times the idle time.
+	slept := watch.slept()
+	// The pull holds the agent for three times the idle time.
 	if _, err = e.Call(jobCtx, "POST", "/images/create?fromImage=alpine", nil); err != nil {
 		t.Fatalf("pull: %v", err)
 	}
-	if core.Asleep(ctx, id) {
-		t.Fatal("the agent went to sleep during the execution's pull")
+	if watch.slept() != slept {
+		t.Fatal("Core sent the agent to sleep during the execution's pull")
 	}
-	started := time.Now()
-	if _, err = e.Call(jobCtx, "GET", "/containers/json?all=true", nil); err != nil {
-		t.Fatal(err)
-	}
-	if d := time.Since(started); d > 2*time.Second {
-		t.Fatalf("the next request waited %s for a check-in", d)
-	}
-	// Idle again afterwards, it sleeps.
-	eventually(t, "the agent to sleep again", func() bool { return core.Asleep(ctx, id) })
+	eventually(t, "the agent to sleep again", func() bool { return watch.slept() > slept && core.Asleep(ctx, id) })
 }
 
 // TestAsyncAgentSlowPoll: an execution waiting for an asynchronous agent
@@ -213,61 +218,81 @@ func TestAsyncAgentSlowPoll(t *testing.T) {
 	}
 }
 
-// latePolls holds the first poll after each check-in, as a busy server
-// starts it late, and tracks the polls under way.
-type latePolls struct {
+// pollWatch sits between the agent and Core. With hold set it holds the
+// first poll after each check-in, as a busy server starts it late. It
+// tracks the polls under way and counts the sleep tasks Core sends.
+type pollWatch struct {
 	next    http.RoundTripper
-	delay   time.Duration
+	hold    time.Duration
 	mu      sync.Mutex
 	checked bool
 	// open counts polls under way (held ones too); quiet counts the
-	// check-ins since the last poll ended.
-	open, quiet int
+	// check-ins since the last poll ended; sleeps the sleep tasks.
+	open, quiet, sleeps int
 }
 
-func (l *latePolls) RoundTrip(r *http.Request) (*http.Response, error) {
+func (w *pollWatch) RoundTrip(r *http.Request) (*http.Response, error) {
 	poll := strings.HasSuffix(r.URL.Path, "/poll")
-	l.mu.Lock()
+	w.mu.Lock()
 	hold := false
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/checkin"):
-		l.checked = true
-		l.quiet++
+		w.checked = true
+		w.quiet++
 	case poll:
-		hold, l.checked = l.checked, false
-		l.open++
+		hold, w.checked = w.checked && w.hold > 0, false
+		w.open++
 	}
-	l.mu.Unlock()
+	w.mu.Unlock()
 	if hold {
-		time.Sleep(l.delay)
+		time.Sleep(w.hold)
 	}
-	res, err := l.next.RoundTrip(r)
-	if poll {
-		l.mu.Lock()
-		l.open--
-		l.quiet = 0
-		l.mu.Unlock()
+	res, err := w.next.RoundTrip(r)
+	if !poll {
+		return res, err
 	}
+	sleep := false
+	if err == nil && res.StatusCode == http.StatusOK {
+		body, readErr := io.ReadAll(res.Body)
+		res.Body.Close()
+		res.Body = io.NopCloser(bytes.NewReader(body))
+		var task agentprotocol.Task
+		sleep = readErr == nil && json.Unmarshal(body, &task) == nil && task.Kind == agentprotocol.SleepTask
+	}
+	w.mu.Lock()
+	w.open--
+	w.quiet = 0
+	if sleep {
+		w.sleeps++
+	}
+	w.mu.Unlock()
 	return res, err
 }
 
 // settled reports that the agent only checks in: no poll under way, and
 // two check-ins since the last one ended that did not wake it.
-func (l *latePolls) settled() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.open == 0 && l.quiet >= 2
+func (w *pollWatch) settled() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.open == 0 && w.quiet >= 2
+}
+
+// slept counts the sleep tasks Core has sent.
+func (w *pollWatch) slept() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.sleeps
 }
 
 // TestAsyncAgentLateWake: an asynchronous agent that starts polling late
 // after the check-in that woke it still gets Core's full idle time, rather
 // than being sent straight back to sleep.
 func TestAsyncAgentLateWake(t *testing.T) {
-	var late *latePolls
+	late := &pollWatch{}
 	ctx, core, client, _ := startAgent(t, func(c *Client, core *agents.Module) {
 		async(c, core)
 		core.IdleSleep = 2 * time.Second
-		late = &latePolls{next: c.http.Transport, delay: 3 * core.IdleSleep}
+		late.next, late.hold = c.http.Transport, 3*core.IdleSleep
 		c.http.Transport = late
 	})
 	id := client.identity.ID
