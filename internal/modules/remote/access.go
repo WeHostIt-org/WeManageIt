@@ -21,9 +21,9 @@ type Access struct {
 	Scope string `json:"scope"`
 	// ScopeID is the connection's or folder's ID (servers is the Servers
 	// folder).
-	ScopeID   string    `json:"scopeId"`
-	ScopeName string    `json:"scopeName"`
-	Principal string    `json:"principal"`
+	ScopeID   string `json:"scopeId"`
+	ScopeName string `json:"scopeName"`
+	Principal string `json:"principal"`
 	// Right is connect (open the connections) or watch (watch their live
 	// sessions and recordings).
 	Right     string    `json:"right"`

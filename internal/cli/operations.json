@@ -28584,6 +28584,174 @@
     "Status": 200
   },
   {
+    "Name": "listAccessPolicies",
+    "Method": "GET",
+    "Path": "/api/remote/policies",
+    "Title": "List access policies",
+    "Note": "Administrators by their own role. Policies narrow who may open which connections, when (days, hours, time zone), how (protocols, clipboard, file transfer) and with which controls; they never give access on their own.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemotePolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createAccessPolicy",
+    "Method": "POST",
+    "Path": "/api/remote/policies",
+    "Title": "Create an access policy",
+    "Note": "principals user:\u003cid\u003e or group:\u003cid\u003e; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups name groups of the approval workspace. Up to 200 policies. Audited as remote.policy.create.",
+    "Access": "admin",
+    "Input": "RemotePolicy",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateAccessPolicy",
+    "Method": "PUT",
+    "Path": "/api/remote/policies/{id}",
+    "Title": "Update an access policy",
+    "Note": "As create. A policy that now requires recording applies to open sessions. Audited as remote.policy.update.",
+    "Access": "admin",
+    "Input": "RemotePolicy",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAccessPolicy",
+    "Method": "DELETE",
+    "Path": "/api/remote/policies/{id}",
+    "Title": "Remove an access policy",
+    "Note": "Audited as remote.policy.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAccessRequestSettings",
+    "Method": "GET",
+    "Path": "/api/remote/access-settings",
+    "Title": "Read the access request settings",
+    "Note": "Administrators by their own role.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteAccessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAccessRequestSettings",
+    "Method": "PUT",
+    "Path": "/api/remote/access-settings",
+    "Title": "Save the access request settings",
+    "Note": "approvalWorkspace is the workspace whose Approvals answer requests (empty turns requests off); requestMaxMinutes 5–1440, requestWaitHours 1–168, breakGlassMinutes 5–480, reviewDays 7–365. Audited as remote.access.settings.",
+    "Access": "admin",
+    "Input": "RemoteAccessSettings",
+    "Output": "RemoteAccessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAccessRequests",
+    "Method": "GET",
+    "Path": "/api/remote/requests",
+    "Title": "List access requests",
+    "Note": "Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteAccessRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForAccessToConnection",
+    "Method": "POST",
+    "Path": "/api/remote/requests",
+    "Title": "Ask for access to a connection",
+    "Note": "For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day. 404 for a connection you may not ask for, 409 before an approval workspace is set, 429 with 5 requests waiting.",
+    "Access": "user",
+    "Input": "RemoteRequestInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "cancelAccessRequest",
+    "Method": "POST",
+    "Path": "/api/remote/requests/{id}/cancel",
+    "Title": "Cancel an access request",
+    "Note": "Your own: withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke.",
+    "Access": "user",
+    "Input": "RemoteEndInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revokeAccessRequestGave",
+    "Method": "POST",
+    "Path": "/api/remote/requests/{id}/revoke",
+    "Title": "Revoke access a request gave",
+    "Note": "Ends the access now; sessions it allowed end at once on this Core and at the next live check (30 seconds) on others. Audited as remote.request.revoke.",
+    "Access": "admin",
+    "Input": "RemoteEndInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewBreakGlassUse",
+    "Method": "POST",
+    "Path": "/api/remote/requests/{id}/review",
+    "Title": "Review a break-glass use",
+    "Note": "Administrators other than the person who used it. 404 when nothing waits for your review. Audited as remote.breakglass.review.",
+    "Access": "admin",
+    "Input": "RemoteReviewInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAccessForReview",
+    "Method": "GET",
+    "Path": "/api/remote/reviews",
+    "Title": "List access for review",
+    "Note": "Every standing Connect and Watch grant with when it was last confirmed and used (due: not confirmed within reviewDays; unused: Connect access that opened nothing in that time), and break-glass uses waiting for a review.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteReviews",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "keepStandingAccessAfterReview",
+    "Method": "POST",
+    "Path": "/api/remote/access/{id}/review",
+    "Title": "Keep standing access after a review",
+    "Note": "Marks the grant confirmed now. Audited as remote.access.review.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readRecordingSettings",
     "Method": "GET",
     "Path": "/api/remote/recording-settings",

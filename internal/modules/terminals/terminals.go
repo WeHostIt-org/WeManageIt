@@ -150,6 +150,18 @@ type RemoteTarget struct {
 	// Secrets are the Credential's values a login to Host used, for the
 	// recording to mask; never sent anywhere.
 	Secrets []string
+	// From the access policies that apply (Remote Access RA3): StepUp asks
+	// for a recent sign-in before the launch; RecordingRequired refuses a
+	// session that cannot be recorded; MaxDuration and IdleTimeout end the
+	// session (0 is no limit); Until is when the access request that let
+	// the person in ends (zero for standing access); Grant names that
+	// request and Policies the policies, for the audit trail.
+	StepUp                   bool
+	RecordingRequired        bool
+	MaxDuration, IdleTimeout time.Duration
+	Until                    time.Time
+	Grant                    string
+	Policies                 []string
 }
 
 // Recorder tracks Remote Access sessions and records terminals
@@ -608,6 +620,13 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		remote = launch
+		// An access policy may ask for a recent sign-in first.
+		if remote.StepUp && (m.StepUp == nil || !m.StepUp(w, r)) {
+			if m.StepUp == nil {
+				platform.Error(w, 403, "This connection needs a recent sign-in")
+			}
+			return
+		}
 	}
 	via := serverVia(in.Via, in.Login)
 	if remote != nil && remote.Host != "" {

@@ -50,12 +50,24 @@ type Connection struct {
 	// Jump says whether the server's agent allows jumps to hosts behind
 	// it: allowed, off, or unknown for agents that do not report their
 	// options (older than jumps).
-	Jump       string     `json:"jump,omitempty"`
-	Launchable bool       `json:"launchable"`
-	Reason     string     `json:"reason,omitempty"`
-	CreatedBy  string     `json:"createdBy,omitempty"`
-	CreatedAt  *time.Time `json:"createdAt,omitempty"`
-	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	Jump       string `json:"jump,omitempty"`
+	Launchable bool   `json:"launchable"`
+	Reason     string `json:"reason,omitempty"`
+	// Access is open (the person may open it now), request (a policy asks
+	// for an approved access request first) or closed (AccessNote says
+	// why: outside its hours, or a protocol a policy does not allow).
+	Access     string `json:"access,omitempty"`
+	AccessNote string `json:"accessNote,omitempty"`
+	// CanRequest and CanBreakGlass: a policy lets the person ask for it,
+	// or use break-glass on it. GrantUntil is when the access request that
+	// lets them in ends.
+	CanRequest       bool       `json:"canRequest,omitempty"`
+	CanBreakGlass    bool       `json:"canBreakGlass,omitempty"`
+	GrantUntil       *time.Time `json:"grantUntil,omitempty"`
+	BreakGlassActive bool       `json:"breakGlassActive,omitempty"`
+	CreatedBy        string     `json:"createdBy,omitempty"`
+	CreatedAt        *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt        *time.Time `json:"updatedAt,omitempty"`
 }
 
 // Folder is a catalogue folder. The Servers folder is automatic.

@@ -95,7 +95,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1292,17 +1292,24 @@ export type RemediationPlan = { amendedBy: string; approvalId: string; archivedA
 export type RemediationRun = { createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; plan: string; planId: string; procedures: Record<string, string> | null; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; steps: ({ action: string; after: ({ health: string; id: string; image: string; imageId: string; name: string; running: boolean; })[] | null; backup: { finishedAt: string; policy: string; policyId: string; ran: boolean; runId: string; } | null; batch: number; before: ({ health: string; id: string; image: string; imageId: string; name: string; running: boolean; })[] | null; detail: string; environment: string; extra: Record<string, string> | null; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; finishedAt: string | null; host: { bootAfter: string | null; bootBefore: string | null; containers: string[] | null; failed: string[] | null; kernel: string; kernelAfter: string; other: string[] | null; pending: boolean; reboot: string; restarted: string[] | null; } | null; index: number; manual: string[] | null; pending: string[] | null; procedure: string; remaining: string[] | null; resolved: string[] | null; rollback: { attempted: boolean; condition: string; result: string; }; startedAt: string | null; status: string; target: string; workloads: string; })[] | null; summary: { failed: number; interrupted: number; manual: number; needsYou: number; noFix: number; noFixTargets: ({ environment: string; findings: number; step: number; steps: number[] | null; target: string; })[] | null; outcomes: Record<string, number> | null; proposed: number; restart: number; targeted: number; unverified: number; verified: number; waitingRestart: number; waitingUpstream: number; }; };
 export type RemoteAccess = { createdAt: string; createdBy: string; id: string; name: string; principal: string; right: string; scope: string; scopeId: string; scopeName: string; };
 export type RemoteAccessInput = { principal: string; right?: string; scope: "connection" | "folder"; scopeId: string; };
-export type RemoteCatalogue = { connections: ({ createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
-export type RemoteConnection = { createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
+export type RemoteAccessRequest = { active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed"; userId: string; username: string; waitUntil: string; };
+export type RemoteAccessSettings = { approvalWorkspace?: string; approvalWorkspaceName?: string; breakGlassMinutes?: number; requestMaxMinutes?: number; requestWaitHours?: number; reviewDays?: number; updatedAt?: string | null; updatedBy?: string; };
+export type RemoteCatalogue = { connections: ({ access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
+export type RemoteConnection = { access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
 export type RemoteConnectionInput = { credential?: string; description?: string; environmentId: string; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet"; recording?: string; tags?: string[] | null; workspace?: string; };
+export type RemoteEndInput = { reason?: string; };
 export type RemoteFolder = { automatic: boolean; id: string; name: string; parentId: string; };
 export type RemoteFolderInput = { name: string; parentId?: string; };
 export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
+export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; breakGlass?: boolean; clipboard?: boolean; clipboardKb?: number; connections?: string[] | null; days?: number[] | null; description?: string; enabled?: boolean; end?: string; fileTransfer?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet")[]; recordingRequired?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; parts: number; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
 export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; status: string; };
 export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteRecordingShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; userId: string; username: string; };
+export type RemoteRequestInput = { breakGlass?: boolean; connectionId: string; minutes?: number; reason: string; };
+export type RemoteReviewInput = { note: string; };
+export type RemoteReviews = { breakGlass: ({ active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: string; userId: string; username: string; waitUntil: string; })[] | null; grants: ({ createdAt: string; createdBy: string; due: boolean; id: string; lastUsedAt: string | null; name: string; principal: string; reviewedAt: string | null; reviewedBy: string; right: string; scope: string; scopeId: string; scopeName: string; unused: boolean; })[] | null; reviewDays: number; };
 export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
 export type RemoteShareInput = { hours: number; userId: string; };
 export type RemoteTerminateInput = { reason?: string; };
@@ -14557,6 +14564,84 @@ export interface Operations {
    */
   stopSharingSessionRecording(id: string, share: string): Promise<OK>;
   /**
+   * List access policies.
+   * Administrators by their own role. Policies narrow who may open which connections, when (days, hours, time zone), how (protocols, clipboard, file transfer) and with which controls; they never give access on their own.
+   * `GET /api/remote/policies` · requires administrator.
+   */
+  listAccessPolicies(query?: Query): Promise<RemotePolicy[]>;
+  /**
+   * Create an access policy.
+   * principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups name groups of the approval workspace. Up to 200 policies. Audited as remote.policy.create.
+   * `POST /api/remote/policies` · requires administrator.
+   */
+  createAccessPolicy(body: RemotePolicy): Promise<ID>;
+  /**
+   * Update an access policy.
+   * As create. A policy that now requires recording applies to open sessions. Audited as remote.policy.update.
+   * `PUT /api/remote/policies/{id}` · requires administrator.
+   */
+  updateAccessPolicy(id: string, body: RemotePolicy): Promise<ID>;
+  /**
+   * Remove an access policy.
+   * Audited as remote.policy.delete.
+   * `DELETE /api/remote/policies/{id}` · requires administrator.
+   */
+  removeAccessPolicy(id: string): Promise<OK>;
+  /**
+   * Read the access request settings.
+   * Administrators by their own role.
+   * `GET /api/remote/access-settings` · requires administrator.
+   */
+  readAccessRequestSettings(query?: Query): Promise<RemoteAccessSettings>;
+  /**
+   * Save the access request settings.
+   * approvalWorkspace is the workspace whose Approvals answer requests (empty turns requests off); requestMaxMinutes 5–1440, requestWaitHours 1–168, breakGlassMinutes 5–480, reviewDays 7–365. Audited as remote.access.settings.
+   * `PUT /api/remote/access-settings` · requires administrator.
+   */
+  saveAccessRequestSettings(body: RemoteAccessSettings): Promise<RemoteAccessSettings>;
+  /**
+   * List access requests.
+   * Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500.
+   * `GET /api/remote/requests` · requires any role.
+   */
+  listAccessRequests(query?: Query): Promise<RemoteAccessRequest[]>;
+  /**
+   * Ask for access to a connection.
+   * For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day. 404 for a connection you may not ask for, 409 before an approval workspace is set, 429 with 5 requests waiting.
+   * `POST /api/remote/requests` · requires any role.
+   */
+  askForAccessToConnection(body: RemoteRequestInput): Promise<ID>;
+  /**
+   * Cancel an access request.
+   * Your own: withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke.
+   * `POST /api/remote/requests/{id}/cancel` · requires any role.
+   */
+  cancelAccessRequest(id: string, body: RemoteEndInput): Promise<OK>;
+  /**
+   * Revoke access a request gave.
+   * Ends the access now; sessions it allowed end at once on this Core and at the next live check (30 seconds) on others. Audited as remote.request.revoke.
+   * `POST /api/remote/requests/{id}/revoke` · requires administrator.
+   */
+  revokeAccessRequestGave(id: string, body: RemoteEndInput): Promise<OK>;
+  /**
+   * Review a break-glass use.
+   * Administrators other than the person who used it. 404 when nothing waits for your review. Audited as remote.breakglass.review.
+   * `POST /api/remote/requests/{id}/review` · requires administrator.
+   */
+  reviewBreakGlassUse(id: string, body: RemoteReviewInput): Promise<OK>;
+  /**
+   * List access for review.
+   * Every standing Connect and Watch grant with when it was last confirmed and used (due: not confirmed within reviewDays; unused: Connect access that opened nothing in that time), and break-glass uses waiting for a review.
+   * `GET /api/remote/reviews` · requires administrator.
+   */
+  listAccessForReview(query?: Query): Promise<RemoteReviews>;
+  /**
+   * Keep standing access after a review.
+   * Marks the grant confirmed now. Audited as remote.access.review.
+   * `POST /api/remote/access/{id}/review` · requires administrator.
+   */
+  keepStandingAccessAfterReview(id: string): Promise<OK>;
+  /**
    * Read the recording settings.
    * Administrators by their own role.
    * `GET /api/remote/recording-settings` · requires administrator.
@@ -14676,6 +14761,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveTenant: ["POST","/api/tenants/{id}/archive",["id"],true],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
+  askForAccessToConnection: ["POST","/api/remote/requests",[],true],
   askForCrowdSecChange: ["POST","/api/environments/{id}/crowdsec/changes",["id"],true],
   askForExceptionToAssessmentChecks: ["POST","/api/assessments/exceptions",[],true],
   askForPluginConsole: ["POST","/api/plugins/{id}/consoles/{console}/tickets",["id","console"],true],
@@ -14709,6 +14795,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   buildFirewallReport: ["GET","/api/firewall/reports/{kind}",["kind"],false],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
+  cancelAccessRequest: ["POST","/api/remote/requests/{id}/cancel",["id"],true],
   cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
   cancelCloudChange: ["POST","/api/cloud/operations/{id}/cancel",["id"],false],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
@@ -14872,6 +14959,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   convertSigmaRule: ["POST","/api/detections/sigma",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
+  createAccessPolicy: ["POST","/api/remote/policies",[],true],
   createAction: ["POST","/api/actions",[],true],
   createActiveResponseRule: ["POST","/api/firewall/response/rules",[],true],
   createAdmissionPolicy: ["POST","/api/environments/{id}/kubernetes/policies",["id"],true],
@@ -15228,6 +15316,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
   keepFirewallChange: ["POST","/api/firewall/changes/{id}/keep",["id"],false],
   keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
+  keepStandingAccessAfterReview: ["POST","/api/remote/access/{id}/review",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
@@ -15237,6 +15326,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAIProviderSModels: ["GET","/api/ai/providers/{provider}/models",["provider"],false],
   listAIProviders: ["GET","/api/ai/providers",[],false],
   listAPIKeyScopes: ["GET","/api/auth/scopes",[],false],
+  listAccessForReview: ["GET","/api/remote/reviews",[],false],
+  listAccessPolicies: ["GET","/api/remote/policies",[],false],
+  listAccessRequests: ["GET","/api/remote/requests",[],false],
   listAccessReviews: ["GET","/api/authentication/reviews",[],false],
   listActionItems: ["GET","/api/incidents/{id}/action-items",["id"],false],
   listActionItemsAcrossIncidents: ["GET","/api/action-items",[],false],
@@ -15778,6 +15870,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAIOverview: ["GET","/api/ai/overview",[],false],
   readAIPermissionTree: ["GET","/api/ai/permissions/tree",[],false],
   readAIPolicy: ["GET","/api/ai/policy",[],false],
+  readAccessRequestSettings: ["GET","/api/remote/access-settings",[],false],
   readAccessReview: ["GET","/api/authentication/reviews/{id}",["id"],false],
   readAction: ["GET","/api/actions/{id}",["id"],false],
   readActionRunSResult: ["GET","/api/actions/{id}/runs/{job}/result",["id","job"],false],
@@ -16187,6 +16280,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   relayPluginRequestThroughAgent: ["POST","/api/plugin-runtime/relay",[],true],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
+  removeAccessPolicy: ["DELETE","/api/remote/policies/{id}",["id"],false],
   removeAddedEndpoint: ["DELETE","/api/compliance/endpoints/{id}",["id"],false],
   removeAliasFromPage: ["DELETE","/api/docs/pages/{id}/aliases",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
@@ -16309,10 +16403,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewBreakGlassUse: ["POST","/api/remote/requests/{id}/review",["id"],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
+  revokeAccessRequestGave: ["POST","/api/remote/requests/{id}/revoke",["id"],true],
   revokeCalendarSubscription: ["POST","/api/changes/ical-tokens/{id}/revoke",["id"],false],
   revokeConnectAccess: ["DELETE","/api/remote/access/{id}",["id"],false],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
@@ -16375,6 +16471,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
+  saveAccessRequestSettings: ["PUT","/api/remote/access-settings",[],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
   saveAssessmentSettings: ["PUT","/api/assessments/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
@@ -16593,6 +16690,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
   unsealOpenBao: ["POST","/api/addons/openbao/installations/{installation}/unseal",["installation"],true],
+  updateAccessPolicy: ["PUT","/api/remote/policies/{id}",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateAnnotation: ["PUT","/api/observe/annotations/{id}",["id"],true],

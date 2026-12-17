@@ -1602,6 +1602,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	// Remote Access's access requests are answered here (RA3), and a
+	// break-glass use raises a critical alert.
+	remoteModule.RegisterApprovals(approvalModule)
+	remoteModule.Notify = alertModule.Notify
 	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
 		var s actions.Schema
 		if err := json.Unmarshal(form, &s); err != nil {

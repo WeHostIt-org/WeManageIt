@@ -2618,6 +2618,19 @@ var catalog = []route{
 	{"GET", "/api/remote/recordings/{id}/shares", "List a session recording's shares", "", "RemoteRecordingShare[]", "admin", 200, "Active shares only."},
 	{"POST", "/api/remote/recordings/{id}/shares", "Share a session recording", "RemoteShareInput", "ID", "admin", 201, "Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share."},
 	{"DELETE", "/api/remote/recordings/{id}/shares/{share}", "Stop sharing a session recording", "", "OK", "admin", 200, "Audited as remote.recording.unshare."},
+	{"GET", "/api/remote/policies", "List access policies", "", "RemotePolicy[]", "admin", 200, "Administrators by their own role. Policies narrow who may open which connections, when (days, hours, time zone), how (protocols, clipboard, file transfer) and with which controls; they never give access on their own."},
+	{"POST", "/api/remote/policies", "Create an access policy", "RemotePolicy", "ID", "admin", 201, "principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups name groups of the approval workspace. Up to 200 policies. Audited as remote.policy.create."},
+	{"PUT", "/api/remote/policies/{id}", "Update an access policy", "RemotePolicy", "ID", "admin", 200, "As create. A policy that now requires recording applies to open sessions. Audited as remote.policy.update."},
+	{"DELETE", "/api/remote/policies/{id}", "Remove an access policy", "", "OK", "admin", 200, "Audited as remote.policy.delete."},
+	{"GET", "/api/remote/access-settings", "Read the access request settings", "", "RemoteAccessSettings", "admin", 200, "Administrators by their own role."},
+	{"PUT", "/api/remote/access-settings", "Save the access request settings", "RemoteAccessSettings", "RemoteAccessSettings", "admin", 200, "approvalWorkspace is the workspace whose Approvals answer requests (empty turns requests off); requestMaxMinutes 5–1440, requestWaitHours 1–168, breakGlassMinutes 5–480, reviewDays 7–365. Audited as remote.access.settings."},
+	{"GET", "/api/remote/requests", "List access requests", "", "RemoteAccessRequest[]", "user", 200, "Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500."},
+	{"POST", "/api/remote/requests", "Ask for access to a connection", "RemoteRequestInput", "ID", "user", 201, "For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day. 404 for a connection you may not ask for, 409 before an approval workspace is set, 429 with 5 requests waiting."},
+	{"POST", "/api/remote/requests/{id}/cancel", "Cancel an access request", "RemoteEndInput", "OK", "user", 200, "Your own: withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke."},
+	{"POST", "/api/remote/requests/{id}/revoke", "Revoke access a request gave", "RemoteEndInput", "OK", "admin", 200, "Ends the access now; sessions it allowed end at once on this Core and at the next live check (30 seconds) on others. Audited as remote.request.revoke."},
+	{"POST", "/api/remote/requests/{id}/review", "Review a break-glass use", "RemoteReviewInput", "OK", "admin", 200, "Administrators other than the person who used it. 404 when nothing waits for your review. Audited as remote.breakglass.review."},
+	{"GET", "/api/remote/reviews", "List access for review", "", "RemoteReviews", "admin", 200, "Every standing Connect and Watch grant with when it was last confirmed and used (due: not confirmed within reviewDays; unused: Connect access that opened nothing in that time), and break-glass uses waiting for a review."},
+	{"POST", "/api/remote/access/{id}/review", "Keep standing access after a review", "", "OK", "admin", 200, "Marks the grant confirmed now. Audited as remote.access.review."},
 	{"GET", "/api/remote/recording-settings", "Read the recording settings", "", "RemoteRecordingSettings", "admin", 200, "Administrators by their own role."},
 	{"PUT", "/api/remote/recording-settings", "Save the recording settings", "RemoteRecordingSettings", "RemoteRecordingSettings", "admin", 200, "mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings."},
 }
@@ -3344,6 +3357,15 @@ func schemas() schema {
 	s["RemoteHoldInput"] = required(typed(remote.HoldInput{}), "hold")
 	s["RemoteShareInput"] = required(typed(remote.ShareInput{}), "userId", "hours")
 	s["RemoteTerminateInput"] = typed(remote.TerminateInput{})
+	s["RemotePolicy"] = required(typed(remote.Policy{}), "name", "principals")
+	s["RemoteAccessSettings"] = typed(remote.AccessSettings{})
+	s["RemoteAccessRequest"] = typed(remote.AccessRequest{})
+	s["RemoteRequestInput"] = required(typed(remote.RequestInput{}), "connectionId", "reason")
+	s["RemoteEndInput"] = typed(remote.EndInput{})
+	s["RemoteReviewInput"] = required(typed(remote.ReviewInput{}), "note")
+	s["RemoteReviews"] = typed(remote.Reviews{})
+	set("RemotePolicy", "protocols", schema{"type": "array", "items": schema{"type": "string", "enum": []string{"ssh", "sftp", "rdp", "vnc", "telnet"}}})
+	set("RemoteAccessRequest", "state", schema{"type": "string", "enum": []string{"pending", "approved", "rejected", "cancelled", "expired", "failed"}})
 	set("RemoteConnectionInput", "protocol", schema{"type": "string", "enum": []string{"ssh", "sftp", "rdp", "vnc", "telnet"}})
 	set("RemoteAccessInput", "scope", schema{"type": "string", "enum": []string{"connection", "folder"}})
 	set("WebSocketReply", "body", schema{})

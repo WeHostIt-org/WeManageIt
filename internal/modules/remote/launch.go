@@ -25,18 +25,30 @@ func (m *Module) Resolve(ctx context.Context, u platform.User, id string) (termi
 	if err != nil {
 		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
 	}
-	if u.Role != "admin" {
-		folders, ferr := m.folders(ctx)
-		grants, gerr := m.grants(ctx, u)
-		if ferr != nil || gerr != nil {
-			return terminals.RemoteTarget{}, errors.New("could not check Connect access")
-		}
-		if !m.mayConnect(ctx, u, c, grants, folders) {
-			return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
-		}
+	// Connect access, an approved access request and the access policies
+	// decide, for administrators too when a policy names them. This also
+	// runs as the live check, so a session ends when they stop allowing it.
+	g, err := m.gateFor(ctx, u)
+	if err != nil {
+		return terminals.RemoteTarget{}, errors.New("could not check Connect access")
+	}
+	v := g.judge(ctx, m, c)
+	if !v.Visible {
+		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
+	}
+	if !v.Open {
+		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 403, Message: v.Why}
 	}
 	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
-		Workspace: c.Workspace, Credential: c.Credential}
+		Workspace: c.Workspace, Credential: c.Credential,
+		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
+		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute}
+	if v.Grant != nil {
+		t.Grant = v.Grant.ID
+		if v.Grant.ExpiresAt != nil {
+			t.Until = *v.Grant.ExpiresAt
+		}
+	}
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
@@ -163,8 +175,18 @@ func (m *Module) Launched(r *http.Request, t terminals.RemoteTarget, terminalID,
 	if reason != "" {
 		details["reason"] = reason
 	}
+	if t.Grant != "" {
+		// The access request (or break-glass use) that let them in.
+		details["request"] = t.Grant
+	}
+	if len(t.Policies) > 0 {
+		details["policies"] = t.Policies
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 	defer cancel()
+	if outcome == "success" {
+		m.used(ctx, person(r), t.ID)
+	}
 	if err := platform.WriteAudit(ctx, m.DB, platform.Entry(r, "remote.connection.launch", "remote-connection:"+t.ID, outcome, details)); err != nil {
 		slog.ErrorContext(ctx, "Remote Access: could not audit a launch", "connection", t.ID, "error", err)
 	}

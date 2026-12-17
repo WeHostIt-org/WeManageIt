@@ -76,7 +76,66 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 	}
 	m.follow(rec)
 	go rec.loop()
+	if launch {
+		rec.deadline, rec.idle, rec.lastInput = sessionDeadline(rec.start, st.Remote.MaxDuration, st.Remote.Until), st.Remote.IdleTimeout, rec.start
+		if !rec.deadline.IsZero() || rec.idle > 0 {
+			go rec.limits()
+		}
+	}
 	return rec, nil
+}
+
+// limitEvery is how often a session's time limits are checked: a session
+// ends at most this long after its limit or its access request's end.
+const limitEvery = 5 * time.Second
+
+// sessionDeadline is when a session must end: its longest length from its
+// start, or the end of the access request that let the person in, the
+// earlier; zero for neither.
+func sessionDeadline(start time.Time, maxDur time.Duration, until time.Time) time.Time {
+	var out time.Time
+	if maxDur > 0 {
+		out = start.Add(maxDur)
+	}
+	if !until.IsZero() && (out.IsZero() || until.Before(out)) {
+		out = until
+	}
+	return out
+}
+
+// limitReason says why a session must end now, or "".
+func (r *recording) limitReason(now time.Time) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case !r.deadline.IsZero() && !now.Before(r.deadline):
+		return "The session reached its time limit or the end of its access"
+	case r.idle > 0 && now.Sub(r.lastInput) >= r.idle:
+		return fmt.Sprintf("The session ended after %s without input", r.idle)
+	}
+	return ""
+}
+
+// limits ends the session when a time limit is reached.
+func (r *recording) limits() {
+	t := time.NewTicker(limitEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-r.done:
+			return
+		case <-t.C:
+			if reason := r.limitReason(r.m.now()); reason != "" {
+				if r.announce != nil {
+					r.announce("\r\n\x1b[2m["+reason+".]\x1b[0m\r\n", r.Recorded())
+				}
+				if r.stop != nil {
+					r.stop(reason)
+				}
+				return
+			}
+		}
+	}
 }
 
 // rule is what applies to a terminal now.
@@ -98,6 +157,11 @@ func (m *Module) rule(ctx context.Context, rec *recording) (rule, error) {
 	out.required = set.Mode == "required" && (rec.launch || set.AllTerminals)
 	if !out.required {
 		if out.required, err = m.connectionRequires(ctx, rec); err != nil {
+			return rule{}, err
+		}
+	}
+	if !out.required {
+		if out.required, err = m.policyRequires(ctx, rec); err != nil {
 			return rule{}, err
 		}
 	}
@@ -134,6 +198,33 @@ func (m *Module) connectionRequires(ctx context.Context, rec *recording) (bool, 
 		}
 	}
 	return m.serverRequires(ctx, rec.envID)
+}
+
+// policyRequires says whether an access policy that applies to the person
+// and the connection a session was launched from requires recording. It is
+// worked out again whenever the rules are applied, so a policy changed
+// while the session runs applies to it.
+func (m *Module) policyRequires(ctx context.Context, rec *recording) (bool, error) {
+	if !rec.launch {
+		return false, nil
+	}
+	list, err := m.policies(ctx, true)
+	if err != nil || len(list) == 0 {
+		return false, err
+	}
+	c, err := m.one(ctx, rec.conn)
+	if err != nil {
+		return false, nil
+	}
+	folders, err := m.folders(ctx)
+	if err != nil {
+		return false, err
+	}
+	principals := []string{"user:" + rec.userID}
+	if m.Principals != nil {
+		principals = m.Principals(ctx, rec.userID)
+	}
+	return combine(list, principals, c, folders, m.now()).RecordingRequired, nil
 }
 
 // serverRequires says whether a connection to the Server itself requires
@@ -186,7 +277,12 @@ type recording struct {
 	stop     func(reason string)
 	announce func(text string, recorded bool)
 
-	mu           sync.Mutex
+	mu sync.Mutex
+	// deadline, idle and lastInput are the access policies' time limits
+	// (limits).
+	deadline     time.Time
+	idle         time.Duration
+	lastInput    time.Time
 	session      string
 	id           string
 	bind         string
@@ -316,6 +412,9 @@ func (r *recording) Output(p []byte) { r.add(kindOutput, p) }
 // passwords are not stored by default.
 func (r *recording) Input(p []byte) {
 	r.mu.Lock()
+	if r.idle > 0 {
+		r.lastInput = r.m.now()
+	}
 	input := r.input && r.id != ""
 	r.mu.Unlock()
 	if input {
