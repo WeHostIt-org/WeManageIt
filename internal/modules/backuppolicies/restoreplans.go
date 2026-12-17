@@ -144,27 +144,36 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	p, code, err := m.PlanRestore(r.Context(), in, platform.CurrentUser(r).Username)
+	if err != nil {
+		platform.Error(w, code, err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "backup.restore.plan", p.ID, "success")
+	platform.JSON(w, 200, p)
+}
+
+// PlanRestore plans a restore for review, as the Backups page does: what
+// it restores where and what that does at the destination. On error,
+// code is the HTTP status that fits it.
+func (m *Module) PlanRestore(ctx context.Context, in RestorePlanInput, by string) (RestorePlan, int, error) {
 	var snapshot, host, repository string
 	var repositoryID *string
 	var paths []string
-	if m.DB.QueryRow(r.Context(), `SELECT snapshot,host,repository_id::text,repository_name,paths FROM backup_snapshots WHERE id::text=$1`, in.SnapshotID).
+	if m.DB.QueryRow(ctx, `SELECT snapshot,host,repository_id::text,repository_name,paths FROM backup_snapshots WHERE id::text=$1`, in.SnapshotID).
 		Scan(&snapshot, &host, &repositoryID, &repository, &paths) != nil {
-		platform.Error(w, 404, "Snapshot not found")
-		return
+		return RestorePlan{}, 404, errors.New("Snapshot not found")
 	}
 	if repositoryID == nil {
-		platform.Error(w, 409, repositoryRemoved("restore from it"))
-		return
+		return RestorePlan{}, 409, errors.New(repositoryRemoved("restore from it"))
 	}
 	spec := planSpec{Snapshot: snapshot, Paths: in.Paths, Destination: in.Destination, Target: strings.TrimSpace(in.Target), Overwrite: in.Overwrite}
 	if len(spec.Paths) > 64 {
-		platform.Error(w, 400, "Restore up to 64 paths")
-		return
+		return RestorePlan{}, 400, errors.New("Restore up to 64 paths")
 	}
 	for _, p := range spec.Paths {
 		if !strings.HasPrefix(p, "/") || path.Clean(p) != p || !clean(p) || len(p) > 4096 {
-			platform.Error(w, 400, "Choose paths in the snapshot as absolute paths, such as /srv/app")
-			return
+			return RestorePlan{}, 400, errors.New("Choose paths in the snapshot as absolute paths, such as /srv/app")
 		}
 	}
 	switch spec.Destination {
@@ -179,51 +188,42 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 			spec.Overwrite = "if-changed"
 		}
 		if !slices.Contains([]string{"never", "if-changed", "if-newer", "always"}, spec.Overwrite) {
-			platform.Error(w, 400, "Choose when to overwrite existing files: never, if-changed, if-newer or always")
-			return
+			return RestorePlan{}, 400, errors.New("Choose when to overwrite existing files: never, if-changed, if-newer or always")
 		}
 		spec.Target = ""
 	case "directory":
 		if len(spec.Target) > 4096 || !clean(spec.Target) || !absolute(spec.Target) {
-			platform.Error(w, 400, "Restore into an absolute directory on the server, such as /srv/restore")
-			return
+			return RestorePlan{}, 400, errors.New("Restore into an absolute directory on the server, such as /srv/restore")
 		}
 		spec.Overwrite = ""
 	default:
-		platform.Error(w, 400, "Restore to the original location (original) or into a directory (directory)")
-		return
+		return RestorePlan{}, 400, errors.New("Restore to the original location (original) or into a directory (directory)")
 	}
-	env, server, err := m.browseServer(r.Context(), in.EnvironmentID, host)
+	env, server, err := m.browseServer(ctx, in.EnvironmentID, host)
 	if err != nil {
 		code := 409
 		if in.EnvironmentID != "" {
 			code = 400
 		}
-		platform.Error(w, code, err.Error())
-		return
+		return RestorePlan{}, code, err
 	}
 	if err := confirmServer(server, host, in.ConfirmServer); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+		return RestorePlan{}, 400, err
 	}
-	dest, _, err := m.destination(r.Context(), *repositoryID)
+	dest, _, err := m.destination(ctx, *repositoryID)
 	if err != nil {
-		platform.Error(w, 500, err.Error())
-		return
+		return RestorePlan{}, 500, err
 	}
-	res, err := m.agentRestore(r.Context(), env, dest, spec.agent(true), io.Discard)
+	res, err := m.agentRestore(ctx, env, dest, spec.agent(true), io.Discard)
 	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
+		return RestorePlan{}, 502, err
 	}
 	if res.Status != "planned" || res.Plan == nil {
-		platform.Error(w, 400, "Could not plan the restore: "+res.Error)
-		return
+		return RestorePlan{}, 400, errors.New("Could not plan the restore: " + res.Error)
 	}
-	u := platform.CurrentUser(r)
 	p := RestorePlan{ID: platform.ID(), SnapshotID: in.SnapshotID, Snapshot: snapshot, Repository: repository, Server: server, EnvironmentID: env, Origin: server == host,
 		Destination: spec.Destination, Target: spec.Target, Paths: spec.Paths, Overwrite: spec.Overwrite, Plan: *res.Plan, Digest: planDigest(spec, *res.Plan),
-		Sources: res.Sources, Status: "planned", CreatedBy: u.Username, ExpiresAt: time.Now().Add(planLifetime).UTC()}
+		Sources: res.Sources, Status: "planned", CreatedBy: by, ExpiresAt: time.Now().Add(planLifetime).UTC()}
 	if p.Sources == nil {
 		p.Sources = []agentprotocol.BackupRestoreSource{}
 	}
@@ -234,14 +234,12 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 	specJSON, _ := json.Marshal(spec)
 	planJSON, _ := json.Marshal(p.Plan)
 	sourcesJSON, _ := json.Marshal(p.Sources)
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO backup_restore_plans(id,snapshot_id,repository_id,environment_id,spec,plan,digest,created_by,expires_at,sources) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		p.ID, in.SnapshotID, *repositoryID, env, specJSON, planJSON, p.Digest, u.Username, p.ExpiresAt, sourcesJSON); err != nil {
-		platform.Error(w, 500, "Could not keep the plan")
-		return
+	if _, err := m.DB.Exec(ctx, `INSERT INTO backup_restore_plans(id,snapshot_id,repository_id,environment_id,spec,plan,digest,created_by,expires_at,sources) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		p.ID, in.SnapshotID, *repositoryID, env, specJSON, planJSON, p.Digest, by, p.ExpiresAt, sourcesJSON); err != nil {
+		return RestorePlan{}, 500, errors.New("Could not keep the plan")
 	}
-	_, _ = m.DB.Exec(r.Context(), `DELETE FROM backup_restore_plans WHERE expires_at<now()-interval '7 days'`)
-	platform.Audit(m.DB, r, "backup.restore.plan", p.ID, "success")
-	platform.JSON(w, 200, p)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM backup_restore_plans WHERE expires_at<now()-interval '7 days'`)
+	return p, 200, nil
 }
 
 // snapshotPath is a snapshot's path as restic names it in its tree: a
@@ -327,24 +325,34 @@ func (m *Module) runPlan(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	p, _, repositoryID, err := m.loadPlan(r.Context(), r.PathValue("id"))
-	if err != nil {
-		platform.Error(w, 404, "Restore plan not found")
+	j, code, err := m.QueuePlan(r.Context(), platform.CurrentUser(r), r.PathValue("id"), in.Digest, in.Confirm)
+	if code != 0 {
+		platform.Error(w, code, err.Error())
 		return
+	}
+	if err == nil {
+		platform.Audit(m.DB, r, "backup.restore.run", r.PathValue("id"), "queued")
+	}
+	jobs.Accepted(w, j, err)
+}
+
+// QueuePlan queues a reviewed restore plan as u, once, with the same
+// checks as running it from the Backups page. A refusal has its HTTP
+// status in code; a queueing error has code 0.
+func (m *Module) QueuePlan(ctx context.Context, u platform.User, id, digest, confirm string) (jobs.Job, int, error) {
+	p, _, repositoryID, err := m.loadPlan(ctx, id)
+	if err != nil {
+		return jobs.Job{}, 404, errors.New("Restore plan not found")
 	}
 	switch {
 	case p.Status != "planned":
-		platform.Error(w, 409, "This plan already ran; plan the restore again")
-		return
+		return jobs.Job{}, 409, errors.New("This plan already ran; plan the restore again")
 	case time.Now().After(p.ExpiresAt):
-		platform.Error(w, 409, "This plan expired; plan the restore again")
-		return
-	case in.Digest != p.Digest:
-		platform.Error(w, 409, "This is not the plan that was reviewed; review it again")
-		return
-	case p.Confirm != "" && in.Confirm != p.Confirm:
-		platform.Error(w, 400, p.confirmMessage())
-		return
+		return jobs.Job{}, 409, errors.New("This plan expired; plan the restore again")
+	case digest != p.Digest:
+		return jobs.Job{}, 409, errors.New("This is not the plan that was reviewed; review it again")
+	case p.Confirm != "" && confirm != p.Confirm:
+		return jobs.Job{}, 400, errors.New(p.confirmMessage())
 	}
 	where := p.Target
 	if p.Destination == "original" {
@@ -354,32 +362,26 @@ func (m *Module) runPlan(w http.ResponseWriter, r *http.Request) {
 	prepared, err := jobs.Prepare("backup.restore", "backup-restore:"+repositoryID+":"+p.ID, label, Restore{RepositoryID: repositoryID, PlanID: p.ID, Digest: p.Digest,
 		RestoreInput: RestoreInput{EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot}})
 	if err != nil {
-		platform.Error(w, 500, "Could not queue the restore")
-		return
+		return jobs.Job{}, 500, errors.New("Could not queue the restore")
 	}
-	tx, err := m.DB.Begin(r.Context())
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not queue the restore")
-		return
+		return jobs.Job{}, 500, errors.New("Could not queue the restore")
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback(ctx)
 	// A plan runs once.
-	tag, err := tx.Exec(r.Context(), `UPDATE backup_restore_plans SET status='queued' WHERE id::text=$1 AND status='planned'`, p.ID)
+	tag, err := tx.Exec(ctx, `UPDATE backup_restore_plans SET status='queued' WHERE id::text=$1 AND status='planned'`, p.ID)
 	if err != nil || tag.RowsAffected() != 1 {
-		platform.Error(w, 409, "This plan already ran; plan the restore again")
-		return
+		return jobs.Job{}, 409, errors.New("This plan already ran; plan the restore again")
 	}
-	j, err := m.Jobs.EnqueueTx(r.Context(), tx, platform.CurrentUser(r), prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
+	j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
 	if err == nil {
-		_, err = tx.Exec(r.Context(), `UPDATE backup_restore_plans SET job_id=$2 WHERE id::text=$1`, p.ID, j.ID)
-	}
-	if err == nil {
-		err = tx.Commit(r.Context())
+		_, err = tx.Exec(ctx, `UPDATE backup_restore_plans SET job_id=$2 WHERE id::text=$1`, p.ID, j.ID)
 	}
 	if err == nil {
-		platform.Audit(m.DB, r, "backup.restore.run", p.ID, "queued")
+		err = tx.Commit(ctx)
 	}
-	jobs.Accepted(w, j, err)
+	return j, 0, err
 }
 
 // reportSources lists each path of an in-place restore with its result.
@@ -483,4 +485,10 @@ func (m *Module) Plan(ctx context.Context, id string) (RestorePlan, error) {
 		return p, errors.New("Restore plan not found")
 	}
 	return p, nil
+}
+
+// LoadPlan reads a restore plan, with what running it needs typed back.
+func (m *Module) LoadPlan(ctx context.Context, id string) (RestorePlan, error) {
+	p, _, _, err := m.loadPlan(ctx, id)
+	return p, err
 }
