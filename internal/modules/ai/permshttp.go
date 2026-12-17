@@ -43,10 +43,16 @@ type Tree struct {
 	Layers       []string         `json:"layers"`
 }
 
+// TreePage is a page and the tabs rules may name on their own.
+type TreePage struct {
+	Node
+	Tabs []Node `json:"tabs"`
+}
+
 // TreeCategory is a workspace and its pages.
 type TreeCategory struct {
 	Node
-	Pages []Node `json:"pages"`
+	Pages []TreePage `json:"pages"`
 }
 
 // CapabilityInfo names a capability.
@@ -72,10 +78,10 @@ func capabilityInfos() []CapabilityInfo {
 func treeCategories() []TreeCategory {
 	out := make([]TreeCategory, 0, len(categories))
 	for _, c := range categories {
-		tc := TreeCategory{Node: c, Pages: []Node{}}
+		tc := TreeCategory{Node: c, Pages: []TreePage{}}
 		for _, p := range pages {
 			if strings.HasPrefix(p.Key, c.Key+"/") {
-				tc.Pages = append(tc.Pages, p)
+				tc.Pages = append(tc.Pages, TreePage{Node: p, Tabs: tabsOf(p.Key)})
 			}
 		}
 		out = append(out, tc)
@@ -171,8 +177,63 @@ func (m *Module) listRules(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the rules")
 		return
 	}
-	platform.JSON(w, 200, rules)
+	version, err := m.rulesVersion(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not read the rules")
+		return
+	}
+	platform.JSON(w, 200, RuleList{Rules: rules, Version: version})
 }
+
+// RuleList is one layer's rules and the version of the tenant's rules,
+// which every change must name (optimistic versioning).
+type RuleList struct {
+	Rules   []Rule `json:"rules"`
+	Version int64  `json:"version"`
+}
+
+// rulesVersion is the tenant's rules version; 1 before any rule is saved.
+func (m *Module) rulesVersion(ctx context.Context) (int64, error) {
+	var v int64
+	err := m.DB.QueryRow(ctx, `SELECT rules_version FROM ai_policy WHERE tenant_id=$1`, tid(ctx)).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 1, nil
+	}
+	return v, err
+}
+
+// errRulesChanged is a change against rules someone else changed since.
+var errRulesChanged = errors.New("The rules changed since you opened them; reload and try again")
+
+// widens refuses a non-administrator's change that would let AI do more
+// for a group they belong to: an allow, or removing a deny. Denies stay
+// allowed, so Manage AI holders can always narrow.
+func (m *Module) widens(ctx context.Context, r *http.Request, in RulesInput) error {
+	u := platform.CurrentUser(r)
+	if realAdmin(r) || in.Layer != "group" {
+		return nil
+	}
+	var member bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iam_group_members WHERE user_id::text=$1 AND group_id::text=$2 AND tenant_id=$3)`,
+		u.ID, in.Subject, tid(ctx)).Scan(&member); err != nil {
+		return err
+	}
+	if !member {
+		return nil
+	}
+	current, err := m.rulesOf(ctx, in.Layer, in.Subject)
+	if err != nil {
+		return err
+	}
+	for _, d := range diff(current, in.Changes) {
+		if d.Effect == "allow" || d.Before == "deny" {
+			return errOwnGroup
+		}
+	}
+	return nil
+}
+
+var errOwnGroup = errors.New("You may only narrow what AI may do for a group you belong to; an administrator can allow more")
 
 // rulesOf lists one layer's live rules.
 func (m *Module) rulesOf(ctx context.Context, layer, subject string) ([]Rule, error) {
@@ -210,6 +271,9 @@ type RulesInput struct {
 	Subject string       `json:"subject"`
 	Changes []RuleChange `json:"changes"`
 	Reason  string       `json:"reason"`
+	// Version is the rules version the change was made against (from the
+	// rules list); a stale one is refused (409). Previews ignore it.
+	Version int64 `json:"version"`
 }
 
 var itemKindPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
@@ -319,6 +383,11 @@ func (m *Module) previewRules(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := m.widens(r.Context(), r, in); err != nil {
+		// Said at review, before anyone confirms.
+		m.ruleError(w, err)
+		return
+	}
 	current, err := m.rulesOf(r.Context(), in.Layer, in.Subject)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the rules")
@@ -332,38 +401,76 @@ func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n, err := m.writeRules(r.Context(), r, in)
+	if err := m.widens(r.Context(), r, in); err != nil {
+		m.ruleError(w, err)
+		return
+	}
+	n, err := m.writeRules(r.Context(), r, in.Version, []RulesInput{in})
 	if err != nil {
-		platform.Error(w, 500, "Could not save the rules")
+		m.ruleError(w, err)
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"changed": n})
 }
 
-// writeRules applies changes in one transaction, bumps the rules' version
-// (so every Core's engine reads them again) and audits old and new values,
-// who and why.
-func (m *Module) writeRules(ctx context.Context, r *http.Request, in RulesInput) (int, error) {
-	u := platform.CurrentUser(r)
+// ruleError answers a failed rule change.
+func (m *Module) ruleError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errRulesChanged):
+		platform.Error(w, 409, err.Error())
+	case errors.Is(err, errOwnGroup):
+		platform.Error(w, 403, err.Error())
+	default:
+		platform.Error(w, 500, "Could not save the rules")
+	}
+}
+
+// writeRules applies batches of changes in one transaction against the
+// rules version the caller saw, bumps the version once (so every Core's
+// engine reads them again) and audits old and new values, who and why.
+func (m *Module) writeRules(ctx context.Context, r *http.Request, version int64, batches []RulesInput) (int, error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = m.policy(ctx, tx); err != nil {
+	if err = ensurePolicy(ctx, tx); err != nil {
 		return 0, err
 	}
-	// Serialize writers of one tenant's rules.
-	if _, err = tx.Exec(ctx, `SELECT 1 FROM ai_policy WHERE tenant_id=$1 FOR UPDATE`, tid(ctx)); err != nil {
+	// Serialize writers of one tenant's rules, and refuse stale changes.
+	var current int64
+	if err = tx.QueryRow(ctx, `SELECT rules_version FROM ai_policy WHERE tenant_id=$1 FOR UPDATE`, tid(ctx)).Scan(&current); err != nil {
 		return 0, err
 	}
+	if version != current {
+		return 0, errRulesChanged
+	}
+	total := 0
+	for _, in := range batches {
+		n, err := m.writeBatch(ctx, tx, r, in)
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	if total > 0 {
+		if _, err = tx.Exec(ctx, `UPDATE ai_policy SET rules_version=rules_version+1 WHERE tenant_id=$1`, tid(ctx)); err != nil {
+			return 0, err
+		}
+	}
+	return total, tx.Commit(ctx)
+}
+
+// writeBatch writes one layer's changes inside writeRules' transaction.
+func (m *Module) writeBatch(ctx context.Context, tx pgx.Tx, r *http.Request, in RulesInput) (int, error) {
+	u := platform.CurrentUser(r)
 	current, err := rulesIn(ctx, tx, in.Layer, in.Subject)
 	if err != nil {
 		return 0, err
 	}
 	changes := diff(current, in.Changes)
 	if len(changes) == 0 {
-		return 0, tx.Commit(ctx)
+		return 0, nil
 	}
 	type change struct {
 		Node       string `json:"node"`
@@ -387,9 +494,6 @@ func (m *Module) writeRules(ctx context.Context, r *http.Request, in RulesInput)
 			logged = append(logged, change{c.Node, c.Capability, item, c.Before, c.Effect})
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE ai_policy SET rules_version=rules_version+1 WHERE tenant_id=$1`, tid(ctx)); err != nil {
-		return 0, err
-	}
 	resource := "ai/permissions/" + in.Layer
 	if in.Subject != "" {
 		resource += "/" + in.Subject
@@ -398,7 +502,7 @@ func (m *Module) writeRules(ctx context.Context, r *http.Request, in RulesInput)
 		map[string]any{"layer": in.Layer, "subject": in.Subject, "reason": in.Reason, "changes": logged, "count": len(changes)}); err != nil {
 		return 0, err
 	}
-	return len(changes), tx.Commit(ctx)
+	return len(changes), nil
 }
 
 func rulesIn(ctx context.Context, tx pgx.Tx, layer, subject string) ([]Rule, error) {
@@ -427,6 +531,8 @@ type PresetInput struct {
 	Nodes  []string `json:"nodes"`
 	Apply  bool     `json:"apply"`
 	Reason string   `json:"reason"`
+	// Version is the rules version, required to apply (409 when stale).
+	Version int64 `json:"version"`
 }
 
 // presetChanges are the changes a preset makes on nodes.
@@ -493,9 +599,14 @@ func (m *Module) applyPreset(w http.ResponseWriter, r *http.Request) {
 	if reason == "" {
 		reason = "Preset " + Presets[i].Title
 	}
-	n, err := m.writeRules(r.Context(), r, RulesInput{Layer: in.Layer, Subject: in.Subject, Changes: changes, Reason: reason})
+	batch := RulesInput{Layer: in.Layer, Subject: in.Subject, Changes: changes, Reason: reason}
+	if err := m.widens(r.Context(), r, batch); err != nil {
+		m.ruleError(w, err)
+		return
+	}
+	n, err := m.writeRules(r.Context(), r, in.Version, []RulesInput{batch})
 	if err != nil {
-		platform.Error(w, 500, "Could not apply the preset")
+		m.ruleError(w, err)
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"changed": n, "applied": true})
@@ -540,7 +651,8 @@ func (m *Module) effective(w http.ResponseWriter, r *http.Request) {
 	if who == "" {
 		who = u.ID
 	}
-	if who != u.ID && !m.manager(r) {
+	manager := m.manager(r)
+	if who != u.ID && !manager {
 		platform.Error(w, 403, "Only administrators and Manage AI holders test as another person")
 		return
 	}
@@ -556,12 +668,27 @@ func (m *Module) effective(w http.ResponseWriter, r *http.Request) {
 		caps = []string{c}
 	}
 	for _, c := range caps {
-		out.Decisions[c] = m.Decide(r.Context(), Question{UserID: who, Node: node, Capability: c, ItemKind: q.Get("itemKind"), ItemID: q.Get("itemId"), Tier: q.Get("tier")})
+		d := m.Decide(r.Context(), Question{UserID: who, Node: node, Capability: c, ItemKind: q.Get("itemKind"), ItemID: q.Get("itemId"), Tier: q.Get("tier")})
+		if !manager {
+			// People see why, not who wrote the rule or their reason.
+			d = withoutAuthor(d)
+		}
+		out.Decisions[c] = d
 	}
 	if len(caps) == len(Capabilities) {
 		out.Summary = summary(out.Decisions)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// withoutAuthor drops who wrote a decision's rule and why.
+func withoutAuthor(d Decision) Decision {
+	if d.Rule != nil {
+		r := *d.Rule
+		r.UpdatedBy, r.Reason = "", ""
+		d.Rule = &r
+	}
+	return d
 }
 
 // Definition is the rules as a portable definition, for export, import
@@ -601,6 +728,9 @@ type ImportInput struct {
 	Definition Definition `json:"definition"`
 	Replace    bool       `json:"replace"`
 	Reason     string     `json:"reason"`
+	// Version is the rules version (409 when stale); the whole import is
+	// one transaction.
+	Version int64 `json:"version"`
 }
 
 func (m *Module) importRules(w http.ResponseWriter, r *http.Request) {
@@ -640,7 +770,7 @@ func (m *Module) importRules(w http.ResponseWriter, r *http.Request) {
 		key := x.Layer + "\x00" + subject
 		bySubject[key] = append(bySubject[key], RuleChange{Node: x.Node, Capability: x.Capability, ItemKind: x.ItemKind, ItemID: x.ItemID, Effect: x.Effect})
 	}
-	total := 0
+	batches := []RulesInput{}
 	for key, changes := range bySubject {
 		layer, subject, _ := strings.Cut(key, "\x00")
 		if err := checkChanges(layer, changes); err != nil {
@@ -661,12 +791,12 @@ func (m *Module) importRules(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		n, err := m.writeRules(ctx, r, RulesInput{Layer: layer, Subject: subject, Changes: changes, Reason: orName(clip(in.Reason, 400), "Imported definition")})
-		if err != nil {
-			platform.Error(w, 500, "Could not import the rules")
-			return
-		}
-		total += n
+		batches = append(batches, RulesInput{Layer: layer, Subject: subject, Changes: changes, Reason: orName(clip(in.Reason, 400), "Imported definition")})
+	}
+	total, err := m.writeRules(ctx, r, in.Version, batches)
+	if err != nil {
+		m.ruleError(w, err)
+		return
 	}
 	platform.JSON(w, 200, map[string]any{"changed": total})
 }

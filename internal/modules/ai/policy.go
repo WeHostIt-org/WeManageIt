@@ -74,8 +74,12 @@ type ProviderPolicy struct {
 	Redaction    *Redaction `json:"redaction"`
 	Models       []string   `json:"models"`
 	DefaultModel string     `json:"defaultModel"`
-	Version      int        `json:"version"`
-	UpdatedBy    string     `json:"updatedBy"`
+	// AllowTenants lets tenants' work (their Flows) use the provider as the
+	// platform's policy allows it; off by default. Until the AI area opens
+	// inside tenants, tenants follow the platform's policy.
+	AllowTenants bool   `json:"allowTenants"`
+	Version      int    `json:"version"`
+	UpdatedBy    string `json:"updatedBy"`
 }
 
 // Key modes.
@@ -98,19 +102,20 @@ func LocalCapable(provider string) bool { return slices.Contains(localKinds, pro
 
 func tid(ctx context.Context) int64 { return int64(tenant.Of(ctx)) }
 
-// policy reads the tenant's policy, creating its row on first use.
+// policy reads the tenant's policy. Reading never writes: a tenant with no
+// row yet has the defaults (version 1, as the row ensurePolicy creates).
 func (m *Module) policy(ctx context.Context, q querier) (Policy, error) {
 	if q == nil {
 		q = m.DB
 	}
 	t := tid(ctx)
-	if _, err := q.Exec(ctx, `INSERT INTO ai_policy(tenant_id) VALUES($1) ON CONFLICT DO NOTHING`, t); err != nil {
-		return Policy{}, err
-	}
 	var p Policy
 	var red []byte
 	err := q.QueryRow(ctx, `SELECT kill_switch,kill_reason,kill_by,kill_at,flows_mode,flows_notice,redaction,act_enabled,retention_days,version,updated_by
  FROM ai_policy WHERE tenant_id=$1`, t).Scan(&p.KillSwitch, &p.KillReason, &p.KillBy, &p.KillAt, &p.FlowsMode, &p.FlowsNotice, &red, &p.ActEnabled, &p.RetentionDays, &p.Version, &p.UpdatedBy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Policy{FlowsMode: "policy", FlowsNotice: "pending", Redaction: defaultRedaction, RetentionDays: 90, Version: 1}, nil
+	}
 	if err != nil {
 		return Policy{}, err
 	}
@@ -120,6 +125,13 @@ func (m *Module) policy(ctx context.Context, q querier) (Policy, error) {
 		p.Redaction.Patterns = []string{}
 	}
 	return p, nil
+}
+
+// ensurePolicy creates the tenant's policy row for a writer, inside its
+// transaction.
+func ensurePolicy(ctx context.Context, q querier) error {
+	_, err := q.Exec(ctx, `INSERT INTO ai_policy(tenant_id) VALUES($1) ON CONFLICT DO NOTHING`, tid(ctx))
+	return err
 }
 
 type querier interface {
@@ -145,7 +157,7 @@ func (m *Module) providerPolicy(ctx context.Context, provider string) (ProviderP
 
 // providerPolicies reads every provider's policy, in the providers' order.
 func (m *Module) providerPolicies(ctx context.Context) ([]ProviderPolicy, error) {
-	rows, err := m.DB.Query(ctx, `SELECT provider,cloud_mode,groups,key_mode,endpoint,endpoint_local,redaction,models,default_model,version,updated_by
+	rows, err := m.DB.Query(ctx, `SELECT provider,cloud_mode,groups,key_mode,endpoint,endpoint_local,redaction,models,default_model,allow_tenants,version,updated_by
  FROM ai_providers WHERE tenant_id=$1`, tid(ctx))
 	if err != nil {
 		return nil, err
@@ -154,7 +166,7 @@ func (m *Module) providerPolicies(ctx context.Context) ([]ProviderPolicy, error)
 	for rows.Next() {
 		var p ProviderPolicy
 		var red []byte
-		if err := rows.Scan(&p.Provider, &p.CloudMode, &p.Groups, &p.KeyMode, &p.Endpoint, &p.EndpointLocal, &red, &p.Models, &p.DefaultModel, &p.Version, &p.UpdatedBy); err != nil {
+		if err := rows.Scan(&p.Provider, &p.CloudMode, &p.Groups, &p.KeyMode, &p.Endpoint, &p.EndpointLocal, &red, &p.Models, &p.DefaultModel, &p.AllowTenants, &p.Version, &p.UpdatedBy); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -224,6 +236,16 @@ func (m *Module) admin(w http.ResponseWriter, r *http.Request) bool {
 	return platform.RequireRole(w, r, "admin")
 }
 
+// realAdmin says the person is an administrator themselves: a request a
+// right raised to the administrator role (Manage AI on the key routes)
+// does not count.
+func realAdmin(r *http.Request) bool {
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		return d.Role == "admin"
+	}
+	return platform.CurrentUser(r).Role == "admin"
+}
+
 // manager is an administrator or a holder of Manage AI.
 func (m *Module) manager(r *http.Request) bool {
 	u := platform.CurrentUser(r)
@@ -239,7 +261,10 @@ type PolicyView struct {
 	FlowCredentials int `json:"flowCredentials"`
 	// NoticeDue says the one-time notice about Flows should show.
 	NoticeDue bool `json:"noticeDue"`
-	CanEdit   bool `json:"canEdit"`
+	// Notice lists the Flows the pending choice affects, and the people
+	// whose Flows need Use AI, while it is due.
+	Notice  *FlowsNotice `json:"notice,omitempty"`
+	CanEdit bool         `json:"canEdit"`
 }
 
 func (m *Module) getPolicy(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +292,11 @@ func (m *Module) policyView(ctx context.Context, u platform.User) (PolicyView, e
 	v := PolicyView{Policy: p, Providers: provs, CanEdit: u.Role == "admin"}
 	v.FlowCredentials = m.flowCredentials(ctx)
 	v.NoticeDue = p.FlowsNotice == "pending" && v.FlowCredentials > 0
+	if v.NoticeDue {
+		if n, err := m.flowsNotice(ctx); err == nil {
+			v.Notice = &n
+		}
+	}
 	return v, nil
 }
 
@@ -304,6 +334,15 @@ func checkRedaction(r *Redaction) error {
 		r.Patterns[i] = p
 	}
 	return nil
+}
+
+// widensModels says a model allow-list lets more through: cleared (any
+// model), or a model added.
+func widensModels(before, after []string) bool {
+	if len(before) == 0 {
+		return false
+	}
+	return len(after) == 0 || slices.ContainsFunc(after, func(m string) bool { return !slices.Contains(before, m) })
 }
 
 // loosens says turning a redaction off or adding fewer patterns.
@@ -350,6 +389,10 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if err := ensurePolicy(ctx, tx); err != nil {
+		platform.Error(w, 500, "Could not save the AI policy")
+		return
+	}
 	tag, err := tx.Exec(ctx, `UPDATE ai_policy SET redaction=$2,act_enabled=$3,retention_days=$4,version=version+1,updated_by=$5,updated_at=now()
  WHERE tenant_id=$1 AND version=$6`, tid(ctx), red, in.ActEnabled, in.RetentionDays, u.Username, in.Version)
 	if err != nil || tag.RowsAffected() == 0 {
@@ -362,6 +405,7 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the AI policy")
 		return
 	}
+	_ = m.CheckFlowsNotice(ctx)
 	v, _ := m.policyView(ctx, u)
 	platform.JSON(w, 200, v)
 }
@@ -380,6 +424,7 @@ type ProviderPolicyInput struct {
 	Redaction    *Redaction `json:"redaction"`
 	Models       []string   `json:"models"`
 	DefaultModel string     `json:"defaultModel"`
+	AllowTenants bool       `json:"allowTenants"`
 	Version      int        `json:"version"`
 }
 
@@ -484,7 +529,12 @@ func (m *Module) putProviderPolicy(w http.ResponseWriter, r *http.Request) {
 		(before.CloudMode == "groups" && in.CloudMode == "all") ||
 		(in.CloudMode == "groups" && slices.ContainsFunc(in.Groups, func(g string) bool { return !slices.Contains(before.Groups, g) })) ||
 		(before.KeyMode == KeyDisabled && in.KeyMode != KeyDisabled) ||
-		(before.Redaction != nil && in.Redaction != nil && before.Redaction.loosens(*in.Redaction))
+		(before.Redaction != nil && in.Redaction != nil && before.Redaction.loosens(*in.Redaction)) ||
+		// Removing the override falls back to the instance's redaction,
+		// which may mask less.
+		(before.Redaction != nil && in.Redaction == nil) ||
+		widensModels(before.Models, in.Models) ||
+		(!before.AllowTenants && in.AllowTenants)
 	if enabling && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
@@ -498,12 +548,12 @@ func (m *Module) putProviderPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `INSERT INTO ai_providers(tenant_id,provider,cloud_mode,groups,key_mode,endpoint,endpoint_local,redaction,models,default_model,version,updated_by,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2,$11,now())
+	tag, err := tx.Exec(ctx, `INSERT INTO ai_providers(tenant_id,provider,cloud_mode,groups,key_mode,endpoint,endpoint_local,redaction,models,default_model,allow_tenants,version,updated_by,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$13,2,$11,now())
  ON CONFLICT(tenant_id,provider) DO UPDATE SET cloud_mode=EXCLUDED.cloud_mode,groups=EXCLUDED.groups,key_mode=EXCLUDED.key_mode,endpoint=EXCLUDED.endpoint,
- endpoint_local=EXCLUDED.endpoint_local,redaction=EXCLUDED.redaction,models=EXCLUDED.models,default_model=EXCLUDED.default_model,
+ endpoint_local=EXCLUDED.endpoint_local,redaction=EXCLUDED.redaction,models=EXCLUDED.models,default_model=EXCLUDED.default_model,allow_tenants=EXCLUDED.allow_tenants,
  version=ai_providers.version+1,updated_by=EXCLUDED.updated_by,updated_at=now() WHERE ai_providers.version=$12`,
-		tid(ctx), name, in.CloudMode, in.Groups, in.KeyMode, endpoint, local, red, in.Models, in.DefaultModel, u.Username, in.Version)
+		tid(ctx), name, in.CloudMode, in.Groups, in.KeyMode, endpoint, local, red, in.Models, in.DefaultModel, u.Username, in.Version, in.AllowTenants)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The provider's policy changed since you opened it; reload and try again")
 		return
@@ -515,7 +565,7 @@ func (m *Module) putProviderPolicy(w http.ResponseWriter, r *http.Request) {
 		_ = tx.QueryRow(ctx, `SELECT count(*) FROM ai_keys WHERE tenant_id=$1 AND provider=$2 AND archived_at IS NULL AND endpoint<>$3`, tid(ctx), name, endpoint).Scan(&stopped)
 	}
 	after := ProviderPolicy{Provider: name, CloudMode: in.CloudMode, Groups: in.Groups, KeyMode: in.KeyMode, Endpoint: endpoint, EndpointLocal: local,
-		Redaction: in.Redaction, Models: in.Models, DefaultModel: in.DefaultModel}
+		Redaction: in.Redaction, Models: in.Models, DefaultModel: in.DefaultModel, AllowTenants: in.AllowTenants}
 	beforeAudit, afterAudit := providerAudit(before), providerAudit(after)
 	afterAudit["keysStopped"] = stopped
 	if err = platform.AuditTx(ctx, tx, r, "ai.policy.update", "ai/providers/"+name, "success", beforeAudit, afterAudit); err != nil || tx.Commit(ctx) != nil {
@@ -538,7 +588,7 @@ func (m *Module) putProviderPolicy(w http.ResponseWriter, r *http.Request) {
 
 func providerAudit(p ProviderPolicy) map[string]any {
 	return map[string]any{"cloudMode": p.CloudMode, "groups": p.Groups, "keyMode": p.KeyMode, "endpoint": p.Endpoint, "local": isLocal(p),
-		"redaction": p.Redaction, "models": p.Models, "defaultModel": p.DefaultModel}
+		"redaction": p.Redaction, "models": p.Models, "defaultModel": p.DefaultModel, "allowTenants": p.AllowTenants}
 }
 
 // FlowsModeInput answers the one-time notice about Flows.
@@ -576,6 +626,10 @@ func (m *Module) setFlowsMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if err := ensurePolicy(ctx, tx); err != nil {
+		platform.Error(w, 500, "Could not save the AI policy")
+		return
+	}
 	if _, err = tx.Exec(ctx, `UPDATE ai_policy SET flows_mode=$2,flows_notice='answered',version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
 		tid(ctx), in.Mode, u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the AI policy")
@@ -587,6 +641,7 @@ func (m *Module) setFlowsMode(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the AI policy")
 		return
 	}
+	_ = m.CheckFlowsNotice(ctx)
 	v, _ := m.policyView(ctx, u)
 	platform.JSON(w, 200, v)
 }
@@ -621,6 +676,10 @@ func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if err := ensurePolicy(ctx, tx); err != nil {
+		platform.Error(w, 500, "Could not save the AI policy")
+		return
+	}
 	if in.On {
 		_, err = tx.Exec(ctx, `UPDATE ai_policy SET kill_switch=true,kill_reason=$2,kill_by=$3,kill_at=now(),version=version+1,updated_by=$3,updated_at=now() WHERE tenant_id=$1`,
 			tid(ctx), clip(strings.TrimSpace(in.Reason), 300), u.Username)
@@ -641,6 +700,7 @@ func (m *Module) killSwitch(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not change the kill switch")
 		return
 	}
+	_ = m.CheckFlowsNotice(ctx)
 	v, _ := m.policyView(ctx, u)
 	platform.JSON(w, 200, v)
 }

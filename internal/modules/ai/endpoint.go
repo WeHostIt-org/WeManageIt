@@ -27,7 +27,7 @@ import (
 // are not followed, so a key stays with the address it was saved for.
 
 var (
-	errMetadata  = errors.New("cloud metadata addresses are never reached")
+	errMetadata  = errors.New("cloud metadata and link-local addresses are never reached")
 	errNotLocal  = errors.New("a local provider reaches only private network addresses")
 	errNotPublic = errors.New("a cloud provider reaches only public addresses")
 )
@@ -50,9 +50,9 @@ func guardedDialer(local bool) *net.Dialer {
 // checkAddr says whether a provider call may connect to ip.
 func checkAddr(ip netip.Addr, local bool) error {
 	switch {
-	case probe.IsMetadata(ip):
+	case probe.IsMetadata(ip) || ip.Unmap().IsLinkLocalUnicast() || ip.Unmap().IsLinkLocalMulticast():
 		return errMetadata
-	case local && !probe.IsPrivate(ip):
+	case local && !localAddr(ip):
 		return errNotLocal
 	case !local && probe.IsPrivate(ip):
 		return errNotPublic
@@ -124,7 +124,7 @@ func (m *Module) checkEndpoint(ctx context.Context, raw string) (string, bool, e
 	}
 	private, public := 0, 0
 	for _, ip := range addrs {
-		if probe.IsMetadata(ip) {
+		if probe.IsMetadata(ip) || ip.Unmap().IsLinkLocalUnicast() || ip.Unmap().IsLinkLocalMulticast() {
 			return "", false, errMetadata
 		}
 		if probe.IsPrivate(ip) {

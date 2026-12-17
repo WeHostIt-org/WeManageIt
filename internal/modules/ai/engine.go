@@ -2,8 +2,11 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // The permission engine (docs/AI.md, "Permissions"): one place decides
@@ -266,7 +269,10 @@ func (m *Module) Allowed(ctx context.Context, q Question) bool { return m.Decide
 func (m *Module) loadRules(ctx context.Context) ([]Rule, error) {
 	t := tid(ctx)
 	var version int64
-	if err := m.DB.QueryRow(ctx, `SELECT rules_version FROM ai_policy WHERE tenant_id=$1`, t).Scan(&version); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT rules_version FROM ai_policy WHERE tenant_id=$1`, t).Scan(&version); errors.Is(err, pgx.ErrNoRows) {
+		// No policy row yet: no rules were ever written.
+		return []Rule{}, nil
+	} else if err != nil {
 		return nil, err
 	}
 	m.rules.mu.Lock()

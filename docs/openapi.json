@@ -498,6 +498,9 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "allowTenants": {
+                              "type": "boolean"
+                            },
                             "cloudMode": {
                               "type": "string"
                             },
@@ -970,6 +973,9 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "allowTenants": {
+                              "type": "boolean"
+                            },
                             "cloudMode": {
                               "type": "string"
                             },
@@ -1155,6 +1161,28 @@
                             "properties": {
                               "key": {
                                 "type": "string"
+                              },
+                              "tabs": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "title": {
                                 "type": "string"
@@ -1385,6 +1413,9 @@
           },
           "replace": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1481,6 +1512,69 @@
           },
           "killSwitch": {
             "type": "boolean"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "flows": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "httpRequest": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "savedBy": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "people": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "noticeDue": {
             "type": "boolean"
@@ -1663,6 +1757,9 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "allowTenants": {
+                              "type": "boolean"
+                            },
                             "cloudMode": {
                               "type": "string"
                             },
@@ -1870,6 +1967,9 @@
           },
           "subject": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "required": [
@@ -2053,6 +2153,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "allowTenants": {
+                    "type": "boolean"
+                  },
                   "cloudMode": {
                     "type": "string"
                   },
@@ -2180,6 +2283,9 @@
       "AIProviderPolicyInput": {
         "additionalProperties": false,
         "properties": {
+          "allowTenants": {
+            "type": "boolean"
+          },
           "cloudMode": {
             "type": "string"
           },
@@ -2448,6 +2554,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "allowTenants": {
+                    "type": "boolean"
+                  },
                   "cloudMode": {
                     "type": "string"
                   },
@@ -2700,6 +2809,64 @@
         },
         "type": "object"
       },
+      "AIRuleList": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "capability": {
+                      "type": "string"
+                    },
+                    "effect": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "itemKind": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "node": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "subjectName": {
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AIRulesChanged": {
         "additionalProperties": false,
         "properties": {
@@ -2751,6 +2918,9 @@
           },
           "subject": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         },
         "required": [
@@ -2774,6 +2944,35 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "AIStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "canUse": {
+            "type": "boolean"
+          },
+          "killAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "killBy": {
+            "type": "string"
+          },
+          "killReason": {
+            "type": "string"
+          },
+          "killSwitch": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -173069,7 +173268,7 @@
     },
     "/api/ai/permissions/import": {
       "post": {
-        "description": "Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. Audited as rules changes.",
+        "description": "Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.",
         "operationId": "post_api_ai_permissions_import",
         "parameters": [
           {
@@ -173212,7 +173411,7 @@
     },
     "/api/ai/permissions/preset": {
       "post": {
-        "description": "preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Audited as a rules change.",
+        "description": "preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.",
         "operationId": "post_api_ai_permissions_preset",
         "parameters": [
           {
@@ -173501,7 +173700,7 @@
     },
     "/api/ai/permissions/rules": {
       "get": {
-        "description": "layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed.",
+        "description": "layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.",
         "operationId": "get_api_ai_permissions_rules",
         "parameters": [],
         "responses": {
@@ -173509,10 +173708,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AIRule"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/AIRuleList"
                 }
               }
             },
@@ -173624,7 +173820,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction; audited (ai.permissions.update) with each change's old and new value.",
+        "description": "Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.",
         "operationId": "put_api_ai_permissions_rules",
         "parameters": [
           {
@@ -174851,6 +175047,128 @@
           }
         ],
         "summary": "Test an AI provider's key",
+        "tags": [
+          "ai"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/ai/status": {
+      "get": {
+        "description": "Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.",
+        "operationId": "get_api_ai_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the AI kill switch state",
         "tags": [
           "ai"
         ],

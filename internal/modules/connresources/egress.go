@@ -41,6 +41,21 @@ func (m *Module) egressClient(allowPrivate bool) *http.Client {
 	}
 }
 
+// privateOnlyClient is the egress client for calls that must stay on the
+// private network (credentials.PrivateOnly).
+func privateOnlyClient() *http.Client {
+	return &http.Client{
+		Timeout: 2 * time.Minute,
+		Transport: &http.Transport{
+			Proxy:                 nil,
+			DialContext:           probe.PrivateOnlyDialer(15 * time.Second).DialContext,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ResponseHeaderTimeout: 90 * time.Second,
+		},
+		CheckRedirect: sameHostRedirect,
+	}
+}
+
 func sameHostRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 5 {
 		return errors.New("stopped after 5 redirects")
@@ -117,6 +132,9 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 	if slices.Contains(SigningCredentialTypes, s.Type) {
 		return nil, m.refuse(ctx, use, u, host, fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name))
 	}
+	if credentials.IsAIType(s.Type) && use.Purpose != credentials.PurposeAIModel {
+		return nil, m.refuse(ctx, use, u, host, credentials.AIRefusal(s.Name))
+	}
 	v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil)
 	if err != nil {
 		return nil, m.refuse(ctx, use, u, host, err)
@@ -158,7 +176,13 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 		if err != nil {
 			return nil, access, err
 		}
-		res, err := m.egressClient(adminSaved).Do(out)
+		client := m.egressClient(adminSaved)
+		if credentials.PrivateOnly(ctx) {
+			// The AI policy allowed this call as a local one: it may reach
+			// private addresses only, whatever the name resolves to now.
+			client = privateOnlyClient()
+		}
+		res, err := client.Do(out)
 		return res, access, err
 	}
 	res, access, err := send("")

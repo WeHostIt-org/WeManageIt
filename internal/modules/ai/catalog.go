@@ -1,5 +1,7 @@
 package ai
 
+import "strings"
+
 // The permission tree's registry: the product's own workspaces (the
 // categories) and pages, named by the same keys Sections and Quick Access
 // use (workspace and workspace/page, from web/src/lib/workspaces.ts).
@@ -195,9 +197,31 @@ var pages = []Node{
 }
 
 // tabs are tabs and sections of pages that rules may name on their own
-// (workspace/page/tab). None is registered yet: pages register theirs as
-// later phases need them.
-var tabs = []Node{}
+// (workspace/page/tab), with the tab IDs the pages use. Pages add theirs
+// as they need rules finer than the page.
+var tabs = []Node{
+	{"infrastructure/cloud/overview", "Overview"},
+	{"infrastructure/cloud/providers", "Providers"},
+	{"infrastructure/cloud/servers", "Servers"},
+	{"infrastructure/cloud/pools", "Pools"},
+	{"infrastructure/cloud/activity", "Activity"},
+	{"infrastructure/cloud/housekeeping", "Housekeeping"},
+	{"infrastructure/cloud/catalog", "Catalog"},
+	{"infrastructure/cloud/settings", "Settings"},
+	{"ai/ai-usage/workspace", "Workspace"},
+	{"ai/ai-usage/people", "People"},
+}
+
+// tabsOf lists a page's registered tabs.
+func tabsOf(page string) []Node {
+	out := []Node{}
+	for _, t := range tabs {
+		if strings.HasPrefix(t.Key, page+"/") {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 // nodeIndex finds a node by its key.
 var nodeIndex = func() map[string]Node {

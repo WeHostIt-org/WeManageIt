@@ -287,6 +287,7 @@ func (m *Module) useModel(ctx context.Context, use credentials.Use, model string
 	if !ok {
 		return nil, fmt.Errorf("the Credential %s is a %s, not a model provider's", info.Name, info.Type)
 	}
+	use.Purpose = credentials.PurposeAIModel
 	doer := llm.DoerFunc(func(req *http.Request) (*http.Response, error) {
 		return m.Credentials.Do(req.Context(), use, req)
 	})

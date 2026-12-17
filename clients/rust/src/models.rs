@@ -280,6 +280,8 @@ pub struct AIMeProvidersItemMyKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIMeProvidersItemPolicy {
+    #[serde(rename = "allowTenants")]
+    pub allow_tenants: bool,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel")]
@@ -521,6 +523,8 @@ pub struct AIOverviewProvidersItemMyKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIOverviewProvidersItemPolicy {
+    #[serde(rename = "allowTenants")]
+    pub allow_tenants: bool,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel")]
@@ -607,6 +611,17 @@ pub struct AIPermissionTreeCategoriesItem {
 pub struct AIPermissionTreeCategoriesItemPagesItem {
     #[serde(rename = "key")]
     pub key: ::std::string::String,
+    #[serde(rename = "tabs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tabs: ::std::option::Option<::std::vec::Vec<AIPermissionTreeCategoriesItemPagesItemTabsItem>>,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIPermissionTreeCategoriesItemPagesItemTabsItem {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
 }
@@ -680,6 +695,8 @@ pub struct AIPermissionsImport {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "replace", skip_serializing_if = "::std::option::Option::is_none")]
     pub replace: ::std::option::Option<bool>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -773,6 +790,8 @@ pub struct AIPolicyView {
     pub kill_reason: ::std::string::String,
     #[serde(rename = "killSwitch")]
     pub kill_switch: bool,
+    #[serde(rename = "notice", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notice: ::std::option::Option<AIPolicyViewNotice>,
     #[serde(rename = "noticeDue")]
     pub notice_due: bool,
     #[serde(rename = "providers", skip_serializing_if = "::std::option::Option::is_none")]
@@ -785,6 +804,37 @@ pub struct AIPolicyView {
     pub updated_by: ::std::string::String,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIPolicyViewNotice {
+    #[serde(rename = "flows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flows: ::std::option::Option<::std::vec::Vec<AIPolicyViewNoticeFlowsItem>>,
+    #[serde(rename = "people", skip_serializing_if = "::std::option::Option::is_none")]
+    pub people: ::std::option::Option<::std::vec::Vec<AIPolicyViewNoticePeopleItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIPolicyViewNoticeFlowsItem {
+    #[serde(rename = "httpRequest")]
+    pub http_request: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "savedBy")]
+    pub saved_by: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIPolicyViewNoticePeopleItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -879,6 +929,8 @@ pub struct AIPolicyViewProvidersItemMyKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIPolicyViewProvidersItemPolicy {
+    #[serde(rename = "allowTenants")]
+    pub allow_tenants: bool,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel")]
@@ -953,6 +1005,8 @@ pub struct AIPresetInput {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "subject", skip_serializing_if = "::std::option::Option::is_none")]
     pub subject: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
 }
 
 /// `AIProvider` in the OpenAPI contract.
@@ -1048,6 +1102,8 @@ pub struct AIProviderMyKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIProviderPolicy {
+    #[serde(rename = "allowTenants")]
+    pub allow_tenants: bool,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel")]
@@ -1076,6 +1132,8 @@ pub struct AIProviderPolicy {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIProviderPolicyInput {
+    #[serde(rename = "allowTenants", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_tenants: ::std::option::Option<bool>,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1223,6 +1281,8 @@ pub struct AIProviderPolicySavedMyKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIProviderPolicySavedPolicy {
+    #[serde(rename = "allowTenants")]
+    pub allow_tenants: bool,
     #[serde(rename = "cloudMode")]
     pub cloud_mode: ::std::string::String,
     #[serde(rename = "defaultModel")]
@@ -1347,6 +1407,43 @@ pub struct AIRuleDiff {
     pub overridden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `AIRuleList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIRuleList {
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<AIRuleListRulesItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIRuleListRulesItem {
+    #[serde(rename = "capability")]
+    pub capability: ::std::string::String,
+    #[serde(rename = "effect")]
+    pub effect: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "itemId")]
+    pub item_id: ::std::string::String,
+    #[serde(rename = "itemKind")]
+    pub item_kind: ::std::string::String,
+    #[serde(rename = "layer")]
+    pub layer: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+    #[serde(rename = "subjectName")]
+    pub subject_name: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+}
+
 /// `AIRulesChanged` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -1367,6 +1464,8 @@ pub struct AIRulesInput {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "subject", skip_serializing_if = "::std::option::Option::is_none")]
     pub subject: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -1390,6 +1489,22 @@ pub struct AIRulesInputChangesItem {
 pub struct AISettingsInput {
     #[serde(rename = "defaultModels", skip_serializing_if = "::std::option::Option::is_none")]
     pub default_models: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+/// `AIStatus` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIStatus {
+    #[serde(rename = "canUse")]
+    pub can_use: bool,
+    #[serde(rename = "killAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kill_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "killBy")]
+    pub kill_by: ::std::string::String,
+    #[serde(rename = "killReason")]
+    pub kill_reason: ::std::string::String,
+    #[serde(rename = "killSwitch")]
+    pub kill_switch: bool,
 }
 
 /// `AIUserLimit` in the OpenAPI contract.

@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/platform"
 )
@@ -431,6 +433,12 @@ func (m *Module) putSharedKey(w http.ResponseWriter, r *http.Request) {
 	owner := ""
 	switch in.Scope {
 	case "global":
+		// One key for everyone is for administrators themselves; Manage AI
+		// saves group keys only.
+		if !realAdmin(r) {
+			platform.Error(w, 403, "Only an administrator sets the key for everyone")
+			return
+		}
 	case "group":
 		var exists bool
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iam_groups WHERE id::text=$1 AND tenant_id=$2)`, in.GroupID, tid(ctx)).Scan(&exists) != nil || !exists {
@@ -476,6 +484,14 @@ func (m *Module) removeSharedKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"removed": true})
+}
+
+// DeleteUserKeys removes a person's own sealed keys, archived ones too,
+// when their account is deleted (auth's OnDelete, inside its transaction):
+// nobody else may ever use them, so nothing is kept.
+func (m *Module) DeleteUserKeys(ctx context.Context, tx pgx.Tx, userID string) error {
+	_, err := tx.Exec(ctx, `DELETE FROM ai_keys WHERE tenant_id=$1 AND scope='user' AND owner=$2`, tid(ctx), userID)
+	return err
 }
 
 func keyModeTitle(mode string) string {

@@ -77,7 +77,10 @@ func (m *Module) providerViews(ctx context.Context, u platform.User, full bool) 
 			v.Suggested = []string{}
 		}
 		if isLocal(pp) || (LocalCapable(prov.Name) && pp.Endpoint != "") {
-			v.Endpoint = pp.Endpoint
+			// A local provider's address is internal: only managers see it.
+			if full || !isLocal(pp) {
+				v.Endpoint = pp.Endpoint
+			}
 		} else if !LocalCapable(prov.Name) {
 			v.Endpoint = prov.BaseURL
 		}
@@ -272,6 +275,36 @@ type UsageTotals struct {
 	Calls   int64   `json:"calls"`
 	Tokens  int64   `json:"tokens"`
 	CostUSD float64 `json:"costUsd"`
+}
+
+// Status is the small answer every page asks for: whether the kill switch
+// is on, for the banner shown to people who can use AI.
+type Status struct {
+	KillSwitch bool       `json:"killSwitch"`
+	KillReason string     `json:"killReason"`
+	KillBy     string     `json:"killBy"`
+	KillAt     *time.Time `json:"killAt"`
+	// CanUse says the person holds Use AI; the banner shows only then.
+	CanUse bool `json:"canUse"`
+}
+
+func (m *Module) status(w http.ResponseWriter, r *http.Request) {
+	u, ok := m.user(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	p, err := m.policy(ctx, nil)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the AI policy")
+		return
+	}
+	out := Status{CanUse: m.HasRight != nil && m.HasRight(ctx, u.ID, RightUse)}
+	// Who turned it on and why is shown only to people it concerns.
+	if out.CanUse || u.Role == "admin" {
+		out.KillSwitch, out.KillReason, out.KillBy, out.KillAt = p.KillSwitch, p.KillReason, p.KillBy, p.KillAt
+	}
+	platform.JSON(w, 200, out)
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {

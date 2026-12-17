@@ -236,10 +236,14 @@ func TestAIWorkspace(t *testing.T) {
 		t.Fatalf("the notice is due once AI Credentials exist: %+v", pol.NoticeDue)
 	}
 	gate := ai.FlowGate{M: m}
-	refused(gate.Allow(ctx, viewer, "ai_openai", "", "gpt-5"), "local only")
+	allow := func(user, provider, endpoint, model string) error {
+		_, err := gate.Allow(ctx, user, provider, endpoint, model)
+		return err
+	}
+	refused(allow(viewer, "ai_openai", "", "gpt-5"), "local only")
 	f.call(f.viewer, "POST", "/api/ai/policy/flows", map[string]any{"mode": "credentials"}, 403)
 	f.call(f.admin, "POST", "/api/ai/policy/flows", map[string]any{"mode": "credentials"}, 200)
-	if err := gate.Allow(ctx, viewer, "ai_openai", "", "gpt-5"); err != nil {
+	if err := allow(viewer, "ai_openai", "", "gpt-5"); err != nil {
 		t.Fatalf("kept Credentials work: %v", err)
 	}
 	f.decode(f.call(f.admin, "GET", "/api/ai/policy", nil, 200), &pol)
@@ -250,9 +254,18 @@ func TestAIWorkspace(t *testing.T) {
 	// The kill switch stops every AI call, Flows' kept Credentials and MCP
 	// included.
 	f.call(f.admin, "POST", "/api/ai/kill-switch", map[string]any{"on": true, "reason": "Investigating"}, 200)
-	refused(gate.Allow(ctx, viewer, "ai_openai", "", "gpt-5"), "kill switch")
+	refused(allow(viewer, "ai_openai", "", "gpt-5"), "kill switch")
 	refused(m.Authorize(ctx, ai.Call{UserID: viewer, Provider: "ai_anthropic", Feature: "test"}), "kill switch")
 	f.call(f.admin, "POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, 503)
+	// Every page's banner reads the state.
+	var st struct {
+		KillSwitch bool   `json:"killSwitch"`
+		KillReason string `json:"killReason"`
+	}
+	f.decode(f.call(f.admin, "GET", "/api/ai/status", nil, 200), &st)
+	if !st.KillSwitch || st.KillReason != "Investigating" {
+		t.Fatalf("status = %+v", st)
+	}
 	f.call(f.admin, "POST", "/api/ai/providers/ai_ollama/test", map[string]any{"source": "global"}, 403)
 	if d := m.Decide(ctx, ai.Question{UserID: adminID, Node: "infrastructure", Capability: "explain"}); d.Allowed {
 		t.Fatal("the kill switch denies every permission")
@@ -281,7 +294,7 @@ func TestAIWorkspace(t *testing.T) {
 	}
 	rules := func(c *http.Client, layer, subject string, changes []map[string]any, want int) {
 		t.Helper()
-		f.call(c, "PUT", "/api/ai/permissions/rules", map[string]any{"layer": layer, "subject": subject, "changes": changes, "reason": "Test"}, want)
+		f.call(c, "PUT", "/api/ai/permissions/rules", map[string]any{"layer": layer, "subject": subject, "changes": changes, "reason": "Test", "version": rulesVersion(t, f)}, want)
 	}
 	allowInfra := []map[string]any{{"node": "infrastructure", "capability": "available", "effect": "allow"}, {"node": "infrastructure", "capability": "read.state", "effect": "allow"}}
 	rules(f.viewer, "instance", "", allowInfra, 403)
@@ -320,12 +333,12 @@ func TestAIWorkspace(t *testing.T) {
 	if def.Kind != "AIPermissions" || len(def.Rules) < 4 {
 		t.Fatalf("export %+v", def)
 	}
-	f.call(f.admin, "POST", "/api/ai/permissions/import", map[string]any{"definition": def, "replace": true}, 200)
+	f.call(f.admin, "POST", "/api/ai/permissions/import", map[string]any{"definition": def, "replace": true, "version": rulesVersion(t, f)}, 200)
 
-	// Per-tenant: another tenant's policy starts local only, whatever this
-	// one enabled.
+	// Tenants' work follows the platform's policy, and only for providers
+	// the platform allows in tenants (off by default).
 	other2 := tenant.With(ctx, 2)
-	refused(m.Authorize(other2, ai.Call{UserID: viewer, Provider: "ai_anthropic", Feature: "test"}), "")
+	refused(m.Authorize(other2, ai.Call{UserID: viewer, Provider: "ai_anthropic", Feature: "test"}), "not allowed in tenants")
 	if r, _ := m.ResolveKey(other2, viewer, "ai_ollama"); r.Key != "" {
 		t.Fatal("keys stay in their tenant")
 	}
@@ -352,4 +365,12 @@ func TestAIWorkspace(t *testing.T) {
 			t.Fatalf("%s was not audited: %v", a, actions)
 		}
 	}
+}
+
+// rulesVersion is the AI rules version every change names.
+func rulesVersion(t *testing.T, f *incidentFixture) int64 {
+	t.Helper()
+	var l ai.RuleList
+	f.decode(f.call(f.admin, "GET", "/api/ai/permissions/rules?layer=instance", nil, 200), &l)
+	return l.Version
 }

@@ -5868,6 +5868,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/pools/{id}/archive", {"id": id}), None, None)
 
+    def read_a_i_kill_switch_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI kill switch state.
+
+        Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.
+
+        ``GET /api/ai/status`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/status", query, None)
+
     def read_a_i_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the AI overview.
 
@@ -6032,7 +6041,7 @@ class Operations:
     def list_a_i_permission_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List AI permission rules.
 
-        layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed.
+        layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.
 
         ``GET /api/ai/permissions/rules`` · requires any role.
         """
@@ -6041,7 +6050,7 @@ class Operations:
     def change_a_i_permission_rules(self, body: Any) -> Any:
         """Change AI permission rules.
 
-        Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction; audited (ai.permissions.update) with each change's old and new value.
+        Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.
 
         ``PUT /api/ai/permissions/rules`` · requires any role.
         Body schema: ``AIRulesInput`` in the OpenAPI contract.
@@ -6061,7 +6070,7 @@ class Operations:
     def apply_a_i_permission_preset(self, body: Any) -> Any:
         """Apply an AI permission preset.
 
-        preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Audited as a rules change.
+        preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.
 
         ``POST /api/ai/permissions/preset`` · requires any role.
         Body schema: ``AIPresetInput`` in the OpenAPI contract.
@@ -6089,7 +6098,7 @@ class Operations:
     def import_a_i_permission_rules(self, body: Any) -> Any:
         """Import AI permission rules.
 
-        Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. Audited as rules changes.
+        Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.
 
         ``POST /api/ai/permissions/import`` · requires administrator.
         Body schema: ``AIPermissionsImport`` in the OpenAPI contract.

@@ -105,7 +105,12 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1}
+var migrations = []string{schemaV1, schemaV2}
+
+// schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
+// the platform enabled (off by default, docs/AI.md#tenants).
+const schemaV2 = `ALTER TABLE ai_providers ADD COLUMN allow_tenants boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('ai',2);`
 
 // Tables are the module's tables, all tenant-owned.
 var Tables = []string{"ai_policy", "ai_providers", "ai_keys", "ai_rules", "ai_user_usage", "ai_user_limits", "ai_user_settings"}
@@ -129,6 +134,13 @@ type Module struct {
 	Now func() time.Time
 
 	rules ruleCache
+	// Alert raises (raise) or resolves the instance health warning for the
+	// pending Flows notice.
+	Alert func(ctx context.Context, raise bool, title, message string) error
+	// FlowUses lists the Flows using any of the given Credential IDs.
+	FlowUses func(ctx context.Context, credentialIDs []string) ([]FlowUse, error)
+	// holds serialise a person's calls while a personal limit applies.
+	holds sync.Map
 }
 
 // New prepares the module's tables.
@@ -174,6 +186,7 @@ func (m *Module) now() time.Time {
 
 // Register adds the module's routes.
 func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/ai/status", m.status)
 	mux.HandleFunc("GET /api/ai/overview", m.overview)
 	mux.HandleFunc("GET /api/ai/policy", m.getPolicy)
 	mux.HandleFunc("PUT /api/ai/policy", m.putPolicy)

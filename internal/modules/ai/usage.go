@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"wemanageit/internal/modules/flows/llm"
@@ -119,50 +120,111 @@ func (m *Module) limitsFor(ctx context.Context, userID string) []UserLimit {
 	return out
 }
 
-// Charge refuses a person's call once they used up a limit for the
-// provider this month. It fails open on a read error only for the count
-// (the policy gate already decided whether the call may happen at all).
-func (m *Module) Charge(ctx context.Context, userID, provider string) error {
+// limitRow is one personal limit that applies to a call: Provider ” is
+// every provider together.
+type limitRow struct {
+	provider       string
+	micros, tokens *int64
+}
+
+// Charge refuses a person's call once they used up a limit this month, and
+// fails closed when the limits or the use cannot be read. Each limit is
+// checked against its own scope: a limit for every provider against the
+// use of every provider, one for a provider against that provider's.
+//
+// While a limit applies, the person's calls go one at a time (per Core):
+// the hold is released by release once the call's use is recorded, so
+// calls running together cannot all pass a check and overrun the limit
+// between them. priced says the model has a price: with a dollar cap and
+// no price, the call is refused, since its cost could not be counted.
+func (m *Module) Charge(ctx context.Context, userID, provider string, priced bool) (release func(), err error) {
+	release = func() {}
 	if userID == "" {
-		return nil
+		return release, nil
 	}
-	var micros, tokens *int64
-	rows, err := m.DB.Query(ctx, `SELECT monthly_micros,monthly_tokens FROM ai_user_limits WHERE tenant_id=$1 AND user_id IN ('',$2) AND provider IN ('',$3)`, tid(ctx), userID, provider)
+	unavailable := refuse("policy unavailable", "the AI limits could not be read, so nothing is sent")
+	rows, err := m.DB.Query(ctx, `SELECT provider,monthly_micros,monthly_tokens FROM ai_user_limits WHERE tenant_id=$1 AND user_id IN ('',$2) AND provider IN ('',$3)`, tid(ctx), userID, provider)
 	if err != nil {
-		return refuse("policy unavailable", "the AI limits could not be read, so nothing is sent")
+		return release, unavailable
 	}
+	limits := []limitRow{}
 	for rows.Next() {
-		var mi, to *int64
-		if rows.Scan(&mi, &to) != nil {
-			continue
+		var l limitRow
+		if err := rows.Scan(&l.provider, &l.micros, &l.tokens); err != nil {
+			rows.Close()
+			return release, unavailable
 		}
-		if mi != nil && (micros == nil || *mi < *micros) {
-			micros = mi
-		}
-		if to != nil && (tokens == nil || *to < *tokens) {
-			tokens = to
+		if l.micros != nil || l.tokens != nil {
+			limits = append(limits, l)
 		}
 	}
 	rows.Close()
-	if micros == nil && tokens == nil {
-		return nil
+	if rows.Err() != nil {
+		return release, unavailable
 	}
-	var spent, used int64
-	where := `tenant_id=$1 AND user_id=$2 AND month=$3`
-	args := []any{tid(ctx), userID, monthOf(m.now())}
-	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(cost_micros),0),COALESCE(sum(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens),0) FROM ai_user_usage WHERE `+where+` AND provider=$4`,
-		append(args, provider)...).Scan(&spent, &used)
+	if len(limits) == 0 {
+		return release, nil
+	}
 	title := provider
 	if p, ok := llm.ProviderOf(provider); ok {
 		title = p.Title
 	}
-	if micros != nil && spent >= *micros {
-		return refuse("personal limit", "you have spent your $%.2f for %s this month; an administrator can raise it in Artificial Intelligence → AI Usage", float64(*micros)/1e6, title)
+	for _, l := range limits {
+		if l.micros != nil && !priced {
+			return release, refuse("personal limit", "a personal spending cap applies, and this model has no price, so its cost could not be counted; an administrator can price it in Artificial Intelligence → Usage, or use a priced model")
+		}
 	}
-	if tokens != nil && used >= *tokens {
-		return refuse("personal limit", "you have used your %d tokens for %s this month; an administrator can raise it in Artificial Intelligence → AI Usage", *tokens, title)
+	release, err = m.hold(ctx, tid(ctx), userID)
+	if err != nil {
+		return func() {}, err
 	}
-	return nil
+	for _, l := range limits {
+		var spent, used int64
+		q := `SELECT COALESCE(sum(cost_micros),0),COALESCE(sum(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens),0) FROM ai_user_usage WHERE tenant_id=$1 AND user_id=$2 AND month=$3`
+		args := []any{tid(ctx), userID, monthOf(m.now())}
+		scope := title
+		if l.provider != "" {
+			q += ` AND provider=$4`
+			args = append(args, l.provider)
+		} else {
+			scope = "all providers"
+		}
+		if err := m.DB.QueryRow(ctx, q, args...).Scan(&spent, &used); err != nil {
+			release()
+			return func() {}, unavailable
+		}
+		if l.micros != nil && spent >= *l.micros {
+			release()
+			return func() {}, refuse("personal limit", "you have spent your $%.2f for %s this month; an administrator can raise it in Artificial Intelligence → Usage", float64(*l.micros)/1e6, scope)
+		}
+		if l.tokens != nil && used >= *l.tokens {
+			release()
+			return func() {}, refuse("personal limit", "you have used your %d tokens for %s this month; an administrator can raise it in Artificial Intelligence → Usage", *l.tokens, scope)
+		}
+	}
+	return release, nil
+}
+
+// holdWait is how long a call waits for the person's earlier call that
+// counts against the same limits.
+var holdWait = 2 * time.Minute
+
+// hold takes the person's turn for calls under a limit, waiting for an
+// earlier one to be recorded. The returned release is safe to call twice.
+func (m *Module) hold(ctx context.Context, tenant int64, userID string) (func(), error) {
+	v, _ := m.holds.LoadOrStore(fmt.Sprintf("%d/%s", tenant, userID), make(chan struct{}, 1))
+	ch := v.(chan struct{})
+	t := time.NewTimer(holdWait)
+	defer t.Stop()
+	select {
+	case ch <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-t.C:
+		return nil, refuse("personal limit", "another AI call of yours is still counting against your limit; try again when it ends")
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-ch }) }, nil
 }
 
 // Record counts a call against a person. Never the content.

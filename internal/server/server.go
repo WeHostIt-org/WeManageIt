@@ -1590,6 +1590,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	aiModule.HasRight, aiModule.StepUp = a.HasRight, a.Recent
+	// A deleted account's own sealed AI keys go with it.
+	a.OnDelete = append(a.OnDelete, aiModule.DeleteUserKeys)
+	// The pending Flows notice warns administrators through instance health.
+	aiModule.Alert = func(ctx context.Context, raise bool, title, message string) error {
+		if !raise {
+			return alertModule.Resolve(ctx, "ai.flows.notice", "The Flows notice was answered, or no Flow uses an AI Credential")
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: "ai.flows.notice", Type: alerts.InstanceHealth, Level: "warning", Title: title, Message: message,
+			ResourceKind: "ai", ResourceID: "policy", ResourceName: "AI policy"})
+	}
+	aiModule.FlowUses = func(ctx context.Context, ids []string) ([]ai.FlowUse, error) {
+		uses, err := flowModule.CredentialUses(ctx, ids)
+		out := make([]ai.FlowUse, 0, len(uses))
+		for _, u := range uses {
+			out = append(out, ai.FlowUse{ID: u.FlowID, Name: u.Name, SavedBy: u.SavedBy, NodeTypes: u.NodeTypes})
+		}
+		return out, err
+	}
+	lead("ai", func(ctx context.Context) error {
+		go aiModule.WatchFlowsNotice(ctx)
+		return nil
+	})
 	aiModule.Register(route("ai", private))
 	if has("ai") {
 		flowModule.AIGate = ai.FlowGate{M: aiModule}

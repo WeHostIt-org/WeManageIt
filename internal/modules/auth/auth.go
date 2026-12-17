@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
@@ -49,6 +50,10 @@ type Module struct {
 	// Terminals counts the live terminal sessions a user started, and
 	// ends them when close is set.
 	Terminals func(username string, close bool) int
+	// OnDelete removes what other modules keep only for a person (such as
+	// their sealed AI keys) when their account is deleted, inside the
+	// deletion's transaction.
+	OnDelete []func(ctx context.Context, tx pgx.Tx, userID string) error
 	// Notify raises an identity alert through the shared alert pipeline.
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
 	// Terminal finds an open terminal's server and owner's user ID, for
