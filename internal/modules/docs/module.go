@@ -39,7 +39,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -268,6 +268,28 @@ DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
 CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body,search_lang ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();
 INSERT INTO module_migrations VALUES('docs',4) ON CONFLICT DO NOTHING;`
 
+// schemaV5 links pages to Inventory assets (DW3): only the asset's ID is
+// kept; its name is read as each reader.
+const schemaV5 = `
+CREATE TABLE IF NOT EXISTS docs_page_services(
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE CASCADE,
+ asset_id text NOT NULL CHECK(length(asset_id) BETWEEN 1 AND 128),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(page_id,asset_id)
+);`
+
+const indexesV5 = `
+CREATE INDEX IF NOT EXISTS docs_page_services_asset ON docs_page_services(tenant_id,asset_id);
+CREATE INDEX IF NOT EXISTS docs_page_services_page ON docs_page_services(tenant_id,page_id);
+INSERT INTO module_migrations VALUES('docs',5) ON CONFLICT DO NOTHING;`
+
+// schemaV6 marks a page whose links could not be recorded, so background
+// work skips it and tries it again later rather than stopping on it.
+const schemaV6 = `
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_retry_at timestamptz;
+INSERT INTO module_migrations VALUES('docs',6) ON CONFLICT DO NOTHING;`
+
 // Module serves the Docs workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -275,6 +297,14 @@ type Module struct {
 	Now func() time.Time
 	// wake starts the background work (jobs.go) at once.
 	wake chan struct{}
+	// API is Core's API behind authorization and the audit trail: live
+	// blocks, linked assets and Runbooks made from pages call it as the
+	// reader (live.go). Nil turns those off.
+	API http.Handler
+	// Can reports whether the person making r may call method and path
+	// (auth.Module.Can): live blocks offer Run only when they may. Nil
+	// offers it to administrators only.
+	Can func(r *http.Request, method, path string) bool
 }
 
 // New prepares the module's tables.
@@ -335,6 +365,13 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 		for _, t := range Tables {
+			var exists bool
+			if err = tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, t).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if !exists {
+				continue
+			}
 			if err = tenancy.Own(ctx, tx, t); err != nil {
 				return nil, err
 			}
@@ -348,6 +385,28 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV5); err != nil {
+			return nil, err
+		}
+		if err = tenancy.Own(ctx, tx, "docs_page_services"); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, indexesV5); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV6); err != nil {
 			return nil, err
 		}
 	}
@@ -402,6 +461,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/docs/recent-searches", m.recentSearches)
 	mux.HandleFunc("DELETE /api/docs/recent-searches", m.clearRecentSearches)
 	mux.HandleFunc("POST /api/docs/attachments/rescan", m.rescan)
+	mux.HandleFunc("GET /api/docs/templates", m.listTemplates)
+	mux.HandleFunc("POST /api/docs/live", m.live)
+	mux.HandleFunc("POST /api/docs/live/run", m.runLive)
+	mux.HandleFunc("POST /api/docs/pages/{id}/runbook", m.pageRunbook)
+	mux.HandleFunc("GET /api/docs/pages/{id}/services", m.pageServices)
+	mux.HandleFunc("POST /api/docs/pages/{id}/services", m.addPageService)
+	mux.HandleFunc("DELETE /api/docs/pages/{id}/services/{asset}", m.removePageService)
+	mux.HandleFunc("GET /api/docs/services/{asset}/pages", m.servicePages)
 }
 
 // tenantOf is the caller's tenant, which every query names.

@@ -13460,12 +13460,88 @@ class Operations:
     def create_docs_page(self, body: Any) -> Any:
         """Create a Docs page.
 
-        Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.
+        Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. template (a key from GET /api/docs/templates) starts an empty body from that template. Audited.
 
         ``POST /api/docs/pages`` · requires any role.
         Body schema: ``DocsPageInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/docs/pages", None, body)
+
+    def list_docs_page_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docs page templates.
+
+        The built-in templates: runbook, incident postmortem, server onboarding, change record and customer FAQ, each with its Markdown.
+
+        ``GET /api/docs/templates`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/templates", query, None)
+
+    def read_live_blocks(self, body: Any) -> Any:
+        """Read live blocks.
+
+        At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
+
+        ``POST /api/docs/live`` · requires any role.
+        Body schema: ``DocsLiveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/docs/live", None, body)
+
+    def run_live_block_s_item(self, body: Any) -> Any:
+        """Run a live block's item.
+
+        Runbooks, Actions and Flows, from a page the caller may read that holds the block (page, 404 otherwise). confirm must be true and version must be the version the caller was shown (the Runbook's published version, the Action's or Flow's current version): 409 when it changed, and the Runbook run names it too. An Action run's source is docs:<page>. 10 runs a minute a person (429). A step-up the run needs is answered as 403 with stepUp, as for any request. Runs through the item's own run endpoint as the caller, so its rights, Approvals and change calendar apply; a page never supplies inputs. status and result are that endpoint's answer. 404 when the caller may not run it. Audited.
+
+        ``POST /api/docs/live/run`` · requires any role.
+        Body schema: ``DocsLiveRun`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/docs/live/run", None, body)
+
+    def create_runbook_from_docs_page(self, id: str, body: Any) -> Any:
+        """Create a Runbook from a Docs page.
+
+        Read access to the page. Makes a Runbook draft through the Runbooks API as the caller (workspace developers): headings start sections, list items become steps (task items Checks with Done and Not Done) holding all the text up to the next item or heading, text under a heading before any item one step, and text before any heading an Overview step; nothing is dropped, and what does not fit a Runbook (100 steps, 16 KiB a step, 256 KiB in all, 120-byte titles) is cut on character boundaries and listed in cut. workspaceId empty means the default workspace; name defaults to the page title. 400 when the page has no steps. Audited.
+
+        ``POST /api/docs/pages/{id}/runbook`` · requires any role.
+        Body schema: ``DocsRunbookFromPage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/runbook", {"id": id}), None, body)
+
+    def list_docs_page_s_assets(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Docs page's assets.
+
+        The Inventory assets the page is linked to, at most 50, each read as the caller: available false, with no name, for one they may not see.
+
+        ``GET /api/docs/pages/{id}/services`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/services", {"id": id}), query, None)
+
+    def link_docs_page_to_asset(self, id: str, body: Any) -> Any:
+        """Link a Docs page to an asset.
+
+        Edit access to the page and read access to the asset (404 otherwise). At most 50 a page. The page then shows on the asset's detail page. Audited.
+
+        ``POST /api/docs/pages/{id}/services`` · requires any role.
+        Body schema: ``DocsServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/services", {"id": id}), None, body)
+
+    def unlink_docs_page_from_asset(self, id: str, asset: str) -> Any:
+        """Unlink a Docs page from an asset.
+
+        Edit access to the page. Audited.
+
+        ``DELETE /api/docs/pages/{id}/services/{asset}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/pages/{id}/services/{asset}", {"id": id, "asset": asset}), None, None)
+
+    def list_docs_pages_about_asset(self, asset: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the Docs pages about an asset.
+
+        404 unless the caller may read the asset. Only pages they may read, not in the trash, at most 50, by title.
+
+        ``GET /api/docs/services/{asset}/pages`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/services/{asset}/pages", {"asset": asset}), query, None)
 
     def read_docs_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Docs page.
@@ -13695,7 +13771,7 @@ class Operations:
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 
-        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
 
         ``POST /api/runbooks/{id}/runs`` · requires any role.
         Body schema: ``RunbookStart`` in the OpenAPI contract.

@@ -47,6 +47,17 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 		if tenant.Role(r.Context()) != "" {
 			r = r.WithContext(context.WithValue(r.Context(), keyCapped{}, true))
 		}
+		// A run's caps (H-3) hold on every request made for it, outer or in
+		// process.
+		if !m.withinRunCaps(r) {
+			platform.Error(w, 403, "Someone who last changed this code may not do this; a run's credentials carry the lesser access of its authors and the person running it")
+			return
+		}
+		// Step-up rules hold for calls made in process for a browser
+		// session too, not only for the address it called.
+		if !m.innerStepUp(w, r) {
+			return
+		}
 		// A scoped key's scopes come first: they only ever narrow it.
 		if m.Operations != nil && !m.scoped(w, r) {
 			return

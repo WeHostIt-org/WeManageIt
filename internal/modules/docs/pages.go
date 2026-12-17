@@ -79,6 +79,9 @@ type PageInput struct {
 	Title    string `json:"title"`
 	Slug     string `json:"slug"`
 	Body     string `json:"body"`
+	// Template starts the page from a built-in template (templates.go)
+	// when body is empty.
+	Template string `json:"template"`
 }
 
 // SaveInput saves a page: baseRevision is the revision the change was made
@@ -177,6 +180,8 @@ func (m *Module) checkContent(ctx context.Context, title, body string) error {
 	if strings.ContainsRune(body, 0) || strings.ContainsRune(title, 0) {
 		return refuse(400, "The page contains a NUL character")
 	}
+	// Live blocks never refuse a page: a fence that is not one is an
+	// ordinary code block, and a page shows its first maxLiveBlocks.
 	return nil
 }
 
@@ -371,6 +376,12 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Title = strings.TrimSpace(in.Title)
+	if in.Template != "" && in.Body == "" {
+		if in.Body, err = templateBody(in.Template); err != nil {
+			fail(w, err, "Page")
+			return
+		}
+	}
 	if err := m.checkContent(ctx, in.Title, in.Body); err != nil {
 		fail(w, err, "Page")
 		return

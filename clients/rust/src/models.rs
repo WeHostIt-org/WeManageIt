@@ -20608,6 +20608,91 @@ pub struct DocsLinkedPage {
     pub title: ::std::string::String,
 }
 
+/// `DocsLiveCard` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveCard {
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "facts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub facts: ::std::option::Option<::std::vec::Vec<DocsLiveCardFactsItem>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "points", skip_serializing_if = "::std::option::Option::is_none")]
+    pub points: ::std::option::Option<::std::vec::Vec<f64>>,
+    #[serde(rename = "ref")]
+    pub r#ref: ::std::string::String,
+    #[serde(rename = "run", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run: ::std::option::Option<DocsLiveCardRun>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveCardFactsItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveCardRun {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `DocsLiveInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveInput {
+    #[serde(rename = "blocks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocks: ::std::option::Option<::std::vec::Vec<DocsLiveInputBlocksItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveInputBlocksItem {
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ref", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#ref: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsLiveRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveRun {
+    #[serde(rename = "confirm")]
+    pub confirm: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "ref")]
+    pub r#ref: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `DocsLiveRunResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLiveRunResult {
+    #[serde(rename = "result")]
+    pub result: ::serde_json::Value,
+    #[serde(rename = "status")]
+    pub status: i64,
+}
+
 pub type DocsMarkdown = ::std::string::String;
 
 /// `DocsMove` in the OpenAPI contract.
@@ -20695,6 +20780,8 @@ pub struct DocsPageInput {
     pub slug: ::std::option::Option<::std::string::String>,
     #[serde(rename = "spaceId")]
     pub space_id: ::std::string::String,
+    #[serde(rename = "template", skip_serializing_if = "::std::option::Option::is_none")]
+    pub template: ::std::option::Option<::std::string::String>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
 }
@@ -20723,6 +20810,20 @@ pub struct DocsPageSave {
     pub slug: ::std::option::Option<::std::string::String>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+}
+
+/// `DocsPageService` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPageService {
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `DocsPrincipals` in the OpenAPI contract.
@@ -20882,6 +20983,26 @@ pub struct DocsRulesRulesItem {
     pub principal_name: ::std::string::String,
 }
 
+/// `DocsRunbookFromPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsRunbookFromPage {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "workspaceId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsRunbookMade` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsRunbookMade {
+    #[serde(rename = "cut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cut: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runbook")]
+    pub runbook: ::serde_json::Value,
+}
+
 /// `DocsSearchResult` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -20902,6 +21023,14 @@ pub struct DocsSearchResult {
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+}
+
+/// `DocsServiceInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsServiceInput {
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
 }
 
 /// `DocsSettings` in the OpenAPI contract.
@@ -21089,6 +21218,20 @@ pub struct DocsTagCount {
     pub count: i64,
     #[serde(rename = "tag")]
     pub tag: ::std::string::String,
+}
+
+/// `DocsTemplate` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsTemplate {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 /// `DocsTrash` in the OpenAPI contract.
@@ -68997,6 +69140,8 @@ pub struct RunbookStart {
     pub subject_kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
     pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
 }
 
 /// `RunbookStepInput` in the OpenAPI contract.

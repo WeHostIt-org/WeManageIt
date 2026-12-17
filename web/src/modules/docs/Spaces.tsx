@@ -49,6 +49,7 @@ import {
   PageFacts,
   PropertiesDialog,
 } from "./Linking";
+import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
 import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
@@ -290,7 +291,9 @@ type Dialog =
   | { kind: "move" }
   | { kind: "properties" }
   | { kind: "aliases" }
-  | { kind: "links" };
+  | { kind: "links" }
+  | { kind: "assets" }
+  | { kind: "runbook" };
 
 function SpaceView({
   spaceKey,
@@ -316,6 +319,8 @@ function SpaceView({
   const [dialog, setDialog] = useState<Dialog>(null);
   const [q, setQ] = useState("");
   const [treeOpen, setTreeOpen] = useState(false);
+  // Counts closes of Linked Assets, so the page's list is read again.
+  const [assetsSeen, setAssetsSeen] = useState(0);
   // A page just created opens ready to write.
   const openEditor = useRef("");
 
@@ -530,6 +535,14 @@ function SpaceView({
           label: "Page Aliases",
           onSelect: () => setDialog({ kind: "aliases" }),
         },
+        {
+          label: "Linked Assets",
+          onSelect: () => setDialog({ kind: "assets" }),
+        },
+        {
+          label: "Create Runbook From This Page",
+          onSelect: () => setDialog({ kind: "runbook" }),
+        },
         ...(page.access === "admin"
           ? [
               {
@@ -683,6 +696,7 @@ function SpaceView({
               actions={pageActions}
               onEdit={() => setEditing(true)}
               onHistory={() => setDialog({ kind: "history" })}
+              assetsSeen={assetsSeen}
               go={go}
             />
           ) : (
@@ -774,6 +788,19 @@ function SpaceView({
       {dialog?.kind === "aliases" && page && (
         <AliasesDialog page={page} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === "assets" && page && (
+        <AssetsDialog
+          page={page}
+          canEdit={canEdit(page.access)}
+          onClose={() => {
+            setDialog(null);
+            setAssetsSeen((n) => n + 1);
+          }}
+        />
+      )}
+      {dialog?.kind === "runbook" && page && (
+        <RunbookDialog page={page} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "links" && (
         <BrokenLinksDialog space={space} onClose={() => setDialog(null)} />
       )}
@@ -839,6 +866,7 @@ function PageView({
   actions,
   onEdit,
   onHistory,
+  assetsSeen,
   go,
 }: {
   page: Page;
@@ -846,6 +874,7 @@ function PageView({
   actions: RowAction[];
   onEdit: () => void;
   onHistory: () => void;
+  assetsSeen: number;
   go: (hash: string) => void;
 }) {
   const outline = useMemo(() => headingsOf(page.body), [page.body]);
@@ -880,6 +909,7 @@ function PageView({
         {page.hasDraft && canEdit(page.access) && " · You have a draft"}
       </p>
       <PageFacts page={page} />
+      <PageAssets page={page} version={assetsSeen} />
       {settings.tocMinHeadings > 0 &&
         outline.length >= settings.tocMinHeadings && (
           <details className="docs-outline">
@@ -898,7 +928,12 @@ function PageView({
       {page.body.trim() ? (
         <DocsMarkdown
           source={page.body}
-          view={{ space: page.spaceKey, path: page.path, onNavigate: go }}
+          view={{
+            space: page.spaceKey,
+            path: page.path,
+            onNavigate: go,
+            page: page.id,
+          }}
         />
       ) : (
         <p className="docs-muted">
