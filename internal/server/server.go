@@ -1550,6 +1550,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Break-glass needs a recent sign-in in a browser or desktop session.
 	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
+	// Graphical sessions (RDP and VNC) run through an installed guacd.
+	remoteModule.Gateways = func(ctx context.Context) ([]remote.Gateway, error) {
+		list, err := addonModule.Gateways(ctx)
+		out := make([]remote.Gateway, 0, len(list))
+		for _, g := range list {
+			out = append(out, remote.Gateway{Installation: g.Installation, Name: g.Name, Environment: g.Environment, Address: g.Address, Status: g.Status, Detail: g.Detail})
+		}
+		return out, err
+	}
 	remoteModule.Register(route("remote", private))
 	// Recordings are sealed with keys derived from the master key; the
 	// module reaches live terminals to watch and end them (RA2).

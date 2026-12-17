@@ -119,6 +119,20 @@ func sshCredentialType() Type {
 		})}
 }
 
+// remoteDesktopCredentialType is a sign-in to a desktop for Remote
+// Access's RDP and VNC connections. Core hands it to the graphical gateway
+// (guacd) only; it never reaches a browser, and only for its allowed hosts.
+func remoteDesktopCredentialType() Type {
+	return Type{Name: "remote_desktop", Title: "Remote Desktop", Description: "A sign-in to a desktop for RDP and VNC connections in Remote Access. It never reaches the browser.",
+		Schema: object([]string{"user", "password", "domain", "allowedHosts"}, []string{"allowedHosts"}, map[string]*actions.Schema{
+			"user":     str("User", "Leave empty for VNC servers that take only a password."),
+			"password": secret("Password", ""),
+			"domain":   str("Domain", "RDP only, when the desktop signs in to a domain."),
+			"allowedHosts": {Type: "string", Title: "Allowed hosts",
+				Description: "Core uses this credential only for these hosts, separated by commas or spaces. *.example.com matches subdomains; host:port limits the port."},
+		})}
+}
+
 // aiCredentialTypes are a Credential type for each model provider the AI
 // nodes reach (flows/llm): a key Core adds at egress, and where to send
 // it.
@@ -183,7 +197,7 @@ func signingCredentialTypes() []Type {
 }
 
 func init() {
-	CredentialTypes = append(append(CredentialTypes, sshCredentialType()), aiCredentialTypes()...)
+	CredentialTypes = append(append(CredentialTypes, sshCredentialType(), remoteDesktopCredentialType()), aiCredentialTypes()...)
 	CredentialTypes = append(CredentialTypes, signingCredentialTypes()...)
 	for i := range CredentialTypes {
 		CredentialTypes[i].Credential = true

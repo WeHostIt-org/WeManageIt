@@ -93,7 +93,9 @@ func target(c Connection, v verdict) terminals.RemoteTarget {
 	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
 		Workspace: c.Workspace, Credential: c.Credential, Standing: v.Standing,
 		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
-		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute}
+		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute,
+		Clipboard: v.Controls.Clipboard, ClipboardKB: v.Controls.ClipboardKB, FileTransfer: v.Controls.FileTransfer, TransferMB: v.Controls.TransferMB,
+		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize}
 	if v.Grant != nil {
 		t.Grant = v.Grant.ID
 		if v.Grant.ExpiresAt != nil {
@@ -200,6 +202,9 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	c, err := m.one(ctx, t.ID)
 	if err != nil {
 		return nil, errors.New("The connection is gone")
+	}
+	if terminals.Graphical(c.Protocol) {
+		return m.openDesktop(ctx, u, t, c, agentID, terminalID)
 	}
 	if err := m.credentialHere(ctx, c.Workspace, c.Credential); err != nil {
 		return nil, err

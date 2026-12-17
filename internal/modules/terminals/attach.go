@@ -51,10 +51,16 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	state, attached := s.info.State, s.info.Attached
+	state, attached, graphical, opened := s.info.State, s.info.Attached, s.info.Graphical != "", s.opened
 	s.mu.Unlock()
 	if state == "starting" {
 		platform.Error(w, 409, "The terminal is still starting")
+		return
+	}
+	if graphical && (attached > 0 || opened) {
+		// A desktop's drawing cannot be replayed to a second browser: a
+		// graphical session opens in one tab, once.
+		platform.Error(w, 409, "This desktop is open in another tab, or was closed; open the connection again")
 		return
 	}
 	// Reattaching is opening again: the access policies (Remote Access)
@@ -110,6 +116,13 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		}})
 	defer forget()
 	snapshot, ch := m.subscribe(s, true, 512)
+	if graphical {
+		s.mu.Lock()
+		s.opened = true
+		s.mu.Unlock()
+		// Closing the tab ends the desktop session.
+		defer m.end(s.info.ID, "The browser tab closed")
+	}
 	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
 		if ch != nil {
 			m.unsubscribe(s, ch)
@@ -136,8 +149,13 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if kind == websocket.MessageBinary {
-				s.input(data)
-				_, _ = backend.Write(data)
+				if !graphical {
+					// Typed input of a desktop (key events) is never recorded.
+					s.input(data)
+				}
+				if _, err := backend.Write(data); err != nil && graphical {
+					return
+				}
 				continue
 			}
 			var c terminal.Control
@@ -200,6 +218,13 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 	s := m.find(id)
 	if s == nil {
 		platform.Error(w, 409, "The session has ended")
+		return
+	}
+	s.mu.Lock()
+	graphical := s.info.Graphical != ""
+	s.mu.Unlock()
+	if graphical {
+		platform.Error(w, 409, "Watching graphical sessions is not available yet; end the session or replay its recording")
 		return
 	}
 	f, err := feed()

@@ -117,6 +117,47 @@ func (m *Module) Renderers(ctx context.Context) ([]Renderer, error) {
 	return out, nil
 }
 
+// Gateway is an installed guacd add-on: the address Core reaches it on
+// for graphical Remote Access sessions (RDP and VNC), "" when Core does
+// not use it.
+type Gateway struct {
+	Installation string
+	Name         string
+	Environment  string
+	Address      string
+	Status       string
+	Detail       string
+}
+
+// GatewayExposedDetail says why Core does not use a guacd that listens on
+// every address or a public one: guacd has no password, and whoever reaches
+// it can open connections to any address.
+const GatewayExposedDetail = "Not used: guacd has no password and listens on every address or a public one. Set the listen address to 127.0.0.1 or a private address only Core reaches."
+
+// Gateways lists installed guacd add-ons.
+func (m *Module) Gateways(ctx context.Context) ([]Gateway, error) {
+	installs, err := m.installations(ctx, "guacd")
+	if err != nil {
+		return nil, err
+	}
+	out := []Gateway{}
+	for _, i := range installs["guacd"] {
+		g := Gateway{Installation: i.ID, Name: i.Name, Environment: i.Environment, Status: i.Status}
+		params, endpoint := m.deploymentValues(ctx, i.ID, i.EnvironmentID)
+		urls, detail := address(params, endpoint, i, i.Detail, "PORT")
+		g.Detail = detail
+		if u, err := url.Parse(urls[0]); err == nil && urls[0] != "" {
+			g.Address = u.Host
+		}
+		if !privateListen(ctx, params["BIND_ADDRESS"]) {
+			g.Address, g.Status = "", RendererExposed
+			g.Detail = strings.TrimSpace(g.Detail + " " + GatewayExposedDetail)
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
 // RendererExposed is the status of a Renderer whose DevTools port listens
 // on every address or a public one; Core does not drive it.
 const (
