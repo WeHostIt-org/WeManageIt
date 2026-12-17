@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -281,6 +282,38 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") ||
 		strings.Contains(output, "Unhealthy") || strings.Contains(output, "restore the server from its backup") || installs != 0 {
 		t.Fatalf("kernel %s %+v (%d installs)\n%s", state, s, installs, output)
+	}
+
+	// A plan an older version made for the same findings upgraded the
+	// kernel packages: its run is refused, and its dry run says to make the
+	// plan again.
+	var old struct {
+		ID    string
+		Items []map[string]any
+	}
+	json.Unmarshal(call("POST", "/api/vulnerabilities/plans", map[string]any{"name": "Before the upgrade", "filter": map[string]any{"environment": server}}, 200), &old)
+	actions := []string{}
+	for _, item := range old.Items {
+		actions = append(actions, fmt.Sprint(item["action"]))
+		if item["action"] == "kernel-upgrade" {
+			item["action"] = "upgrade-packages"
+		}
+	}
+	if !slices.Contains(actions, "kernel-upgrade") || slices.Contains(actions, "upgrade-packages") {
+		t.Fatalf("Debian 13 kernel findings planned as %v", actions)
+	}
+	rawItems, _ := json.Marshal(old.Items)
+	if _, err = db.Exec(ctx, `UPDATE vuln_plans SET items=$2 WHERE id::text=$1`, old.ID, rawItems); err != nil {
+		t.Fatal(err)
+	}
+	call("PUT", "/api/vulnerabilities/plans/"+old.ID+"/review", map[string]any{}, 200)
+	refused := string(call("POST", "/api/vulnerabilities/plans/"+old.ID+"/runs", map[string]any{"when": "now"}, 409))
+	if !strings.Contains(refused, "Make the plan again: step 1: an older version of WeManageIt planned the kernel packages") ||
+		!strings.Contains(refused, "linux-kbuild-6.12.69+deb13") {
+		t.Fatalf("old plan: %s", refused)
+	}
+	if state, output := wait(call("POST", "/api/vulnerabilities/plans/"+old.ID+"/dry-run", nil, 202)); !strings.Contains(output, "The plan is out of date: an older version of WeManageIt planned the kernel packages") {
+		t.Fatalf("dry run %s\n%s", state, output)
 	}
 
 	// Nothing newer in the repositories: waiting on upstream, without a health check.

@@ -492,6 +492,12 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The reason to run outside the maintenance windows is part of the plan: set it on the plan and have it approved again")
 		return
 	}
+	// A plan an older version made with steps planned differently now is
+	// made again rather than run.
+	if outdated := m.outdatedSteps(ctx, plan); len(outdated) > 0 {
+		platform.Error(w, 409, "Make the plan again: "+strings.Join(outdated, "; "))
+		return
+	}
 	g, err := m.governance(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the policy")
@@ -1316,6 +1322,9 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// Where the approval covers it: a substituted Procedure skips the check
 	// of its findings, never the check of its servers.
 	why := m.scopeReason(ctx, item, scope)
+	if why == "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
+		why = m.plannerReason(ctx, item)
+	}
 	if why == "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
 		why = m.inputsReason(ctx, item)
 	}

@@ -410,6 +410,8 @@ Scheduled runs respect [freeze windows](CHANGE-CALENDAR.md): a freeze that holds
 
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
 
+**Plans made by an older version:** a plan keeps the steps it was made with. When a newer version plans the same findings differently, as when older versions planned versioned kernel packages (such as `linux-headers-<version>-cloud-amd64`, `linux-headers-<version>-common` and `linux-kbuild-<version>`) as *Upgrade packages*, which cannot install their fix, the run is refused with "Make the plan again", naming the steps; a dry run marks those steps out of date, and a scheduled run marks them out of date without running them. Make the plan again to get a kernel upgrade step for them.
+
 **Where it runs:** each step records, when the plan is made, the servers (in the plan's scope) and containers that run its images, and the review or approval shows them. A run changes only those that still run them. If the images start running anywhere else in the plan's scope (another server, or another container), the step is stale and the plan has to be made again. See [security/08-remediation-scope.md](security/08-remediation-scope.md).
 
 **Containers that changed since the plan:** Compose recreates containers, sometimes under another name (as from `project_service_1` to `project-service-1`), so a step looks for its containers again when it runs:
