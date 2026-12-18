@@ -69,6 +69,13 @@ type Event struct {
 	tenant int64
 }
 
+// Change is a change Changed hears: the API path (without /api) and the
+// tenant it belongs to (0: the platform).
+type Change struct {
+	Tenant int64
+	Path   string
+}
+
 // payload is what triggers and Publish send with NOTIFY.
 type payload struct {
 	K string `json:"k"`
@@ -111,7 +118,7 @@ type Module struct {
 	// the streams do, and resync when events were missed: the performance
 	// layer replaces the generations of what they show. It runs on the
 	// Core that serves the streams.
-	Changed func(paths []string, resync bool)
+	Changed func(changes []Change, resync bool)
 
 	channel string
 	in      chan Event
@@ -357,11 +364,11 @@ func (m *Module) fanout(ctx context.Context) {
 			}
 			clear(pending)
 			if m.Changed != nil {
-				paths := make([]string, len(batch))
+				changes := make([]Change, len(batch))
 				for i, e := range batch {
-					paths[i] = e.ID
+					changes[i] = Change{Tenant: e.tenant, Path: e.ID}
 				}
-				m.Changed(paths, resync)
+				m.Changed(changes, resync)
 			}
 			m.mu.Lock()
 			for s := range m.subs {

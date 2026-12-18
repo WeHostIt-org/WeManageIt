@@ -350,6 +350,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Rate limits beyond sign-in and repeated deliveries, counted for every
 	// Core in Valkey and on each Core alone without it.
 	limits := &perfcache.Limiter{Layer: perf, Settings: performanceModule.Settings}
+	// Changes to people's access end kept copies wherever they are made
+	// (perfcache.AccessChanged).
+	perfcache.Use(perf)
 	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
 	if err != nil {
 		return nil, err
@@ -2155,7 +2158,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	mcpModule := &mcp.Module{API: auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
+	mcpModule := &mcp.Module{API: auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded))))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
 		Can: a.Can, ActiveUser: a.ActiveUser, Docs: docsSource(webDir)}
 	if has("ai") {
 		mcpModule.AI = aiModule
@@ -2198,13 +2201,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded))))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
-	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
+	docsModule.API, docsModule.Can = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded))))), a.Can
 	docsModule.UserCan = a.UserCan
 	// Work's Infrastructure panel and references read as the reader too.
-	workModule.API = auditModule.Outer(a.InProcess(auditModule.Inner(guarded)))
+	workModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
@@ -2537,7 +2540,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.Limits = limits
 	// Changes the live channel hears (triggers, state, missed events)
 	// replace the generations of what they show.
-	liveModule.Changed = func(paths []string, resync bool) { perfChanged(perf, paths, resync) }
+	liveModule.Changed = func(changes []liveupdates.Change, resync bool) { perfChanged(perf, changes, resync) }
 	proxmoxModule.Perf, registryModule.Perf, cloudModule.Perf, firewallModule.Perf = perf, perf, perf, perf
 	performanceModule.WriteSeen, performanceModule.WriteSamples = agentModule.WriteSeen, monitorModule.WriteSamples
 	// A Server's cached state that changed is announced to open pages.

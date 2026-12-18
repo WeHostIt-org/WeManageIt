@@ -6,9 +6,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	liveupdates "wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/performance"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/platform/valkey"
 )
 
@@ -52,28 +54,35 @@ func newPerfLayer(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, 
 	return l, conn, nil
 }
 
-// perfChanged replaces the generations of the areas that show paths (live
-// events: API writes, table triggers, Server state), or of every area after
-// events were missed.
-func perfChanged(perf *perfcache.Layer, paths []string, resync bool) {
+// perfChanged replaces the generations of the areas that show what changed
+// (live events: API writes, table triggers, Server state), in the tenant
+// each change belongs to, or every generation after events were missed.
+func perfChanged(perf *perfcache.Layer, changes []liveupdates.Change, resync bool) {
 	if perf == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if resync {
-		perf.Bump(ctx, perfcache.AllAreas()...)
+		perf.BumpAll(ctx)
 		return
 	}
+	byTenant := map[tenant.ID][]string{}
 	seen := map[string]bool{}
-	var areas []string
-	for _, p := range paths {
-		for _, a := range perfcache.AreasFor(p) {
-			if !seen[a] {
-				seen[a] = true
-				areas = append(areas, a)
+	for _, c := range changes {
+		t := tenant.ID(c.Tenant)
+		if !t.Valid() {
+			t = tenant.Platform
+		}
+		for _, a := range perfcache.AreasFor(c.Path) {
+			k := t.String() + ":" + a
+			if !seen[k] {
+				seen[k] = true
+				byTenant[t] = append(byTenant[t], a)
 			}
 		}
 	}
-	perf.Bump(ctx, areas...)
+	for t, areas := range byTenant {
+		perf.BumpFor(ctx, t, areas...)
+	}
 }

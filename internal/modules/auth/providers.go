@@ -709,6 +709,7 @@ func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
 // SAML): tenant checks, test sign-ins, linking, SCIM matching,
 // provisioning, role mappings, enforcement and the session.
 func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context.Context, p Provider, flow oauthFlow, linkedUser, subject string, claims map[string]any, fail func(string, string), test func(string, map[string]any, string)) {
+	defer m.accessChanged(r.Context())
 	if subject == "" || len(subject) > 1024 {
 		fail("Missing subject", "")
 		return

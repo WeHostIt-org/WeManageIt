@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -274,6 +275,7 @@ const chunk = 50
 // seconds for a table's lock: a table busy with another Core's work is
 // skipped, logged, and adopted on the next start.
 func Adopt(ctx context.Context, db *pgxpool.Pool) (r Report, err error) {
+	defer perfcache.AccessChanged(ctx)
 	r = Report{Skipped: map[string]string{}}
 	start := time.Now()
 	defer func() { r.Took = time.Since(start) }()
@@ -419,6 +421,7 @@ func apply(ctx context.Context, db *pgxpool.Pool, names []string, modes map[stri
 // SetMode changes a table's row-level security mode and applies it. It is
 // the per-table switch from audit to enforcement; TN1 has no API for it.
 func SetMode(ctx context.Context, db *pgxpool.Pool, table string, mode Mode) error {
+	defer perfcache.AccessChanged(ctx)
 	e, ok := Registry[table]
 	if !ok || !e.Adopt {
 		return fmt.Errorf("tenancy: %s is not an adopted table", table)
