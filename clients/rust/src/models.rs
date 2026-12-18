@@ -18461,6 +18461,8 @@ pub struct CrowdSecNewMachine {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecPlan {
+    #[serde(rename = "allowSuperuser")]
+    pub allow_superuser: bool,
     #[serde(rename = "approval")]
     pub approval: bool,
     #[serde(rename = "backupId")]
@@ -18473,6 +18475,8 @@ pub struct CrowdSecPlan {
     pub created_by: ::std::string::String,
     #[serde(rename = "database")]
     pub database: bool,
+    #[serde(rename = "databaseTarget")]
+    pub database_target: ::std::string::String,
     #[serde(rename = "effects", skip_serializing_if = "::std::option::Option::is_none")]
     pub effects: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "engine")]
@@ -18551,6 +18555,8 @@ pub struct CrowdSecPlanFilesItemDiffItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecPlanInput {
+    #[serde(rename = "allowSuperuser", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_superuser: ::std::option::Option<bool>,
     #[serde(rename = "backupId", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "database", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18993,6 +18999,8 @@ pub struct CrowdSecSettings {
     pub hub_alerts: ::std::option::Option<bool>,
     #[serde(rename = "machineStaleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub machine_stale_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "notifyValues", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify_values: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "planHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_hours: ::std::option::Option<i64>,
     #[serde(rename = "pollMinutes", skip_serializing_if = "::std::option::Option::is_none")]

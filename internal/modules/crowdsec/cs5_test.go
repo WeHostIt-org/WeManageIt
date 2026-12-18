@@ -50,6 +50,25 @@ func TestCS5NotificationTemplate(t *testing.T) {
 	if _, err := f.db.Exec(f.ctx, `INSERT INTO stack_values(name,value,secret,reference) VALUES('PLAIN_HOOK',$1,false,false)`, f.m.Vault.Seal(hookURL)); err != nil {
 		t.Fatal(err)
 	}
+	if err := sharedvalues.StoreSecret(f.ctx, f.db, f.m.Vault, "OTHER_SECRET", hookURL, "kim", false); err != nil {
+		t.Fatal(err)
+	}
+	// Only Shared Values an administrator allowed for notifications may be
+	// named.
+	if _, code, body := f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifySlack, Name: "ops", SecretValue: "CROWDSEC_HOOK"}}); code != 400 || !strings.Contains(body, "not allowed") {
+		t.Fatalf("not allowed yet: %d %s", code, body)
+	}
+	s, _ := f.m.Settings(f.ctx)
+	s.NotifyValues = []string{"CROWDSEC_HOOK", "PLAIN_HOOK", "CROWDSEC_AUTH"}
+	if w := f.call("admin", "PUT", "/api/crowdsec/settings", s); w.Code != 200 {
+		t.Fatalf("settings %d %s", w.Code, w.Body)
+	}
+	if w := f.call("admin", "GET", "/api/crowdsec/notify-values", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "OTHER_SECRET") || strings.Contains(w.Body.String(), "PLAIN_HOOK") || strings.Contains(w.Body.String(), fakeSecret) {
+		t.Fatalf("notify values %d %s", w.Code, w.Body)
+	}
+	if _, code, _ := f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifySlack, Name: "ops", SecretValue: "OTHER_SECRET"}}); code != 400 {
+		t.Fatalf("a secret not allowed for notifications: %d", code)
+	}
 	for _, bad := range []crowdsecconf.Template{
 		{Kind: crowdsecconf.TemplateNotifyHTTP, Name: "ops"},
 		{Kind: crowdsecconf.TemplateNotifyHTTP, Name: "ops", SecretValue: "MISSING"},
@@ -78,12 +97,48 @@ func TestCS5NotificationTemplate(t *testing.T) {
 		t.Fatalf("sent %s", sent.Content)
 	}
 	f.noSecretAnywhere(fakeSecret)
+	var audit string
+	_ = f.db.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='crowdsec.plan.create' AND resource=$1`, p.ID).Scan(&audit)
+	if !strings.Contains(audit, "CROWDSEC_HOOK") || !strings.Contains(p.Label, "CROWDSEC_HOOK") {
+		t.Fatalf("audit %s label %s", audit, p.Label)
+	}
+	// The header's Shared Value is named with its role in the effects, the
+	// label (the approval's text) and the audit; a value changed after the
+	// plan was made is refused when it runs, and nothing is sent.
+	if err := sharedvalues.StoreSecret(f.ctx, f.db, f.m.Vault, "CROWDSEC_AUTH", "Bearer "+fakeSecret, "kim", false); err != nil {
+		t.Fatal(err)
+	}
+	c.state = "state-h"
+	p, code, body = f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifyHTTP, Name: "hdr", SecretValue: "CROWDSEC_HOOK", HeaderValue: "CROWDSEC_AUTH"}})
+	if code != 201 || !strings.Contains(strings.Join(p.Effects, " "), "Authorization header in Shared Value CROWDSEC_AUTH") || !strings.Contains(p.Label, "CROWDSEC_AUTH") || strings.Contains(body, fakeSecret) {
+		t.Fatalf("header plan %d %s", code, body)
+	}
+	_ = f.db.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='crowdsec.plan.create' AND resource=$1`, p.ID).Scan(&audit)
+	if !strings.Contains(audit, `"headerSharedValue": "CROWDSEC_AUTH"`) && !strings.Contains(audit, `"headerSharedValue":"CROWDSEC_AUTH"`) {
+		t.Fatalf("audit %s", audit)
+	}
+	if err := sharedvalues.StoreSecret(f.ctx, f.db, f.m.Vault, "CROWDSEC_AUTH", "Bearer other", "kim", true); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.applyPlan(p, nil); w.Code != 202 {
+		t.Fatalf("apply %d", w.Code)
+	}
+	f.run()
+	if len(c.applied) != 1 {
+		t.Fatal("a changed Shared Value was sent")
+	}
+	var hstate, hmsg string
+	_ = f.db.QueryRow(f.ctx, `SELECT r.state,r.message||coalesce((SELECT string_agg(t::text,' ') FROM jsonb_array_elements(r.targets) t),'') FROM crowdsec_requests r WHERE r.id::text=$1`, planRequest(f, p.ID)).Scan(&hstate, &hmsg)
+	if hstate != "failed" || !strings.Contains(hmsg, "changed since the plan") {
+		t.Fatalf("%s %s", hstate, hmsg)
+	}
 	// A Shared Value changed into something that is not an https URL is
 	// refused when the plan runs, and nothing is sent.
 	if err := sharedvalues.StoreSecret(f.ctx, f.db, f.m.Vault, "CROWDSEC_HOOK", "http://plain.example/x\nkey: y", "kim", true); err != nil {
 		t.Fatal(err)
 	}
 	c.state = "state-1"
+	f.noSecretAnywhere(fakeSecret)
 	p, code, body = f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifyHTTP, Name: "ops2", SecretValue: "CROWDSEC_HOOK"}})
 	if code != 201 {
 		t.Fatalf("plan %d %s", code, body)
@@ -185,6 +240,10 @@ func (b *memS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "PUT":
 		body, _ := io.ReadAll(r.Body)
 		b.objects[r.URL.Path] = body
+	case "HEAD":
+		if _, ok := b.objects[r.URL.Path]; !ok {
+			w.WriteHeader(404)
+		}
 	case "GET":
 		body, ok := b.objects[r.URL.Path]
 		if !ok {
@@ -255,6 +314,40 @@ func TestCS5ExternalCopies(t *testing.T) {
 	if p, code, body := f.plan(PlanInput{Kind: "restore", BackupID: first.ID, Database: true}); code != 201 || !p.Database {
 		t.Fatalf("restore %d %s", code, body)
 	}
+	// The local copy goes only once the copy reads back exactly: a third
+	// backup pushes the second past Backup Keep while its copy is damaged,
+	// and its local copy stays.
+	var second string
+	_ = f.db.QueryRow(f.ctx, `SELECT id::text FROM crowdsec_backups WHERE environment_id::text=$1 AND sealed<>'' ORDER BY created_at DESC LIMIT 1`, f.env).Scan(&second)
+	for k := range bucket.objects {
+		if strings.HasSuffix(k, second+".json") {
+			bucket.objects[k] = []byte(`{"id":"x"}`)
+		}
+	}
+	f.advance(time.Hour)
+	if w := f.call("admin", "POST", "/api/environments/"+f.env+"/crowdsec/backups", map[string]any{}); w.Code != 201 {
+		t.Fatalf("third %d", w.Code)
+	}
+	_ = f.db.QueryRow(f.ctx, `SELECT sealed FROM crowdsec_backups WHERE id::text=$1`, second).Scan(&sealed)
+	if sealed == "" {
+		t.Fatal("local copy cleared although the external one did not read back")
+	}
+	// A copy gone from the repository is found by the periodic check, marked
+	// and alerted.
+	for k := range bucket.objects {
+		if strings.HasSuffix(k, second+".json") {
+			delete(bucket.objects, k)
+		}
+	}
+	f.m.checkCopies(f.ctx)
+	var missing bool
+	_ = f.db.QueryRow(f.ctx, `SELECT external_missing FROM crowdsec_backups WHERE id::text=$1`, second).Scan(&missing)
+	if !missing {
+		t.Fatal("missing copy not marked")
+	}
+	if _, ok := f.raised["crowdsec:backup-copy:"+f.env]; !ok {
+		t.Fatal("no alert for a missing copy")
+	}
 	// A copy swapped for another Server's is refused.
 	for k, v := range bucket.objects {
 		if strings.HasSuffix(k, first.ID+".json") {
@@ -274,4 +367,57 @@ func TestCS5ExternalCopies(t *testing.T) {
 		t.Fatalf("failed copy %d %s", w.Code, w.Body)
 	}
 	_ = c
+}
+
+// TestCS5ReviewRestore: a PostgreSQL restore names the database the
+// backup was taken from and is bound to it and to the superuser
+// confirmation; a backup opens only for the tenant its Server belongs to.
+func TestCS5ReviewRestore(t *testing.T) {
+	f, c := newCS4(t)
+	c.database = []byte("PGDMP" + fakeSecret)
+	c.files["config.yaml"] = []byte("db_config:\n  type: postgresql\n  user: crowdsec\n  password: " + fakeSecret + "\n  db_name: cs\n  host: db.internal\n")
+	w := f.call("admin", "POST", "/api/environments/"+f.env+"/crowdsec/backups", map[string]any{"database": true})
+	var b Backup
+	_ = json.Unmarshal(w.Body.Bytes(), &b)
+	if w.Code != 201 {
+		t.Fatalf("backup %d %s", w.Code, w.Body)
+	}
+	p, code, body := f.plan(PlanInput{Kind: "restore", BackupID: b.ID, Database: true})
+	if code != 201 || p.DatabaseTarget != "crowdsec@db.internal:5432/cs" || !strings.Contains(strings.Join(p.Effects, " "), "superuser") || strings.Contains(body, fakeSecret) {
+		t.Fatalf("plan %d %s", code, body)
+	}
+	if w := f.applyPlan(p, nil); w.Code != 202 {
+		t.Fatalf("apply %d %s", w.Code, w.Body)
+	}
+	f.run()
+	last := c.applied[len(c.applied)-1]
+	if last.DatabaseTarget != "crowdsec@db.internal:5432/cs" || last.AllowSuperuser {
+		t.Fatalf("sent %q %v", last.DatabaseTarget, last.AllowSuperuser)
+	}
+	c.state = "state-2"
+	p, code, body = f.plan(PlanInput{Kind: "restore", BackupID: b.ID, Database: true, AllowSuperuser: true})
+	if code != 201 || !strings.Contains(strings.Join(p.Warnings, " "), "superuser") {
+		t.Fatalf("plan %d %s", code, body)
+	}
+	// A dump whose backup has no PostgreSQL configuration is refused.
+	delete(c.files, "config.yaml")
+	f.advance(time.Hour)
+	w = f.call("admin", "POST", "/api/environments/"+f.env+"/crowdsec/backups", map[string]any{"database": true})
+	_ = json.Unmarshal(w.Body.Bytes(), &b)
+	if _, code, _ := f.plan(PlanInput{Kind: "restore", BackupID: b.ID, Database: true}); code != 409 {
+		t.Fatalf("no target %d", code)
+	}
+	// Moved to another tenant, the Server's backups no longer open.
+	if _, err := f.db.Exec(f.ctx, `ALTER TABLE environments ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.openBackup(f.ctx, f.env, b.ID); err != nil {
+		t.Fatalf("own tenant %v", err)
+	}
+	if _, err := f.db.Exec(f.ctx, `UPDATE environments SET tenant_id=2 WHERE id::text=$1`, f.env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.openBackup(f.ctx, f.env, b.ID); err == nil {
+		t.Fatal("opened a backup for a Server now in another tenant")
+	}
 }

@@ -236,6 +236,9 @@ export type Settings = {
   /** backupRepository is an S3 Backup Repository copies go to ("" none). */
   backupRepository: string;
   externalKeep: number;
+  /** notifyValues are the secret Shared Values notification templates may
+   * name, each allowed by an administrator. */
+  notifyValues: string[];
   holdDays: number;
   planHours: number;
   version: number;

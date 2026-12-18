@@ -11,6 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"wemanageit/internal/modules/alerts"
+
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/s3"
@@ -121,12 +125,15 @@ func (m *Module) fetchExternal(ctx context.Context, env, id, repo, key, tid, dig
 		return "", refuse(502, "Could not read this backup from its Backup Repository: "+clip(oneLine(err), 200))
 	}
 	defer body.Close()
-	raw, err := io.ReadAll(io.LimitReader(body, externalMax+1))
-	if err != nil || len(raw) > externalMax {
+	// Read as a stream, bounded: a copy larger than any backup is damaged.
+	limited := &io.LimitedReader{R: body, N: externalMax + 1}
+	var c externalCopy
+	dec := json.NewDecoder(limited)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil || limited.N <= 0 {
 		return "", refuse(409, "This backup's copy is damaged")
 	}
-	var c externalCopy
-	if json.Unmarshal(raw, &c) != nil || c.ID != id || c.Environment != env || c.Tenant != tid || c.Digest != digest || c.Engine != engine || c.Sealed == "" {
+	if c.ID != id || c.Environment != env || c.Tenant != tid || c.Digest != digest || c.Engine != engine || c.Sealed == "" {
 		return "", refuse(409, "This backup's copy does not belong to this Server")
 	}
 	return c.Sealed, nil
@@ -150,8 +157,25 @@ func (m *Module) backupRepositories(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// tenantString is ctx's tenant as kept with a backup.
-func tenantString(ctx context.Context) string { return tenant.Of(ctx).String() }
+// serverTenantString is the tenant a Server belongs to, as kept with a
+// backup. Without tenancy's tenant_id column (a schema tenancy has not
+// adopted) every Server is the platform tenant's.
+func (m *Module) serverTenantString(ctx context.Context, env string) (string, bool) {
+	var tid int64
+	err := m.DB.QueryRow(ctx, `SELECT tenant_id FROM environments WHERE id::text=$1`, env).Scan(&tid)
+	var pgErr *pgconn.PgError
+	switch {
+	case err == nil:
+		return tenant.ID(tid).String(), true
+	case errors.As(err, &pgErr) && pgErr.Code == "42703":
+		var one int
+		if m.DB.QueryRow(ctx, `SELECT 1 FROM environments WHERE id::text=$1`, env).Scan(&one) != nil {
+			return "", false
+		}
+		return tenant.Platform.String(), true
+	}
+	return "", false
+}
 
 // oneLine is an error as one plain line, for a backup's record and logs.
 func oneLine(err error) string {
@@ -161,4 +185,79 @@ func oneLine(err error) string {
 		}
 		return r
 	}, err.Error())
+}
+
+// keepOnlyCopies clears the local copy of backups past keep that have a
+// copy, each only after its copy was read back from the repository and
+// matches the local one exactly.
+func (m *Module) keepOnlyCopies(ctx context.Context, env string, keep int) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,sealed,sealed_tenant,digest,engine,external_repository,external_key FROM (
+ SELECT *,row_number() OVER (ORDER BY created_at DESC) n FROM crowdsec_backups WHERE environment_id::text=$1 AND reason<>'before-change') x
+ WHERE n>$2 AND external_key<>'' AND sealed<>'' AND NOT external_missing LIMIT 20`, env, keep)
+	if err != nil {
+		return
+	}
+	type cand struct{ id, sealed, tid, digest, engine, repo, key string }
+	var list []cand
+	for rows.Next() {
+		var c cand
+		if rows.Scan(&c.id, &c.sealed, &c.tid, &c.digest, &c.engine, &c.repo, &c.key) == nil {
+			list = append(list, c)
+		}
+	}
+	rows.Close()
+	for _, c := range list {
+		remote, err := m.fetchExternal(ctx, env, c.id, c.repo, c.key, c.tid, c.digest, c.engine)
+		if err != nil || remote != c.sealed {
+			slog.WarnContext(ctx, "CrowdSec: a backup's copy did not read back as written; its local copy is kept", "backup", c.id, "server_id", env)
+			continue
+		}
+		_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_backups SET sealed='',external_checked_at=$2 WHERE id::text=$1 AND sealed=$3`, c.id, m.now(), c.sealed)
+	}
+}
+
+// copiesPerRound bounds one round of checking copies.
+const copiesPerRound = 50
+
+// checkCopies looks, once a day per backup, whether each copy is still in
+// its repository, and alerts for a Server whose copies are gone (a
+// lifecycle rule shorter than External Keep, or someone deleting them).
+func (m *Module) checkCopies(ctx context.Context) {
+	if m.ExternalClient == nil {
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT b.id::text,b.environment_id::text,e.name,b.external_repository,b.external_key FROM crowdsec_backups b JOIN environments e ON e.id=b.environment_id
+ WHERE b.external_key<>'' AND NOT b.external_missing AND (b.external_checked_at IS NULL OR b.external_checked_at < $1)
+ ORDER BY b.external_checked_at NULLS FIRST LIMIT $2`, m.now().Add(-24*time.Hour), copiesPerRound)
+	if err != nil {
+		return
+	}
+	type row struct{ id, env, name, repo, key string }
+	var list []row
+	for rows.Next() {
+		var x row
+		if rows.Scan(&x.id, &x.env, &x.name, &x.repo, &x.key) == nil {
+			list = append(list, x)
+		}
+	}
+	rows.Close()
+	for _, x := range list {
+		if ctx.Err() != nil {
+			return
+		}
+		client, _, err := m.ExternalClient(ctx, x.repo)
+		if err != nil {
+			continue
+		}
+		ok, err := client.Exists(ctx, x.key)
+		if err != nil {
+			continue
+		}
+		_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_backups SET external_checked_at=$2,external_missing=$3 WHERE id::text=$1`, x.id, m.now(), !ok)
+		if !ok {
+			_ = m.raise(ctx, alerts.Event{Key: "crowdsec:backup-copy:" + x.env, Type: alerts.CrowdSecBackupFailed, Level: "warning", EnvironmentID: x.env, ResourceKind: "environment", ResourceID: x.env, ResourceName: x.name,
+				Title:   "CrowdSec backup copies of " + x.name + " are missing",
+				Message: "A backup's copy is no longer in its Backup Repository. Check the repository's lifecycle rules: they must keep objects longer than WeManageIt keeps copies."})
+		}
+	}
 }

@@ -1236,6 +1236,23 @@ function PlanDialog({
             ))}
           </ul>
         )}
+        {plan.databaseTarget && !plan.allowSuperuser && (
+          <button
+            type="button"
+            onClick={() => {
+              cancel();
+              onReplan({
+                kind: "restore",
+                backupId: plan.backupId,
+                database: true,
+                removeReturning: plan.removeReturning,
+                allowSuperuser: true,
+              });
+            }}
+          >
+            Restore Even If the Database Role Is a Superuser
+          </button>
+        )}
         {plan.returning.length > 0 && (
           <div>
             <p>

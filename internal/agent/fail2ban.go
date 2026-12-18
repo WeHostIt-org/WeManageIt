@@ -57,12 +57,20 @@ func fail2banHostBinary(root string) bool { return hostBinary(root, "fail2ban-cl
 
 // hostBinary reports whether the host has a program in its usual places.
 func hostBinary(root, name string) bool {
+	_, ok := hostBinaryPath(root, name)
+	return ok
+}
+
+// hostBinaryPath finds a program in the host's usual places and returns
+// its absolute path as the host sees it (inside root), so it is run by
+// that path and never looked up in PATH.
+func hostBinaryPath(root, name string) (string, bool) {
 	for _, dir := range []string{"usr/bin", "usr/local/bin", "usr/sbin", "bin", "sbin", "usr/local/sbin"} {
 		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), name)); err == nil && !st.IsDir() {
-			return true
+			return "/" + dir + "/" + name, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // fail2banRunner finds where Fail2ban runs: on the host (-host-root) when

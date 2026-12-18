@@ -5743,7 +5743,7 @@ class Operations:
     def back_up_server_s_crowd_sec(self, id: str) -> Any:
         """Back up a Server's CrowdSec.
 
-        Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep; others are removed. Audited.
+        Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep, and only once the copy was read back and matches; others are removed. A daily check marks copies gone from the repository (external: missing) and alerts. Audited.
 
         ``POST /api/environments/{id}/crowdsec/backups`` · requires administrator.
         """
@@ -5757,6 +5757,15 @@ class Operations:
         ``GET /api/crowdsec/backup-repositories`` · requires administrator.
         """
         return self.call("GET", "/api/crowdsec/backup-repositories", query, None)
+
+    def list_secret_shared_values_for_crowd_sec_notifications(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secret Shared Values for CrowdSec notifications.
+
+        Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.
+
+        ``GET /api/crowdsec/notify-values`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/notify-values", query, None)
 
     def read_fleet_s_crowd_sec(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the fleet's CrowdSec.

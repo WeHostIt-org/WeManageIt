@@ -37508,6 +37508,9 @@
       "CrowdSecPlan": {
         "additionalProperties": false,
         "properties": {
+          "allowSuperuser": {
+            "type": "boolean"
+          },
           "approval": {
             "type": "boolean"
           },
@@ -37526,6 +37529,9 @@
           },
           "database": {
             "type": "boolean"
+          },
+          "databaseTarget": {
+            "type": "string"
           },
           "effects": {
             "anyOf": [
@@ -37731,6 +37737,9 @@
       "CrowdSecPlanInput": {
         "additionalProperties": false,
         "properties": {
+          "allowSuperuser": {
+            "type": "boolean"
+          },
           "backupId": {
             "type": "string"
           },
@@ -38559,6 +38568,19 @@
           },
           "machineStaleMinutes": {
             "type": "integer"
+          },
+          "notifyValues": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "planHours": {
             "type": "integer"
@@ -256577,6 +256599,131 @@
         "x-access": "user"
       }
     },
+    "/api/crowdsec/notify-values": {
+      "get": {
+        "description": "Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.",
+        "operationId": "get_api_crowdsec_notify_values",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List secret Shared Values for CrowdSec notifications",
+        "tags": [
+          "crowdsec"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/crowdsec/requests": {
       "get": {
         "description": "Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.",
@@ -281735,7 +281882,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep; others are removed. Audited.",
+        "description": "Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep, and only once the copy was read back and matches; others are removed. A daily check marks copies gone from the repository (external: missing) and alerts. Audited.",
         "operationId": "post_api_environments_id_crowdsec_backups",
         "parameters": [
           {

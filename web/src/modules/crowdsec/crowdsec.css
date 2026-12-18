@@ -63,4 +63,5 @@
 .cs-list {
   margin: var(--space-8) 0;
   padding-left: var(--space-16);
+  overflow-wrap: anywhere;
 }

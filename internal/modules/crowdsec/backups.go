@@ -73,7 +73,8 @@ type Backup struct {
 	// Engine is where CrowdSec ran: host, or its container (by ID).
 	Engine string `json:"engine"`
 	// External is its copy in a Backup Repository: "copied", "only" (the
-	// local copy was pruned), "failed" (ExternalError says why) or "".
+	// local copy was pruned), "failed" (ExternalError says why), "missing"
+	// (the copy is gone from the repository) or "".
 	External      string `json:"external,omitempty"`
 	ExternalError string `json:"externalError,omitempty"`
 }
@@ -229,10 +230,10 @@ func (m *Module) openBackup(ctx context.Context, env, id string) (backupArchive,
 	if err != nil {
 		return a, err
 	}
+	if owner, ok := m.serverTenantString(ctx, env); !ok || owner != tid {
+		return a, refuse(409, "This backup cannot be opened for this Server")
+	}
 	if sealed == "" {
-		if tid != tenantString(ctx) {
-			return a, refuse(409, "This backup cannot be opened for this Server")
-		}
 		if sealed, err = m.fetchExternal(ctx, env, id, repo, key, tid, digest, engine); err != nil {
 			return a, err
 		}
@@ -371,6 +372,25 @@ func (m *Module) restorePlan(ctx context.Context, r *http.Request, env, agent st
 	p.Reload = "reload"
 	body := planBody{BackupID: in.BackupID, Digest: a.digest, Database: in.Database, SkipSensitive: other}
 	p.Returning = []string{}
+	if in.Database && bytes.HasPrefix(a.Database, []byte("PGDMP")) {
+		target := ""
+		for _, f := range a.Files {
+			if f.Path == "config.yaml" {
+				target, _ = crowdsecconf.PostgresTarget(f.Data)
+			}
+		}
+		if target == "" {
+			return p, planBody{}, refuse(409, "This backup's PostgreSQL dump has no configuration naming the database it came from, so it is not restored")
+		}
+		body.DatabaseTarget, body.AllowSuperuser = target, in.AllowSuperuser
+		p.DatabaseTarget, p.AllowSuperuser = target, in.AllowSuperuser
+		p.Effects = append(p.Effects, "Restores the PostgreSQL database "+target+", the one the backup was taken from; the restore is refused if config.yaml points elsewhere when it runs")
+		if in.AllowSuperuser {
+			p.Warnings = append(p.Warnings, "Confirmed: the restore runs even when CrowdSec's database role is a PostgreSQL superuser, which lets the dump change anything in that server")
+		} else {
+			p.Effects = append(p.Effects, "The restore is refused if CrowdSec's database role is a PostgreSQL superuser, or that cannot be checked")
+		}
+	}
 	if in.Database {
 		p.Database, p.Reload = true, "restart"
 		p.Warnings = append(p.Warnings, "CrowdSec stops while its Local API database is replaced: decisions, alerts and registrations made since the backup are lost")
@@ -467,7 +487,7 @@ func (m *Module) listBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT id::text,reason,files,size,includes,manifest,note,created_by,created_at,
- CASE WHEN external_key<>'' AND sealed='' THEN 'only' WHEN external_key<>'' THEN 'copied' WHEN external_error<>'' THEN 'failed' ELSE '' END,external_error FROM crowdsec_backups
+ CASE WHEN external_missing THEN 'missing' WHEN external_key<>'' AND sealed='' THEN 'only' WHEN external_key<>'' THEN 'copied' WHEN external_error<>'' THEN 'failed' ELSE '' END,external_error FROM crowdsec_backups
  WHERE environment_id::text=$1 AND sealed_tenant=$2 ORDER BY created_at DESC LIMIT 200`, r.PathValue("id"), tenant.Of(r.Context()).String())
 	if err != nil {
 		platform.Error(w, 500, "Could not read the backups")
@@ -527,6 +547,7 @@ func (m *Module) backupLoop(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		m.backupsDue(ctx)
+		m.checkCopies(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -619,12 +640,9 @@ func (m *Module) backupOutcome(ctx context.Context, t target, err error, s Setti
 // only that copy, up to externalKeep backups; the bucket's objects are
 // left to the repository's own lifecycle rules.
 func (m *Module) pruneBackups(ctx context.Context, env string, keep, beforeKeep, externalKeep int) {
-	_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_backups SET sealed='' WHERE id IN (
- SELECT id FROM (SELECT id,row_number() OVER (ORDER BY created_at DESC) n
-  FROM crowdsec_backups WHERE environment_id::text=$1 AND reason<>'before-change') x WHERE n>$2)
- AND external_key<>'' AND sealed<>''`, env, keep)
+	m.keepOnlyCopies(ctx, env, keep)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM crowdsec_backups WHERE id IN (
  SELECT id FROM (SELECT id,reason,created_at,external_key,row_number() OVER (PARTITION BY reason='before-change' ORDER BY created_at DESC) n
   FROM crowdsec_backups WHERE environment_id::text=$1) x
- WHERE (reason<>'before-change' AND n>$2 AND (external_key='' OR n>$2+$5)) OR (reason='before-change' AND (n>$4 OR (n>LEAST(10,$4) AND created_at < $3))))`, env, keep, m.now().Add(-30*24*time.Hour), beforeKeep, externalKeep)
+ WHERE (reason<>'before-change' AND n>$2 AND (external_key='' OR (sealed<>'' AND external_missing) OR n>$2+$5)) OR (reason='before-change' AND (n>$4 OR (n>LEAST(10,$4) AND created_at < $3))))`, env, keep, m.now().Add(-30*24*time.Hour), beforeKeep, externalKeep)
 }

@@ -98,6 +98,8 @@ type csEngine struct {
 	// in PostgreSQL (host only, when installed); nil leaves it out.
 	pgDump    func(ctx context.Context, conn pgConn) ([]byte, error)
 	pgRestore func(ctx context.Context, conn pgConn, dump []byte) error
+	// pgSuper tells whether CrowdSec's database role is a superuser.
+	pgSuper func(ctx context.Context, conn pgConn) (bool, error)
 }
 
 // identity is where CrowdSec runs: host, or its container by full ID.
@@ -1112,6 +1114,24 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			res.Message = "pg_dump and pg_restore are not available to the agent on this host, so the PostgreSQL database cannot be restored here"
 			return res
 		}
+		if now, _ := crowdsecconf.PostgresTarget(files["config.yaml"]); in.DatabaseTarget == "" || now != in.DatabaseTarget {
+			res.Message = "config.yaml now points the Local API at another PostgreSQL database than the one this backup was taken from, so nothing was changed"
+			return res
+		}
+		if !in.AllowSuperuser {
+			super, serr := true, errors.New("psql is not available to the agent")
+			if e.pgSuper != nil {
+				super, serr = e.pgSuper(ctx, pg)
+			}
+			switch {
+			case serr != nil:
+				res.Message = "Could not check whether CrowdSec's database role is a PostgreSQL superuser (" + serr.Error() + "), so nothing was changed; confirm it in a new plan to restore anyway"
+				return res
+			case super:
+				res.Message = "CrowdSec's database role is a PostgreSQL superuser, so the dump could change anything in that server; nothing was changed. Confirm it in a new plan to restore anyway"
+				return res
+			}
+		}
 	case in.Database != nil:
 		if dbDir, dbName, err = databasePath(files["config.yaml"]); err != nil {
 			res.Message = err.Error()
@@ -1128,6 +1148,10 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 				return res
 			}
 			fr.Old, fr.Existed, fr.Meta = b, true, meta
+			if crowdsecconf.OwnNotification(ch.rel) && !bytes.HasPrefix(b, []byte(crowdsecconf.OwnHeader)) {
+				res.Message = ch.rel + " was not written by WeManageIt, so it is not overwritten or removed; nothing was changed"
+				return res
+			}
 		}
 		rec.Files = append(rec.Files, fr)
 	}
@@ -1216,7 +1240,13 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		if ch.remove {
 			err = e.files.remove(ch.dir, ch.name)
 		} else {
-			err = e.files.write(ch.dir, ch.name, ch.content, rec.Files[i].Meta)
+			meta := rec.Files[i].Meta
+			if class, _ := crowdsecconf.Class(ch.rel); class == crowdsecconf.ClassNotification {
+				// Notification files hold webhook secrets: always root's, 0600,
+				// whatever the file had before.
+				meta = csMeta{Perm: 0o600, UID: 0, GID: 0}
+			}
+			err = e.files.write(ch.dir, ch.name, ch.content, meta)
 		}
 		step("Write "+ch.rel, err == nil, errText(err))
 		if err != nil {

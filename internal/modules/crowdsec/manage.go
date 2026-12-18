@@ -2,6 +2,7 @@ package crowdsec
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -63,6 +64,12 @@ const schemaExternal = `
 ALTER TABLE crowdsec_backups ADD COLUMN external_repository text NOT NULL DEFAULT '', ADD COLUMN external_key text NOT NULL DEFAULT '',
  ADD COLUMN external_error text NOT NULL DEFAULT '';
 INSERT INTO module_migrations VALUES('crowdsec',3);`
+
+// schemaCopies records when a copy was last found in its repository, and
+// that it was not.
+const schemaCopies = `
+ALTER TABLE crowdsec_backups ADD COLUMN external_checked_at timestamptz, ADD COLUMN external_missing boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('crowdsec',4);`
 
 // Time limits of a plan's run: the backup kept first, then the agent's
 // apply (which puts everything back itself when it fails, with its own
@@ -345,6 +352,9 @@ type PlanInput struct {
 	// RemoveReturning removes again, right after a database restore, the
 	// bouncers and machines the restore brings back with their old keys.
 	RemoveReturning bool `json:"removeReturning"`
+	// AllowSuperuser confirms restoring a PostgreSQL dump even when
+	// CrowdSec's database role is a superuser.
+	AllowSuperuser bool `json:"allowSuperuser"`
 }
 
 // PlanItem is one hub item a plan touches; Dependency marks items cscli
@@ -393,6 +403,10 @@ type Plan struct {
 	RemoveReturning bool     `json:"removeReturning"`
 	// BackupID is the backup a restore plan puts back.
 	BackupID string `json:"backupId,omitempty"`
+	// DatabaseTarget is the PostgreSQL database a restore writes into
+	// (user@host:port/database), the one the backup was taken from.
+	DatabaseTarget string `json:"databaseTarget,omitempty"`
+	AllowSuperuser bool   `json:"allowSuperuser,omitempty"`
 	// Engine is where CrowdSec ran when the plan was made.
 	Engine     string    `json:"engine"`
 	State      string    `json:"state"`
@@ -425,6 +439,14 @@ type planBody struct {
 	// the plan runs, with the Shared Values it names, so no secret is ever
 	// part of a plan.
 	Notify *crowdsecconf.Template `json:"notify,omitempty"`
+	// NotifyValues binds the plan to the Shared Values it reviewed: a keyed
+	// hash of each value, by name. A value changed since makes the run
+	// refuse.
+	NotifyValues map[string]string `json:"notifyValues,omitempty"`
+	// DatabaseTarget and AllowSuperuser bind a PostgreSQL restore to the
+	// database it was reviewed for and to the superuser confirmation.
+	DatabaseTarget string `json:"databaseTarget,omitempty"`
+	AllowSuperuser bool   `json:"allowSuperuser,omitempty"`
 }
 
 // changeKind is the Change Calendar kind of a plan: plain hub upgrades
@@ -506,7 +528,11 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not record the plan")
 		return
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.plan.create", p.ID, "success", map[string]any{"server": env, "kind": in.Kind, "label": p.Label, "hash": p.Hash}))
+	details := map[string]any{"server": env, "kind": in.Kind, "label": p.Label, "hash": p.Hash}
+	if body.Notify != nil {
+		details["webhookSharedValue"], details["headerSharedValue"] = body.Notify.SecretValue, body.Notify.HeaderValue
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.plan.create", p.ID, "success", details))
 	w.Header().Set("Cache-Control", "no-store")
 	platform.JSON(w, 201, p)
 }
@@ -764,18 +790,10 @@ func (m *Module) notifyPlan(ctx context.Context, env, agent string, t crowdsecco
 	if err != nil {
 		return p, planBody{}, refuse(400, err.Error())
 	}
+	var bound map[string]string
 	if t.Kind != crowdsecconf.TemplateNotifyRemove {
-		for _, name := range []string{t.SecretValue, t.HeaderValue} {
-			if name == "" {
-				continue
-			}
-			var secret bool
-			if err := m.DB.QueryRow(ctx, `SELECT secret FROM stack_values WHERE name=$1`, name).Scan(&secret); err != nil {
-				return p, planBody{}, refuse(400, "There is no Shared Value "+name)
-			}
-			if !secret {
-				return p, planBody{}, refuse(400, "Shared Value "+name+" is a visible variable; a webhook address or header belongs in a secret")
-			}
+		if bound, err = m.notifyValues(ctx, env, t, nil); err != nil {
+			return p, planBody{}, refuse(400, err.Error())
 		}
 	}
 	cfg, err := m.readConfig(ctx, env, agent, nil)
@@ -811,11 +829,16 @@ func (m *Module) notifyPlan(ctx context.Context, env, agent string, t crowdsecco
 			change = "change"
 		}
 		p.Files = []PlanFile{{Path: rel, Change: change, Diff: fwrules.Diff(current, masked)}}
-		p.Effects = []string{"Adds the notification " + plugin + "; the webhook address comes from Shared Value " + t.SecretValue + " when the plan runs"}
+		p.Effects = []string{"Adds the notification " + plugin + ", sending alerts to the webhook address in Shared Value " + t.SecretValue}
+		p.Label = "Notification " + t.Name + ": address from Shared Value " + t.SecretValue
+		if t.HeaderValue != "" {
+			p.Effects = append(p.Effects, "Sends the Authorization header in Shared Value "+t.HeaderValue+" with every alert")
+			p.Label += ", Authorization header from Shared Value " + t.HeaderValue
+		}
+		p.Effects = append(p.Effects, "The values are the ones they hold now: if either changes before the plan runs, the run is refused")
 		p.Warnings = []string{"CrowdSec sends alerts through it once a profile in profiles.yaml names " + plugin + " under notifications"}
-		p.Label = "Notification " + t.Name
 		n := t
-		body.Notify = &n
+		body.Notify, body.NotifyValues = &n, bound
 	}
 	p.Reload, p.StateHash, p.Engine = "reload", cfg.StateHash, cfg.Engine
 	return p, body, nil
@@ -824,24 +847,77 @@ func (m *Module) notifyPlan(ctx context.Context, env, agent string, t crowdsecco
 // notifyFile renders a notification plan's file with its Shared Values,
 // in the Server's tenant. The content holds the secret: it goes only into
 // the agent's task.
-func (m *Module) notifyFile(ctx context.Context, env string, t crowdsecconf.Template) (agentprotocol.CrowdSecFileChange, error) {
-	names := []string{t.SecretValue}
-	if t.HeaderValue != "" {
-		names = append(names, t.HeaderValue)
-	}
-	vals, err := sharedvalues.Lookup(m.serverTenant(ctx, env), m.DB, m.Vault, names)
-	if err != nil {
+func (m *Module) notifyFile(ctx context.Context, env string, t crowdsecconf.Template, bound map[string]string) (agentprotocol.CrowdSecFileChange, error) {
+	var sec crowdsecconf.SecretValues
+	if _, err := m.notifyValues(ctx, env, t, func(name string, v string) {
+		if name == t.SecretValue {
+			sec.URL = v
+		}
+		if name == t.HeaderValue {
+			sec.Header = v
+		}
+	}, bound); err != nil {
 		return agentprotocol.CrowdSecFileChange{}, err
-	}
-	sec := crowdsecconf.SecretValues{URL: vals[t.SecretValue].Value}
-	if t.HeaderValue != "" {
-		sec.Header = vals[t.HeaderValue].Value
 	}
 	rel, content, err := crowdsecconf.RenderNotification(t, sec, false)
 	if err != nil {
 		return agentprotocol.CrowdSecFileChange{}, err
 	}
 	return agentprotocol.CrowdSecFileChange{Path: rel, Content: content}, nil
+}
+
+// notifyValuePurpose keys the hashes binding a plan to its Shared Values.
+const notifyValuePurpose = "wmi.crowdsec.notify-value.v1"
+
+// notifyValues checks the Shared Values a notification names, in the
+// Server's tenant: each must exist, be a secret and be one an
+// administrator allowed for CrowdSec notifications (the settings'
+// Notification Shared Values). It returns a keyed hash of each value; with
+// bound given, a value whose hash differs is refused, and use receives
+// each value.
+func (m *Module) notifyValues(ctx context.Context, env string, t crowdsecconf.Template, use func(name, value string), bound ...map[string]string) (map[string]string, error) {
+	s, err := m.Settings(ctx)
+	if err != nil {
+		return nil, errors.New("Could not read the CrowdSec settings")
+	}
+	allowed := map[string]bool{}
+	for _, n := range s.NotifyValues {
+		allowed[n] = true
+	}
+	names := []string{t.SecretValue}
+	if t.HeaderValue != "" {
+		names = append(names, t.HeaderValue)
+	}
+	for _, n := range names {
+		if !allowed[n] {
+			return nil, errors.New("Shared Value " + n + " is not allowed for CrowdSec notifications: an administrator turns it on under Notification Shared Values in the CrowdSec settings")
+		}
+	}
+	vals, err := sharedvalues.Lookup(m.serverTenant(ctx, env), m.DB, m.Vault, names)
+	if err != nil {
+		return nil, errors.New("The Shared Values could not be read: " + err.Error())
+	}
+	key := m.Vault.Derive(notifyValuePurpose)
+	out := map[string]string{}
+	for _, n := range names {
+		v, ok := vals[n]
+		if !ok {
+			return nil, errors.New("There is no Shared Value " + n)
+		}
+		if !v.Secret {
+			return nil, errors.New("Shared Value " + n + " is a visible variable; a webhook address or header belongs in a secret")
+		}
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(env + "\x00" + n + "\x00" + v.Value))
+		out[n] = hex.EncodeToString(mac.Sum(nil))
+		if len(bound) > 0 && bound[0] != nil && !hmac.Equal([]byte(bound[0][n]), []byte(out[n])) {
+			return nil, errors.New("Shared Value " + n + " changed since the plan was made; make a new plan")
+		}
+		if use != nil {
+			use(n, v.Value)
+		}
+	}
+	return out, nil
 }
 
 // applyPlan asks to apply a plan: a recent browser sign-in, the plan
@@ -1057,9 +1133,12 @@ func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, r
 		in.ForceItems = body.ForceItems
 	}
 	if body.Notify != nil {
-		f, err := m.notifyFile(ctx, env, *body.Notify)
+		if body.NotifyValues == nil {
+			return finish("failed", "This plan was made before notifications were bound to their Shared Values; make a new plan", nil)
+		}
+		f, err := m.notifyFile(ctx, env, *body.Notify, body.NotifyValues)
 		if err != nil {
-			return finish("failed", "The notification's Shared Values could not be read, so nothing was changed: "+err.Error(), nil)
+			return finish("failed", "The notification's Shared Values were refused, so nothing was changed: "+err.Error(), nil)
 		}
 		in.Files = []agentprotocol.CrowdSecFileChange{f}
 	}
@@ -1071,6 +1150,7 @@ func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, r
 		in.Files = restoreFiles(a, body.SkipSensitive)
 		if body.Database {
 			in.Database, in.DatabaseWAL = a.Database, a.DatabaseWAL
+			in.DatabaseTarget, in.AllowSuperuser = body.DatabaseTarget, body.AllowSuperuser
 		}
 	}
 	// Keep what is there now first: a change is never made without a way

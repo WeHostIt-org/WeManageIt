@@ -33,6 +33,13 @@ func TestRenderNotification(t *testing.T) {
 		{URL: "https://hooks.example.com/x\nformat: evil"},
 		{URL: "https://hooks.example.com/x", Header: "a\nb: c"},
 		{URL: "javascript:alert(1)"},
+		{URL: "https://169.254.169.254/latest/meta-data"},
+		{URL: "https://[fe80::1]/x"},
+		{URL: "https://[::ffff:169.254.169.254]/x"},
+		{URL: "https://[fd00:ec2::254]/x"},
+		{URL: "https://127.0.0.1/x"},
+		{URL: "https://metadata.google.internal/x"},
+		{URL: "https://localhost/x"},
 	} {
 		if _, _, err := RenderNotification(tpl, bad, false); err == nil {
 			t.Fatalf("%+v accepted", bad)

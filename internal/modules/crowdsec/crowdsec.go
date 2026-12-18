@@ -31,6 +31,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/s3"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Sources are written as source keys: env:<environment id> for a Server
@@ -214,6 +215,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='crowdsec' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaCopies); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -246,6 +255,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/backups", m.listBackups)
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/backups", m.createBackup)
 	mux.HandleFunc("GET /api/crowdsec/backup-repositories", m.backupRepositories)
+	mux.HandleFunc("GET /api/crowdsec/notify-values", m.notifySecrets)
 	mux.HandleFunc("GET /api/crowdsec", m.fleet)
 	mux.HandleFunc("GET /api/crowdsec/decisions", m.decisions)
 	mux.HandleFunc("GET /api/crowdsec/alerts", m.alertList)
@@ -314,6 +324,9 @@ type Settings struct {
 	// past Backup Keep (1–1000).
 	BackupRepository string `json:"backupRepository"`
 	ExternalKeep     int    `json:"externalKeep"`
+	// NotifyValues are the secret Shared Values notification templates
+	// may name (each turned on by an administrator); none by default.
+	NotifyValues []string `json:"notifyValues"`
 	// HoldDays is how long a hub item is held against upgrades (1–365);
 	// holding it again renews the hold. PlanHours is how long a plan may
 	// be applied (1–72), including waiting for an approval.
@@ -370,6 +383,9 @@ func (s *Settings) normalize() {
 	if s.BeforeChangeKeep == 0 {
 		s.BeforeChangeKeep = d.BeforeChangeKeep
 	}
+	if s.NotifyValues == nil {
+		s.NotifyValues = []string{}
+	}
 	if s.ExternalKeep == 0 {
 		s.ExternalKeep = d.ExternalKeep
 	}
@@ -405,6 +421,8 @@ func (s Settings) validate() error {
 		return errors.New("Alert after 1–50 failed backups in a row")
 	case s.BeforeChangeKeep < 1 || s.BeforeChangeKeep > 200:
 		return errors.New("Keep 1–200 backups taken before changes per Server")
+	case len(s.NotifyValues) > 100 || !validNames(s.NotifyValues):
+		return errors.New("Notification Shared Values are up to 100 Shared Value names")
 	case s.ExternalKeep < 1 || s.ExternalKeep > 1000:
 		return errors.New("Keep 1–1000 copies per Server in the Backup Repository")
 	case s.HoldDays < 1 || s.HoldDays > 365:
@@ -508,4 +526,35 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func validNames(names []string) bool {
+	for _, n := range names {
+		if !sharedvalues.ValidName(n) {
+			return false
+		}
+	}
+	return true
+}
+
+// notifySecrets lists the secret Shared Values an administrator may allow
+// for notifications: names only (administrators).
+func (m *Module) notifySecrets(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT name FROM stack_values WHERE secret ORDER BY name LIMIT 500`)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the Shared Values")
+		return
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			out = append(out, n)
+		}
+	}
+	platform.JSON(w, 200, out)
 }

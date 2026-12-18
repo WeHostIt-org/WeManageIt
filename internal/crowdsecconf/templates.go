@@ -3,6 +3,7 @@ package crowdsecconf
 import (
 	"bytes"
 	"errors"
+	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -137,7 +138,7 @@ func Render(t Template) (rel string, content []byte, err error) {
 		return "", nil, errors.New("Unknown template")
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# Written by WeManageIt. Change it from the Server's CrowdSec tab.\n")
+	buf.WriteString(OwnHeader)
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
@@ -221,7 +222,23 @@ func webhookURL(raw string) error {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return errors.New("The webhook address in the Shared Value must be an https URL without a user name or password in it")
 	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if ip.IsLinkLocalUnicast() || ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalMulticast() || metadataAddr(ip) {
+			return errors.New("The webhook address in the Shared Value points at a loopback, link-local or cloud metadata address")
+		}
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || host == "metadata" || strings.HasPrefix(host, "metadata.") || strings.HasSuffix(host, ".internal") {
+		return errors.New("The webhook address in the Shared Value names a local or cloud metadata host")
+	}
 	return nil
+}
+
+// metadataAddr reports the cloud metadata addresses outside link-local
+// ranges (AWS's IPv6 one, Alibaba's 100.100.100.200).
+func metadataAddr(ip netip.Addr) bool {
+	return ip == netip.MustParseAddr("fd00:ec2::254") || ip == netip.MustParseAddr("100.100.100.200")
 }
 
 // RenderNotification checks a notification template and renders its file
@@ -264,7 +281,7 @@ func RenderNotification(t Template, sec SecretValues, masked bool) (rel string, 
 		return "", nil, errors.New("Unknown template")
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# Written by WeManageIt. Change it from the Server's CrowdSec tab.\n")
+	buf.WriteString(OwnHeader)
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
@@ -273,3 +290,7 @@ func RenderNotification(t Template, sec SecretValues, masked bool) (rel string, 
 	_ = enc.Close()
 	return rel, buf.Bytes(), nil
 }
+
+// OwnHeader starts every file WeManageIt writes from a template; a file
+// named like one of its own without it is not WeManageIt's.
+const OwnHeader = "# Written by WeManageIt. Change it from the Server's CrowdSec tab.\n"

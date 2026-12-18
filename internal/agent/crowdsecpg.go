@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
 	"os/exec"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,6 +31,9 @@ var pgDumpHeader = []byte("PGDMP")
 // pgConn is how CrowdSec reaches its PostgreSQL database.
 type pgConn struct {
 	Host, Port, User, Password, DB, SSLMode string
+	// SSLCert, SSLKey and SSLRootCert are CrowdSec's own TLS file
+	// settings; root's own client certificates are never used.
+	SSLCert, SSLKey, SSLRootCert string
 }
 
 var (
@@ -53,6 +56,9 @@ func postgresConfig(config []byte) (c pgConn, ok bool, err error) {
 			Host     string `yaml:"host"`
 			Port     any    `yaml:"port"`
 			SSLMode  string `yaml:"sslmode"`
+			SSLCert  string `yaml:"sslcert"`
+			SSLKey   string `yaml:"sslkey"`
+			SSLRoot  string `yaml:"sslrootcert"`
 		} `yaml:"db_config"`
 	}
 	if yaml.Unmarshal(config, &doc) != nil {
@@ -64,7 +70,12 @@ func postgresConfig(config []byte) (c pgConn, ok bool, err error) {
 		return c, false, nil
 	}
 	d := doc.DB
-	c = pgConn{Host: d.Host, User: d.User, Password: d.Password, DB: d.DBName, SSLMode: d.SSLMode, Port: "5432"}
+	c = pgConn{Host: d.Host, User: d.User, Password: d.Password, DB: d.DBName, SSLMode: d.SSLMode, Port: "5432", SSLCert: d.SSLCert, SSLKey: d.SSLKey, SSLRootCert: d.SSLRoot}
+	for _, f := range []string{c.SSLCert, c.SSLKey, c.SSLRootCert} {
+		if f != "" && (!pgSocket.MatchString(f) || strings.Contains(f, "..")) {
+			return c, true, errors.New("A PostgreSQL TLS file in config.yaml is not a plain absolute path")
+		}
+	}
 	switch p := d.Port.(type) {
 	case nil:
 	case int:
@@ -108,16 +119,24 @@ func (c pgConn) args() []string {
 	return []string{"--host=" + c.Host, "--port=" + c.Port, "--username=" + c.User, "--dbname=" + c.DB, "--no-password"}
 }
 
-// pgTime bounds one pg_dump or pg_restore.
-const pgTime = 5 * time.Minute
+// pgTime bounds one pg_dump or pg_restore; pgReplaceTime a whole
+// PostgreSQL restore (stop, keep the current database, restore, start).
+const (
+	pgTime        = 5 * time.Minute
+	pgReplaceTime = 3*pgTime + 2*time.Minute
+)
+
+// pgNoFile is where libpq looks for files root may have (~/.pgpass,
+// ~/.postgresql client certificates, a service file) instead: nowhere.
+const pgNoFile = "/nonexistent/wemanageit-no-file"
 
 // hostPG gives a host engine its pg_dump and pg_restore when the host has
 // them.
 func (c *Client) hostPG(e *csEngine, root string) {
-	if hostBinary(root, "pg_dump") {
+	if bin, ok := hostBinaryPath(root, "pg_dump"); ok {
 		e.pgDump = func(ctx context.Context, conn pgConn) ([]byte, error) {
 			args := append([]string{"--format=custom", "--no-owner", "--no-privileges"}, conn.args()...)
-			out, err := c.runPG(ctx, root, "pg_dump", conn, args, nil)
+			out, err := c.runPG(ctx, root, bin, conn, args, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -127,18 +146,36 @@ func (c *Client) hostPG(e *csEngine, root string) {
 			return out, nil
 		}
 	}
-	if hostBinary(root, "pg_restore") {
+	if bin, ok := hostBinaryPath(root, "pg_restore"); ok {
 		e.pgRestore = func(ctx context.Context, conn pgConn, dump []byte) error {
 			args := append([]string{"--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction", "--exit-on-error"}, conn.args()...)
-			_, err := c.runPG(ctx, root, "pg_restore", conn, args, dump)
+			_, err := c.runPG(ctx, root, bin, conn, args, dump)
 			return err
+		}
+	}
+	if bin, ok := hostBinaryPath(root, "psql"); ok {
+		e.pgSuper = func(ctx context.Context, conn pgConn) (bool, error) {
+			args := append([]string{"--no-psqlrc", "--tuples-only", "--no-align", "--command=SELECT rolsuper FROM pg_roles WHERE rolname = current_user"}, conn.args()...)
+			out, err := c.runPG(ctx, root, bin, conn, args, nil)
+			if err != nil {
+				return false, err
+			}
+			switch strings.TrimSpace(string(out)) {
+			case "f":
+				return false, nil
+			case "t":
+				return true, nil
+			}
+			return false, errors.New("psql gave no answer")
 		}
 	}
 }
 
-// runPG runs pg_dump or pg_restore on the host: never through a shell, the
-// password in PGPASSWORD, standard output bounded by csDatabaseMax, and
-// errors one line with the password taken out.
+// runPG runs pg_dump, pg_restore or psql on the host by its absolute path:
+// never through a shell, the password in PGPASSWORD, no HOME (root's
+// ~/.pgpass, client certificates and service files are not used; only
+// CrowdSec's own TLS file settings), standard output bounded by
+// csDatabaseMax, and errors one line with the password taken out.
 func (c *Client) runPG(ctx context.Context, root, binary string, conn pgConn, args []string, stdin []byte) ([]byte, error) {
 	argv := append([]string{binary}, args...)
 	if root != "/" {
@@ -156,9 +193,7 @@ func (c *Client) runPG(ctx context.Context, root, binary string, conn pgConn, ar
 	if conn.SSLMode != "" {
 		env = append(env, "PGSSLMODE="+conn.SSLMode)
 	}
-	if home := os.Getenv("HOME"); home != "" {
-		env = append(env, "HOME="+home)
-	}
+	env = append(env, pgEnv(conn)...)
 	cmd.Env = env
 	out := &capped{max: csDatabaseMax + 1}
 	errOut := &capped{max: 4 << 10}
@@ -182,9 +217,24 @@ func (c *Client) runPG(ctx context.Context, root, binary string, conn pgConn, ar
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, errors.New(binary + " failed: " + csText(msg, 300))
+		return nil, errors.New(path.Base(binary) + " failed: " + csText(msg, 300))
 	}
 	return out.buf.Bytes(), nil
+}
+
+// pgEnv points libpq at CrowdSec's own TLS files and away from root's.
+func pgEnv(conn pgConn) []string {
+	pick := func(v string) string {
+		if v == "" {
+			return pgNoFile
+		}
+		return v
+	}
+	env := []string{"PGPASSFILE=" + pgNoFile, "PGSERVICEFILE=" + pgNoFile, "PGSYSCONFDIR=" + pgNoFile, "PGSSLCERT=" + pick(conn.SSLCert), "PGSSLKEY=" + pick(conn.SSLKey)}
+	if conn.SSLRootCert != "" {
+		env = append(env, "PGSSLROOTCERT="+conn.SSLRootCert)
+	}
+	return env
 }
 
 // dumpPostgres backs the Local API's PostgreSQL database up.
@@ -204,6 +254,10 @@ func (e *csEngine) dumpPostgres(ctx context.Context, conn pgConn) ([]byte, strin
 // database as it is now is dumped into the journal, the dump restored in
 // one transaction and CrowdSec started again.
 func (e *csEngine) replacePostgres(ctx context.Context, rec *csRecord, conn pgConn, dump []byte, save func()) error {
+	// Its own budget, longer than the other steps': a dump and a restore,
+	// each up to pgTime, between stopping and starting CrowdSec.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pgReplaceTime)
+	defer cancel()
 	rec.DB.Stopped = true
 	save()
 	err := e.stop(ctx)

@@ -143,10 +143,15 @@ Source** removes one. Other acquisition files are never touched. Each is a plan 
 
 **Add Notification** writes a notification WeManageIt owns, `notifications/wmi-<name>.yaml`: an **HTTP Webhook** (a JSON
 `POST` of the alerts) or a **Slack Webhook**. The webhook address, and for HTTP an optional Authorization header, come
-from secret [Shared Values](SHARED-CONFIGURATION.md) you name; a visible variable is refused. The plan shows the file with
-those values masked, and they are read only when the plan runs, straight into the file on the Server (readable by
-root only): they are never part of the plan, its request, the audit trail or a job log. The address must be an
-`https` URL with no user name or password in it. CrowdSec sends alerts through the notification once a profile in
+from secret [Shared Values](SHARED-CONFIGURATION.md) you name. Only the secrets an administrator turned on under
+**Notification Shared Values** in the CrowdSec settings (**May Be Used By CrowdSec Notifications**) can be named; a
+visible variable or any other secret is refused. The plan, its approval and the audit trail name each Shared Value with
+its role (webhook address, Authorization header), and the plan shows the file with those values masked. The values are
+the ones they held when the plan was made: if one changes, or stops being a secret, before the plan runs, the run is
+refused and nothing is written. They are read only when the plan runs, straight into the file on the Server, always
+root's and readable by root only, whatever the file had before: they are never part of the plan, its request, the audit
+trail or a job log. A `wmi-` file WeManageIt did not write is neither overwritten nor removed. The address must be an
+`https` URL with no user name or password in it, and not a loopback, link-local or cloud metadata address. CrowdSec sends alerts through the notification once a profile in
 `profiles.yaml` names `wmi-<name>` under `notifications`; WeManageIt does not change profiles. **Remove Notification**
 removes one of WeManageIt's notifications; take it out of `profiles.yaml` first, or CrowdSec's configuration test
 fails and nothing changes. Editing other files by hand is not part of WeManageIt.
@@ -210,7 +215,12 @@ while the database is replaced (its old `-wal` and `-shm` files removed with it)
 the backup are lost. A PostgreSQL dump is restored with `pg_restore` in one transaction, with CrowdSec stopped, after
 a dump of the database as it is now is kept in the change's journal; when the restore fails, or CrowdSec does not come
 back, that dump is put back. It needs `pg_dump` and `pg_restore` on the host, and is refused on a Local API that keeps
-its data in SQLite (and the reverse). Bouncers and machines removed since the backup would come back with their old keys: the plan
+its data in SQLite (and the reverse). The plan names the PostgreSQL database it writes into (user, host, port and
+database from the backup's `config.yaml`, never the password), and the restore is refused when `config.yaml` points
+elsewhere when it runs. It is also refused when CrowdSec's database role is a PostgreSQL superuser, or when `psql` is
+not there to check: **Restore Even If the Database Role Is a Superuser** makes a new plan that says so. The programs are
+run by their full path on the host, with no home directory: root's `~/.pgpass` and client certificates are not used,
+only the TLS files CrowdSec's `config.yaml` names (`sslcert`, `sslkey`, `sslrootcert`). Bouncers and machines removed since the backup would come back with their old keys: the plan
 names them, and **Remove Them Again** makes the plan remove them right after the restore. Decisions and allowlists in
 the backup are kept for reference and not restored one by one.
 
@@ -223,7 +233,10 @@ prefix. The copy is the backup as WeManageIt keeps it, still sealed: the bucket 
 opens it only for the Server, tenant and CrowdSec it came from. Each backup shows whether it was copied, or why not; a
 failed copy leaves the backup in WeManageIt as it is. Backups past **Keep Backups per Server** that have a copy keep
 only the copy, up to **Copies Kept per Server Past Keep Backups** (90 by default), and **Restore** reads it back from
-the repository. WeManageIt does not delete objects from the bucket: set the repository's own lifecycle rules for that.
+the repository. The local backup goes only after its copy was read back and matches it exactly. Once a day each copy is
+looked for in the repository; a copy that is gone is marked **missing** and opens the **CrowdSec backup failed** alert.
+WeManageIt does not delete objects from the bucket: set the repository's own lifecycle rules for that, and keep objects
+longer than the copies are kept here, or restores of older backups fail.
 Backups taken before changes are not copied.
 
 ### Registrations
@@ -262,7 +275,7 @@ Delivered through your [Alerters](ALERTS.md)' rules, each open until it clears:
 | **CrowdSec hub updates available** | Info | The hub is up to date |
 | **CrowdSec stopped answering** | Warning | CrowdSec answers again |
 | **CrowdSec held items have updates** | Info | No held item has an update |
-| **CrowdSec backup failed**: scheduled backups failed several times in a row, or the agent is too old | Warning | A backup succeeds |
+| **CrowdSec backup failed**: scheduled backups failed several times in a row, the agent is too old, or a copy is missing from its Backup Repository | Warning | A backup succeeds |
 
 ## Privacy
 
@@ -282,7 +295,8 @@ applied (4 hours, 1 to 72), how long a hold lasts (30 days, 1 to 365), whether t
 (20, 1 to 200), after how many failed backups in a row to alert (3, 1 to 50), and whether backups include the Local API
 database and the decisions, allowlists and registration names (both on). **Copy Backups To** picks an S3 Backup
 Repository for copies of backups (none by default), and **Copies Kept per Server Past Keep Backups** how many backups
-keep only their copy (90, 1 to 1000).
+keep only their copy (90, 1 to 1000). **Notification Shared Values** lists the secret Shared Values; turn on **May Be
+Used By CrowdSec Notifications** for those notification templates may name (none by default).
 
 ## Observe and inventory
 

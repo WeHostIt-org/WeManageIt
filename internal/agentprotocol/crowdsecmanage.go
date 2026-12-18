@@ -177,6 +177,13 @@ type CrowdSecApply struct {
 	// backup had one) and CrowdSec started.
 	Database    []byte `json:"database,omitempty"`
 	DatabaseWAL []byte `json:"databaseWal,omitempty"`
+	// DatabaseTarget is, for a PostgreSQL dump, the database the backup was
+	// taken from (crowdsecconf.PostgresTarget of its config.yaml): the
+	// restore is refused when config.yaml now points elsewhere.
+	// AllowSuperuser is the reviewed confirmation that CrowdSec's
+	// database role is a superuser (or could not be checked).
+	DatabaseTarget string `json:"databaseTarget,omitempty"`
+	AllowSuperuser bool   `json:"allowSuperuser,omitempty"`
 	// DeleteBouncers and DeleteMachines are removed right after a database
 	// restore: registrations removed since the backup, which the restore
 	// would bring back with their old keys. A failure puts the database

@@ -1345,9 +1345,13 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     [error, setError] = useState(""),
     [repos, setRepos] = useState<
       { id: string; name: string; bucket: string }[]
-    >([]);
+    >([]),
+    [secrets, setSecrets] = useState<string[]>([]);
   useEffect(() => {
     api<Settings>("/crowdsec/settings").then(setS, (e) => setError(message(e)));
+    api<string[]>("/crowdsec/notify-values").then(setSecrets, () =>
+      setSecrets([]),
+    );
     api<{ id: string; name: string; bucket: string }[]>(
       "/crowdsec/backup-repositories",
     ).then(setRepos, () => setRepos([]));
@@ -1558,6 +1562,34 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               1000,
             )}
           </div>
+          <fieldset className="check-list">
+            <legend>Notification Shared Values</legend>
+            <p className="muted">
+              Secret Shared Values a notification template may use as its
+              webhook address or Authorization header. Turn on only the ones
+              meant for CrowdSec alerts.
+            </p>
+            {secrets.length === 0 && (
+              <p className="muted">There are no secret Shared Values yet.</p>
+            )}
+            {secrets.map((n) => (
+              <label key={n} className="check">
+                <input
+                  type="checkbox"
+                  checked={s.notifyValues.includes(n)}
+                  onChange={(e) =>
+                    setS({
+                      ...s,
+                      notifyValues: e.target.checked
+                        ? [...s.notifyValues, n]
+                        : s.notifyValues.filter((x) => x !== n),
+                    })
+                  }
+                />
+                {n}: May Be Used By CrowdSec Notifications
+              </label>
+            ))}
+          </fieldset>
           <div className="form-actions">
             <button onClick={onClose}>Cancel</button>
             <button

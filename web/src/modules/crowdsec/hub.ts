@@ -118,6 +118,10 @@ export type Plan = {
   returning: string[];
   removeReturning: boolean;
   backupId?: string;
+  /** databaseTarget is the PostgreSQL database a restore writes into;
+   * allowSuperuser that it runs even when CrowdSec's role is a superuser. */
+  databaseTarget?: string;
+  allowSuperuser?: boolean;
   engine: string;
   state: string;
   expiresAt: string;
@@ -146,19 +150,21 @@ export type Backup = {
   createdBy: string;
   createdAt: string;
   /** external is the copy in a Backup Repository. */
-  external?: "copied" | "only" | "failed";
+  external?: "copied" | "only" | "failed" | "missing";
   externalError?: string;
 };
 
 /** externalText says where a backup's copy is. */
 export function externalText(b: Backup): string {
-  return b.external === "only"
-    ? "Kept only in the Backup Repository"
-    : b.external === "copied"
-      ? "Copied to the Backup Repository"
-      : b.external === "failed"
-        ? "Not copied to the Backup Repository"
-        : "";
+  return b.external === "missing"
+    ? "Its copy is missing from the Backup Repository"
+    : b.external === "only"
+      ? "Kept only in the Backup Repository"
+      : b.external === "copied"
+        ? "Copied to the Backup Repository"
+        : b.external === "failed"
+          ? "Not copied to the Backup Repository"
+          : "";
 }
 
 /** notificationName is the name of a WeManageIt notification file, or "". */
