@@ -321,7 +321,7 @@ A run's record is append-only: each event has a number and a keyed hash of its c
 A **Cutover** step switches production traffic to the recovery site: it changes DNS records or routes at a provider. Core
 names no provider. A plugin that contributes cutover handlers (plugin API 12, see [PLUGINS.md](PLUGINS.md#dns-and-route-cutover-api-12))
 offers its configured connections as **DNS or Route Providers**; without such a plugin the step types say so and runs
-refuse them.
+refuse them. WeRecoverIt has no plugins, so it offers neither Cutover nor Maintenance steps.
 
 In the plan editor, an administrator chooses the provider and **Choose Records** from what it has now, and gives each
 record its new value (it may use `{{vars.name}}`) and, optionally, a TTL of 30 to 86400 seconds (0 keeps the record's

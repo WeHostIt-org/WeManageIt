@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +209,15 @@ func TestEditions(t *testing.T) {
 		_ = json.Unmarshal(body, &doc)
 		if _, ok := doc.Paths["/api/flows"]; ok != e.Has("flows") {
 			t.Errorf("%s: contract lists flows: %v", id, ok)
+		}
+		// Cutover and maintenance steps need plugins (docs/RECOVERY.md#cutover).
+		if e.Has("recovery") {
+			status, body = call("GET", "/api/recovery/catalog", nil)
+			var cat struct{ StepTypes []string }
+			_ = json.Unmarshal(body, &cat)
+			if status != 200 || slices.Contains(cat.StepTypes, "cutover") != e.Has("plugins") || slices.Contains(cat.StepTypes, "maintenance") != e.Has("plugins") {
+				t.Errorf("%s: recovery step types %d %v", id, status, cat.StepTypes)
+			}
 		}
 
 		// Active-Core work: only the edition's modules, and in the full
