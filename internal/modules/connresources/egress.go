@@ -132,6 +132,9 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 	if slices.Contains(SigningCredentialTypes, s.Type) {
 		return nil, m.refuse(ctx, use, u, host, fmt.Errorf("Credential %s is a signing key for the JWT and TOTP nodes; Core never sends it in a request", s.Name))
 	}
+	if s.Type == RunnerCredentialType {
+		return nil, m.refuse(ctx, use, u, host, fmt.Errorf("Credential %s holds variables for infrastructure plans; Core never sends it in a request", s.Name))
+	}
 	if credentials.IsAIType(s.Type) && use.Purpose != credentials.PurposeAIModel {
 		return nil, m.refuse(ctx, use, u, host, credentials.AIRefusal(s.Name))
 	}

@@ -60,7 +60,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,
+	schemas := r.URL.Query().Get("schemas") == "1"
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,a.schema,
  j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at
 FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true
 WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
@@ -76,13 +77,17 @@ WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("work
 		var cancel *bool
 		var created *time.Time
 		var run Run
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
+		var schema json.RawMessage
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &schema, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
 			platform.Error(w, 500, "Could not read Actions")
 			return
 		}
 		if id != nil {
 			run.ID, run.State, run.Actor, run.CancelRequested, run.CreatedAt = *id, *state, *actor, *cancel, *created
 			s.LastRun = &run
+		}
+		if schemas {
+			s.InputSchema = schema
 		}
 		out = append(out, s)
 	}
@@ -433,8 +438,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 // run snapshots the current script so later edits never change an accepted run.
-// runSource is where a run was started from: a dashboard panel.
-var runSource = regexp.MustCompile(`^dashboard:[A-Za-z0-9_-]{1,64}/panel:[A-Za-z0-9_.-]{1,64}$`)
+// runSource is where a run was started from: a dashboard panel, or a live
+// block on a Docs page (docs:<page ID>).
+var runSource = regexp.MustCompile(`^(dashboard:[A-Za-z0-9_-]{1,64}/panel:[A-Za-z0-9_.-]{1,64}|docs:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -455,16 +461,21 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Source != "" {
 		if !runSource.MatchString(in.Source) {
-			platform.Error(w, 400, "source is dashboard:<id>/panel:<id>")
+			platform.Error(w, 400, "source is dashboard:<id>/panel:<id> or docs:<page id>")
 			return
 		}
-		// A dashboard panel's Action button: record which panel asked.
-		platform.Audit(m.DB, r, "action.run.panel", a.ID+" "+in.Source, "requested")
+		// A dashboard panel's Action button or a Docs page's live block:
+		// record which asked.
+		what := "action.run.panel"
+		if strings.HasPrefix(in.Source, "docs:") {
+			what = "action.run.page"
+		}
+		platform.Audit(m.DB, r, what, a.ID+" "+in.Source, "requested")
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
 	if err == nil && onHosts(a.Runtime, a.Settings) {
 		// Only the deployed version runs on hosts, as a host run.
-		p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+		p.UserID, p.Version, p.Caps = platform.CurrentUser(r).ID, a.Version, platform.RunCapsFrom(r.Context())
 		m.startHost(w, r, a.WorkspaceID, p, "manual")
 		return
 	}
@@ -476,7 +487,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+	p.UserID, p.Version, p.Caps = platform.CurrentUser(r).ID, a.Version, platform.RunCapsFrom(r.Context())
 	m.startOrQueue(w, r, a.WorkspaceID, p, "Action: "+a.Name)
 }
 

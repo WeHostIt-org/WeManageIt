@@ -28,6 +28,8 @@ import {
   when,
 } from "./shared";
 import { TabStrip, tabKeys } from "../../components/workspace";
+import { serves, useEdition } from "../../lib/edition";
+import { AssetDocs } from "../docs/Live";
 
 type Tab =
   | "overview"
@@ -174,6 +176,7 @@ function Overview({
 }) {
   const [splitting, setSplitting] = useState(false),
     [error, setError] = useState("");
+  const edition = useEdition();
   async function split(facet: string) {
     if (
       !(await confirmAction({
@@ -234,6 +237,7 @@ function Overview({
         )}
       </section>
       {asset.description && <p>{asset.description}</p>}
+      {serves(edition, "docs") && <AssetDocs assetId={asset.id} />}
       {asset.links.length > 0 && (
         <p>
           {asset.links.map((l) => (

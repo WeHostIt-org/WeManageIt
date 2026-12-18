@@ -23,6 +23,8 @@ Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registrie
 
 A **standard** agent (the default, Portainer's "Edge Standard") holds a long poll to Core, so operations reach it at once.
 
+A busy or briefly unreachable Core does not lose an operation. If a current agent never received an operation, Core offers it again within seconds; the agent starts an operation only once Core has confirmed it, so an operation is not run twice. An agent older than this cannot safely be offered an operation again: if it does not confirm one within 150 seconds, the operation fails and says its outcome is unknown, and upgrading the agent avoids this. If the agent stops reporting on an operation for 150 seconds (it was restarted, or lost its connection to Core), the operation fails with a message that says its outcome is unknown: it may have run partly or fully, so check the server before running it again. Until the agent reports on it, or for 150 seconds, the same operation on that server waits instead of starting alongside it. Terminals open again on their own; they have no lease.
+
 An **asynchronous** agent (`-async -checkin 30s…24h`, Portainer's "Edge Async") connects only to check in. Each check-in uploads a snapshot:
 
 - Docker `version`, `info`, containers and images, plus a host usage sample;

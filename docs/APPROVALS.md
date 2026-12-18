@@ -46,6 +46,12 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 
 A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to workspace groups and to Administrators or Operators, and whoever asked for it never answers it. Approving lets the run go on; rejecting fails the step, which can be retried.
 
+## AI clients
+
+An [AI client](MCP.md#propose-and-act-tools)'s propose and act tools wait here as one Approval each (kind `ai`), naming the client (a self-registered client's name reads "name chosen by the client"), the person it acts for, its tier and every argument it runs with, in full, in a scrollable box, with invisible and bidirectional characters shown as `[U+202E]` and the like. A request too large to show in full (over 32,000 bytes) is never opened. It needs a recent sign-in. Only that person and administrators see it (in lists, counts and by its address) and may answer it; other members of its workspace do not, and an AI key or OAuth token never can. It raises no Approval Approved or Rejected event. It waits 24 hours. Approving runs it as the person, after checking that what the approver was shown is exactly what was recorded (by digest), that a run is still of the same Action or Flow version in the same workspace, and again that the kill switch is off, the AI permission rules and the client's tier and scopes still allow it, the person still holds the rights to connect AI clients and the key or approval is still live.
+
+The built-in [AI assistant](AI-ASSISTANT.md) asks the same way, as the client "WeManageIt assistant". The assistant cannot answer an Approval. A reply that is stopped or fails, and a conversation that is cleared, cancel the Approvals it opened that still wait; approving one whose conversation was cleared fails without running.
+
 ## Scripts on Server hosts
 
 Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-approval) waits here as one Approval (kind `hostscript`) naming the script, its version or draft, its SHA-256 (and the SHA-256 of what each host runs, when inputs add a `set --` line), its inputs by name and value (values cut at 200 characters, about 3,000 characters in all), the user it runs as and every Server it will run on. It needs sign-in and a recent sign-in to approve. The script's **Approvers** groups answer it, or else the workspace's administrators; whoever started the run never answers it unless the script allows it. It waits 24 hours, then the run fails. Approving starts the run as whoever started it, after checking that the deployed version, the inputs stored with the run (all of them, by hash, whatever the description shows), the Servers able to run it and their permissions are what was approved; if any changed, the run fails without running anywhere. Rejecting ends the run as **Rejected**.
@@ -53,6 +59,10 @@ Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-appro
 ## Change requests
 
 When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, numbered `CHG-<n>`, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+
+## Recovery runs
+
+Where the [Recovery settings](RECOVERY.md#settings) ask for one, starting a recovery run waits here (kind `recovery-run`), and so does each approval step of a running plan (kind `recovery-step`). Their titles and descriptions name nothing from the plan, since whoever lists Approvals may not see it: the approver opens the run, which shows its details once Recovery checked they may see it. Both need a recent sign-in, go to the Recovery **Approver Groups** (or any approver), and are answered only by an administrator or a holder of `recovery.approve` who may see the whole plan, never by whoever started the run. Rejecting a start, or letting it expire, ends the run as **Not Approved**; a step whose Approval is rejected, cancelled or expired fails, and retrying it asks for a new Approval. A break-glass start skips the start Approval and is recorded.
 
 ## Teleport access requests
 

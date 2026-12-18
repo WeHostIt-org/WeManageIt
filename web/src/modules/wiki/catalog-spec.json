@@ -209,9 +209,21 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "IAC.md",
+          "label": "Infrastructure as code",
+          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC runners"]
+        },
+        {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
-          "pages": ["Remote connections"]
+          "pages": [
+            "Remote connections",
+            "Remote sessions",
+            "Session recordings",
+            "Access requests",
+            "Access policies",
+            "Access reviews"
+          ]
         },
         {
           "file": "HOSTS.md",
@@ -319,6 +331,11 @@
           "file": "RUNBOOKS.md",
           "label": "Runbooks",
           "pages": ["Runbooks"]
+        },
+        {
+          "file": "MIGRATING-FROM-WIKIJS.md",
+          "label": "Migrating from Wiki.js",
+          "pages": ["Spaces"]
         },
         {
           "file": "SCHEDULES.md",
@@ -456,7 +473,13 @@
         {
           "file": "RECOVERY.md",
           "label": "Recovery orchestration",
-          "pages": ["Recovery", "Recovery objectives", "Recovery plans"]
+          "pages": [
+            "Recovery",
+            "Recovery objectives",
+            "Recovery plans",
+            "Recovery runs",
+            "Recovery drills"
+          ]
         },
         {
           "file": "PBS.md",
@@ -739,7 +762,7 @@
         {
           "file": "DOCS-WORKSPACE.md",
           "label": "Docs workspace",
-          "pages": ["Spaces", "Docs trash", "Docs settings"]
+          "pages": ["Spaces", "Docs search", "Docs trash", "Docs settings"]
         }
       ]
     },
@@ -757,6 +780,11 @@
             "AI permissions",
             "AI usage"
           ]
+        },
+        {
+          "file": "AI-ASSISTANT.md",
+          "label": "AI assistant",
+          "pages": ["AI assistant"]
         }
       ]
     },
@@ -790,7 +818,8 @@
         },
         {
           "file": "MCP.md",
-          "label": "MCP for AI tools"
+          "label": "MCP for AI tools",
+          "pages": ["Connect a client", "AI tools and access"]
         }
       ]
     }

@@ -41,18 +41,33 @@ type Connection struct {
 	CredentialName string   `json:"credentialName,omitempty"`
 	Tags           []string `json:"tags"`
 	Description    string   `json:"description,omitempty"`
-	Favourite      bool     `json:"favourite"`
+	// Recording is required when the connection must be recorded whatever
+	// the recording settings say; empty follows the settings.
+	Recording string `json:"recording,omitempty"`
+	Favourite bool   `json:"favourite"`
 	// Launchable says this version can launch the protocol; Reason says
 	// why not.
 	// Jump says whether the server's agent allows jumps to hosts behind
 	// it: allowed, off, or unknown for agents that do not report their
 	// options (older than jumps).
-	Jump       string     `json:"jump,omitempty"`
-	Launchable bool       `json:"launchable"`
-	Reason     string     `json:"reason,omitempty"`
-	CreatedBy  string     `json:"createdBy,omitempty"`
-	CreatedAt  *time.Time `json:"createdAt,omitempty"`
-	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	Jump       string `json:"jump,omitempty"`
+	Launchable bool   `json:"launchable"`
+	Reason     string `json:"reason,omitempty"`
+	// Access is open (the person may open it now), request (a policy asks
+	// for an approved access request first) or closed (AccessNote says
+	// why: outside its hours, or a protocol a policy does not allow).
+	Access     string `json:"access,omitempty"`
+	AccessNote string `json:"accessNote,omitempty"`
+	// CanRequest and CanBreakGlass: a policy lets the person ask for it,
+	// or use break-glass on it. GrantUntil is when the access request that
+	// lets them in ends.
+	CanRequest       bool       `json:"canRequest,omitempty"`
+	CanBreakGlass    bool       `json:"canBreakGlass,omitempty"`
+	GrantUntil       *time.Time `json:"grantUntil,omitempty"`
+	BreakGlassActive bool       `json:"breakGlassActive,omitempty"`
+	CreatedBy        string     `json:"createdBy,omitempty"`
+	CreatedAt        *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt        *time.Time `json:"updatedAt,omitempty"`
 }
 
 // Folder is a catalogue folder. The Servers folder is automatic.
@@ -85,6 +100,8 @@ type ConnectionInput struct {
 	Credential    string   `json:"credential"`
 	Tags          []string `json:"tags"`
 	Description   string   `json:"description"`
+	// Recording is required, or empty to follow the recording settings.
+	Recording string `json:"recording"`
 }
 
 // FolderInput saves a folder.
@@ -214,6 +231,10 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 	if in.Port < 1 || in.Port > 65535 {
 		return errors.New("Use a port from 1 to 65535")
 	}
+	in.Recording = strings.TrimSpace(in.Recording)
+	if in.Recording != "" && in.Recording != "required" {
+		return errors.New("Choose whether the connection must be recorded")
+	}
 	tags, err := cleanTags(in.Tags)
 	if err != nil {
 		return err
@@ -292,13 +313,21 @@ const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
+	s, err := m.agentServerErr(ctx, id)
+	return s, err == nil
+}
+
+// agentServerErr is agentServer with its error: pgx.ErrNoRows for a server
+// that is not there or not agent-managed, another error when the lookup
+// failed.
+func (m *Module) agentServerErr(ctx context.Context, id string) (server, error) {
 	var s server
 	if id == "" {
-		return s, false
+		return s, pgx.ErrNoRows
 	}
 	err := m.DB.QueryRow(ctx, `SELECT `+serverColumns+` FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
 		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump)
-	return s, err == nil
+	return s, err
 }
 
 // agentServers are the tenant's agent-managed servers by ID.
@@ -349,7 +378,7 @@ func ancestors(folders map[string]Folder, id string) []string {
 }
 
 const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
- COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.created_by,c.created_at,c.updated_at`
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at`
 
 // columns are connectionColumns, with the Credential's name looked up in
 // the connection's own tenant.
@@ -365,7 +394,7 @@ func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var created, updated time.Time
 	err := row.Scan(&c.ID, &c.Name, &c.FolderID, &c.Protocol, &c.EnvironmentID, &c.Host, &c.Port, &c.Login, &c.Workspace, &c.Credential,
-		&c.CredentialName, &c.Tags, &c.Description, &c.CreatedBy, &created, &updated)
+		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated)
 	c.Source, c.CreatedAt, c.UpdatedAt = "saved", &created, &updated
 	return c, err
 }

@@ -152,6 +152,28 @@ Terminals (Ctrl+] detaches and leaves the session running):
   connect <connection> [--name NAME] [--new]
                               Launch a Remote Access connection (docs/REMOTE-ACCESS.md)
   connections [--json]        Remote Access connections you may launch
+  sessions [--live] [--json]  Remote Access sessions, live and ended
+  recordings [query] [--json] Session recordings you may watch
+  recordings verify <recording> [--json]
+                              Check a recording's hash chain against the audit trail
+  recordings export <recording> [-o FILE]
+                              Save a recording as asciicast v2 (audited)
+  access requests [--all] [--json]
+                              Your access requests and break-glass uses
+  access request <connection> --reason TEXT [--minutes N]
+                              Ask for time-boxed access (answered in Approvals)
+  access break-glass <connection> --reason TEXT
+                              Emergency access where a policy allows it (audited, alerts)
+  access cancel <request>     Withdraw a request, or end its access early
+  access policies [--json]    Access policies (administrators)
+
+Infrastructure as code (docs/IAC.md; plans never apply):
+  iac projects [--json]       Projects you may see, with their environments
+  iac runs [--project ID] [--json]
+  iac run <run> [--json]      A run's output and resource changes
+  iac plan <environment> [--commit SHA] [--wait]
+  iac cancel <run>            Stop a run
+  iac images [--json]         Runner images and their licences
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
@@ -299,6 +321,14 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.connect(ctx, args[1:])
 	case "connections":
 		err = c.connections(ctx, args[1:])
+	case "access":
+		err = c.access(ctx, args[1:])
+	case "sessions":
+		err = c.remoteSessions(ctx, args[1:])
+	case "recordings", "recording":
+		err = c.recordings(ctx, args[1:])
+	case "iac":
+		err = c.iac(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":

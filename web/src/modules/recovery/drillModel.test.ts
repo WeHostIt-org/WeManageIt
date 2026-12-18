@@ -1,0 +1,89 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  cleanupStatus,
+  measuredText,
+  resultTone,
+  scheduleProblems,
+  scheduleStatus,
+  type DrillResult,
+  type DrillSchedule,
+} from "./drillModel";
+
+const result = (over: Partial<DrillResult>): DrillResult => ({
+  runId: "r",
+  planId: "p",
+  planName: "Shop",
+  target: "Scratch",
+  service: "server:a",
+  name: "alpha",
+  counted: true,
+  why: "",
+  rtoMinutes: 30,
+  rtoSeconds: 600,
+  rtoWithin: true,
+  rpoMinutes: 240,
+  rpoSeconds: 3600,
+  rpoWithin: true,
+  method: "Measured in a drill",
+  at: "2026-12-16T12:00:00Z",
+  ...over,
+});
+
+test("measured times say how they compare with the objective", () => {
+  assert.equal(
+    measuredText("RTO", 600, 30, true),
+    "RTO 10 min 0 s, within 30 min",
+  );
+  assert.equal(
+    measuredText("RPO", 7200, 60, false),
+    "RPO 2 h 0 min, over 60 min",
+  );
+  assert.equal(
+    measuredText("RPO", 60, 0, null),
+    "RPO 1 min 0 s; no objective set",
+  );
+  assert.equal(measuredText("RTO", null, 30, null), "RTO not measured");
+});
+
+test("a result over an objective is bad and one not counted is neutral", () => {
+  assert.equal(resultTone(result({})), "good");
+  assert.equal(resultTone(result({ rpoWithin: false })), "bad");
+  assert.equal(
+    resultTone(result({ counted: false, rtoSeconds: null, rtoWithin: null })),
+    "neutral",
+  );
+  assert.equal(
+    resultTone(result({ rtoWithin: null, rpoWithin: null })),
+    "neutral",
+  );
+});
+
+test("cleanup and schedule states read as words", () => {
+  assert.equal(cleanupStatus(""), null);
+  assert.deepEqual(cleanupStatus("leftovers"), ["Leftovers Found", "bad"]);
+  const s = { enabled: false, pausedReason: "" } as DrillSchedule;
+  assert.deepEqual(scheduleStatus(s), ["Off", "neutral"]);
+  assert.deepEqual(scheduleStatus({ ...s, pausedReason: "Paused: gone" }), [
+    "Paused",
+    "bad",
+  ]);
+  assert.deepEqual(scheduleStatus({ ...s, enabled: true }), [
+    "Scheduled",
+    "good",
+  ]);
+});
+
+test("a schedule form keeps Core's limits", () => {
+  assert.deepEqual(
+    scheduleProblems({ planId: "p", targetId: "t", everyDays: 30 }),
+    [],
+  );
+  assert.equal(
+    scheduleProblems({ planId: "", targetId: "", everyDays: 0 }).length,
+    3,
+  );
+  assert.equal(
+    scheduleProblems({ planId: "p", targetId: "t", everyDays: 367 }).length,
+    1,
+  );
+});

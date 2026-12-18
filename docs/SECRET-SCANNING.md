@@ -86,7 +86,7 @@ from; it never holds the line or the secret. It resolves when the finding is mar
 With **Mask Secrets as Logs Arrive** on, Core masks what looks like a secret in every log line, and its attributes,
 before Observe stores it, whatever sent it. A masked secret is written as `[redacted:<kind>:<fingerprint>]`, so the
 scanner still records a finding for it without ever seeing the value; the scanner never reads such a marker as a
-secret of its own. Lines stored before it was turned on are not changed. Lines over 64 KiB are checked in 64 KiB pieces, and a secret split across two pieces can be missed.
+secret of its own. Lines stored before it was turned on are not changed. Lines over 64 KiB are checked in overlapping 64 KiB windows, with no limit on how many secrets one line holds, so a secret at the edge of a window is still found.
 
 ## Who sees what
 

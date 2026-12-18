@@ -28,7 +28,7 @@ import (
 type Steps interface {
 	SnapshotAction(ctx context.Context, workspaceID, ref string) (actions.Snapshot, error)
 	SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings actions.Settings, script string) (actions.Snapshot, error)
-	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error)
+	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int, caps ...string) (jobs.Prepared, error)
 	Result(ctx context.Context, jobID string) (json.RawMessage, error)
 }
 
@@ -140,6 +140,8 @@ type Flow struct {
 	// SavedMinutes is the time each successful production run saves, for
 	// insights (null: not set).
 	SavedMinutes *float64 `json:"savedMinutes"`
+	// InputSchema is its inputs' schema, in lists with schemas=1.
+	InputSchema *actions.Schema `json:"inputSchema,omitempty"`
 }
 
 // RunInfo summarizes a run.

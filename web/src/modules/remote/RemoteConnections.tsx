@@ -9,6 +9,7 @@ import {
 import {
   ExternalLink,
   FolderPlus,
+  KeyRound,
   Play,
   Plus,
   RotateCcw,
@@ -28,6 +29,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import RowMenu from "../../components/RowMenu";
+import { formatDateTime } from "../../lib/datetime";
+import AccessAsk from "./AccessAsk";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { usePrincipals } from "../kubernetes/Namespaces";
 import type { ConnectionState } from "../terminals/TerminalView";
@@ -56,6 +59,7 @@ import {
   takeHandoff,
   targetText,
   type Catalogue,
+  type AccessRight,
   type ConnectAccess,
   type JumpState,
   type Protocol,
@@ -67,6 +71,11 @@ import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
 
+/** opens says whether the person may open a connection now: access
+ * policies may ask for an approved request first, or close it outside its
+ * hours. */
+const opens = (c: RemoteConnection) => !c.access || c.access === "open";
+
 // The most terminals the split view shows at once.
 const maxPanes = 4;
 
@@ -77,6 +86,8 @@ type Pane = {
   attempt: number;
   state: ConnectionState;
   detail?: string;
+  // recorded: the session is recorded; the pane says so.
+  recorded?: boolean;
 };
 
 /** RemoteConnections is Remote Access's catalogue and launcher: every
@@ -100,7 +111,12 @@ export default function RemoteConnections({
     [editing, setEditing] = useState<RemoteConnection | "new" | null>(null),
     [folderEdit, setFolderEdit] = useState<RemoteFolder | "new" | null>(null),
     [access, setAccess] = useState(false),
-    [highlight, setHighlight] = useState("");
+    [highlight, setHighlight] = useState(""),
+    [asking, setAsking] = useState<{
+      connection: RemoteConnection;
+      breakGlass: boolean;
+    } | null>(null),
+    [notice, setNotice] = useState("");
   async function load() {
     try {
       const c = await loadCatalogue();
@@ -171,7 +187,7 @@ export default function RemoteConnections({
       return;
     }
     try {
-      const t = await api<{ id: string; name: string }>(
+      const t = await api<{ id: string; name: string; recorded?: boolean }>(
         "/terminals",
         "POST",
         launchRequest(c),
@@ -184,6 +200,7 @@ export default function RemoteConnections({
           target: targetText(c),
           attempt: 0,
           state: "connecting",
+          recorded: t.recorded,
         },
       ]);
       setError("");
@@ -263,6 +280,11 @@ export default function RemoteConnections({
         }
       />
       <ErrorBox error={error} />
+      {notice && (
+        <p className="remote-notice" role="status">
+          {notice}
+        </p>
+      )}
       {cat === null ? (
         !error && <p className="muted">Loading connections…</p>
       ) : (
@@ -455,6 +477,17 @@ export default function RemoteConnections({
                           {!c.launchable && c.reason && (
                             <small className="remote-sub">{c.reason}</small>
                           )}
+                          {c.launchable && !opens(c) && c.accessNote && (
+                            <small className="remote-sub">{c.accessNote}</small>
+                          )}
+                          {c.grantUntil && (
+                            <small className="remote-sub">
+                              {c.breakGlassActive
+                                ? "Break-glass access until "
+                                : "Access until "}
+                              {formatDateTime(c.grantUntil)}
+                            </small>
+                          )}
                           {c.host && jumpNote(c.environment, c.jump) && (
                             <small className="remote-sub remote-warning">
                               {jumpNote(c.environment, c.jump)}
@@ -463,7 +496,7 @@ export default function RemoteConnections({
                         </td>
                         <td className="remote-actions">
                           <div className="remote-actions-row">
-                            {c.launchable && (
+                            {c.launchable && opens(c) && (
                               <button
                                 onClick={() => void launch(c)}
                                 aria-label={"Open " + c.name}
@@ -472,13 +505,40 @@ export default function RemoteConnections({
                                 Open
                               </button>
                             )}
+                            {c.access === "request" && c.canRequest && (
+                              <button
+                                onClick={() =>
+                                  setAsking({
+                                    connection: c,
+                                    breakGlass: false,
+                                  })
+                                }
+                                aria-label={"Request Access to " + c.name}
+                              >
+                                <KeyRound size={16} aria-hidden="true" />
+                                Request Access
+                              </button>
+                            )}
                             <RowMenu
                               label={"More actions for " + c.name}
                               actions={[
+                                ...(c.canBreakGlass && !c.breakGlassActive
+                                  ? [
+                                      {
+                                        label: "Break Glass",
+                                        danger: true,
+                                        onSelect: () =>
+                                          setAsking({
+                                            connection: c,
+                                            breakGlass: true,
+                                          }),
+                                      },
+                                    ]
+                                  : []),
                                 {
                                   label: "Open In New Tab",
-                                  disabled: !c.launchable,
-                                  reason: c.reason,
+                                  disabled: !c.launchable || !opens(c),
+                                  reason: c.reason || c.accessNote,
                                   onSelect: () =>
                                     window.open(
                                       launchHash(c.id, handOff(c.id)),
@@ -532,6 +592,7 @@ export default function RemoteConnections({
                   <strong>{p.name}</strong>
                   <small>{p.target}</small>
                 </div>
+                {p.recorded && <Badge tone="warn">Recorded</Badge>}
                 <span className="terminal-status" role="status">
                   {p.state === "connected" && "Connected"}
                   {p.state === "connecting" && "Connecting…"}
@@ -630,6 +691,18 @@ export default function RemoteConnections({
       {access && cat && (
         <AccessDialog cat={cat} onClose={() => setAccess(false)} />
       )}
+      {asking && (
+        <AccessAsk
+          connection={asking.connection}
+          breakGlass={asking.breakGlass}
+          onClose={() => setAsking(null)}
+          onDone={(text) => {
+            setAsking(null);
+            setNotice(text);
+            void load();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -719,6 +792,7 @@ function ConnectionDialog({
           credential: needsCredential ? credential : "",
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
+          recording: f.get("recording") === "required" ? "required" : "",
         },
         connection?.id,
       );
@@ -935,6 +1009,15 @@ function ConnectionDialog({
             defaultValue={connection?.description}
           />
         </Field>
+        <Field
+          label="Recording"
+          hint="Always Record records every session of this connection, even when recording is off, and people cannot skip it. A session that cannot be recorded does not start."
+        >
+          <select name="recording" defaultValue={connection?.recording ?? ""}>
+            <option value="">Follow Recording Settings</option>
+            <option value="required">Always Record</option>
+          </select>
+        </Field>
         <div className="form-actions">
           <button type="button" onClick={onClose} disabled={busy}>
             Cancel
@@ -1057,6 +1140,7 @@ function AccessDialog({
   const principals = usePrincipals();
   const [list, setList] = useState<ConnectAccess[] | null>(null),
     [scope, setScope] = useState<"folder" | "connection">("folder"),
+    [right, setRight] = useState<AccessRight>("connect"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function load() {
@@ -1079,6 +1163,7 @@ function AccessDialog({
         scope,
         scopeId: String(f.get("target") || ""),
         principal: String(f.get("principal") || ""),
+        right,
       });
       await load();
     } catch (err) {
@@ -1103,6 +1188,11 @@ function AccessDialog({
         they have: they also need the Terminal permission on the connection's
         Server. Administrators launch every connection.
       </p>
+      <p className="help-text">
+        Watch access is separate: it lets people watch live sessions of the
+        connections and replay their recordings, read only. Connect access does
+        not include it, and Watch access does not let anyone launch.
+      </p>
       <ErrorBox error={error} />
       {list === null ? (
         <p className="muted">Loading…</p>
@@ -1115,6 +1205,7 @@ function AccessDialog({
               <tr>
                 <th scope="col">Applies To</th>
                 <th scope="col">Connections</th>
+                <th scope="col">Access</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1128,11 +1219,12 @@ function AccessDialog({
                     {a.scope === "folder" ? "Folder " : ""}
                     {a.scopeName || a.scopeId}
                   </td>
+                  <td>{a.right === "watch" ? "Watch" : "Connect"}</td>
                   <td>
                     <button
                       className="danger"
                       onClick={() => void revoke(a)}
-                      aria-label={`Revoke ${a.name || a.principal}'s access to ${a.scopeName}`}
+                      aria-label={`Revoke ${a.name || a.principal}'s ${a.right === "watch" ? "Watch" : "Connect"} access to ${a.scopeName}`}
                     >
                       Revoke
                     </button>
@@ -1165,6 +1257,25 @@ function AccessDialog({
             </optgroup>
           </select>
         </Field>
+        <fieldset className="terminal-choice">
+          <legend>Access</legend>
+          <label>
+            <input
+              type="radio"
+              checked={right === "connect"}
+              onChange={() => setRight("connect")}
+            />
+            Connect
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={right === "watch"}
+              onChange={() => setRight("watch")}
+            />
+            Watch Sessions and Recordings
+          </label>
+        </fieldset>
         <fieldset className="terminal-choice">
           <legend>Grant On</legend>
           <label>

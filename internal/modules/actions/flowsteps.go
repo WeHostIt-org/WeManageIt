@@ -106,13 +106,14 @@ func (m *Module) callerMayRun(ctx context.Context, workspaceID, actionID string)
 
 // PrepareStep makes a child execution of a snapshot with the step's
 // inputs. Each step has its own resource, so steps of one flow (or the
-// same Action in parallel branches) never block each other.
-func (m *Module) PrepareStep(s Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error) {
+// same Action in parallel branches) never block each other. caps are the
+// run's caps (a run token's authors), which the step's credentials keep.
+func (m *Module) PrepareStep(s Snapshot, arguments map[string]any, label string, timeoutSeconds int, caps ...string) (jobs.Prepared, error) {
 	p, err := runPayload(s.ActionID, s.Name, s.Runtime, s.Settings, s.Script, s.Defaults, s.Schema, arguments)
 	if err != nil {
 		return jobs.Prepared{}, err
 	}
-	p.Version, p.Codebase, p.Shared, p.Manifest, p.TimeoutSeconds = s.Version, s.Codebase, s.Shared, s.Manifest, timeoutSeconds
+	p.Version, p.Codebase, p.Shared, p.Manifest, p.TimeoutSeconds, p.Caps = s.Version, s.Codebase, s.Shared, s.Manifest, timeoutSeconds, caps
 	return jobs.Prepare("action.run", "flow-step:"+platform.ID(), label, p)
 }
 

@@ -1,28 +1,204 @@
 # MCP: WeManageIt for AI Tools
 
-Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`, so AI clients such as Claude, editors and agent frameworks can run your Actions and Flows and develop workspace items. It speaks MCP 2025-06-18 over Streamable HTTP: JSON-RPC requests by POST, each answered with JSON. There is no server-initiated stream.
+Core serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`, so AI clients (chat apps, editors, command-line agents and agent frameworks) can read what is going on across WeManageIt, propose changes and, with approval, act, always as one person and never with more than that person may do.
 
-## Connecting
+The quickest way in is **Artificial Intelligence → Connect a Client**: pick your client, choose what it may do, and copy its configuration. **Artificial Intelligence → AI Tools and Access** shows which tools a client of yours gets and why the others are left out.
 
-Create an API key (**Security & Access → Security → API Keys**) for the client, ideally a dedicated administrator account, and configure an HTTP MCP server:
+## How a Client Connects
+
+There are three ways, and they keep working side by side:
+
+| Way | For | Acts as |
+| --- | --- | --- |
+| **AI key** (`wmik_…`) | Editors, command-line agents and any client that takes a header | The person who made it, inside its tier and scopes |
+| **OAuth** (`wmio_…` tokens) | Hosted clients that add a "custom connector" by address | The person who approved it, inside the tier and scopes they chose |
+| **API key** (`wmi_…`) | Existing setups from before AI keys | The key's role, with the tools described in [Clients From Before AI Keys](#clients-from-before-ai-keys) |
+
+AI keys and OAuth tokens reach `/api/mcp` only. They cannot call any other API, make keys or approve anything.
+
+### AI Keys
+
+Make one on **Connect a Client** (or `POST /api/me/ai/keys`). A key has:
+
+- a **name** and the **client** it is for, shown wherever it is listed;
+- a **tier**: read, propose or act (see [Tiers](#tiers));
+- optional **domain** and **workspace** scopes: it gets only those tools (none chosen means all you may use; see [Workspace Scopes](#workspace-scopes));
+- with workspaces chosen, an **Other Areas** switch (off by default);
+- an **expiry**, up to the longest an administrator allows (90 days by default);
+- an optional **allow-list** of addresses or CIDR ranges it may call from.
+
+Making a key needs the **Use AI** and **Connect AI Clients** rights, the **Act With AI** right for the act tier, and a recent sign-in. A person who loses Use AI or Connect AI Clients has their keys and approved clients **paused**: each is refused at its next call. Nothing is deleted, and they work again once the rights return; **My AI** and **Connect a Client** say so. The key is shown once; WeManageIt keeps only its SHA-256 digest and its last four characters. Its last use (time, address and client) is kept to the minute.
+
+Configure the client with the endpoint and an `Authorization: Bearer wmik_…` header. For example, a client that reads an `mcpServers` file:
 
 ```json
 {
   "mcpServers": {
     "wemanageit": {
-      "type": "http",
-      "url": "https://manage.example.org/api/mcp?workspace=<workspace id>",
-      "headers": { "Authorization": "Bearer wmi_…" }
+      "url": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
     }
   }
 }
 ```
 
-`?workspace=` limits the run tools to one workspace; without it, every workspace's Actions and Flows are tools. The client acts with the key's role and is held to the same rules as people: production protection, versions and tests.
+### OAuth
 
-## Tools
+Hosted clients connect without a key: add a custom connector with the address `https://wmi.example.com/api/mcp`. The client discovers WeManageIt's sign-in, sends you to it, and you approve it:
 
-**Running:** each deployed Action and Flow is a tool named `run_action_<name>` or `run_flow_<name>`. Its input schema is the Action's inputs or the Flow's schema, and its description is the item's description. A call runs it and waits up to a minute for the result. Longer runs return their ID and state; read them later with `get_run`. A failed run is a tool error with its output.
+1. You sign in as always: password, passkey, single sign-on (OIDC or SAML) and multi-factor authentication all apply.
+2. The consent page names the client (a self-registered client's name is its own claim: it reads "name chosen by the client" there and wherever it appears, in Approvals, the audit trail and the lists), where your browser goes back to, and the tier it asked for, in plain words. You choose the tier (never more than it asked for or you hold) and may limit it to some domains.
+3. Approving needs a recent sign-in, and answers the request once.
+
+The approved client appears under **My AI → Connected Clients**, where you can revoke it; administrators see everyone's on **AI Tools and Access**.
+
+OAuth needs the instance's public address (**Settings**), because tokens are bound to it. Administrators can turn OAuth, self-registration and metadata-document clients off on **AI Tools and Access**, and delete a client there (with a reason): every approval people gave it is revoked and its tokens stop at once.
+
+Nobody can fill WeManageIt with clients or sign-in attempts:
+
+- Registration, authorization, token and revocation requests are rate limited per address (an IPv6 /64 counts as one).
+- At most 5,000 registered and 5,000 metadata-document clients exist at once, and one address may make at most 25 of each. At most 5,000 authorizations wait at once, 30 per address; each waits 10 minutes.
+- A registered client no one approves within 24 hours is removed, as is a metadata client unused for 30 days. Every 10 minutes, spent and expired codes, requests and tokens a day old, and approvals revoked or expired more than 30 days ago, are removed (the audit trail keeps their history).
+
+#### What WeManageIt Implements
+
+WeManageIt is both the protected resource and its own authorization server, following the MCP authorization specification (revision 2026-07-28, compatible with 2025-06-18 and 2025-11-25):
+
+- Protected resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/api/mcp`; a 401 from `/api/mcp` names it in `WWW-Authenticate` with the `mcp:read` scope.
+- Authorization server metadata (RFC 8414) at `/.well-known/oauth-authorization-server`.
+- Clients identified by a client ID metadata document (an `https` URL fetched through the outbound guard, kept for a day) or by dynamic client registration (RFC 7591) at `/oauth/register`. Every client is public: no client secrets.
+- The authorization code flow at `/oauth/authorize` with PKCE `S256` only, redirect URIs matched exactly (https, http on the loopback address, or a private reverse-domain scheme), the `resource` parameter (RFC 8707) bound into every code and token, and the issuer returned with the code (RFC 9207). A request with an unknown client or a redirect URI that does not match never goes back to the client.
+- Scopes `mcp:read`, `mcp:propose` and `mcp:act`, one per tier.
+- `/oauth/token`: access tokens last 15 minutes by default (5 to 60); refresh tokens rotate on every use and last as long as the approval (90 days by default). A code used twice, or a refresh token used twice, revokes the whole approval and its tokens. A code that fails a check (wrong verifier, client or redirect URI) is spent.
+- `/oauth/revoke` (RFC 7009): a refresh token ends its approval, an access token itself.
+- Codes and tokens are stored as SHA-256 digests only. Tokens issued for another address are refused.
+
+## Tiers
+
+| Tier | A client may |
+| --- | --- |
+| **Read** | Call read tools: only what you may read, through the same API the pages use. |
+| **Propose** | Also draft a plan, an Observe alert rule, a dashboard, or an Action, Flow or other item. Each draft opens an Approval; nothing changes until a person approves it. |
+| **Act** | Also ask to run operations: restart a container, run a backup, resolve an alert, acknowledge an incident, run an Action or Flow. Each call opens an Approval showing what runs, on what and as whom. |
+
+The act tier is off until an administrator turns it on in the AI policy (**AI Policy → Act Tier**), and needs the **Act With AI** right.
+
+## Which Tools a Client Gets
+
+A client's tool list is computed for its person on every `tools/list`. A tool is listed only when all of these allow it:
+
+1. The **AI permission rules** ([AI.md](AI.md#permissions)) allow its capability (for example `read.state`, `logs`, `propose` or `act`) on its page for you. They deny by default: with no rules, a client gets no tools.
+2. **You** may use the page yourself: the tool's API route is checked as you.
+3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
+4. The **kill switch** is off. While it is on, every MCP request is refused.
+
+Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), ask for, review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies, answer any Approval, or use Docs page actions; restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
+
+Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
+
+### Workspace Scopes
+
+A client limited to workspaces gets the tools that can be limited to them: the Automation tools that name a workspace (items, versions, proposing an item, and running the Actions and Flows in those workspaces), the workspace list (only those workspaces), its own requests and the guides. Most other tools (alerts, servers, containers, logs, Observe, backups and the like) do not belong to a workspace, so such a client does not get them unless its **Other Areas** switch is on; then it may use them too, as you. Runs (`list_runs`, `get_run`) span workspaces and stay refused to a client limited to workspaces.
+
+### Read Tools
+
+| Domain | Tools |
+| --- | --- |
+| Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map` |
+| Servers | `wmi_servers_list`, `wmi_servers_host_status` |
+| Containers | `wmi_containers_list`, `wmi_containers_summary` |
+| Logs | `wmi_containers_logs` (at most 1,000 lines, secrets masked) |
+| Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
+| Dashboards | `wmi_dashboards_list` |
+| Alerts | `wmi_alerts_list` |
+| Incidents and On-Call | `wmi_incidents_list`, `wmi_incidents_get`, `wmi_incidents_timeline`, `wmi_oncall_now` |
+| Backups | `wmi_backups_overview`, `wmi_backups_list_policies`, `wmi_backups_coverage` |
+| Audit Trail | `wmi_audit_list` |
+| Change Calendar | `wmi_changes_calendar` |
+| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |
+| Cost | `wmi_cost_summary` |
+| Notifications | `wmi_notifications_inbox` |
+| Databases | `wmi_databases_list` |
+| Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
+| Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
+| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential |
+| Plans | `wmi_requests_status`: the state of a propose or act request the client made |
+
+The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.
+
+A read tool's calls can only read: anything but `GET` (and the read-only Observe query) is refused.
+
+`wmi_observe_query` is decided by the kind of data source it reads, besides Explore's `read.metrics`: a logs source (Loki, Elasticsearch and the like) needs the `logs` capability on the Logs browser and the **Logs** domain, traces need `read.state` on Traces, profiles `read.metrics` on Profiles, and SQL and other table sources, whose rows can hold anything, need `read.personal`. Its results are masked for secrets like container logs. Run output from `get_run` and `list_runs` is masked too, and `list_runs`'s text search reads only the masked output.
+
+### Propose and Act Tools
+
+| Tool | Tier | Once approved |
+| --- | --- | --- |
+| `wmi_plans_propose` | Propose | The reviewed plan is recorded; nothing runs |
+| `wmi_observe_propose_alert_rule` | Propose | The alert rule is created **paused**, for review |
+| `wmi_dashboards_propose` | Propose | The dashboard is created as the person's own |
+| `wmi_automation_propose_item` | Propose | The item is validated when proposed (the approver sees the change) and saved as a new version on approval, through the workspace's protection rules |
+| `wmi_containers_restart` | Act | The container restarts |
+| `wmi_backups_run_policy` | Act | The backup policy runs |
+| `wmi_alerts_resolve` | Act | The alert is resolved |
+| `wmi_incidents_acknowledge` | Act | The incident is acknowledged |
+| `run_action_…`, `run_flow_…` | Act | The Action or Flow runs with the arguments shown |
+
+Calling one returns the request with its Approval and the state `waiting`; nothing has run. The Approval names the client, the person, the tier and shows every argument the request runs with, in full, in a scrollable box: nothing is cut, and invisible or bidirectional characters are shown as `[U+202E]` and the like. A request too large to show in full (over 32,000 bytes) is refused, naming the limit. WeManageIt keeps a digest of exactly what the approver was shown, and an approved request runs only if that still matches.
+
+A run tool's request is pinned to the Action or Flow, its workspace and its version; an item proposal to the change the approver saw. If the item changed, moved or is no longer one you may run, the approved request fails and the client must ask again. The client's tier, domain and workspace scopes are checked again when it runs.
+
+Only the person the client acts for and administrators see an AI request's Approval: in lists, counts and by its address. It raises no Approval Approved or Rejected event, so no one else is told about it. Only the person the client acts for, or an administrator, signed in, may answer it, with a recent sign-in. An AI key or token can never answer an Approval.
+
+When it is approved, WeManageIt checks again that the kill switch is off, the rules still allow it, and the key or approval is still live, then runs it as the person, through the same API, rights and audit. `wmi_requests_status` returns, for requests the same client made (never another client's, even of the same person), the state (`waiting`, `running`, `done` with the result, `failed`, `rejected`, `expired` or `cancelled`). **AI Tools and Access** lists the requests.
+
+## Results
+
+- Tools return both text and structured content.
+- Lists return at most the instance's cap (100 items by default, 10 to 500). Tools take `limit` and `cursor`; a longer list returns `nextCursor`, `count` and `total`.
+- A result over 200 KB is replaced by a note asking for a narrower call.
+- Read tools carry the MCP `readOnlyHint` annotation; propose and act tools do not, and act tools carry `destructiveHint`.
+
+### Untrusted Text
+
+Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
+
+## Rate Limits
+
+Each AI key or OAuth client may make 60 MCP requests a minute, and each person 120 across their clients, by default (1 to 6,000; **AI Tools and Access**). Over the limit, `/api/mcp` answers 429 with `Retry-After`. An AI client sends one JSON-RPC message per request: a batch is refused (`-32600`), so every call counts. The counts are kept per replica, and buckets idle for a minute are dropped.
+
+## Audit
+
+Every AI client's tool call is recorded as `ai.mcp.call` with the tool, client, tier and outcome (`success`, `failure` or `denied` with the reason), never its arguments or what it returned. Making and revoking keys (`ai.access.key.create`, `ai.access.key.revoke`), approving and revoking clients (`ai.access.grant.create`, `ai.access.grant.revoke`, including revocations for a replayed code or refresh token), deleting OAuth clients (`ai.access.client.delete`) and settings changes (`ai.access.update`) are recorded too. The API calls a tool makes are recorded like the same calls made directly.
+
+## Protocol
+
+The endpoint speaks Streamable HTTP: JSON-RPC requests by `POST`, each answered with one JSON response. It serves:
+
+- **2026-07-28**, stateless: each request carries its revision in `_meta` (`io.modelcontextprotocol/protocolVersion`) or the `MCP-Protocol-Version` header. `server/discover` returns the revisions, capabilities and server information. Results carry `resultType`; tool lists are `cacheScope: private` with `ttlMs: 0`, because they change with the person's rights. A request naming an unknown revision gets error `-32022` with the supported list; an `Mcp-Method` header that does not match the body gets `-32020`.
+- **2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05** through `initialize`, for clients from before.
+
+There is no server-initiated stream (`GET /api/mcp` answers 405). The specification allows a server to answer every request with JSON, and no tool needs to send progress or ask the client anything mid-call, so WeManageIt does not open SSE streams. Long runs return their ID; read them later with `get_run`.
+
+## Clients
+
+**Connect a Client** has steps and configuration for Claude Code, Cursor, VS Code, Gemini CLI, hosted connectors (Claude, ChatGPT, Gemini and others that add a remote MCP server by address) and any other MCP client. The steps follow each client's documented setup; WeManageIt is tested against the MCP specification with its own test clients, not against every client and version, so check your client's documentation if a step differs.
+
+- **Command-line agents and editors** take the endpoint and an `Authorization` header, as in [AI Keys](#ai-keys). Some add it with a command, for example `claude mcp add --transport http wemanageit https://wmi.example.com/api/mcp --header "Authorization: Bearer wmik_…"`.
+- **Hosted connectors** need OAuth and an instance they can reach over the internet.
+- **Clients that only call a model API** (chat front-ends without MCP support) cannot use WeManageIt's tools. Use one with MCP over Streamable HTTP.
+
+## Clients From Before AI Keys
+
+Administrator API keys, workspace members' API keys and a Flow's **This WeManageIt** client keep the tools they had, now also subject to the AI permission engine:
+
+- The tools below stay listed. An explicit **deny** rule on their page takes one away; the default (no rule) does not, so existing clients keep working.
+- `wmi_` read tools are added when the AI permission rules allow them for the key's person.
+- The kill switch stops them like any client.
+
+Configure them as before, with `Authorization: Bearer wmi_…`. `?workspace=<workspace id>` limits the run tools to one workspace.
+
+**Running:** each deployed Action and Flow is a tool named `run_action_<name>` or `run_flow_<name>`. Its input schema is the Action's inputs or the Flow's schema. A call runs it and waits up to a minute for the result; longer runs return their ID and state, read later with `get_run`. A failed run is a tool error with its output. For AI keys and OAuth clients these are act tools: each call waits for an Approval.
 
 **Managing items:**
 
@@ -35,59 +211,27 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 | `save_item` | Creates or updates an item and deploys it as a new version (with a message) |
 | `delete_item` | Deletes an item |
 | `list_versions` | An item's versions and messages |
-| `list_runs`, `get_run` | Recent runs (by state or text in their output) and one run's state, output and result |
-| `cloud_overview`, `list_cloud_servers`, `list_cloud_pools`, `list_cloud_activity`, `list_cloud_findings` | [Cloud](CLOUD.md), read-only: the kill switch and connections, servers (optionally by kind), pools, changes and housekeeping findings. Nothing in Cloud can be changed through MCP. |
+| `list_runs`, `get_run` | Recent runs and one run's state, output and result |
+| `cloud_overview`, `list_cloud_servers`, `list_cloud_pools`, `list_cloud_activity`, `list_cloud_findings` | [Cloud](CLOUD.md), read-only |
 
-Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
+`save_item` and `delete_item` are not offered to AI keys and OAuth clients: they propose items with `wmi_automation_propose_item` instead. Writes into a protected workspace are refused unless the person may bypass its protection.
 
-**Firewall** (where the Firewall module runs, as in the full app and WeSecureIt): read-only tools that answer with the key's user's access, through the same API the page uses. None changes anything.
+**Firewall** (where the Firewall module runs): `firewall_blocks`, `firewall_exposure_findings`, `firewall_top_attackers` and `firewall_investigate_ip` read blocks, exposure findings, top attackers and everything kept about an address ([Investigate](FIREWALL.md#investigate)).
 
-| Tool | Does |
-| --- | --- |
-| `firewall_blocks` | Blocked addresses across sources, optionally in a range |
-| `firewall_exposure_findings` | Exposure findings, optionally of one status |
-| `firewall_top_attackers` | The addresses refused or blocked most in the last 1, 24 or 168 hours |
-| `firewall_investigate_ip` | Everything kept about an address or range; see [Investigate](FIREWALL.md#investigate) |
+**Security analytics:** `security_overview`, `list_detection_hits`, `get_detection_hit`, `list_detection_rules`, `list_security_cases`, `get_security_case`, `security_coverage`, `list_secret_findings` and `security_digest` read [Security analytics](SECURITY-ANALYTICS.md) for the Servers the person may read, with secrets masked. They are listed for administrators and a Flow's **This WeManageIt** client, not for workspace members. In WeSecureIt use [`wmi security`](CLI.md) instead.
 
-### Security analytics
+### Workspace Members
 
-These tools only read [Security analytics](SECURITY-ANALYTICS.md). Each is marked read-only and calls the same API route
-the pages use, as the client, so it returns what they may read: hits, Cases and findings of the Servers they can read,
-with secrets masked and addresses truncated as stored. None changes, triages or closes anything.
-
-| Tool | Returns |
-| --- | --- |
-| `security_overview` | Rule counts, hits in 24 hours by severity, open hits, top rules and the latest hits |
-| `list_detection_hits` | Hits, newest first; filter by `rule`, `severity`, `server`, `status`, with `limit` and `before` for paging |
-| `get_detection_hit` | One hit with its sample records |
-| `list_detection_rules` | Rules with their state, techniques, hits and last error (audit-trail rules for administrators only) |
-| `list_security_cases` | Cases the client can open; filter by `status`, `severity` and words (`q`) |
-| `get_security_case` | One Case by number or ID |
-| `security_coverage` | ATT&CK techniques per tactic and the rules covering them |
-| `list_secret_findings` | Secret findings with the line masked; filter by `status`, `kind` and `server` |
-| `security_digest` | The security digest over 7 or 30 days |
-
-They are listed for administrators and for a Flow's **This WeManageIt** client (checked as the run's owner), not for
-workspace members. The MCP endpoint is part of the full WeManageIt; in WeSecureIt use [`wmi security`](CLI.md) instead.
+Workspace members who are not administrators can use the endpoint with their own API key, for the workspace in `?workspace=`: a `run_flow_…` tool for each Flow they may run (never Viewers), `get_run` and `list_workspaces`. Other tools from before are not listed for them. With an AI key they get the `wmi_` tools their rights and the AI rules allow.
 
 ## From a Flow
 
-An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call. The endpoint lets a Flow run's own calls through, so the owner need not be an administrator, but every tool call is checked as the owner and reaches only what they may. Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.
-
-Core can also call other MCP servers from a Flow; see [MCP Client](flow-nodes/mcp-client.md).
-
-## Workspace Members
-
-Workspace members who are not administrators can use the endpoint with their own API key, for the workspace in `?workspace=`:
-
-- a `run_flow_…` tool for each Flow they may run (Operators, Developers and workspace admins; never Viewers), checked as them like a **Run**;
-- `get_run`, for the state and result of a Flow run they may read;
-- `list_workspaces`.
-
-Other tools are not listed for them, and calling one answers as an unknown tool. People in no workspace get 403.
+An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without a key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call. Tools not marked read-only ask for an Approval before each call. Core can also call other MCP servers from a Flow; see [MCP Client](flow-nodes/mcp-client.md).
 
 ## Notes
 
 - Requests may be batched (a JSON array). Notifications are answered with 202.
-- The endpoint takes an administrator key for every tool, or a workspace member's key for the member tools (below).
-- Tool lists are built when asked (`tools/list`); there is no change notification, so clients list again to see new Actions.
+- A request to `/api/mcp` with an `Authorization: Bearer` header needs no `X-WMI-Request` header, which MCP clients cannot send; other API calls still need it.
+- Tool lists are built when asked; there is no change notification, so clients list again to see new tools.
+- The AI client pages, keys and OAuth are not available inside tenants yet.
+- The built-in [AI assistant](AI-ASSISTANT.md) uses the same tools, rules and Approvals inside WeManageIt, without a key.

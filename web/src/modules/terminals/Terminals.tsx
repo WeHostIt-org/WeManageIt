@@ -29,6 +29,8 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+// Asking for access when an access policy refuses a terminal (Remote Access).
+const AccessAsk = lazy(() => import("../remote/AccessAsk"));
 import type { ConnectionState } from "./TerminalView";
 import { SSHLogins, type MySSHLogins } from "./SSHLogins";
 import { useLive } from "../../lib/live";
@@ -62,6 +64,8 @@ type Session = {
   exitCode: number | null;
   attached: number;
   createdAt: string;
+  // recorded: Remote Access records this session (docs/REMOTE-ACCESS.md).
+  recorded?: boolean;
 };
 type TerminalSettings = {
   serverEnabled: boolean;
@@ -84,6 +88,9 @@ export default function Terminals({
   const [sessions, setSessions] = useState<Session[]>([]),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
+    // The Server's connection a refused terminal may be asked for.
+    [requestable, setRequestable] = useState(""),
+    [asking, setAsking] = useState(false),
     [creating, setCreating] = useState(false),
     [editing, setEditing] = useState(false),
     [settings, setSettings] = useState<TerminalSettings | null>(null),
@@ -113,9 +120,14 @@ export default function Terminals({
       setSelected(s.id);
       setAttempt((n) => n + 1);
       setError("");
+      setRequestable("");
       return true;
     } catch (e) {
       setError(message(e));
+      setRequestable(
+        (e as { body?: { requestConnection?: string } }).body
+          ?.requestConnection ?? "",
+      );
       return false;
     }
   }
@@ -167,6 +179,28 @@ export default function Terminals({
         }
       />
       <ErrorBox error={error} />
+      {error && requestable && (
+        <p className="help-text">
+          An access policy holds terminals on this Server.{" "}
+          <button type="button" onClick={() => setAsking(true)}>
+            Request Access
+          </button>
+        </p>
+      )}
+      {asking && requestable && (
+        <Suspense fallback={null}>
+          <AccessAsk
+            connection={{ id: requestable, name: "This Server" }}
+            breakGlass={false}
+            onClose={() => setAsking(false)}
+            onDone={(text) => {
+              setAsking(false);
+              setRequestable("");
+              setError(text);
+            }}
+          />
+        </Suspense>
+      )}
       <div className="terminals-layout">
         <aside className="actions-list" aria-label="Terminal sessions">
           {sessions.length === 0 && <p className="muted">No open terminals.</p>}
@@ -196,6 +230,7 @@ export default function Terminals({
               <Badge tone={tone(s.state)}>
                 {s.state === "exited" ? `exited ${s.exitCode ?? ""}` : s.state}
               </Badge>
+              {s.recorded && <Badge tone="warn">Recorded</Badge>}
             </button>
           ))}
         </aside>

@@ -56,13 +56,20 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, err := m.authenticate(r, nil)
 	if err != nil {
-		platform.Error(w, 401, err.Error())
+		refuseAgent(w, err)
 		return
 	}
+	// One WebSocket per terminal task: it is the task's confirmation, so a
+	// terminal offered again never opens twice.
 	m.mu.Lock()
 	p := m.tasks[r.PathValue("task")]
+	ok := p != nil && p.agent == id && p.terminal != nil && p.ctx.Err() == nil && !p.socket
+	if ok {
+		p.socket = true
+		p.heardFrom()
+	}
 	m.mu.Unlock()
-	if p == nil || p.agent != id || p.terminal == nil || p.ctx.Err() != nil {
+	if !ok {
 		platform.Error(w, 410, "Terminal request is no longer active")
 		return
 	}

@@ -34,7 +34,7 @@ The panel also lists the runs started there. Nothing starts a run on its own.
 
 ## Runs
 
-**Start Run** starts a run of the published version, optionally for a Server or Stack (the *subject*) and an incident. A run started from an incident adds *Runbook started*, each step, and *Runbook completed*, *failed* or *abandoned* to the incident's timeline.
+**Start Run** starts a run of the published version, optionally for a Server or Stack (the *subject*) and an incident. A run started from an incident adds *Runbook started*, each step, and *Runbook completed*, *failed* or *abandoned* to the incident's timeline. A start can name the published version the person confirmed (`version` in the API, `--version` in the CLI, and always from a Docs page's live block): if the Runbook was published again meanwhile, the start is refused (409) and the person looks again.
 
 Runs are numbered across the instance and shown as `RUN-<n>`; numbers are never reused. On the run's page (`#runbook-run/<number>`) each step shows what to do and its controls: **Mark Done**, a Check's answers, **Record** for inputs, **Run** (confirming the item and its arguments first), **Request Approval**, **Skip** (with a reason unless the step is optional), **Retry** a failed step, and **Cancel** a running one. Earlier attempts are kept. The page updates live for everyone on it; when two people act on the same step at once, the second is told to reload.
 

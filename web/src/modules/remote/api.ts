@@ -18,13 +18,26 @@ export type RemoteConnection = {
   credentialName?: string;
   tags: string[];
   description?: string;
+  // recording "required": every session of it is recorded, whatever the
+  // recording settings say.
+  recording?: "required";
   favourite: boolean;
   // jump says whether the server's agent allows jumps to hosts behind it
   // (unknown: an agent older than jumps).
   jump?: JumpState;
   launchable: boolean;
   reason?: string;
+  /** open: may be opened now; request: needs an approved access request;
+   * closed: accessNote says why (hours, protocol). */
+  access?: "open" | "request" | "closed";
+  accessNote?: string;
+  canRequest?: boolean;
+  canBreakGlass?: boolean;
+  /** When the access request that lets the person in ends. */
+  grantUntil?: string;
+  breakGlassActive?: boolean;
 };
+export type AccessRight = "connect" | "watch";
 export type Protocol = "ssh" | "sftp" | "rdp" | "vnc" | "telnet";
 export type JumpState = "allowed" | "off" | "unknown";
 
@@ -59,6 +72,7 @@ export type ConnectionInput = {
   credential: string;
   tags: string[];
   description: string;
+  recording: "" | "required";
 };
 export type ConnectAccess = {
   id: string;
@@ -66,6 +80,9 @@ export type ConnectAccess = {
   scopeId: string;
   scopeName: string;
   principal: string;
+  // right: connect launches connections; watch watches their sessions and
+  // replays their recordings.
+  right: AccessRight;
   name: string;
   createdBy: string;
   createdAt: string;
@@ -118,6 +135,7 @@ export const grantAccess = (input: {
   scope: string;
   scopeId: string;
   principal: string;
+  right: AccessRight;
 }) => api<{ id: string }>("/remote/access", "POST", input);
 export const revokeAccess = (id: string) =>
   api("/remote/access/" + encodeURIComponent(id), "DELETE");

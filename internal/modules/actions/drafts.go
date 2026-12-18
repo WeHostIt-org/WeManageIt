@@ -315,7 +315,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		// A test run on hosts runs the draft: an instance administrator's,
 		// always with an Approval.
 		u := platform.CurrentUser(r)
-		p.UserID, p.Test, p.Version = u.ID, true, a.Version
+		p.UserID, p.Test, p.Version, p.Caps = u.ID, true, a.Version, platform.RunCapsFrom(r.Context())
 		m.startHost(w, r, a.WorkspaceID, p, "test")
 		return
 	}
@@ -331,7 +331,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	p.UserID, p.Test, p.Version = u.ID, true, a.Version
+	p.UserID, p.Test, p.Version, p.Caps = u.ID, true, a.Version, platform.RunCapsFrom(r.Context())
 	m.startOrQueue(w, r, a.WorkspaceID, p, "Test: "+name)
 }
 
@@ -464,7 +464,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	p.UserID, p.Version = u.ID, a.Version
+	p.UserID, p.Version, p.Caps = u.ID, a.Version, platform.RunCapsFrom(r.Context())
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(in.TimeoutSeconds)*time.Second)
 	defer cancel()
 	// A durable workflow answers when its run ends, however many replays

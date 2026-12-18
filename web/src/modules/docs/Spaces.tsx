@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Download,
   FileText,
+  GitBranch,
   GripVertical,
   History as HistoryIcon,
   Pencil,
@@ -20,6 +21,8 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Unlink,
+  Upload,
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { leave } from "../../lib/leave-guard";
@@ -41,6 +44,16 @@ import {
   type TreeNode,
 } from "./model";
 import { DocsMarkdown, headingsOf } from "./render";
+import {
+  AliasesDialog,
+  BrokenLinksDialog,
+  PageExtras,
+  PageFacts,
+  PropertiesDialog,
+} from "./Linking";
+import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
+import { ExportDialog, GitSyncDialog, ImportDialog } from "./Imports";
+import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
   History,
@@ -261,24 +274,20 @@ function DocsSearch({
           {results.length === 0 ? (
             <p className="docs-muted">No pages match “{q.trim()}”.</p>
           ) : (
-            <ul className="docs-results">
-              {results.map((r) => (
-                <li key={r.pageId}>
-                  <a href={docsHash(r.spaceKey, r.path)}>
-                    <strong>{r.title}</strong>
-                    <span className="docs-result-where">
-                      {r.spaceName} / {r.path}
-                    </span>
-                    {r.snippet && <span>{r.snippet}</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <ResultList results={results} />
           )}
         </div>
       )}
     </div>
   );
+}
+
+/** download fetches an address as a file. */
+function download(href: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = "";
+  a.click();
 }
 
 // --- A space ----------------------------------------------------------------
@@ -290,7 +299,15 @@ type Dialog =
   | { kind: "new-page"; parentId: string }
   | { kind: "page-rights" }
   | { kind: "history" }
-  | { kind: "move" };
+  | { kind: "move" }
+  | { kind: "properties" }
+  | { kind: "aliases" }
+  | { kind: "links" }
+  | { kind: "assets" }
+  | { kind: "runbook" }
+  | { kind: "imports" }
+  | { kind: "git" }
+  | { kind: "export" };
 
 function SpaceView({
   spaceKey,
@@ -316,6 +333,8 @@ function SpaceView({
   const [dialog, setDialog] = useState<Dialog>(null);
   const [q, setQ] = useState("");
   const [treeOpen, setTreeOpen] = useState(false);
+  // Counts closes of Linked Assets, so the page's list is read again.
+  const [assetsSeen, setAssetsSeen] = useState(0);
   // A page just created opens ready to write.
   const openEditor = useRef("");
 
@@ -518,6 +537,26 @@ function SpaceView({
               },
             ]
           : []),
+        ...(canEdit(page.access)
+          ? [
+              {
+                label: "Page Properties",
+                onSelect: () => setDialog({ kind: "properties" }),
+              },
+            ]
+          : []),
+        {
+          label: "Page Aliases",
+          onSelect: () => setDialog({ kind: "aliases" }),
+        },
+        {
+          label: "Linked Assets",
+          onSelect: () => setDialog({ kind: "assets" }),
+        },
+        {
+          label: "Create Runbook From This Page",
+          onSelect: () => setDialog({ kind: "runbook" }),
+        },
         ...(page.access === "admin"
           ? [
               {
@@ -528,12 +567,21 @@ function SpaceView({
           : []),
         {
           label: "Download Markdown",
-          onSelect: () => {
-            const a = document.createElement("a");
-            a.href = `/api/docs/pages/${page.id}/export`;
-            a.download = "";
-            a.click();
-          },
+          onSelect: () => download(`/api/docs/pages/${page.id}/export`),
+        },
+        {
+          label: "Download HTML",
+          onSelect: () =>
+            download(`/api/docs/pages/${page.id}/export?format=html`),
+        },
+        {
+          label: "Print or Save as PDF",
+          onSelect: () =>
+            window.open(
+              `/api/docs/pages/${page.id}/export?format=print`,
+              "_blank",
+              "noopener",
+            ),
         },
         ...(canEdit(page.access)
           ? [
@@ -583,6 +631,24 @@ function SpaceView({
                 <Plus size={16} aria-hidden="true" /> New Page
               </button>
             )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Export Space"
+              title="Export Space"
+              onClick={() => setDialog({ kind: "export" })}
+            >
+              <Download size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Check Links"
+              title="Check Links"
+              onClick={() => setDialog({ kind: "links" })}
+            >
+              <Unlink size={16} aria-hidden="true" />
+            </button>
             {spaceAdmin && (
               <>
                 <button
@@ -602,6 +668,24 @@ function SpaceView({
                   onClick={() => setDialog({ kind: "space-rights" })}
                 >
                   <ShieldCheck size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Import Pages"
+                  title="Import Pages"
+                  onClick={() => setDialog({ kind: "imports" })}
+                >
+                  <Upload size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Git Sync"
+                  title="Git Sync"
+                  onClick={() => setDialog({ kind: "git" })}
+                >
+                  <GitBranch size={16} aria-hidden="true" />
                 </button>
               </>
             )}
@@ -658,9 +742,11 @@ function SpaceView({
           ) : page ? (
             <PageView
               page={page}
+              settings={settings}
               actions={pageActions}
               onEdit={() => setEditing(true)}
               onHistory={() => setDialog({ kind: "history" })}
+              assetsSeen={assetsSeen}
               go={go}
             />
           ) : (
@@ -692,6 +778,27 @@ function SpaceView({
                 }
               : undefined
           }
+        />
+      )}
+      {dialog?.kind === "imports" && (
+        <ImportDialog
+          space={space}
+          onClose={() => {
+            setDialog(null);
+            void refreshTree();
+          }}
+          onImported={() => void refreshTree()}
+        />
+      )}
+      {dialog?.kind === "export" && (
+        <ExportDialog space={space} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "git" && (
+        <GitSyncDialog
+          space={space}
+          isAdmin={user.role === "admin"}
+          onClose={() => setDialog(null)}
+          onSynced={() => void refreshTree()}
         />
       )}
       {dialog?.kind === "space-rights" && (
@@ -737,6 +844,36 @@ function SpaceView({
             setPage(p);
           }}
         />
+      )}
+      {dialog?.kind === "properties" && page && (
+        <PropertiesDialog
+          page={page}
+          user={user}
+          onClose={() => setDialog(null)}
+          onSaved={(p) => {
+            setDialog(null);
+            setPage(p);
+          }}
+        />
+      )}
+      {dialog?.kind === "aliases" && page && (
+        <AliasesDialog page={page} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "assets" && page && (
+        <AssetsDialog
+          page={page}
+          canEdit={canEdit(page.access)}
+          onClose={() => {
+            setDialog(null);
+            setAssetsSeen((n) => n + 1);
+          }}
+        />
+      )}
+      {dialog?.kind === "runbook" && page && (
+        <RunbookDialog page={page} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "links" && (
+        <BrokenLinksDialog space={space} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "move" && page && (
         <MovePage
@@ -796,15 +933,19 @@ function Overview({
 
 function PageView({
   page,
+  settings,
   actions,
   onEdit,
   onHistory,
+  assetsSeen,
   go,
 }: {
   page: Page;
+  settings: DocsSettings;
   actions: RowAction[];
   onEdit: () => void;
   onHistory: () => void;
+  assetsSeen: number;
   go: (hash: string) => void;
 }) {
   const outline = useMemo(() => headingsOf(page.body), [page.body]);
@@ -838,22 +979,32 @@ function PageView({
         · Version {page.revision}
         {page.hasDraft && canEdit(page.access) && " · You have a draft"}
       </p>
-      {outline.length > 2 && (
-        <details className="docs-outline">
-          <summary>On This Page</summary>
-          <ul>
-            {outline.map((h) => (
-              <li key={h.id} className={"level-" + h.level}>
-                <a href={docsHash(page.spaceKey, page.path, h.id)}>{h.text}</a>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <PageFacts page={page} />
+      <PageAssets page={page} version={assetsSeen} />
+      {settings.tocMinHeadings > 0 &&
+        outline.length >= settings.tocMinHeadings && (
+          <details className="docs-outline">
+            <summary>On This Page</summary>
+            <ul>
+              {outline.map((h) => (
+                <li key={h.id} className={"level-" + h.level}>
+                  <a href={docsHash(page.spaceKey, page.path, h.id)}>
+                    {h.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       {page.body.trim() ? (
         <DocsMarkdown
           source={page.body}
-          view={{ space: page.spaceKey, path: page.path, onNavigate: go }}
+          view={{
+            space: page.spaceKey,
+            path: page.path,
+            onNavigate: go,
+            page: page.id,
+          }}
         />
       ) : (
         <p className="docs-muted">
@@ -861,6 +1012,7 @@ function PageView({
           {canEdit(page.access) ? " Choose Edit to write it." : ""}
         </p>
       )}
+      <PageExtras page={page} />
     </article>
   );
 }

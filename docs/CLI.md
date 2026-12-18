@@ -196,6 +196,42 @@ wmi connect server:<id> --new       # always open another session
 
 - **`wmi connect`** opens a [Remote Access](REMOTE-ACCESS.md) connection as a terminal, with the same checks as the browser: Connect access, the Terminal permission on the connection's server, and the server's rules. It reattaches to a running terminal of the same connection unless `--new` is given; `--name` names the session.
 - Connections that cannot be opened yet, such as RDP entries, are listed with the reason and refused.
+
+```sh
+wmi sessions --live                 # live Remote Access sessions you may see
+wmi recordings "edge"               # recordings you may watch, searched
+wmi recordings verify <recording>   # Verified, Not Yet Verified or Does Not Match
+wmi recordings export <recording> -o session.cast
+```
+
+- **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
+- **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
+
+```sh
+wmi access requests                 # your access requests and break-glass uses
+wmi access request "Orders database" --reason "Rotate the payment keys" --minutes 60
+wmi access break-glass "Orders database" --reason "Payments are down and the on-call lead is away"  # points you to the browser
+wmi access cancel <request>         # withdraw it, or end its access early
+wmi access policies --json          # administrators
+```
+
+- **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** does not give break-glass access: break-glass needs a recent sign-in in a browser or the desktop app, so the command points you there. Break-glass is audited, raises a critical alert and waits for a review.
+
+## Infrastructure as code
+
+```sh
+wmi iac projects                    # projects you may see, with environment IDs
+wmi iac plan <environment> --wait   # plan the branch's newest commit and print it
+wmi iac plan <environment> --commit <sha>
+wmi iac runs --project <project>
+wmi iac run <run>                   # output and resource changes, secrets masked
+wmi iac cancel <run>
+wmi iac images                      # runner images, licences and approval
+wmi iac review <run>                 # what a merge request plan's commit changes
+wmi iac networks                    # networks administrators allowed for plans
+```
+
+- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit happens in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

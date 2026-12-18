@@ -52,6 +52,8 @@ WeManageIt's other events come from the same source, each recorded once it has h
 | `job.failed`, `job.succeeded` | An execution ends: failed (or canceled) is a warning, succeeded resolves the last failure of the same kind and resource | `job/<kind>/<resource>` |
 | `backup.succeeded`, `backup.partial`, `backup.failed`, `backup.interrupted` | A backup policy's run ends; failed is critical, succeeded resolves | `backup/<policy>` |
 | `firewall.report` | A scheduled [firewall report](FIREWALL.md#scheduled-reports) is built, with counts only, never addresses (info) | none |
+| `recovery.run.started`, `recovery.run.attention`, `recovery.run.finished`, `recovery.step.waiting` | A [recovery run](RECOVERY.md#run-notifications) started, needs someone (a failed step or a decision), finished or was cancelled or rolled back (warning, critical, info), or a manual step waits for its owner (warning, with the owner's user name as the field `owner`); none names a plan, step or service | `recovery-run/<id>` |
+| `recovery.notify` | A notify step of a recovery plan sent its message (info) | `recovery-run/<id>` |
 | `update.available` | An image update check finds a newer image for running containers, once per new image | none |
 | `incident.*`, `stack.*`, `procedure.*`, `runbook.*`, `approval.*` | The events Flows' WeManageIt Event trigger starts on ([WeManageIt nodes](FLOWS-WMI-NODES.md#wemanageit-event-trigger)), with the trigger's item as fields | `incident/<id>` (resolved resolves; an incident opening, reopening or escalating is critical at SEV1–2, warning at SEV3, info at SEV4), `stack/<id>` (a deploy or pull resolves a failure), `procedure/<id>` |
 

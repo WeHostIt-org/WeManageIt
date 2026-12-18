@@ -27,8 +27,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
@@ -51,8 +54,10 @@ const inventoryPrefix = "server:"
 type Module struct {
 	DB *pgxpool.Pool
 	// Principals are a person's principal names (user:<id>, the Everyone
-	// group and their groups): auth.Module.Principals.
-	Principals func(ctx context.Context, userID string) []string
+	// group and their groups): auth.Module.PrincipalsChecked. A failed
+	// lookup is an error: a group can take access away through a policy,
+	// so a shorter list is never used in its place.
+	Principals func(ctx context.Context, userID string) ([]string, error)
 	// Permits re-checks a resource grant such as
 	// server:<id>:execute:terminal: auth.Module.Permits.
 	Permits func(ctx context.Context, userID, grant string) bool
@@ -65,12 +70,69 @@ type Module struct {
 	Service   credentials.Service
 	// Now is the clock; tests replace it.
 	Now func() time.Time
+	// Running, Terminate and Watch reach live terminals (terminals.Module):
+	// whether one is open, ending one, and watching one read only.
+	Running   func(terminalID string) bool
+	Terminate func(terminalID, reason string) bool
+	Watch     func(w http.ResponseWriter, r *http.Request, terminalID string, check func(context.Context) error, started func() error, feed func() (terminals.WatchFeed, error))
+	// CoreID names this Core among the replicas sharing the database
+	// (replicas.Module.ID); sessions record the Core that runs them.
+	CoreID func() string
+	// Approvals answers access requests (RegisterApprovals); nil refuses
+	// them.
+	Approvals *approvals.Module
+	// Notify delivers a one-time alert, such as a break-glass use
+	// (alerts.Module.Notify); called outside any database transaction.
+	Notify func(ctx context.Context, e alerts.Event) error
+	// StepUp asks for a recent sign-in in a browser or desktop session
+	// (auth.Module.Recent): break-glass needs one, and refuses API keys
+	// and AI clients.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// gates caches people's access for live checks (liveGate).
+	gateMu sync.Mutex
+	gates  map[string]cachedGate
+	// seal seals recordings (UseVault); nil when Core has no master key,
+	// and then nothing is recorded.
+	seal *sealer
 	// tenantCols remembers other modules' tables that have tenant_id.
 	tenantCols sync.Map
+
+	// live holds the terminals this Core runs (follow); watchers counts
+	// each person's watches.
+	liveMu   sync.Mutex
+	live     map[string]*recording
+	watchers map[string]int
+}
+
+func (m *Module) coreID() string {
+	if m.CoreID != nil {
+		return m.CoreID()
+	}
+	return ""
+}
+
+// UseVault lets the module seal recordings with keys derived from Core's
+// master key.
+func (m *Module) UseVault(v *platform.Vault) error {
+	s, err := newSealer(v)
+	if err != nil {
+		return err
+	}
+	m.seal = s
+	return nil
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
 }
 
 // The module's tables, all tenant-owned.
-var tables = []string{"remote_connection_folders", "remote_connections", "remote_connection_access", "remote_favourites"}
+var tables = []string{"remote_connection_folders", "remote_connections", "remote_connection_access", "remote_favourites",
+	"remote_sessions", "remote_recordings", "remote_recording_chunks", "remote_recording_shares", "remote_recording_settings",
+	"remote_policies", "remote_access_settings", "remote_access_requests"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS remote_connection_folders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,
@@ -89,13 +151,105 @@ CREATE TABLE IF NOT EXISTS remote_connection_access(id uuid PRIMARY KEY DEFAULT 
  created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS remote_favourites(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  connection_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+` + recordingSchema + accessSchema
+
+// accessSchema is RA3's: access policies, the access request settings,
+// requests (approved ones are time-boxed grants; break-glass uses are
+// requests too) and what access reviews keep on standing grants
+// (docs/REMOTE-ACCESS.md, "Access policies").
+const accessSchema = `
+CREATE TABLE IF NOT EXISTS remote_policies(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,description text NOT NULL DEFAULT '',
+ enabled boolean NOT NULL DEFAULT true,principals text[] NOT NULL DEFAULT '{}',connections text[] NOT NULL DEFAULT '{}',folders text[] NOT NULL DEFAULT '{}',
+ tags text[] NOT NULL DEFAULT '{}',days integer[] NOT NULL DEFAULT '{}',start_minute integer NOT NULL DEFAULT 0 CHECK(start_minute BETWEEN 0 AND 1439),
+ end_minute integer NOT NULL DEFAULT 0 CHECK(end_minute BETWEEN 0 AND 1439),time_zone text NOT NULL DEFAULT 'UTC',protocols text[] NOT NULL DEFAULT '{}',
+ clipboard boolean NOT NULL DEFAULT false,clipboard_kb integer NOT NULL DEFAULT 0 CHECK(clipboard_kb BETWEEN 0 AND 1024),
+ file_transfer boolean NOT NULL DEFAULT false,transfer_mb integer NOT NULL DEFAULT 0 CHECK(transfer_mb BETWEEN 0 AND 10240),
+ recording_required boolean NOT NULL DEFAULT false,step_up boolean NOT NULL DEFAULT false,approval_required boolean NOT NULL DEFAULT false,
+ break_glass boolean NOT NULL DEFAULT false,max_minutes integer NOT NULL DEFAULT 0 CHECK(max_minutes BETWEEN 0 AND 1440),
+ idle_minutes integer NOT NULL DEFAULT 0 CHECK(idle_minutes BETWEEN 0 AND 1440),approver_groups text[] NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS remote_access_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),approval_workspace text NOT NULL DEFAULT '',
+ request_max_minutes integer NOT NULL DEFAULT 240 CHECK(request_max_minutes BETWEEN 5 AND 1440),
+ request_wait_hours integer NOT NULL DEFAULT 24 CHECK(request_wait_hours BETWEEN 1 AND 168),
+ break_glass_minutes integer NOT NULL DEFAULT 60 CHECK(break_glass_minutes BETWEEN 5 AND 480),
+ review_days integer NOT NULL DEFAULT 90 CHECK(review_days BETWEEN 7 AND 365),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS remote_access_requests(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id text NOT NULL,username text NOT NULL DEFAULT '',
+ connection_id text NOT NULL,connection_name text NOT NULL DEFAULT '',minutes integer NOT NULL CHECK(minutes BETWEEN 1 AND 1440),reason text NOT NULL,
+ break_glass boolean NOT NULL DEFAULT false,
+ state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','approved','rejected','cancelled','failed')),
+ approval_id text NOT NULL DEFAULT '',responder text NOT NULL DEFAULT '',response text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),wait_until timestamptz NOT NULL,resolved_at timestamptz,expires_at timestamptz,
+ revoked_at timestamptz,revoked_by text NOT NULL DEFAULT '',revoke_reason text NOT NULL DEFAULT '',
+ review_state text NOT NULL DEFAULT '' CHECK(review_state IN ('','pending','reviewed')),reviewed_by text NOT NULL DEFAULT '',
+ reviewed_at timestamptz,review_note text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS remote_access_requests_user ON remote_access_requests(user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS remote_access_requests_active ON remote_access_requests(user_id,expires_at) WHERE state='approved' AND revoked_at IS NULL;
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS reviewed_by text NOT NULL DEFAULT '';
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS use_tracked_since timestamptz NOT NULL DEFAULT now();
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS fingerprint text NOT NULL DEFAULT '';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approval_keys text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approved_keys text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timestamptz;
+CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
+`
+
+// recordingSchema is RA2's: the Watch right and a connection's own
+// recording rule, sessions, recordings with their sealed chunks, shares,
+// and the recording settings (docs/REMOTE-ACCESS.md, "Recording").
+const recordingSchema = `
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'connect' CHECK(access IN ('connect','watch'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS recording text NOT NULL DEFAULT '' CHECK(recording IN ('','required'));
+ALTER TABLE IF EXISTS remote_sessions ADD COLUMN IF NOT EXISTS replica text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS remote_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),terminal_id text NOT NULL,
+ connection_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',environment_id text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',
+ protocol text NOT NULL DEFAULT '',user_id text NOT NULL DEFAULT '',username text NOT NULL DEFAULT '',started_at timestamptz NOT NULL DEFAULT now(),
+ ended_at timestamptz,end_reason text NOT NULL DEFAULT '',exit_code integer,recording_id uuid,replica text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS remote_sessions_started ON remote_sessions(started_at DESC);
+CREATE INDEX IF NOT EXISTS remote_sessions_open ON remote_sessions(started_at) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS remote_recordings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ session_id uuid NOT NULL REFERENCES remote_sessions(id) ON DELETE CASCADE,
+ state text NOT NULL DEFAULT 'recording' CHECK(state IN ('recording','complete','stopped','interrupted')),stop_reason text NOT NULL DEFAULT '',
+ required boolean NOT NULL DEFAULT false,input_recorded boolean NOT NULL DEFAULT false,
+ bytes bigint NOT NULL DEFAULT 0,raw_bytes bigint NOT NULL DEFAULT 0,events bigint NOT NULL DEFAULT 0,chunks integer NOT NULL DEFAULT 0,
+ chain_head bytea NOT NULL DEFAULT '',duration_ms bigint NOT NULL DEFAULT 0,cols integer NOT NULL DEFAULT 0,rows integer NOT NULL DEFAULT 0,
+ legal_hold boolean NOT NULL DEFAULT false,hold_reason text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),ended_at timestamptz);
+CREATE INDEX IF NOT EXISTS remote_recordings_created ON remote_recordings(created_at DESC);
+CREATE INDEX IF NOT EXISTS remote_recordings_session ON remote_recordings(session_id);
+CREATE INDEX IF NOT EXISTS remote_recordings_ended ON remote_recordings(ended_at) WHERE NOT legal_hold;
+CREATE TABLE IF NOT EXISTS remote_recording_chunks(recording_id uuid NOT NULL REFERENCES remote_recordings(id) ON DELETE CASCADE,
+ seq integer NOT NULL,data bytea NOT NULL,mac bytea NOT NULL,events integer NOT NULL,raw_bytes integer NOT NULL,first_ms bigint NOT NULL,
+ PRIMARY KEY(recording_id,seq));
+CREATE TABLE IF NOT EXISTS remote_recording_shares(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ recording_id uuid NOT NULL REFERENCES remote_recordings(id) ON DELETE CASCADE,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expires_at timestamptz NOT NULL,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS remote_recording_shares_recording ON remote_recording_shares(recording_id);
+CREATE TABLE IF NOT EXISTS remote_recording_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ mode text NOT NULL DEFAULT 'off' CHECK(mode IN ('off','on','required')),all_terminals boolean NOT NULL DEFAULT false,
+ record_input boolean NOT NULL DEFAULT false,retention_days integer NOT NULL DEFAULT 90 CHECK(retention_days BETWEEN 1 AND 3650),
+ max_size_mb integer NOT NULL DEFAULT 64 CHECK(max_size_mb BETWEEN 1 AND 1024),max_hours integer NOT NULL DEFAULT 12 CHECK(max_hours BETWEEN 1 AND 72),
+ storage_gb integer NOT NULL DEFAULT 20 CHECK(storage_gb BETWEEN 1 AND 4096),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='remote_sessions_recording') THEN
+  ALTER TABLE remote_sessions ADD CONSTRAINT remote_sessions_recording FOREIGN KEY(recording_id) REFERENCES remote_recordings(id) ON DELETE SET NULL;
+ END IF;
+END $$;
 `
 
 // keys are the unique keys, made once tenant_id is there: a grant or a
 // favourite is unique within its tenant.
 const keys = `
-CREATE UNIQUE INDEX IF NOT EXISTS remote_connection_access_key ON remote_connection_access(tenant_id,scope,scope_id,principal);
+DROP INDEX IF EXISTS remote_connection_access_key;
+CREATE UNIQUE INDEX IF NOT EXISTS remote_connection_access_right_key ON remote_connection_access(tenant_id,scope,scope_id,principal,access);
+CREATE UNIQUE INDEX IF NOT EXISTS remote_recording_settings_tenant ON remote_recording_settings(tenant_id);
+CREATE INDEX IF NOT EXISTS remote_sessions_tenant ON remote_sessions(tenant_id,started_at DESC);
+CREATE INDEX IF NOT EXISTS remote_recordings_tenant ON remote_recordings(tenant_id,created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS remote_favourites_key ON remote_favourites(tenant_id,user_id,connection_id);
+CREATE UNIQUE INDEX IF NOT EXISTS remote_access_settings_tenant ON remote_access_settings(tenant_id);
+CREATE INDEX IF NOT EXISTS remote_policies_tenant ON remote_policies(tenant_id);
+CREATE INDEX IF NOT EXISTS remote_access_requests_tenant ON remote_access_requests(tenant_id,created_at DESC);
 `
 
 // New creates the tables on first start and makes them tenant-owned.
@@ -142,7 +296,37 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/remote/access", m.listAccess)
 	mux.HandleFunc("POST /api/remote/access", m.grant)
 	mux.HandleFunc("DELETE /api/remote/access/{id}", m.revoke)
+	mux.HandleFunc("GET /api/remote/sessions", m.listSessions)
+	mux.HandleFunc("POST /api/remote/sessions/{id}/terminate", m.terminate)
+	mux.HandleFunc("GET /api/remote/sessions/{id}/watch", m.watchSession)
+	mux.HandleFunc("GET /api/remote/recordings", m.listRecordings)
+	mux.HandleFunc("GET /api/remote/recordings/{id}", m.getRecording)
+	mux.HandleFunc("DELETE /api/remote/recordings/{id}", m.removeRecording)
+	mux.HandleFunc("GET /api/remote/recordings/{id}/verify", m.verifyRecording)
+	mux.HandleFunc("GET /api/remote/recordings/{id}/cast", m.cast)
+	mux.HandleFunc("GET /api/remote/recordings/{id}/export", m.export)
+	mux.HandleFunc("PUT /api/remote/recordings/{id}/hold", m.hold)
+	mux.HandleFunc("GET /api/remote/recordings/{id}/shares", m.listShares)
+	mux.HandleFunc("POST /api/remote/recordings/{id}/shares", m.share)
+	mux.HandleFunc("DELETE /api/remote/recordings/{id}/shares/{share}", m.unshare)
+	mux.HandleFunc("GET /api/remote/recording-settings", m.readRecordingSettings)
+	mux.HandleFunc("PUT /api/remote/recording-settings", m.saveRecordingSettings)
+	mux.HandleFunc("GET /api/remote/policies", m.listPolicies)
+	mux.HandleFunc("POST /api/remote/policies", m.savePolicy)
+	mux.HandleFunc("PUT /api/remote/policies/{id}", m.savePolicy)
+	mux.HandleFunc("DELETE /api/remote/policies/{id}", m.removePolicy)
+	mux.HandleFunc("GET /api/remote/access-settings", m.readAccessSettings)
+	mux.HandleFunc("PUT /api/remote/access-settings", m.saveAccessSettings)
+	mux.HandleFunc("GET /api/remote/requests", m.listRequests)
+	mux.HandleFunc("POST /api/remote/requests", m.createRequest)
+	mux.HandleFunc("POST /api/remote/requests/{id}/cancel", m.cancelRequest)
+	mux.HandleFunc("POST /api/remote/requests/{id}/revoke", m.revokeRequest)
+	mux.HandleFunc("POST /api/remote/requests/{id}/review", m.reviewRequest)
+	mux.HandleFunc("GET /api/remote/reviews", m.listReviews)
+	mux.HandleFunc("POST /api/remote/access/{id}/review", m.confirmAccess)
 }
+
+var _ terminals.Recorder = (*Module)(nil)
 
 var _ terminals.RemoteConnections = (*Module)(nil)
 

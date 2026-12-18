@@ -107,11 +107,19 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   // Artificial Intelligence (docs/AI.md).
   "AI overview": "ai",
   "My AI": "ai",
+  "Connect a client": "ai",
+  "AI tools and access": "ai",
+  "AI assistant": "ai",
   "AI providers": "ai",
   "AI policy": "ai",
   "AI permissions": "ai",
   "AI usage": "ai",
   "AI evaluations": "flows",
+  // Infrastructure as code (docs/IAC.md): the full app only.
+  "IaC overview": "iac",
+  "IaC projects": "iac",
+  "IaC runs": "iac",
+  "IaC runners": "iac",
   Pipelines: "pipelines",
   Dependencies: "actions",
   Schedules: "schedules",
@@ -130,6 +138,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Recovery: "recovery",
   "Recovery objectives": "recovery",
   "Recovery plans": "recovery",
+  "Recovery runs": "recovery",
+  "Recovery drills": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",
@@ -169,6 +179,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "File Connections": "fileshare",
   Boards: "webviews",
   Spaces: "docs",
+  "Docs search": "docs",
   "Docs trash": "docs",
   "Docs settings": "docs",
   "Web apps": "webviews",
@@ -221,6 +232,11 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Snapshots: "observability",
   "Grafana migration": "observability",
   "Remote connections": "remote",
+  "Remote sessions": "remote",
+  "Session recordings": "remote",
+  "Access requests": "remote",
+  "Access policies": "remote",
+  "Access reviews": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

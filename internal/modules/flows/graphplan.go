@@ -194,6 +194,8 @@ func (m *Module) enqueueRun(ctx context.Context, tx pgx.Tx, u platform.User, f F
 		}
 		return j, tx.Commit(ctx)
 	}
+	// A capped request's caps stay with the run it starts.
+	p.Caps = append(p.Caps, platform.RunCapsFrom(ctx)...)
 	// The run is the Flow's tenant's, whoever starts it (tenant.go).
 	ctx, err := asFlowTenant(ctx, tx, f.ID)
 	if err != nil {

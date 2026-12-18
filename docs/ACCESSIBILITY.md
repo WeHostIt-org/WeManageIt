@@ -92,6 +92,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - On wider screens, lists fit the page instead of scrolling sideways: long names and paths wrap, and related values share one column, with the details under the main value in smaller text (a container's image under its name, its status and creation date under its state). Screen readers announce what each detail is ("Image: …"). A value cut short with an ellipsis shows in full when you point at it or Tab to it. Where a shared column was sortable, it has a sort button for each value.
 - On a touch screen, the link icon beside each Wiki heading is always visible.
 - The page footer is a separate landmark from the main content, so screen readers can jump past it.
+- The [AI assistant](AI-ASSISTANT.md#the-floating-button)'s floating button opens and closes with Alt+Shift+A. Its panel does not block the page; Escape closes it and returns focus to the button. New replies and approval requests are announced, and the panel takes the screen's width on a phone.
 
 ### File Share
 

@@ -32,7 +32,7 @@ import { Button } from "../../components/Button";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago } from "../../components/workspace";
-import type { Draft, DocsSettings, Page, Version } from "./model";
+import type { Attachment, Draft, DocsSettings, Page, Version } from "./model";
 import { slugify } from "./model";
 import { hasConflictMarkers, merge3, mergeDraft } from "./diff";
 import { DocsMarkdown, visualMarkup } from "./render";
@@ -43,6 +43,7 @@ import {
 } from "./visual";
 import { blockRanges } from "../wiki/markdown";
 import { errorOf, Notice } from "./ui";
+import { LiveDialog, liveTool } from "./Live";
 
 type Mode = "write" | "split" | "preview" | "visual";
 const modeKey = "wmi.docs.editorMode";
@@ -91,7 +92,8 @@ const tools: Tool[] = [
   { id: "codeblock", label: "Code Block", Icon: SquareCode },
   { id: "diagram", label: "Diagram", Icon: Network },
   { id: "hr", label: "Divider", Icon: Minus },
-  { id: "image", label: "Image", Icon: ImagePlus },
+  { id: "image", label: "Image or File", Icon: ImagePlus },
+  liveTool,
 ];
 
 const blocks: Record<string, string> = {
@@ -135,6 +137,7 @@ export function Editor({
     by: string;
   }>(null);
   const [linking, setLinking] = useState<null | { text: string }>(null);
+  const [addingLive, setAddingLive] = useState(false);
   const [uploading, setUploading] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const visual = useRef<HTMLDivElement>(null);
@@ -321,6 +324,7 @@ export function Editor({
 
   function tool(id: string) {
     if (id === "image") return file.current?.click();
+    if (id === "live") return setAddingLive(true);
     if (id === "link") {
       const text =
         mode === "visual"
@@ -396,24 +400,26 @@ export function Editor({
   // --- Images -------------------------------------------------------------
 
   async function upload(files: File[]) {
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    if (!images.length) return false;
-    for (const f of images) {
-      if (f.size > settings.maxImageMb * 1024 * 1024) {
+    if (!files.length) return false;
+    for (const f of files) {
+      const image = f.type.startsWith("image/");
+      const limit = image ? settings.maxImageMb : settings.maxFileMb;
+      if (f.size > limit * 1024 * 1024) {
         setError(
-          `${f.name || "The image"} is larger than ${settings.maxImageMb} MB, the limit for images.`,
+          `${f.name || "The file"} is larger than ${limit} MB, the limit for ${image ? "images" : "files"}.`,
         );
         continue;
       }
       setUploading((n) => n + 1);
       try {
-        const a = await api<{ url: string; name: string }>(
-          `/docs/pages/${page.id}/attachments?name=${encodeURIComponent(f.name || "image")}`,
+        const a = await api<Attachment>(
+          `/docs/pages/${page.id}/attachments?name=${encodeURIComponent(f.name || (image ? "image" : "file"))}`,
           "POST",
           f,
         );
-        const alt = a.name.replace(/\.[a-z0-9]+$/i, "").replace(/[[\]]/g, "");
-        insertBlock(`![${alt}](${a.url})`);
+        const text = a.name.replace(/[[\]]/g, "");
+        if (a.kind === "file") insertBlock(`[${text}](${a.url})`);
+        else insertBlock(`![${text.replace(/\.[a-z0-9]+$/i, "")}](${a.url})`);
       } catch (e) {
         setError(message(e));
       } finally {
@@ -683,7 +689,11 @@ export function Editor({
       <input
         ref={file}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
+        accept={[
+          "image/png,image/jpeg,image/gif,image/webp",
+          ...(settings.svgImages ? [".svg"] : []),
+          ...settings.fileTypes.map((t) => "." + t),
+        ].join(",")}
         multiple
         hidden
         onChange={(e) => {
@@ -729,8 +739,9 @@ export function Editor({
         )}
       </div>
       <p className="help-text">
-        Markdown with tables, task lists, callouts (&gt; [!NOTE]), code blocks
-        and Mermaid diagrams. Paste or drop images to add them. Ctrl+S saves.
+        Markdown with tables, task lists, callouts (&gt; [!NOTE]), code blocks,
+        Mermaid diagrams and live blocks (Live Block). Paste or drop images and
+        files to add them; files are linked for download. Ctrl+S saves.
       </p>
       <div className="docs-editor-foot">
         <Field label="Change Note" hint="Optional, shown in the page history.">
@@ -743,7 +754,7 @@ export function Editor({
         <div className="docs-actions">
           <span className="docs-draft-state" aria-live="polite">
             {uploading > 0 ? (
-              "Adding image…"
+              "Uploading…"
             ) : draftError ? (
               "Draft not saved: " + draftError
             ) : draftSaved ? (
@@ -769,6 +780,15 @@ export function Editor({
           </Button>
         </div>
       </div>
+      {addingLive && (
+        <LiveDialog
+          onClose={() => setAddingLive(false)}
+          onAdd={(md) => {
+            setAddingLive(false);
+            insertBlock(md);
+          }}
+        />
+      )}
       {linking && (
         <LinkDialog
           text={linking.text}

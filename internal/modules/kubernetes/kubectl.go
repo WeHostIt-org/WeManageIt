@@ -279,6 +279,9 @@ func (m *Module) kubectl(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if m.mustRecord(w, r, e.ID) {
+		return
+	}
 	// The loopback listener serves the proxy for this command only.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

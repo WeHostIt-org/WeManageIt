@@ -71,6 +71,12 @@
   color: var(--secondary);
   font-weight: 600;
 }
+.remote-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
 .remote-target {
   overflow-wrap: break-word;
 }
@@ -134,4 +140,144 @@
   .remote-actions-row {
     justify-content: flex-start;
   }
+}
+
+/* Remote sessions and Session recordings (RA2). */
+.remote-page {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.remote-watch .terminal-host,
+.remote-replay .terminal-host {
+  height: 420px;
+}
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  grid-template-areas:
+    "screen side"
+    "controls side";
+  gap: var(--space-12);
+  min-width: 0;
+}
+.replay-screen {
+  grid-area: screen;
+}
+.replay-controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.replay-seek {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.replay-seek input {
+  width: 100%;
+}
+.replay-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.replay-controls select {
+  width: auto;
+}
+.replay-side {
+  grid-area: side;
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.replay-search {
+  display: grid;
+  gap: var(--space-4);
+}
+.replay-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.replay-list button {
+  display: flex;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  justify-content: flex-start;
+}
+.replay-list code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.replay-at {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.remote-share-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+.remote-share-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+}
+@media (max-width: 800px) {
+  .replay {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "screen"
+      "controls"
+      "side";
+  }
+  .remote-watch .terminal-host,
+  .remote-replay .terminal-host {
+    height: 320px;
+  }
+}
+
+/* Access policies, requests and reviews (RA3). */
+.remote-notice {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-inline-start: 3px solid var(--secondary);
+}
+.remote-policy-form fieldset {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+  min-width: 0;
+}
+.remote-policy-form select[multiple] {
+  width: 100%;
+}
+.remote-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+}
+.remote-hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-8);
 }

@@ -248,3 +248,96 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Recovery runs (docs/RECOVERY.md#the-run-view): the next thing to do, the
+   times and the current step, the timeline and the record. */
+.recovery-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-16);
+  margin-bottom: var(--gap);
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel-raised);
+}
+.recovery-next.tone-warn {
+  border-left-color: var(--status-warn);
+}
+.recovery-next.tone-bad {
+  border-left-color: var(--status-bad);
+}
+.recovery-next.tone-good {
+  border-left-color: var(--status-good);
+}
+.recovery-next-text {
+  flex: 1 1 16rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.recovery-run-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.recovery-subhead {
+  font-size: 1.125rem;
+  margin: var(--space-16) 0 var(--space-8);
+}
+.recovery-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.recovery-step-detail {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.recovery-step-detail p {
+  margin: 0;
+}
+.recovery-instructions {
+  white-space: pre-wrap;
+}
+.recovery-evidence > li {
+  overflow-wrap: anywhere;
+}
+.recovery-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+.recovery-events > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.recovery-events > li > .recovery-wrap {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.recovery-events > li:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 600px) {
+  .recovery-next {
+    padding: var(--space-8);
+  }
+  .recovery-next > .primary,
+  .recovery-next > button {
+    width: 100%;
+  }
+  .recovery-wrap {
+    min-width: 0;
+  }
+}

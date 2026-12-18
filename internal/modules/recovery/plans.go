@@ -1180,7 +1180,7 @@ func (m *Module) importPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not import the plan")
 		return
 	}
-	m.insertPlan(w, r, pc, f.Name, f.Description, Definition{Variables: f.Variables, Environments: f.Environments, Stages: f.Stages},
+	m.insertPlan(w, r, pc, f.Name, f.Description, Definition{Variables: f.Variables, Environments: f.Environments, Stages: f.Stages, ParallelRuns: f.ParallelRuns},
 		"recovery.plan.import", map[string]any{"from": "yaml"})
 }
 

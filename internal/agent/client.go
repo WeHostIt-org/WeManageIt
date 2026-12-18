@@ -269,9 +269,12 @@ type Client struct {
 	// renewBy is when Core last asked for a renewal (Identity.RenewBy).
 	renewBy     time.Time
 	signedTasks bool
-	seen        map[string]time.Time
-	seenMu      sync.Mutex // serialises writes of seen-tasks.json
-	artifacts   map[string]string
+	// instance identifies this process to Core (Poll.Instance): a task
+	// is confirmed to one process only.
+	instance  string
+	seen      map[string]time.Time
+	seenMu    sync.Mutex // serialises writes of seen-tasks.json
+	artifacts map[string]string
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
 	// obs collects metrics and logs once Core sends collection settings.
@@ -345,6 +348,7 @@ func New(config Config) (*Client, error) {
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
+	c.instance = newInstance()
 	if config.Uptime {
 		c.uptime = newUptime(c)
 	}
@@ -624,8 +628,11 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	required := c.signedTasks || c.config.RequireSignedTasks || encoded != ""
 	wasSigned := c.signedTasks
 	c.taskMu.Unlock()
-	if dup || task.ID == "" {
-		return errors.New("task was already accepted once")
+	if task.ID == "" {
+		return errors.New("task has no ID")
+	}
+	if dup {
+		return errDuplicateTask
 	}
 	verified := false
 	if encoded == "" {
@@ -655,8 +662,11 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	}
 	c.signedTasks = c.signedTasks || verified
 	c.taskMu.Unlock()
+	// A task whose ID is not on disk could run again after a restart, if
+	// Core offered it again: it is refused (and stays refused in memory).
 	if err := c.saveSeen(); err != nil {
 		slog.Error("Could not record task as run", "task_id", task.ID, "error", err)
+		return fmt.Errorf("could not record the task's ID on disk, so it was not run: %w", err)
 	}
 	if verified && !wasSigned {
 		c.mu.RLock()
@@ -668,6 +678,12 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	}
 	return nil
 }
+
+// errDuplicateTask is a task ID offered again. Core offers a task again
+// when it did not confirm it to this agent (the poll's answer may have
+// been lost); the process that has it waits for Core's confirmation (see
+// confirm) and the offer is ignored, so the task never runs twice.
+var errDuplicateTask = errors.New("task was already accepted once")
 
 // refuse tells Core a task was not run.
 func (c *Client) refuse(ctx context.Context, task agentprotocol.Task, err error) {
@@ -901,6 +917,12 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		slog.InfoContext(ctx, "Server enrolled; identity saved")
 	}
+	// No restore test runs yet: any left from before the agent stopped goes.
+	if c.config.StateFile != "" {
+		for _, p := range sweepRestoreTests(filepath.Dir(c.config.StateFile), 0) {
+			slog.InfoContext(ctx, "Removed a restore test directory left from before", "path", p)
+		}
+	}
 	if c.uptime != nil {
 		uctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -932,7 +954,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest()}, &task, true)
+		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest(), Instance: c.instance, Capabilities: []string{agentprotocol.SafeReoffer}}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {
@@ -960,6 +982,10 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		}
 		if err := c.acceptTask(task); err != nil {
 			<-slots
+			if errors.Is(err, errDuplicateTask) {
+				slog.DebugContext(ctx, "Task offered again; already accepted", "task_id", task.ID)
+				continue
+			}
 			go c.refuse(ctx, task, err)
 			continue
 		}
@@ -1003,27 +1029,180 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 	return nil
 }
 
+// The task lease: the first renewal Core answers 200 confirms the task to
+// this process (see confirm), and nothing runs before it; then one every
+// leaseEvery. The lease is lost when Core says the task is no longer active
+// (it ended, was canceled, offered to another process, or Core restarted),
+// or when no renewal got through for leaseGrace. A slow or failed renewal
+// alone does not end the work: on a busy Core one often takes longer than
+// the interval, so each may take what is left of the grace, and at least
+// the client's own timeout. The work therefore stops within leaseGrace +
+// leaseEvery + requestTimeout (125 seconds) of the last renewal, before
+// Core gives up on it (150 seconds).
+var (
+	leaseEvery = 5 * time.Second
+	leaseGrace = 90 * time.Second
+)
+
+// requestTimeout is the longest a request to Core may take.
+const requestTimeout = 30 * time.Second
+
+// errNotConfirmed is a task Core did not confirm to this process.
+var errNotConfirmed = errors.New("Core did not confirm the operation to this agent")
+
+// renewLease sends one lease renewal for task id, whose lease was last
+// renewed at renewed.
+func (c *Client) renewLease(ctx context.Context, id string, renewed time.Time) (int, error) {
+	leaseCtx, stop := context.WithTimeout(ctx, max(leaseGrace-time.Since(renewed), requestTimeout))
+	defer stop()
+	return c.post(leaseCtx, "lease", agentprotocol.Lease{ID: id, Instance: c.instance}, nil, true)
+}
+
+// confirm sends a task's first lease and waits for Core to confirm it to
+// this process. Every Core has the lease operation, so a 404 comes from
+// something in front of Core (a proxy while Core restarts) and confirms
+// nothing. Without a confirmation, nothing of the task runs: Core ended it (410:
+// it was canceled, or offered to another process of this agent), or none
+// got through for leaseGrace, and Core may offer it again.
+func (c *Client) confirm(ctx context.Context, id string) error {
+	start := time.Now()
+	for {
+		status, err := c.renewLease(ctx, id, start)
+		switch {
+		case err == nil:
+			return nil
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case status == http.StatusGone:
+			return errNotConfirmed
+		case time.Since(start) > leaseGrace:
+			return fmt.Errorf("%w within %s: %v", errNotConfirmed, leaseGrace, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(leaseEvery):
+		}
+	}
+}
+
+// lease renews a task's lease until ctx ends, and cancels the task when the
+// lease is lost.
+func (c *Client) lease(ctx context.Context, cancel context.CancelFunc, id string) {
+	renewed := time.Now()
+	for {
+		status, err := c.renewLease(ctx, id, renewed)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			renewed = time.Now()
+		case status == http.StatusGone:
+			slog.WarnContext(ctx, "Core ended the operation; stopping it", "task_id", id)
+			cancel()
+			return
+		case time.Since(renewed) > leaseGrace:
+			slog.WarnContext(ctx, "Lost the operation's lease; stopping it", "task_id", id, "error", err)
+			cancel()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(leaseEvery):
+		}
+	}
+}
+
+// resultWriter sends a task's results to Core in order, each with its
+// sequence number. A result Core did not take (it was busy, or briefly
+// unreachable) is kept and sent again with the same number: a 409 says an
+// earlier attempt got through, and a 410 that Core no longer has the task.
+// Up to resultBuffer is kept while the work goes on; past it, and for the
+// final result, the writer waits, backing off, for up to resultPatience.
 type resultWriter struct {
 	c        *Client
-	ctx      context.Context
+	ctx      context.Context // delivery: outlives the work's own deadline
 	id       string
 	sequence int
 	status   int
 	header   http.Header
 	mu       sync.Mutex
+	queue    []agentprotocol.Result
+	size     int
+	// ended is set once Core answered 410; stop then stops the work.
+	ended bool
+	stop  context.CancelFunc
 }
 
+// The bounds of result delivery (tests shorten them).
+var (
+	resultBuffer   = 8 << 20
+	resultRetry    = time.Second
+	resultRetryMax = 15 * time.Second
+	resultPatience = 90 * time.Second
+)
+
+// errTaskEnded is Core answering 410: it no longer has the task.
+var errTaskEnded = errors.New("Core no longer has this operation")
+
 func (w *resultWriter) send(body []byte, done bool, operationErr error) error {
-	result := agentprotocol.Result{ID: w.id, Sequence: w.sequence, Status: w.status, Header: w.header, Body: body, Done: done}
+	result := agentprotocol.Result{ID: w.id, Status: w.status, Header: w.header.Clone(), Body: body, Done: done, Instance: w.c.instance}
 	if operationErr != nil {
 		result.Error = operationErr.Error()
 	}
-	_, err := w.c.post(w.ctx, "result", result, nil, true)
-	if err == nil {
-		w.sequence++
+	w.queue = append(w.queue, result)
+	w.size += len(body)
+	err := w.flush(done || w.size > resultBuffer)
+	if done && errors.Is(err, errTaskEnded) {
+		return nil // nothing is waiting for it
 	}
 	return err
 }
+
+// flush sends the kept results in order; with wait, until all are taken.
+func (w *resultWriter) flush(wait bool) error {
+	backoff, since := resultRetry, time.Time{}
+	for len(w.queue) > 0 && !w.ended {
+		result := w.queue[0]
+		result.Sequence = w.sequence
+		status, err := w.c.post(w.ctx, "result", result, nil, true)
+		switch {
+		case err == nil, status == http.StatusConflict:
+			w.queue, w.size, w.sequence = w.queue[1:], w.size-len(result.Body), w.sequence+1
+			backoff, since = resultRetry, time.Time{}
+			continue
+		case status == http.StatusGone:
+			w.ended = true
+		case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
+			return err // Core refuses it: sending it again would not help
+		case !wait:
+			return nil
+		default:
+			if since.IsZero() {
+				since = time.Now()
+			}
+			if time.Since(since) > resultPatience {
+				return fmt.Errorf("Core did not take the operation's results for %s: %w", resultPatience, err)
+			}
+			select {
+			case <-w.ctx.Done():
+				return w.ctx.Err()
+			case <-time.After(backoff):
+			}
+			backoff = min(backoff*2, resultRetryMax)
+		}
+	}
+	if w.ended {
+		w.queue, w.size = nil, 0
+		if w.stop != nil {
+			w.stop()
+		}
+		return errTaskEnded
+	}
+	return nil
+}
+
 func (w *resultWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1033,7 +1212,7 @@ func (w *resultWriter) Write(p []byte) (int, error) {
 		if n > 64<<10 {
 			n = 64 << 10
 		}
-		if err := w.send(p[:n], false, nil); err != nil {
+		if err := w.send(bytes.Clone(p[:n]), false, nil); err != nil {
 			return written, err
 		}
 		written += n
@@ -1049,45 +1228,37 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	if deadline.IsZero() || time.Until(deadline) > limit {
 		deadline = time.Now().Add(limit)
 	}
-	ctx, cancel := context.WithDeadline(parent, deadline)
+	// life carries the lease and the delivery of results: it outlives the
+	// work's deadline until the final result is delivered.
+	life, endLife := context.WithCancel(parent)
+	defer endLife()
+	ctx, cancel := context.WithDeadline(life, deadline)
 	defer cancel()
 	defer func() {
 		c.taskMu.Lock()
 		delete(c.artifacts, task.ID)
 		c.taskMu.Unlock()
 	}()
-	// No replay after reconnect. Losing the Core lease cancels the local client;
-	// an engine mutation already accepted by Docker may still finish. The
-	// lease goroutine keeps its own copy of the ID: task is replaced below
-	// once the tenant policy has checked it.
+	// Nothing runs before Core has confirmed the task to this process: one
+	// it does not confirm did not run here, so Core may offer it again.
+	// Losing the lease then cancels the work; an engine mutation already
+	// accepted by Docker may still finish. The lease keeps its own copy of
+	// the ID: task is replaced below once the tenant policy has checked it.
 	id := task.ID
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				leaseCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				_, err := c.post(leaseCtx, "lease", struct{ ID string }{id}, nil, true)
-				stop()
-				if err != nil {
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	if err := c.confirm(ctx, id); err != nil {
+		slog.WarnContext(ctx, "Operation not run: Core did not confirm it", "task_id", id, "kind", task.Kind, "error", err)
+		return
+	}
+	go c.lease(life, cancel, id)
 	// Tenant work is checked against the tenant workload policy before
 	// anything runs, whatever Core sent (tenantpolicy.go).
 	checked, terr := c.tenantTask(ctx, task)
 	if terr != nil {
-		c.refuse(ctx, task, terr)
+		c.refuse(life, task, terr)
 		return
 	}
 	task = checked
-	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 200, header: http.Header{}}
+	out := &resultWriter{c: c, ctx: life, id: task.ID, status: 200, header: http.Header{}, stop: cancel}
 	var err error
 	switch task.Kind {
 	case "docker":
@@ -1404,8 +1575,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	}
 	out.mu.Lock()
 	defer out.mu.Unlock()
-	if sendErr := out.send(nil, true, err); sendErr != nil && ctx.Err() == nil {
-		slog.WarnContext(ctx, "Operation response interrupted", "error", sendErr)
+	if sendErr := out.send(nil, true, err); sendErr != nil {
+		slog.WarnContext(ctx, "Could not deliver the operation's result to Core", "task_id", id, "error", sendErr)
 	}
 }
 
@@ -1528,4 +1699,11 @@ func renewDue(cert *x509.Certificate, requested, now time.Time) bool {
 		return true
 	}
 	return !requested.IsZero() && !requested.After(now.Add(time.Minute)) && cert.NotBefore.Add(2*time.Minute).Before(requested)
+}
+
+// newInstance is a random ID for this agent process.
+func newInstance() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

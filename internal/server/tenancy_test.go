@@ -190,9 +190,35 @@ func TestTenancyUpgrade(t *testing.T) {
 	if _, err := db.Exec(ctx, tenancy.RollbackSQL); err != nil {
 		t.Fatal(err)
 	}
-	var columns int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='tenant_id' AND table_name<>'aci_connections'`).Scan(&columns); err != nil || columns != 0 {
-		t.Fatalf("rollback left %d tenant_id columns (%v)", columns, err)
+	// Tables whose own keys hold tenant_id (Recovery, Docs, IaC, Remote and
+	// the like) keep it; every other one loses it, and no policy is left.
+	keys, err := tenantKeys(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	rows, err := db.Query(ctx, `SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='tenant_id' AND table_name<>'aci_connections' ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if !keys[name] {
+			left = append(left, name)
+		}
+	}
+	if len(left) != 0 {
+		t.Fatalf("rollback left tenant_id on %v", left)
+	}
+	if !keys["recovery_plan_versions"] || !keys["recovery_runs"] {
+		t.Fatalf("Recovery's tables lost their tenant keys: %v", keys)
+	}
+	var policies int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid WHERE c.relnamespace=current_schema()::regnamespace AND p.polname LIKE 'tenant\_%'`).Scan(&policies); err != nil || policies != 0 {
+		t.Fatalf("rollback left %d tenant policies (%v)", policies, err)
 	}
 	before := contents(t, db)
 	// The upgrade runs inside New, before the leader's background work
@@ -219,6 +245,34 @@ func TestTenancyUpgrade(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM stacks WHERE tenant_id=1`).Scan(&stacks); err != nil || stacks != 20 {
 		t.Fatalf("stacks owned by the platform: %d %v", stacks, err)
 	}
+	again, err := tenantKeys(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range keys {
+		if !again[name] {
+			t.Errorf("%s lost its tenant keys in the upgrade", name)
+		}
+	}
+}
+
+// tenantKeys lists the tables whose tenant_id is part of a key: a primary
+// or unique key, a unique index or a foreign key either way. The rollback
+// leaves their column in place.
+func tenantKeys(ctx context.Context, db *pgxpool.Pool) (map[string]bool, error) {
+	rows, err := db.Query(ctx, `SELECT DISTINCT c.relname FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+ WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attname='tenant_id' AND NOT a.attisdropped
+ AND (EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid=a.attrelid AND i.indisunique AND a.attnum=ANY(i.indkey::int2[]))
+  OR EXISTS(SELECT 1 FROM pg_constraint k WHERE k.contype IN ('p','u','f','x') AND ((k.conrelid=a.attrelid AND a.attnum=ANY(k.conkey)) OR (k.confrelid=a.attrelid AND a.attnum=ANY(k.confkey)))))`)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, n := range names {
+		out[n] = true
+	}
+	return out, err
 }
 
 // TestTenancyRouteIsolation is the per-route isolation index, generated

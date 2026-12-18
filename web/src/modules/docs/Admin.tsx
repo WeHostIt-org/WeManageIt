@@ -15,12 +15,15 @@ import {
   accessLabels,
   visibilityLabels,
   type DocsSettings,
+  type JobProgress,
   type Rule,
   type Rules,
   type Space,
   type Trash as TrashList,
   type TrashItem,
   type TreeNode,
+  fileTypeChoices,
+  searchLanguages,
 } from "./model";
 import { flatten } from "./Panels";
 import { canEdit, docsSettings, errorOf, Notice, SpaceIcon } from "./ui";
@@ -328,6 +331,61 @@ const roleWords: Record<DocsSettings["createRole"], string> = {
   admin: "Administrators Only",
 };
 
+function largestFile(s: DocsSettings) {
+  return s.scannerInstalled
+    ? `${s.maxFileMb} MB (scanned up to ${s.scannerMaxMb} MB)`
+    : `${s.maxFileMb} MB`;
+}
+
+/** BackgroundWork shows the work Docs still does on existing pages and
+ * files, and asks for files the scanner has not checked to be rescanned. */
+function BackgroundWork({
+  settings,
+  onError,
+}: {
+  settings: DocsSettings;
+  onError: (e: string) => void;
+}) {
+  const [jobs, setJobs] = useState<JobProgress | undefined>(settings.jobs);
+  const [busy, setBusy] = useState(false);
+  async function rescan() {
+    setBusy(true);
+    try {
+      setJobs(await api<JobProgress>("/docs/attachments/rescan", "POST"));
+    } catch (e) {
+      onError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!jobs) return null;
+  const pending = [
+    jobs.search && `${jobs.search} pages to read in the search language`,
+    jobs.links && `${jobs.links} pages' links to record`,
+    jobs.files && `${jobs.files} files to move or clean of metadata`,
+  ].filter(Boolean) as string[];
+  return (
+    <section className="docs-jobs" aria-labelledby="docs-jobs-title">
+      <h3 id="docs-jobs-title" className="docs-subhead">
+        Background Work
+      </h3>
+      <p className="help-text" aria-live="polite">
+        {pending.length
+          ? `Still to do: ${pending.join(", ")}. This runs in small batches; reload to see progress.`
+          : "Nothing left to do."}{" "}
+        {jobs.unscanned === 1
+          ? "1 file has not been scanned."
+          : `${jobs.unscanned} files have not been scanned.`}
+      </p>
+      {settings.scannerInstalled && jobs.unscanned > 0 && (
+        <Button busy={busy} onClick={() => void rescan()}>
+          Rescan Files
+        </Button>
+      )}
+    </section>
+  );
+}
+
 /** DocsSettingsPage holds the Docs workspace's settings. */
 export function DocsSettingsPage() {
   const [s, setS] = useState<DocsSettings | null>(null);
@@ -357,6 +415,22 @@ export function DocsSettingsPage() {
         maxPageImagesMb: form.maxPageImagesMb,
         maxSpaceImagesMb: form.maxSpaceImagesMb,
         autosaveSeconds: form.autosaveSeconds,
+        searchLanguage: form.searchLanguage,
+        tocMinHeadings: form.tocMinHeadings,
+        fileTypes: form.fileTypes,
+        maxFileMb: form.maxFileMb,
+        svgImages: form.svgImages,
+        optimiseImages: form.optimiseImages,
+        maxImageWidth: form.maxImageWidth,
+        // The scanner is the installation's: only its administrators send it.
+        ...(form.canSetScanner
+          ? {
+              scannerAddress: form.scannerAddress.trim(),
+              scannerMaxMb: form.scannerMaxMb,
+            }
+          : {}),
+        scannerRequired: form.scannerRequired,
+        unscannedDownload: form.unscannedDownload,
         version: form.version,
       });
       setS(next);
@@ -375,7 +449,11 @@ export function DocsSettingsPage() {
       | "maxImageMb"
       | "maxPageImagesMb"
       | "maxSpaceImagesMb"
-      | "autosaveSeconds",
+      | "autosaveSeconds"
+      | "tocMinHeadings"
+      | "maxFileMb"
+      | "maxImageWidth"
+      | "scannerMaxMb",
     v: string,
   ) => form && setForm({ ...form, [k]: Number(v) });
   return (
@@ -384,7 +462,7 @@ export function DocsSettingsPage() {
         helpDoc="docs-workspace"
         eyebrow="DOCS"
         title="Docs Settings"
-        description="Who may create spaces, how new spaces start, and the limits for pages and images."
+        description="Who may create spaces, how new spaces start, search, the limits for pages, images and files, and the malware scanner."
       />
       <ErrorBox error={error} />
       {saved && <Notice state="good">Settings saved.</Notice>}
@@ -398,9 +476,48 @@ export function DocsSettingsPage() {
               ["New Spaces Start As", visibilityLabels[s.defaultVisibility]],
               ["Largest Page", `${s.maxPageKb} KB of text`],
               ["Largest Image", `${s.maxImageMb} MB`],
-              ["Images per Page", `${s.maxPageImagesMb} MB in all`],
-              ["Images per Space", `${s.maxSpaceImagesMb} MB in all`],
+              ["Attachments per Page", `${s.maxPageImagesMb} MB in all`],
+              ["Attachments per Space", `${s.maxSpaceImagesMb} MB in all`],
               ["Draft Autosave", `Every ${s.autosaveSeconds} seconds`],
+              [
+                "Search Language",
+                searchLanguages[s.searchLanguage] ?? s.searchLanguage,
+              ],
+              [
+                "On This Page",
+                s.tocMinHeadings
+                  ? `From ${s.tocMinHeadings} headings`
+                  : "Never shown",
+              ],
+              [
+                "File Types",
+                s.fileTypes.length ? s.fileTypes.join(", ") : "None",
+              ],
+              ["Largest File", largestFile(s)],
+              [
+                "SVG Pictures",
+                s.svgImages ? "Allowed, cleaned" : "Not allowed",
+              ],
+              [
+                "Image Optimisation",
+                s.optimiseImages
+                  ? `Copies up to ${s.maxImageWidth} px wide`
+                  : "Off",
+              ],
+              [
+                "Malware Scanner",
+                s.scannerInstalled
+                  ? s.scannerRequired
+                    ? "On, every upload must be scanned"
+                    : "On, uploads it cannot check are kept as not scanned"
+                  : "Off",
+              ],
+              [
+                "Files Not Scanned",
+                s.unscannedDownload === "readers"
+                  ? "Everyone who may read the page downloads them"
+                  : "Only their uploader and the page's administrators download them",
+              ],
             ]}
           />
           <p className="docs-muted">Administrators change these settings.</p>
@@ -460,8 +577,8 @@ export function DocsSettingsPage() {
               />
             </Field>
             <Field
-              label="Images per Page (MB in All)"
-              hint="1 to 1024. Uploads that would pass it are refused."
+              label="Attachments per Page (MB in All)"
+              hint="Images and files, 1 to 1024. Uploads that would pass it are refused."
             >
               <input
                 type="number"
@@ -472,8 +589,8 @@ export function DocsSettingsPage() {
               />
             </Field>
             <Field
-              label="Images per Space (MB in All)"
-              hint="10 to 102400, and at least the images per page."
+              label="Attachments per Space (MB in All)"
+              hint="10 to 102400, and at least the attachments per page."
             >
               <input
                 type="number"
@@ -493,6 +610,184 @@ export function DocsSettingsPage() {
               />
             </Field>
           </div>
+          <h3 className="docs-subhead">Search and Pages</h3>
+          <div className="docs-form">
+            <Field
+              label="Search Language"
+              hint="Search finds other forms of a word (owner, owners) in this language. Changing it reads every page again."
+            >
+              <select
+                value={form.searchLanguage}
+                onChange={(e) =>
+                  setForm({ ...form, searchLanguage: e.target.value })
+                }
+              >
+                {Object.entries(searchLanguages).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Show On This Page From (Headings)"
+              hint="0 to 20. A page with this many headings lists them at the top; 0 never does."
+            >
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={form.tocMinHeadings}
+                onChange={(e) => num("tocMinHeadings", e.target.value)}
+              />
+            </Field>
+          </div>
+          <h3 className="docs-subhead">Images and Files</h3>
+          <div className="docs-form">
+            <Field
+              label="Largest File (MB)"
+              hint={
+                s.scannerInstalled
+                  ? `1 to 100. The malware scanner checks files up to ${s.scannerMaxMb} MB; larger ones are not scanned${form.scannerRequired ? ", so they are refused" : ""}.`
+                  : "1 to 100."
+              }
+            >
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={form.maxFileMb}
+                onChange={(e) => num("maxFileMb", e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Optimised Image Width (Pixels)"
+              hint="640 to 8000. Wider PNG and JPEG images are shown as a smaller copy without their metadata; the original stays."
+            >
+              <input
+                type="number"
+                min={640}
+                max={8000}
+                value={form.maxImageWidth}
+                onChange={(e) => num("maxImageWidth", e.target.value)}
+              />
+            </Field>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.optimiseImages}
+              onChange={(e) =>
+                setForm({ ...form, optimiseImages: e.target.checked })
+              }
+            />
+            Optimise Large Images
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.svgImages}
+              onChange={(e) =>
+                setForm({ ...form, svgImages: e.target.checked })
+              }
+            />
+            Allow SVG Pictures (Cleaned of Scripts and Outside Links)
+          </label>
+          <fieldset className="docs-file-types">
+            <legend>File Types Pages May Hold</legend>
+            <p className="help-text">
+              Files are checked against their type and always download, never
+              open in the browser.
+            </p>
+            <div className="docs-check-grid">
+              {fileTypeChoices.map((t) => (
+                <label key={t} className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.fileTypes.includes(t)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        fileTypes: e.target.checked
+                          ? [...form.fileTypes, t]
+                          : form.fileTypes.filter((x) => x !== t),
+                      })
+                    }
+                  />
+                  .{t}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <h3 className="docs-subhead">Malware Scanner</h3>
+          {form.canSetScanner ? (
+            <div className="docs-form">
+              <Field
+                label="Scanner Address"
+                hint="A ClamAV daemon as host:port, for example clamav:3310, for the whole installation. Empty turns scanning off."
+              >
+                <input
+                  value={form.scannerAddress}
+                  maxLength={255}
+                  spellCheck={false}
+                  onChange={(e) =>
+                    setForm({ ...form, scannerAddress: e.target.value })
+                  }
+                />
+              </Field>
+              <Field
+                label="Largest File the Scanner Checks (MB)"
+                hint="1 to 1024. Match the scanner's own stream limit; larger files are not scanned."
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={1024}
+                  value={form.scannerMaxMb}
+                  onChange={(e) => num("scannerMaxMb", e.target.value)}
+                />
+              </Field>
+            </div>
+          ) : (
+            <p className="help-text">
+              {s.scannerInstalled
+                ? `This installation's malware scanner checks files up to ${s.scannerMaxMb} MB. Administrators of the whole installation set it up.`
+                : "This installation has no malware scanner. Administrators of the whole installation set one up."}
+            </p>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.scannerRequired}
+              onChange={(e) =>
+                setForm({ ...form, scannerRequired: e.target.checked })
+              }
+            />
+            Refuse Uploads the Scanner Has Not Checked
+          </label>
+          <div className="docs-form">
+            <Field
+              label="Who May Download Files Not Scanned"
+              hint="Files kept while the scanner was down or too large for it."
+            >
+              <select
+                value={form.unscannedDownload}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    unscannedDownload: e.target
+                      .value as DocsSettings["unscannedDownload"],
+                  })
+                }
+              >
+                <option value="restricted">
+                  Their Uploader and the Page's Administrators
+                </option>
+                <option value="readers">Everyone Who May Read the Page</option>
+              </select>
+            </Field>
+          </div>
+          <BackgroundWork settings={s} onError={setError} />
           <div className="form-actions">
             <Button className="primary" busy={busy} onClick={() => void save()}>
               Save Settings

@@ -168,7 +168,7 @@ func (m *Module) deliver(ctx context.Context, id string, task agentprotocol.Task
 				return nil
 			}
 		case <-p.ctx.Done():
-			return p.ctx.Err()
+			return failed(p.ctx)
 		}
 	}
 }

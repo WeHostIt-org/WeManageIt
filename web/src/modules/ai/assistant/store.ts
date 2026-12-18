@@ -1,0 +1,450 @@
+// The assistant's state for the whole app: one conversation shared by the
+// floating panel and the AI Assistant page, and the reply being written,
+// which keeps streaming while the person moves between pages.
+import { api, message } from "../../../lib/api";
+
+export type ToolUse = {
+  name: string;
+  title?: string;
+  outcome: string;
+  note?: string;
+};
+export type AIRequest = {
+  id: string;
+  kind: "propose" | "act";
+  tool: string;
+  title: string;
+  summary: string;
+  client: string;
+  state: string;
+  approvalId: string;
+  error?: string;
+  createdAt: string;
+};
+export type ChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  tools?: ToolUse[];
+  requests?: string[];
+  page?: string;
+  provider?: string;
+  model?: string;
+  locality?: string;
+  state?: string;
+  error?: string;
+  masked?: number;
+  tokens?: number;
+  createdAt: string;
+};
+export type ConversationSummary = {
+  id: string;
+  title: string;
+  provider: string;
+  model: string;
+  messages: number;
+  running: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+export type Conversation = Omit<ConversationSummary, "messages"> & {
+  messages: ChatMessage[];
+  requests: AIRequest[];
+};
+export type AssistantProvider = {
+  name: string;
+  title: string;
+  locality: "local" | "cloud";
+  usable: boolean;
+  why?: string;
+  defaultModel: string;
+  models: string[];
+};
+export type AssistantSettings = {
+  buttonMode: "off" | "all" | "groups";
+  buttonGroups: string[];
+  turnTokens: number;
+  turnTools: number;
+  replyTokens: number;
+  redactLocal: boolean;
+  maxRunningPerson: number;
+  maxRunningTotal: number;
+  version: number;
+  updatedBy?: string;
+};
+export type AssistantPrefs = {
+  showButton: boolean;
+  position: "bottom-right" | "bottom-left";
+  hiddenPages: string[];
+  shareContext: boolean;
+  provider: string;
+  model: string;
+  /** finishInBackground lets a reply go on when the page closes. */
+  finishInBackground: boolean;
+};
+export type GroupLimit = {
+  groupId: string;
+  groupName?: string;
+  capUsd: number | null;
+  tokens: number | null;
+};
+export type AssistantState = {
+  canUse: boolean;
+  why?: string;
+  killSwitch: boolean;
+  buttonEnabled: boolean;
+  settings: AssistantSettings;
+  prefs: AssistantPrefs;
+  providers: AssistantProvider[];
+  provider: string;
+  model: string;
+  actEnabled: boolean;
+  canAct: boolean;
+  retentionDays: number;
+  admin: boolean;
+  limits?: GroupLimit[];
+  groups?: { id: string; name: string }[];
+};
+export type Here = {
+  node: string;
+  available: boolean;
+  can: Record<string, boolean>;
+  line: string;
+  reason?: string;
+};
+export type PageContext = {
+  node: string;
+  title: string;
+  item?: { kind: string; id: string; name: string };
+  share: boolean;
+};
+
+/** One server-sent event. */
+export type StreamEvent = { event: string; data: unknown };
+
+/** parseEvents splits a buffer of server-sent events into whole events and
+ * the rest, which waits for more bytes. */
+export function parseEvents(buffer: string): {
+  events: StreamEvent[];
+  rest: string;
+} {
+  const events: StreamEvent[] = [];
+  const parts = buffer.replace(/\r\n/g, "\n").split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const part of parts) {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) continue;
+    try {
+      events.push({ event, data: JSON.parse(data.join("\n")) });
+    } catch {
+      // A broken event is skipped; the reply's end reloads the conversation.
+    }
+  }
+  return { events, rest };
+}
+
+export type Live = {
+  /** The conversation the panel and page show. */
+  conversation: Conversation | null;
+  /** The reply being written, while a turn runs. */
+  draft: {
+    text: string;
+    tools: { name: string; title?: string; state: string; note?: string }[];
+    provider: string;
+    model: string;
+    locality: string;
+    redacted: boolean;
+    notice?: string;
+  } | null;
+  running: boolean;
+  error: string;
+  /** Announcements for the live region: short, one at a time. */
+  announce: string;
+};
+
+let live: Live = {
+  conversation: null,
+  draft: null,
+  running: false,
+  error: "",
+  announce: "",
+};
+const listeners = new Set<() => void>();
+function set(next: Partial<Live>) {
+  live = { ...live, ...next };
+  listeners.forEach((l) => l());
+}
+export const snapshot = () => live;
+export function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
+let abort: AbortController | null = null;
+/** generation changes when the store is reset, so a reply from before the
+ * reset writes nothing into it. */
+let generation = 0;
+/** owner is the person the store belongs to. */
+let owner = "";
+
+/** resetAssistant forgets the conversation and ends the reply being read:
+ * on sign-out, when the session expires and when another person signs in.
+ * The server ends the turn itself when the session or the access ends. */
+export function resetAssistant() {
+  generation++;
+  abort?.abort();
+  abort = null;
+  set({
+    conversation: null,
+    draft: null,
+    running: false,
+    error: "",
+    announce: "",
+  });
+}
+
+/** bindAssistantUser gives the store to a person; a different person (or
+ * no one) starts from an empty store. */
+export function bindAssistantUser(id: string) {
+  if (id !== owner) {
+    if (owner !== "" || live.conversation || live.running) resetAssistant();
+    owner = id;
+  }
+}
+
+if (typeof window !== "undefined")
+  window.addEventListener("session-expired", () => {
+    owner = "";
+    resetAssistant();
+  });
+
+export async function openConversation(id: string) {
+  const gen = generation;
+  try {
+    const c = await api<Conversation>(`/ai/assistant/conversations/${id}`);
+    if (gen === generation) set({ conversation: c, error: "" });
+  } catch (e) {
+    if (gen === generation) set({ error: message(e) });
+  }
+}
+
+export async function newConversation() {
+  if (live.running) return;
+  try {
+    const c = await api<ConversationSummary>(
+      "/ai/assistant/conversations",
+      "POST",
+      {},
+    );
+    set({
+      conversation: { ...c, messages: [], requests: [] },
+      draft: null,
+      error: "",
+    });
+  } catch (e) {
+    set({ error: message(e) });
+  }
+}
+
+export function closeConversation() {
+  if (live.running) return;
+  set({ conversation: null, draft: null, error: "" });
+}
+
+/** send streams one turn. The reply goes on when the panel closes or the
+ * page changes; only Stop, the kill switch or leaving the app ends it. */
+export async function send(
+  text: string,
+  provider: string,
+  model: string,
+  context?: PageContext,
+) {
+  if (live.running) return;
+  if (!live.conversation) await newConversation();
+  const conv = live.conversation;
+  if (!conv) return;
+  const mine: ChatMessage = {
+    id: -Date.now(),
+    role: "user",
+    text,
+    page: context?.share ? context.title : undefined,
+    createdAt: new Date().toISOString(),
+  };
+  set({
+    conversation: { ...conv, messages: [...conv.messages, mine] },
+    running: true,
+    error: "",
+    draft: {
+      text: "",
+      tools: [],
+      provider,
+      model,
+      locality: "",
+      redacted: false,
+    },
+    announce: "Writing a reply",
+  });
+  const gen = generation;
+  const mineAbort = new AbortController();
+  abort = mineAbort;
+  try {
+    const response = await fetch(
+      `/api/ai/assistant/conversations/${conv.id}/messages`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
+        body: JSON.stringify({ text, provider, model, context }),
+        signal: mineAbort.signal,
+      },
+    );
+    if (!response.ok || !response.body) {
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401)
+        window.dispatchEvent(new Event("session-expired"));
+      throw new Error(
+        (data as { error?: string }).error ||
+          `The reply could not start (HTTP ${response.status})`,
+      );
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      if (gen !== generation) break;
+      const { events, rest } = parseEvents(buffer);
+      buffer = rest;
+      events.forEach(apply);
+    }
+  } catch (e) {
+    if ((e as Error).name !== "AbortError" && gen === generation)
+      set({ error: message(e), announce: "The reply failed" });
+  } finally {
+    // After a reset (sign-out, another person) nothing of this reply is
+    // written back.
+    if (gen === generation) {
+      abort = null;
+      set({ running: false, draft: null });
+      await openConversation(conv.id);
+    }
+  }
+}
+
+function apply(e: StreamEvent) {
+  const d = e.data as Record<string, unknown>;
+  const draft = live.draft;
+  if (!draft) return;
+  switch (e.event) {
+    case "turn":
+      set({
+        draft: {
+          ...draft,
+          provider: String(d.providerTitle ?? d.provider ?? ""),
+          model: String(d.model ?? ""),
+          locality: String(d.locality ?? ""),
+          redacted: Boolean(d.redacted),
+        },
+      });
+      break;
+    case "text":
+      set({ draft: { ...draft, text: draft.text + String(d.text ?? "") } });
+      break;
+    case "tool": {
+      const name = String(d.name ?? "");
+      const tools = draft.tools.filter(
+        (t) => !(t.name === name && t.state === "running"),
+      );
+      tools.push({
+        name,
+        title: d.title ? String(d.title) : undefined,
+        state: String(d.state ?? ""),
+        note: d.note ? String(d.note) : undefined,
+      });
+      set({
+        draft: { ...draft, tools },
+        announce:
+          d.state === "running"
+            ? `Using ${d.title ?? name}`
+            : d.state === "requested"
+              ? ""
+              : live.announce,
+      });
+      break;
+    }
+    case "request": {
+      const r = (d.request ?? {}) as AIRequest;
+      const conv = live.conversation;
+      if (conv)
+        set({
+          conversation: { ...conv, requests: [...conv.requests, r] },
+          announce: `Waiting for approval: ${r.title}`,
+        });
+      break;
+    }
+    case "notice":
+      set({ draft: { ...draft, notice: String(d.text ?? "") } });
+      break;
+    case "error":
+      set({ error: String(d.error ?? ""), announce: String(d.error ?? "") });
+      break;
+    case "done":
+      set({ announce: "Reply finished" });
+      break;
+  }
+}
+
+/** stop asks the server to end the reply (any replica), then stops reading. */
+export async function stop() {
+  const conv = live.conversation;
+  if (!conv || !live.running) return;
+  try {
+    await api(`/ai/assistant/conversations/${conv.id}/stop`, "POST");
+  } catch {
+    // The reader is stopped below either way.
+  }
+  window.setTimeout(() => abort?.abort(), 1500);
+}
+
+export function stateLabel(state: string) {
+  switch (state) {
+    case "waiting":
+      return "Waiting For Approval";
+    case "running":
+      return "Running";
+    case "done":
+      return "Done";
+    case "failed":
+      return "Failed";
+    case "rejected":
+      return "Rejected";
+    case "expired":
+      return "Expired";
+    case "cancelled":
+      return "Cancelled";
+    case "stopped":
+      return "Stopped";
+    default:
+      return state;
+  }
+}
+
+export function stateTone(state: string): "good" | "warn" | "bad" | "neutral" {
+  if (state === "done") return "good";
+  if (state === "waiting" || state === "running") return "warn";
+  if (state === "failed" || state === "rejected") return "bad";
+  return "neutral";
+}
+
+/** hiddenHere says the person hid the button on this page. */
+export const hiddenHere = (prefs: AssistantPrefs, node: string) =>
+  prefs.hiddenPages.includes(node);

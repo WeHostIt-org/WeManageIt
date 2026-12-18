@@ -9,7 +9,10 @@ The workspace has these pages:
 | Page | Who sees it | What it holds |
 |---|---|---|
 | Overview | Everyone | Which providers you may use and why, the kill switch state, this month's totals |
-| My AI | Everyone | Your own provider keys, your default models, your use and limits this month |
+| My AI | Everyone | Your own provider keys, the AI clients you connected, your default models, your use and limits this month |
+| Assistant | Use AI | The built-in assistant: your conversations, your settings for the floating button, and for administrators the assistant's settings, limits and a redaction test; see [AI Assistant](AI-ASSISTANT.md) |
+| Connect a Client | Everyone | Connect an AI client (an editor, a chat app or an agent) with an AI key or OAuth; see [MCP](MCP.md) |
+| Tools and Access | Everyone | The MCP tools a client of yours gets at each tier and why others are left out, the requests AI clients made; for administrators everyone's clients, the OAuth clients (to delete one) and how clients may connect |
 | Providers | Everyone | Each provider, where it runs and whether you may use it; for managers its policy and shared keys |
 | Permissions | Everyone | What AI may do on each workspace and page, and the rules for you, your groups or everyone |
 | Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier and retention |
@@ -23,8 +26,9 @@ The workspace has these pages:
 | Use AI | Use local providers, cloud providers the policy enables for you, your own keys, and the AI calls of Flows you run |
 | Manage AI | Read the policy and everyone's usage, save group keys, test shared keys, and set group permission rules (only narrowing for groups you belong to) |
 | Act with AI | Let AI run operations for you, always through an Approval, where the policy and the rules allow acting |
+| Connect AI clients | Connect AI clients to WeManageIt as you: make AI keys and approve OAuth clients ([MCP](MCP.md)) |
 
-Administrators hold all three. The policy itself, the rules for everyone, the key for everyone and the kill switch stay with administrators. Nobody, administrators included, can read or use someone else's own key.
+Administrators hold all four. The policy itself, the rules for everyone, the key for everyone and the kill switch stay with administrators. Nobody, administrators included, can read or use someone else's own key.
 
 A Manage AI holder who is not an administrator cannot widen what AI may do for a group they belong to: allowing a capability there, or removing a deny, by rule, preset or preview, is refused with the reason. Adding denies is always allowed.
 
@@ -113,11 +117,13 @@ AI Credentials (the AI provider types) are only for AI nodes, whose calls follow
 
 Redaction is what is masked before text leaves for a cloud provider: secrets and passwords, tokens and API keys, IP addresses, host names, email addresses, and your own regular expressions (at most 50). The Policy page sets everyone's default; a provider's policy may set its own.
 
+The assistant applies these rules with placeholders it can turn back into the real values in its reply (never inside links to other sites), masks tool results field by field, and redacts before anything is cut to size. Administrators test the rules on sample text under Assistant, Assistant Settings, **Test Redaction**; see [AI Assistant](AI-ASSISTANT.md#redaction).
+
 ## Acting And Retention
 
-AI only reads, explains and proposes until an administrator turns on the act tier. Even then, acting needs the Act with AI right and a permission rule that allows acting on the page, and every operation goes through an [Approval](APPROVALS.md).
+AI only reads, explains and proposes until an administrator turns on the act tier. This also decides whether AI clients may use act tools ([MCP](MCP.md#tiers)). Even then, acting needs the Act with AI right and a permission rule that allows acting on the page, and every operation goes through an [Approval](APPROVALS.md).
 
-Keep Conversations sets how many days AI conversations are kept.
+Keep Conversations sets how many days the assistant's conversations are kept after their last message (90 by default). They are sealed for the person who had them; administrators cannot read them.
 
 ## Permissions
 
@@ -139,7 +145,7 @@ Each rule allows or denies one capability on a workspace or a page:
 | Propose Changes | Draft a change for a person to apply |
 | Act With Approval | Run an operation, through an Approval |
 
-Secrets are never readable by AI, whatever the rules say.
+Secrets are never readable by AI, whatever the rules say. Nor does AI ever propose or act on **Recovery runs** or **Recovery drills**: people start, approve and decide them.
 
 How rules combine:
 
@@ -188,7 +194,7 @@ The Evaluations page lists every [Evaluation](FLOW-EVALUATIONS.md) of the Flows 
 
 ## Audit
 
-Saving, replacing, testing and removing keys, policy and provider policy changes, the kill switch, Flow gating, permission rule changes and personal limits are recorded in the audit log. Entries never hold a key, a prompt or a reply.
+Saving, replacing, testing and removing keys, policy and provider policy changes, the kill switch, Flow gating, permission rule changes and personal limits are recorded in the audit log. So are AI clients: keys made and revoked, OAuth clients approved and revoked, access settings, and each MCP tool call (`ai.mcp.call`: tool, client, tier and outcome). And the assistant: each turn (`ai.call`: provider, model, local or cloud, tokens, cost, the tools it used and how many values were masked), settings changes (`ai.assistant.update`), group and instance limits (`ai.limits.update`), exports and clears. Entries never hold a key, a token, a prompt, tool arguments or a reply.
 
 ## API
 
@@ -211,6 +217,17 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | GET, POST | `/api/ai/permissions/export`, `/api/ai/permissions/import` | Administrators |
 | GET | `/api/ai/usage/users` | Managers |
 | PUT | `/api/ai/limits/users` | Administrators |
+| PUT | `/api/ai/limits/groups` | Administrators: group and instance limits on the assistant |
+| GET, PUT | `/api/ai/assistant`, `/api/ai/assistant/settings`, `/api/ai/assistant/prefs`, `/api/ai/assistant/here` | Use AI; settings administrators |
+| GET, POST | `/api/ai/assistant/conversations`, `.../{id}`, `.../{id}/messages`, `.../{id}/stop`, `.../{id}/clear`, `.../{id}/export`, `/api/ai/assistant/clear` | The person whose conversation it is |
+| POST | `/api/ai/redaction/test` | Managers |
+| GET | `/api/ai/access` (`?all=1` administrators) | Everyone: AI keys and OAuth clients |
+| POST | `/api/me/ai/keys` | Use AI and Connect AI clients, signed in (not with an API key) |
+| POST | `/api/ai/access/keys/{id}/revoke`, `/api/ai/access/grants/{id}/revoke` | The owner, or administrators with a reason |
+| PUT | `/api/ai/access/settings` | Administrators |
+| GET | `/api/ai/access/requests` | Everyone: AI clients' propose and act requests |
+| GET, POST | `/api/me/ai/oauth/requests/{id}`, `.../approve`, `.../deny` | The consent page, signed in |
+| GET | `/api/mcp/tools` | Everyone: the tools a client would get |
 
 Rule changes, presets and imports name the rules version from `/api/ai/permissions/rules`; a stale one answers 409.
 
@@ -218,5 +235,5 @@ The full schemas are in the [OpenAPI document](openapi.json).
 
 ## Not Included Yet
 
-- The AI assistant panel on each page, connectors and AI over MCP tools come in later phases.
+- Error help and container log explanations from the assistant come in a later phase.
 - The desktop client does not show the Artificial Intelligence workspace yet.

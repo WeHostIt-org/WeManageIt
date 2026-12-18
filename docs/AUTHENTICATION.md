@@ -156,6 +156,7 @@ An account is **pending** (waiting for approval), **active**, **suspended**, **d
 
 - **Suspend** is a reversible hold, such as for leave: sessions, pending sign-ins and live terminals end, and the account cannot sign in or use its API keys, but its role, memberships and keys stay for when it is reactivated.
 - **Disable** also removes its API keys.
+- AI keys and OAuth clients ([MCP](MCP.md)) stop working while an account is suspended, disabled or expired, and are revoked when it is deleted. They reach only `/api/mcp`, and making one or approving one needs a recent sign-in.
 - **Delete** leaves a tombstone. Personal data, credentials, sessions and memberships go, but the username, linked sign-ins and history stay, so the same provider subject can never sign in to a fresh account. An account that still owns automation or configuration is offboarded first, so its work is handed over. An administrator can release a deleted account's sign-in on purpose, so it can be linked to the person's other account.
 
 Every change can carry a reason, kept with the account and in Activity. **Identity & Access → Users** lists accounts with their state, last activity (updated at most once a minute, from browser sessions and API keys), expiry and owner, and filters by state.
