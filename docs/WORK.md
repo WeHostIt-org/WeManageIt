@@ -159,7 +159,7 @@ A new board has a column per status of the project's workflows. **Board Settings
 
 - **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
 - **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
-- **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board.
+- **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
 - **Card Fields**: what each card shows besides its key and summary.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
@@ -222,19 +222,19 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 | Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, and custom fields by their name in quotes |
 | Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
 | Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
-| Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h` |
+| Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h`, `-30m`, at most about ten years either way. Dates are in UTC; days and weeks are whole calendar days. |
 
-Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses and 100 values in a list. Custom fields restricted to some people match only in projects you administer.
+Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses, 100 values in a list, 500 values in all and three `assetsOf()` lookups. Each query runs read-only and stops after 5 seconds; a slower one asks you to narrow it down. Each person may search 120 times and ask for 600 suggestions a minute. Custom fields only administrators may read are offered, matched and hinted at only for people who administer a project.
 
 ### Saved Filters
 
-**Save Filter** keeps the query with a name and description. A filter is yours until you share it with **Everyone** or chosen people and groups. Sharing shares the query, never issues: each person sees only the issues they may browse. Only the owner changes or removes a filter. Each person keeps at most 100 filters.
+**Save Filter** keeps the query with a name and description. A filter is yours until you share it with **Everyone** or chosen people and groups. Sharing shares the query, never issues: each person sees only the issues they may browse. Only the owner changes or removes a filter, and only the owner sees who it is shared with. Each person keeps at most 100 filters.
 
-**Subscribe** sends a filter's results to your notifications every hour, day or week, or only when the number of results changed. Each run is worked out with your rights at that moment; a filter no longer shared with you stops being sent. Each person has at most 20 subscriptions.
+**Subscribe** sends a filter's results to your notifications every hour, day or week, or only when the number of results changed. Each run is worked out with your rights in that organisation at that moment; when the filter is no longer shared with you, or you left the organisation, the subscription ends. Each person has at most 20 subscriptions.
 
 ### Export and Bulk Changes
 
-**Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
+**Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula, even after leading spaces, start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
 
 **Bulk Change** sets the priority, unassigns, or adds and removes labels on a search's issues, at most 200 at once. Each issue changes as if you had edited it, with its own rights check, history and audit entry; issues you may not edit are listed and left alone. AI clients may not change issues in bulk.
 
@@ -246,7 +246,7 @@ Values with spaces go in double quotes. As you type, the editor suggests fields,
 
 | Gadget | What it shows |
 |---|---|
-| Statistics | Issues grouped by a field, as a bar chart, a share of total (what a pie chart shows, without needing colour) or a table |
+| Statistics | Issues grouped by a field, as a bar chart, a share of total (what a pie chart shows, without needing colour) or a table. The total counts every matching issue once; grouped by labels, an issue counts under each of its labels, as the gadget notes. |
 | Filter Results | The first issues a query finds |
 | Two-Dimensional Table | Issue counts by two fields |
 | Created vs Resolved | Issues created and resolved, day by day |

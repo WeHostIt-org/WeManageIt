@@ -321,12 +321,25 @@ func (m *Module) Start(ctx context.Context) {
 		defer tick.Stop()
 		for {
 			m.Sweep(ctx)
-			m.SweepSubscriptions(ctx)
 			select {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
 			case <-m.wake:
+			}
+		}
+	}()
+	// Subscriptions run apart, so a slow query never holds up approvals
+	// and actions.
+	go func() {
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
+		for {
+			m.SweepSubscriptions(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
 			}
 		}
 	}()

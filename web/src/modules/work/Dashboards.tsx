@@ -192,7 +192,10 @@ function GadgetView({
       ) : data.note ? (
         <p className="work-note">{data.note}</p>
       ) : (
-        <GadgetBody gadget={gadget} data={data} title={title} />
+        <>
+          <GadgetBody gadget={gadget} data={data} title={title} />
+          {data.caveat && <p className="work-note">{data.caveat}</p>}
+        </>
       )}
     </Panel>
   );

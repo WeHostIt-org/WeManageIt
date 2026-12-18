@@ -85157,6 +85157,8 @@ pub struct WorkBoardInputConfigQuickFiltersItem {
 pub struct WorkBoardView {
     #[serde(rename = "board")]
     pub board: WorkBoardViewBoard,
+    #[serde(rename = "broken", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broken: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "cards", skip_serializing_if = "::std::option::Option::is_none")]
     pub cards: ::std::option::Option<::std::vec::Vec<WorkBoardViewCardsItem>>,
     #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
@@ -86079,6 +86081,8 @@ pub struct WorkGadgetData {
     pub bars: ::std::option::Option<::std::vec::Vec<WorkGadgetDataBarsItem>>,
     #[serde(rename = "categories", skip_serializing_if = "::std::option::Option::is_none")]
     pub categories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "caveat")]
+    pub caveat: ::std::string::String,
     #[serde(rename = "cells", skip_serializing_if = "::std::option::Option::is_none")]
     pub cells: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<f64>>>>,
     #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]

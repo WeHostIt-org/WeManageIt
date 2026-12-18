@@ -732,6 +732,8 @@ export type BoardView = {
   cards: Card[];
   truncated: boolean;
   me: string;
+  /** A board filter or lane query that no longer works (administrators only). */
+  broken: string[];
 };
 
 export type SprintReportIssue = {
@@ -1001,6 +1003,7 @@ export type GadgetData = {
   }[];
   report?: WorkReport;
   note: string;
+  caveat?: string;
 };
 
 export const searchApi = {
