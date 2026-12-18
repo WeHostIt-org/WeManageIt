@@ -666,16 +666,35 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	// New issues start in their workflow's first status.
-	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
+	id, _, err := m.insertIssue(ctx, r, v, p, c, values, nil)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
+	x, p, can, err := m.issue(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	platform.JSON(w, 201, is)
+}
+
+// insertIssue creates a checked issue reported by v, in its workflow's
+// first status, then notifies and emits its events. extra, if set, runs in
+// the same transaction.
+func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p projectRow, c checked, values map[string]*stored, extra func(tx pgx.Tx, id string) error) (string, string, error) {
+	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
+	if err != nil {
+		return "", "", err
+	}
 	def, err := definition(ctx, m.DB, wf)
 	if err != nil || def.Initial == "" {
-		fail(w, errors.Join(err, refuse(409, "The workflow has no first status")), "Issue")
-		return
+		return "", "", errors.Join(err, refuse(409, "The workflow has no first status"))
 	}
 	start := def.Initial
 	id := platform.ID()
@@ -719,11 +738,15 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		if err := rankLastTx(ctx, tx, p.ID, id); err != nil {
 			return err
 		}
+		if extra != nil {
+			if err := extra(tx, id); err != nil {
+				return err
+			}
+		}
 		return platform.AuditTx(ctx, tx, r, "work.issue.create", key, "success", nil, map[string]any{"summary": c.summary, "type": c.typeName, "fields": len(values)})
 	})
 	if err != nil {
-		fail(w, err, "Issue")
-		return
+		return "", "", err
 	}
 	var notices []Notice
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
@@ -732,17 +755,7 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
 	m.send(ctx, p, notices)
 	m.activity(ctx, p, id, "created", v.UserID, v.Name)
-	x, p, can, err := m.issue(ctx, v, id)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	is, err := m.load(ctx, v, x, p, can)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	platform.JSON(w, 201, is)
+	return id, key, nil
 }
 
 func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in IssueInput) (checked, error) {

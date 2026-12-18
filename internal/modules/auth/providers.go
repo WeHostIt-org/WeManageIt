@@ -613,6 +613,13 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 		}
 	}
 	// A Share Users provider makes every new subject a Share User.
+	if invite == nil && p.Policy.Customers {
+		id, err := customerAccount(ctx, tx, p, claims)
+		if err != nil {
+			return "", "failed"
+		}
+		return id, ""
+	}
 	if invite == nil && p.Policy.ShareUsers {
 		id, err := shareAccount(ctx, tx, p, claims)
 		if err != nil {

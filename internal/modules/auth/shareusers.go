@@ -155,6 +155,11 @@ func (m *Module) CreateShareAccount(ctx context.Context, tx pgx.Tx, a ShareAccou
 // SetSharePassword replaces a Share User's account password and ends their
 // sessions. It refuses accounts of any other kind.
 func (m *Module) SetSharePassword(ctx context.Context, tx pgx.Tx, userID, password string) error {
+	return setLocalPassword(ctx, tx, "share", userID, password)
+}
+
+// setLocalPassword sets a local account's password if it is of kind.
+func setLocalPassword(ctx context.Context, tx pgx.Tx, kind, userID, password string) error {
 	if p := ValidSharePassword(password); p != "" {
 		return errors.New(p)
 	}
@@ -162,9 +167,9 @@ func (m *Module) SetSharePassword(ctx context.Context, tx pgx.Tx, userID, passwo
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_epoch=auth_epoch+1 WHERE id::text=$1 AND kind='share' AND NOT EXISTS(SELECT 1 FROM auth_directory_users d WHERE d.user_id=users.id)`, userID, string(hash))
+	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_epoch=auth_epoch+1 WHERE id::text=$1 AND kind=$3 AND NOT EXISTS(SELECT 1 FROM auth_directory_users d WHERE d.user_id=users.id)`, userID, string(hash), kind)
 	if err == nil && tag.RowsAffected() != 1 {
-		err = errors.New("Only local Share Users have a password here")
+		err = errors.New("Only local accounts of this kind have a password here")
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id::text=$1`, userID)

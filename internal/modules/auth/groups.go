@@ -514,7 +514,7 @@ func (m *Module) recomputeGroupRole(ctx context.Context, tx pgx.Tx, userID strin
 	if err := tx.QueryRow(ctx, `SELECT role,role_source,kind FROM users WHERE id::text=$1 FOR UPDATE`, userID).Scan(&role, &source, &kind); err != nil {
 		return err
 	}
-	if kind == "guest" || kind == "share" {
+	if limitedKind(kind) {
 		return nil // guests and Share Users keep the viewer role
 	}
 	var groupRole, groupID string

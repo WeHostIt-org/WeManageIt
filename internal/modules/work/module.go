@@ -47,7 +47,9 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
-	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads"}
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads",
+	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
+	"work_canned", "work_csat", "work_kb_feedback"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -562,6 +564,124 @@ CREATE INDEX work_hooks_project ON work_hooks(tenant_id,project_id);
 CREATE UNIQUE INDEX work_email_threads_message ON work_email_threads(tenant_id,project_id,message_id);
 INSERT INTO module_migrations VALUES('work',7);`
 
+// schemaV8 adds the service desk (WK6): a project's desk settings,
+// request types, customers' organisations and who may use the desk,
+// queues, SLA calendars, goals and timers, canned responses, satisfaction
+// ratings and knowledge base feedback. Customers are accounts of kind
+// customer; an issue raised through the portal names its request type.
+const schemaV8 = `
+ALTER TABLE work_projects ADD COLUMN desk jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE work_issues ADD COLUMN request_type_id uuid;
+ALTER TABLE work_issues ADD COLUMN org_id uuid;
+ALTER TABLE work_issues ADD COLUMN first_response_at timestamptz;
+ALTER TABLE work_attachments ADD COLUMN portal boolean NOT NULL DEFAULT false;
+CREATE TABLE work_request_types(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ grp text NOT NULL DEFAULT '' CHECK(length(grp)<=60),
+ icon text NOT NULL DEFAULT 'help' CHECK(icon ~ '^[a-z-]{1,30}$'),
+ type_id uuid NOT NULL,
+ fields jsonb NOT NULL DEFAULT '[]',
+ position integer NOT NULL DEFAULT 0,
+ hidden boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_orgs(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_org_members(
+ id bigserial PRIMARY KEY,
+ org_id uuid NOT NULL REFERENCES work_orgs(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_desk_access(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('user','org')),
+ principal_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_queues(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ wql text NOT NULL DEFAULT '' CHECK(length(wql)<=4000),
+ columns text[] NOT NULL DEFAULT '{}',
+ position integer NOT NULL DEFAULT 0,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sla_calendars(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ time_zone text NOT NULL DEFAULT 'UTC',
+ hours jsonb NOT NULL DEFAULT '[]',
+ holidays date[] NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_slas(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ metric text NOT NULL CHECK(metric IN ('first_response','resolution')),
+ wql text NOT NULL DEFAULT '' CHECK(length(wql)<=4000),
+ target_minutes integer NOT NULL CHECK(target_minutes BETWEEN 1 AND 525600),
+ warn_percent integer NOT NULL DEFAULT 75 CHECK(warn_percent BETWEEN 0 AND 99),
+ calendar_id uuid,
+ pause_status_ids uuid[] NOT NULL DEFAULT '{}',
+ position integer NOT NULL DEFAULT 0,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sla_timers(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ sla_id uuid NOT NULL REFERENCES work_slas(id) ON DELETE RESTRICT,
+ started_at timestamptz NOT NULL DEFAULT now(),
+ running_since timestamptz,
+ elapsed_seconds bigint NOT NULL DEFAULT 0,
+ stopped_at timestamptz,
+ warned_at timestamptz,
+ breached_at timestamptz);
+CREATE TABLE work_canned(
+ id uuid PRIMARY KEY,
+ project_id uuid REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 16384),
+ owner_id text NOT NULL,
+ shared boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_csat(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ rating smallint NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ comment text NOT NULL DEFAULT '' CHECK(length(comment)<=2000),
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_kb_feedback(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ page_id uuid NOT NULL,
+ user_id text NOT NULL,
+ helpful boolean NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV8 = `
+CREATE INDEX work_request_types_project ON work_request_types(tenant_id,project_id,position);
+CREATE UNIQUE INDEX work_org_members_one ON work_org_members(tenant_id,org_id,user_id);
+CREATE INDEX work_org_members_user ON work_org_members(tenant_id,user_id);
+CREATE UNIQUE INDEX work_desk_access_one ON work_desk_access(tenant_id,project_id,kind,principal_id);
+CREATE INDEX work_queues_project ON work_queues(tenant_id,project_id,position);
+CREATE INDEX work_slas_project ON work_slas(tenant_id,project_id,position);
+CREATE UNIQUE INDEX work_sla_timers_one ON work_sla_timers(tenant_id,issue_id,sla_id);
+CREATE INDEX work_sla_timers_open ON work_sla_timers(tenant_id,breached_at) WHERE stopped_at IS NULL;
+CREATE INDEX work_canned_project ON work_canned(tenant_id,project_id);
+CREATE UNIQUE INDEX work_csat_issue ON work_csat(tenant_id,issue_id);
+CREATE UNIQUE INDEX work_kb_feedback_one ON work_kb_feedback(tenant_id,project_id,page_id,user_id);
+CREATE INDEX work_issues_reporter ON work_issues(tenant_id,reporter_id) WHERE request_type_id IS NOT NULL;
+CREATE INDEX work_issues_org ON work_issues(tenant_id,org_id) WHERE org_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('work',8);`
+
 // schemaV3 binds a waiting transition to what was asked for (workflow
 // version, transition, statuses and issue revision), allows one open
 // change per issue, and queues transition webhooks and Flows (WK2 review).
@@ -730,6 +850,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV8 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=8)`).Scan(&appliedV8); err != nil {
+		return nil, err
+	}
+	if !appliedV8 {
+		if _, err = tx.Exec(ctx, schemaV8); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -775,6 +904,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV7 {
 		if _, err = tx.Exec(ctx, indexesV7); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV8 {
+		if _, err = tx.Exec(ctx, indexesV8); err != nil {
 			return nil, err
 		}
 	}

@@ -22,7 +22,7 @@ func (m *Module) SendInstanceMail(ctx context.Context, to, subject, body string)
 // and role templates; administrators hold every right.
 func (m *Module) HasRight(ctx context.Context, userID, right string) bool {
 	var role string
-	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind NOT IN ('share','customer')`, userID).Scan(&role); err != nil {
 		return false
 	}
 	if role == "admin" {
@@ -62,7 +62,7 @@ func (m *Module) UserHoldsRight(ctx context.Context, userID, right string) bool 
 // active person reads everything their role shows.
 func (m *Module) CanRead(ctx context.Context, userID, kind, id string) bool {
 	var role string
-	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind NOT IN ('share','customer')`, userID).Scan(&role); err != nil {
 		return false
 	}
 	policy := m.accessSettings(ctx)
@@ -82,7 +82,7 @@ func (m *Module) CanRead(ctx context.Context, userID, kind, id string) bool {
 // operators and administrators execute; viewers do not.
 func (m *Module) CanExecute(ctx context.Context, userID, kind, id string) bool {
 	var role string
-	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind NOT IN ('share','customer')`, userID).Scan(&role); err != nil {
 		return false
 	}
 	if role == "admin" {
@@ -106,7 +106,7 @@ func (m *Module) CanExecute(ctx context.Context, userID, kind, id string) bool {
 // writes where a permission grants it.
 func (m *Module) CanWrite(ctx context.Context, userID, envID string) bool {
 	var role string
-	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind NOT IN ('share','customer')`, userID).Scan(&role); err != nil {
 		return false
 	}
 	if role == "admin" {

@@ -380,7 +380,7 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	}
 	policy := m.securityPolicy(r.Context())
 	life := time.Duration(policy.SessionHours) * time.Hour
-	if kind == "share" && life > ShareLifetime {
+	if (kind == "share" || kind == "customer") && life > ShareLifetime {
 		life = ShareLifetime
 	}
 	provider, _ := r.Context().Value(viaProvider{}).(string)
