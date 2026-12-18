@@ -3955,6 +3955,326 @@ impl Client {
         self.call("GET", &crate::path("/api/proxmox/{id}/pbs-protection", &[("id", id)]), query, None).await
     }
 
+    /// Read Proxmox provisioning settings.
+    ///
+    /// The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.
+    ///
+    /// `GET /api/proxmox-provisioning/settings` · requires administrator.
+    pub async fn read_proxmox_provisioning_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/settings", query, None).await
+    }
+
+    /// Update Proxmox provisioning settings.
+    ///
+    /// Current version required. Audited as proxmox.provision.settings.
+    ///
+    /// `PUT /api/proxmox-provisioning/settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProvisionSettings` in the OpenAPI contract.
+    pub async fn update_proxmox_provisioning_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/proxmox-provisioning/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the provisioning Step Library.
+    ///
+    /// Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.
+    ///
+    /// `GET /api/proxmox-provisioning/steps` · requires administrator.
+    pub async fn list_provisioning_step_library(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/steps", query, None).await
+    }
+
+    /// Add a provisioning step.
+    ///
+    /// Needs a recent sign-in. Audited as proxmox.provision.step.save; secret values never are.
+    ///
+    /// `POST /api/proxmox-provisioning/steps` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStep` in the OpenAPI contract.
+    pub async fn add_provisioning_step<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/steps", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a provisioning step.
+    ///
+    /// Current version required and a recent sign-in. An empty secret keeps the saved one.
+    ///
+    /// `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStep` in the OpenAPI contract.
+    pub async fn update_provisioning_step<B: Serialize + ?Sized>(&self, step: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/steps/{step}", &[("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a provisioning step.
+    ///
+    /// 409 while a profile uses it.
+    ///
+    /// `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
+    pub async fn remove_provisioning_step(&self, step: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/steps/{step}", &[("step", step)]), &[], None).await
+    }
+
+    /// List blank provisioning step templates.
+    ///
+    /// Starting points for custom steps, with placeholders and nothing filled in.
+    ///
+    /// `GET /api/proxmox-provisioning/step-templates` · requires administrator.
+    pub async fn list_blank_provisioning_step_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/step-templates", query, None).await
+    }
+
+    /// List provisioning profiles.
+    ///
+    /// Each profile, its steps in order, its variables (secret values left out) and its version.
+    ///
+    /// `GET /api/proxmox-provisioning/profiles` · requires administrator.
+    pub async fn list_provisioning_profiles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/profiles", query, None).await
+    }
+
+    /// Add a provisioning profile.
+    ///
+    /// Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn add_provisioning_profile<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/profiles", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a provisioning profile.
+    ///
+    /// Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.
+    ///
+    /// `PUT /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn update_provisioning_profile<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/profiles/{profile}", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a provisioning profile.
+    ///
+    /// Its versions are kept for the record.
+    ///
+    /// `DELETE /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+    pub async fn remove_provisioning_profile(&self, profile: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/profiles/{profile}", &[("profile", profile)]), &[], None).await
+    }
+
+    /// List a provisioning profile's versions.
+    ///
+    /// Newest first, with who saved each and when.
+    ///
+    /// `GET /api/proxmox-provisioning/profiles/{profile}/versions` · requires administrator.
+    pub async fn list_provisioning_profile_s_versions(&self, profile: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/profiles/{profile}/versions", &[("profile", profile)]), query, None).await
+    }
+
+    /// Compare a provisioning profile with a change.
+    ///
+    /// Line by line, as YAML, secrets masked; nothing is saved.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles/{profile}/diff` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn compare_provisioning_profile_with_change<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/profiles/{profile}/diff", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Dry-run a provisioning profile.
+    ///
+    /// Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles/{profile}/dry-run` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDryRunInput` in the OpenAPI contract.
+    pub async fn dry_run_provisioning_profile<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/profiles/{profile}/dry-run", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a provisioning profile.
+    ///
+    /// Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again.
+    ///
+    /// `POST /api/proxmox-provisioning/import` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfileImport` in the OpenAPI contract.
+    pub async fn import_provisioning_profile<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a bootstrap script for a server.
+    ///
+    /// A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; works for Proxmox guests and any other Linux server. The script reports each step to Core.
+    ///
+    /// `POST /api/proxmox-provisioning/bootstrap` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBootstrapInput` in the OpenAPI contract.
+    pub async fn make_bootstrap_script_for_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/bootstrap", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a bootstrap's progress.
+    ///
+    /// Whether the script was fetched and each step it reported.
+    ///
+    /// `GET /api/proxmox-provisioning/bootstrap/{token}` · requires administrator.
+    pub async fn read_bootstrap_s_progress(&self, token: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/bootstrap/{token}", &[("token", token)]), query, None).await
+    }
+
+    /// List guest networks.
+    ///
+    /// The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.
+    ///
+    /// `GET /api/proxmox-provisioning/networks` · requires administrator.
+    pub async fn list_guest_networks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/networks", query, None).await
+    }
+
+    /// Add a guest network.
+    ///
+    /// Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.
+    ///
+    /// `POST /api/proxmox-provisioning/networks` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestNetwork` in the OpenAPI contract.
+    pub async fn add_guest_network<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/networks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a guest network.
+    ///
+    /// Current version required; refused when a recorded address would fall outside it.
+    ///
+    /// `PUT /api/proxmox-provisioning/networks/{network}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestNetwork` in the OpenAPI contract.
+    pub async fn update_guest_network<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/networks/{network}", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a guest network.
+    ///
+    /// 409 while addresses are recorded in it.
+    ///
+    /// `DELETE /api/proxmox-provisioning/networks/{network}` · requires administrator.
+    pub async fn remove_guest_network(&self, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/networks/{network}", &[("network", network)]), &[], None).await
+    }
+
+    /// List a guest network's addresses.
+    ///
+    /// Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.
+    ///
+    /// `GET /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+    pub async fn list_guest_network_s_addresses(&self, network: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses", &[("network", network)]), query, None).await
+    }
+
+    /// Record a guest address.
+    ///
+    /// A given address, or the next free one from a pool; 409 when it is taken or reserved.
+    ///
+    /// `POST /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxAddressInput` in the OpenAPI contract.
+    pub async fn record_guest_address<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release a guest address.
+    ///
+    /// `DELETE /api/proxmox-provisioning/networks/{network}/addresses/{address}` · requires administrator.
+    pub async fn release_guest_address(&self, network: &str, address: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses/{address}", &[("network", network), ("address", address)]), &[], None).await
+    }
+
+    /// Create a Proxmox guest from a profile.
+    ///
+    /// dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs a recent sign-in, typed confirmation (the guest's name), the Change Calendar and Allow Changes on the cluster; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+    ///
+    /// `POST /api/proxmox/{id}/provision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCreateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_proxmox_guest_from_profile<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/provision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox guest creations.
+    ///
+    /// The 50 latest, newest first, with each step's result.
+    ///
+    /// `GET /api/proxmox/{id}/provisions` · requires administrator.
+    pub async fn list_proxmox_guest_creations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/provisions", &[("id", id)]), query, None).await
+    }
+
+    /// List Proxmox templates.
+    ///
+    /// Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.
+    ///
+    /// `GET /api/proxmox/{id}/templates` · requires administrator.
+    pub async fn list_proxmox_templates(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/templates", &[("id", id)]), query, None).await
+    }
+
+    /// Build a Proxmox template.
+    ///
+    /// Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and Allow Changes.
+    ///
+    /// `POST /api/proxmox/{id}/templates` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxTemplateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn build_proxmox_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/templates", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox guest's onboarding checklist.
+    ///
+    /// Its profile, each step's check as last reported, and drift.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
+    pub async fn read_proxmox_guest_s_onboarding_checklist(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/onboarding", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Adopt a Proxmox guest.
+    ///
+    /// mode dryRun renders the script, checks runs only the checks, apply runs the selected steps through the host agent; apply needs typed confirmation (the guest's name), a recent sign-in and the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxAdoptInput` in the OpenAPI contract.
+    pub async fn adopt_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/adopt", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List unmanaged Proxmox guests.
+    ///
+    /// Guests with no profile and no WeManageIt Server.
+    ///
+    /// `GET /api/proxmox/{id}/unmanaged` · requires administrator.
+    pub async fn list_unmanaged_proxmox_guests(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/unmanaged", &[("id", id)]), query, None).await
+    }
+
+    /// Reveal a Proxmox guest's break-glass password.
+    ///
+    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBreakGlassInput` in the OpenAPI contract.
+    pub async fn reveal_proxmox_guest_s_break_glass_password<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/break-glass", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Check pending package updates.
     ///
     /// Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.

@@ -189,6 +189,7 @@ var moduleRules = map[string]string{
 	"/api/proxmox-pbs":                            "proxmox",
 	"/api/proxmox-pbs-handlers":                   "proxmox",
 	"/api/proxmox-pbs-migration":                  "proxmox",
+	"/api/proxmox-provisioning":                   "proxmox",
 	"/api/proxmox-update-plans":                   "proxmox",
 	"/api/proxmox-updates":                        "proxmox",
 	"/api/push":                                   "uptime",

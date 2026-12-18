@@ -233,7 +233,20 @@ var noDelegation = map[string]bool{
 	"PUT /api/environments/{id}":          true,
 	"PUT /api/environments/{id}/security": true,
 	"PUT /api/proxmox/{id}":               true,
-	"PUT /api/proxmox-pbs/{id}":           true,
+	// Proxmox provisioning runs steps as root on new guests and holds
+	// their secrets.
+	"POST /api/proxmox/{id}/provision":                 true,
+	"POST /api/proxmox/{id}/templates":                 true,
+	"POST /api/proxmox/{id}/guests/{vmid}/adopt":       true,
+	"POST /api/proxmox/{id}/guests/{vmid}/break-glass": true,
+	"PUT /api/proxmox-provisioning/settings":           true,
+	"POST /api/proxmox-provisioning/steps":             true,
+	"PUT /api/proxmox-provisioning/steps/{step}":       true,
+	"POST /api/proxmox-provisioning/profiles":          true,
+	"PUT /api/proxmox-provisioning/profiles/{profile}": true,
+	"POST /api/proxmox-provisioning/import":            true,
+	"POST /api/proxmox-provisioning/bootstrap":         true,
+	"PUT /api/proxmox-pbs/{id}":                        true,
 }
 
 // serveAs runs the request as someone with role, recording why.

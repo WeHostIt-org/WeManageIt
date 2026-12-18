@@ -5619,6 +5619,436 @@
     "Status": 200
   },
   {
+    "Name": "readProxmoxProvisioningSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/settings",
+    "Title": "Read Proxmox provisioning settings",
+    "Note": "The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProvisionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProxmoxProvisioningSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/settings",
+    "Title": "Update Proxmox provisioning settings",
+    "Note": "Current version required. Audited as proxmox.provision.settings.",
+    "Access": "admin",
+    "Input": "ProxmoxProvisionSettings",
+    "Output": "Version",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningStepLibrary",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/steps",
+    "Title": "List the provisioning Step Library",
+    "Note": "Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStep[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProvisioningStep",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/steps",
+    "Title": "Add a provisioning step",
+    "Note": "Needs a recent sign-in. Audited as proxmox.provision.step.save; secret values never are.",
+    "Access": "admin",
+    "Input": "ProxmoxStep",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProvisioningStep",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/steps/{step}",
+    "Title": "Update a provisioning step",
+    "Note": "Current version required and a recent sign-in. An empty secret keeps the saved one.",
+    "Access": "admin",
+    "Input": "ProxmoxStep",
+    "Output": "ID",
+    "Params": [
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProvisioningStep",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/steps/{step}",
+    "Title": "Remove a provisioning step",
+    "Note": "409 while a profile uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listBlankProvisioningStepTemplates",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/step-templates",
+    "Title": "List blank provisioning step templates",
+    "Note": "Starting points for custom steps, with placeholders and nothing filled in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStep[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningProfiles",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/profiles",
+    "Title": "List provisioning profiles",
+    "Note": "Each profile, its steps in order, its variables (secret values left out) and its version.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProfile[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles",
+    "Title": "Add a provisioning profile",
+    "Note": "Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProvisioningProfile",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}",
+    "Title": "Update a provisioning profile",
+    "Note": "Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ID",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProvisioningProfile",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}",
+    "Title": "Remove a provisioning profile",
+    "Note": "Its versions are kept for the record.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningProfileSVersions",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/versions",
+    "Title": "List a provisioning profile's versions",
+    "Note": "Newest first, with who saved each and when.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProfileVersion[]",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareProvisioningProfileWithChange",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/diff",
+    "Title": "Compare a provisioning profile with a change",
+    "Note": "Line by line, as YAML, secrets masked; nothing is saved.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ProxmoxProfileDiff",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dryRunProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/dry-run",
+    "Title": "Dry-run a provisioning profile",
+    "Note": "Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.",
+    "Access": "admin",
+    "Input": "ProxmoxDryRunInput",
+    "Output": "ProxmoxDryRun",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/import",
+    "Title": "Import a provisioning profile",
+    "Note": "Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again.",
+    "Access": "admin",
+    "Input": "ProxmoxProfileImport",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeBootstrapScriptForServer",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/bootstrap",
+    "Title": "Make a bootstrap script for a server",
+    "Note": "A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; works for Proxmox guests and any other Linux server. The script reports each step to Core.",
+    "Access": "admin",
+    "Input": "ProxmoxBootstrapInput",
+    "Output": "ProxmoxBootstrap",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readBootstrapSProgress",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/bootstrap/{token}",
+    "Title": "Read a bootstrap's progress",
+    "Note": "Whether the script was fetched and each step it reported.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxBootstrapState",
+    "Params": [
+      "token"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGuestNetworks",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/networks",
+    "Title": "List guest networks",
+    "Note": "The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuestNetwork[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addGuestNetwork",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/networks",
+    "Title": "Add a guest network",
+    "Note": "Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.",
+    "Access": "admin",
+    "Input": "ProxmoxGuestNetwork",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateGuestNetwork",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/networks/{network}",
+    "Title": "Update a guest network",
+    "Note": "Current version required; refused when a recorded address would fall outside it.",
+    "Access": "admin",
+    "Input": "ProxmoxGuestNetwork",
+    "Output": "ID",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGuestNetwork",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/networks/{network}",
+    "Title": "Remove a guest network",
+    "Note": "409 while addresses are recorded in it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGuestNetworkSAddresses",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses",
+    "Title": "List a guest network's addresses",
+    "Note": "Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAddressList",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordGuestAddress",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses",
+    "Title": "Record a guest address",
+    "Note": "A given address, or the next free one from a pool; 409 when it is taken or reserved.",
+    "Access": "admin",
+    "Input": "ProxmoxAddressInput",
+    "Output": "ProxmoxAddressRecord",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseGuestAddress",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses/{address}",
+    "Title": "Release a guest address",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network",
+      "address"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxGuestFromProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/provision",
+    "Title": "Create a Proxmox guest from a profile",
+    "Note": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs a recent sign-in, typed confirmation (the guest's name), the Change Calendar and Allow Changes on the cluster; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.",
+    "Access": "admin",
+    "Input": "ProxmoxCreateInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listProxmoxGuestCreations",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/provisions",
+    "Title": "List Proxmox guest creations",
+    "Note": "The 50 latest, newest first, with each step's result.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProvision[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxTemplates",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/templates",
+    "Title": "List Proxmox templates",
+    "Note": "Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTemplate[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "buildProxmoxTemplate",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/templates",
+    "Title": "Build a Proxmox template",
+    "Note": "Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and Allow Changes.",
+    "Access": "admin",
+    "Input": "ProxmoxTemplateInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readProxmoxGuestSOnboardingChecklist",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/onboarding",
+    "Title": "Read a Proxmox guest's onboarding checklist",
+    "Note": "Its profile, each step's check as last reported, and drift.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOnboarding",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "adoptProxmoxGuest",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/adopt",
+    "Title": "Adopt a Proxmox guest",
+    "Note": "mode dryRun renders the script, checks runs only the checks, apply runs the selected steps through the host agent; apply needs typed confirmation (the guest's name), a recent sign-in and the Change Calendar.",
+    "Access": "admin",
+    "Input": "ProxmoxAdoptInput",
+    "Output": "ProxmoxAdoptResult",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listUnmanagedProxmoxGuests",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/unmanaged",
+    "Title": "List unmanaged Proxmox guests",
+    "Note": "Guests with no profile and no WeManageIt Server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxUnmanagedGuest[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revealProxmoxGuestSBreakGlassPassword",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/break-glass",
+    "Title": "Reveal a Proxmox guest's break-glass password",
+    "Note": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason.",
+    "Access": "admin",
+    "Input": "ProxmoxBreakGlassInput",
+    "Output": "ProxmoxBreakGlass",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "checkPendingPackageUpdates",
     "Method": "POST",
     "Path": "/api/environments/{id}/host/updates/check",

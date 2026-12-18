@@ -178,7 +178,9 @@ func TestPanelArgs(t *testing.T) {
 func TestReservedOperations(t *testing.T) {
 	for _, p := range []string{"/api/plugins", "/api/plugins/x/call/y", "/api/marketplace/catalogs", "/api/versions/upgrade/core", "/api/settings",
 		"/api/registries/{id}", "/api/actions/isolation", "/api/backups/{name}/download", "/api/backup-snapshots/{id}/download", "/api/backup-downloads/{token}",
-		"/api/proxmox-pbs/{id}", "/api/proxmox-pbs/{id}/call/{handler}", "/api/proxmox-pbs/x/call/apiConsole", "/api/proxmox-pbs/{id}/webhook-secret", "/api/proxmox-pbs-migration"} {
+		"/api/proxmox-pbs/{id}", "/api/proxmox-pbs/{id}/call/{handler}", "/api/proxmox-pbs/x/call/apiConsole", "/api/proxmox-pbs/{id}/webhook-secret", "/api/proxmox-pbs-migration",
+		"/api/proxmox-provisioning/profiles", "/api/proxmox-provisioning/bootstrap", "/api/proxmox/{id}/provision", "/api/proxmox/{id}/guests/{vmid}/break-glass",
+		"/api/proxmox/{id}/guests/{vmid}/adopt", "/api/proxmox/{id}/templates"} {
 		if !grantsReserved(p) {
 			t.Errorf("%s must not be granted to plugins", p)
 		}
