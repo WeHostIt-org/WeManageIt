@@ -462,6 +462,16 @@ func (m *Module) checkNodesNow(w http.ResponseWriter, r *http.Request) {
 	m.getNodeFacts(w, r)
 }
 
+// RecheckNodes runs a cluster's node checks now, without Check Now's
+// cool-down (for tests and scheduled work).
+func (m *Module) RecheckNodes(ctx context.Context, id string) error {
+	var name string
+	if err := m.DB.QueryRow(ctx, `SELECT name FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&name); err != nil {
+		return err
+	}
+	return m.checkNodes(ctx, id, name, m.monitorSettings(ctx, id))
+}
+
 // checkNodes reads every online node, keeps the facts and raises or
 // resolves the update, disk, certificate, template, backup and capacity
 // alerts.

@@ -406,7 +406,7 @@ func (m *Module) saveIntent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())
- ON CONFLICT(scope,target) DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`,
+ ON CONFLICT(tenant_id,scope,target) DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`,
 		uuid.NewString(), in.Scope, in.Target, in.Intent, in.Note, u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the intent")
 		return
