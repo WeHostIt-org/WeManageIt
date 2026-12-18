@@ -51,7 +51,7 @@ type Console struct {
 	// part of the console's grants, so adding one asks consent again.
 	Ports []int `json:"ports,omitempty"`
 	// PortsField names a text field of the connection listing, comma
-	// separated, which of Ports this connection's console may use (API 13):
+	// separated, which of Ports this connection's console may use (API 15):
 	// Core refuses any other port on a host other than the connection's
 	// own addresses.
 	PortsField string `json:"portsField,omitempty"`

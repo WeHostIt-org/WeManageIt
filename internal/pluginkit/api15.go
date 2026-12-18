@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Plugin API 13 adds:
+// Plugin API 15 adds:
 //
 //   - rights: up to 32 rights of the plugin's own (16 before);
 //   - a console's portsField: a text field of the connection that lists,
@@ -23,7 +23,7 @@ import (
 
 // maxRights is how many rights a plugin of api may declare.
 func maxRights(api int) int {
-	if api >= 13 {
+	if api >= 15 {
 		return 32
 	}
 	return 16
@@ -86,7 +86,7 @@ type FieldGuard struct {
 // ChangedFieldGuard is the guard a change from old to new values needs,
 // or nil when no guarded field changes.
 func (m *Manifest) ChangedFieldGuard(old, new map[string]string) *FieldGuard {
-	if m.API < 13 {
+	if m.API < 15 {
 		return nil
 	}
 	var g *FieldGuard
@@ -107,15 +107,15 @@ func (m *Manifest) ChangedFieldGuard(old, new map[string]string) *FieldGuard {
 	return g
 }
 
-// api13Problems checks what API 13 adds.
-func (m *Manifest) api13Problems(conn map[string]Field, bad func(string, ...any)) {
+// api15Problems checks what API 15 adds.
+func (m *Manifest) api15Problems(conn map[string]Field, bad func(string, ...any)) {
 	for _, c := range m.Consoles {
 		if c.PortsField == "" {
 			continue
 		}
 		w := fmt.Sprintf("console %q", c.ID)
-		if m.API < 13 {
-			bad("%s: portsField needs api 13", w)
+		if m.API < 15 {
+			bad("%s: portsField needs api 15", w)
 		}
 		if f, ok := conn[c.PortsField]; !ok || f.Type != "text" {
 			bad("%s: portsField names a text field of the connection", w)
@@ -129,8 +129,8 @@ func (m *Manifest) api13Problems(conn map[string]Field, bad func(string, ...any)
 			continue
 		}
 		w := fmt.Sprintf("connection field %q", f.ID)
-		if m.API < 13 {
-			bad("%s: guards needs api 13", w)
+		if m.API < 15 {
+			bad("%s: guards needs api 15", w)
 		}
 		if f.Type == "secret" {
 			bad("%s: a secret is never shown, so it cannot be guarded", w)

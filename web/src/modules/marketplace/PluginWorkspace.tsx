@@ -1728,7 +1728,7 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
 }
 
 // GuardedConfirm asks for the connection's name before a change to fields
-// that steer guarded actions (plugin API 13) is saved.
+// that steer guarded actions (plugin API 15) is saved.
 function GuardedConfirm({
   id,
   name,

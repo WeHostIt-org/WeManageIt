@@ -233,7 +233,7 @@ type NamedConnectionInput struct {
 	Revision  int               `json:"revision"`
 	Workspace string            `json:"workspace,omitempty"`
 	// Confirmed is the connection's name typed, which a change to a
-	// guarded field needs (API 13).
+	// guarded field needs (API 15).
 	Confirmed string `json:"confirmed,omitempty"`
 }
 

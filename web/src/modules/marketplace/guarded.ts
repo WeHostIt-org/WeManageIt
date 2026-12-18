@@ -1,6 +1,6 @@
 import type { Field } from "./types";
 
-// A connection field with guards (plugin API 13) decides what guarded
+// A connection field with guards (plugin API 15) decides what guarded
 // actions send, so Core asks for the connection's name typed before it
 // saves a change to one, and may hold the change for another
 // administrator's approval.

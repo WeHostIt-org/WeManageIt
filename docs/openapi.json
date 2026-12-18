@@ -425663,7 +425663,7 @@
     },
     "/api/plugins/{id}/connection": {
       "put": {
-        "description": "values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited. A change to a field with guards (plugin API 13) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
+        "description": "values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
         "operationId": "put_api_plugins_id_connection",
         "parameters": [
           {
@@ -426090,7 +426090,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "name is unique for the plugin. values are the manifest's connection fields. Audited. A change to a field with guards (plugin API 13) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
+        "description": "name is unique for the plugin. values are the manifest's connection fields. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
         "operationId": "post_api_plugins_id_connections",
         "parameters": [
           {
@@ -426391,7 +426391,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current revision required; a blank secret keeps the saved one. Clears the last test. Audited. A change to a field with guards (plugin API 13) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
+        "description": "Current revision required; a blank secret keeps the saved one. Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.",
         "operationId": "put_api_plugins_id_connections_conn_",
         "parameters": [
           {

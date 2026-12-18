@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-func api13Manifest() Manifest {
+func api15Manifest() Manifest {
 	m := api12Manifest()
-	m.API = 13
+	m.API = 15
 	m.Connection.Fields = append(m.Connection.Fields,
 		Field{ID: "consolePorts", Label: "Console Ports", Type: "text"},
 		Field{ID: "mapping", Label: "Field Mapping", Type: "textarea", Guards: []string{"power"}})
@@ -18,9 +18,9 @@ func api13Manifest() Manifest {
 	return m
 }
 
-func TestAPI13Problems(t *testing.T) {
+func Testapi15Problems(t *testing.T) {
 	files := map[string]bool{"h.ts": true}
-	good := api13Manifest()
+	good := api15Manifest()
 	for i := range 30 {
 		good.Rights = append(good.Rights, PluginRight{ID: fmt.Sprintf("r%d", i), Label: fmt.Sprintf("Right %d", i)})
 	}
@@ -34,10 +34,10 @@ func TestAPI13Problems(t *testing.T) {
 			m.Consoles[0].PortsField = ""
 			m.Connection.Fields[len(m.Connection.Fields)-1].Guards = nil
 		},
-		"portsField needs api 13":       func(m *Manifest) { m.API = 12 },
+		"portsField needs api 15":       func(m *Manifest) { m.API = 12 },
 		"portsField names a text field": func(m *Manifest) { m.Consoles[0].PortsField = "allowConsole" },
 		"so declare them":               func(m *Manifest) { m.Consoles[0].Ports = nil },
-		"guards needs api 13":           func(m *Manifest) { m.API = 12 },
+		"guards needs api 15":           func(m *Manifest) { m.API = 12 },
 		"guards names write handlers":   func(m *Manifest) { m.Connection.Fields[len(m.Connection.Fields)-1].Guards = []string{"read"} },
 		"a secret is never shown":       func(m *Manifest) { m.Connection.Fields[len(m.Connection.Fields)-1].Type = "secret" },
 		"guards names up to 8 handlers": func(m *Manifest) { m.Connection.Fields[len(m.Connection.Fields)-1].Guards = make([]string, 9) },
@@ -56,7 +56,7 @@ func TestAPI13Problems(t *testing.T) {
 // TestConsolePortsPerConnection: a connection narrows its console to the
 // ports it lists, never beyond the ports the plugin declares.
 func TestConsolePortsPerConnection(t *testing.T) {
-	m := api13Manifest()
+	m := api15Manifest()
 	c := m.Consoles[0]
 	own := []string{"https://panel.example.test"}
 	reach := func(raw, listed string) error {
@@ -89,7 +89,7 @@ func TestConsolePortsPerConnection(t *testing.T) {
 // TestChangedFieldGuard: changing a guarded field asks for the strongest
 // guards of what it steers; other changes ask for nothing.
 func TestChangedFieldGuard(t *testing.T) {
-	m := api13Manifest()
+	m := api15Manifest()
 	old := map[string]string{"url": "https://a", "mapping": "{}"}
 	if g := m.ChangedFieldGuard(old, map[string]string{"url": "https://b", "mapping": " {} "}); g != nil {
 		t.Fatalf("an unguarded change was guarded: %+v", g)

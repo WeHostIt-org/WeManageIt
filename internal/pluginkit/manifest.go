@@ -33,11 +33,13 @@ import (
 // Core-held credentials and a switch that lets a typed address be private
 // (see api10.go); version 11 adds guarded actions: plugin rights, a switch
 // per action, the Change Calendar, audited inputs and capped lists (see
-// api11.go); version 12 adds live consoles and guarded Flow node operations
-// (see api12.go); version 13 adds more rights, console ports set per
-// connection and connection fields guarded like the actions they steer
-// (see api13.go).
-const API = 13
+// api11.go).
+// API 13 adds a panel on Work issues (contributes.workIssuePanel).
+// API 14 adds publishing through a reverse proxy and mesh evidence for
+// Network Paths (contributes.publish and contributes.mesh, see api14.go).
+// API 15 adds 32 rights, console ports set per connection and connection
+// fields guarded like the actions they steer (see api15.go).
+const API = 15
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -171,8 +173,8 @@ type Field struct {
 	// api10.go). Without it, an address an administrator typed may be.
 	Private string `json:"private,omitempty"`
 	// Guards names handlers whose guards a change to this connection field
-	// needs, because the field decides what those handlers do (API 13,
-	// api13.go).
+	// needs, because the field decides what those handlers do (API 15,
+	// api15.go).
 	Guards []string `json:"guards,omitempty"`
 }
 
@@ -612,13 +614,13 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.extensionProblems(conn, handler, fields, bad)
 	m.api4Problems(handler, fields, bad)
 	m.api6Problems(conn, handler, fields, bad)
+	m.api15Problems(conn, bad)
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
 	m.areaProblems(bad)
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
 	m.api12Problems(conn, bad)
-	m.api13Problems(conn, bad)
 	sort.Strings(out)
 	return out
 }

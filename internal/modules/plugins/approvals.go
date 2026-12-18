@@ -276,7 +276,7 @@ func (m *Module) approvalResolved(ctx context.Context, a approvals.Approval) {
 // runApproved runs an approved call as its requester.
 func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sealed, approver string) {
 	if q.Handler == heldConnectionHandler {
-		// A guarded connection change (API 13, guardedfields.go).
+		// A guarded connection change (API 15, guardedfields.go).
 		m.applyHeldConnection(ctx, q, plugin, sealed, approver)
 		return
 	}

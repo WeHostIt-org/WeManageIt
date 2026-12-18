@@ -18,7 +18,7 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 13, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; more than 16 rights, a console's portsField and a connection field's guards need 13." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 15, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField and a connection field's guards need 15." },
     "consoles": {
       "type": "array",
       "maxItems": 4,
@@ -35,7 +35,7 @@
           "enabledBy": { "type": "string" },
           "audit": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
           "ports": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 65535 }, "description": "Ports the console's socket may use on a host other than the connection's own addresses; without them it reaches only those addresses, on their ports." },
-          "portsField": { "type": "string", "description": "A text field of the connection listing, comma separated, which of ports this connection may use; Core refuses the others (API 13)." },
+          "portsField": { "type": "string", "description": "A text field of the connection listing, comma separated, which of ports this connection may use; Core refuses the others (API 15)." },
           "input": {
             "type": "object",
             "required": ["right", "enabledBy"],
@@ -54,7 +54,7 @@
     "rights": {
       "type": "array",
       "maxItems": 32,
-      "description": "The plugin's own rights, offered in role templates as plugin:<plugin>:<id> (API 11); up to 16 before API 13.",
+      "description": "The plugin's own rights, offered in role templates as plugin:<plugin>:<id> (API 11); up to 16 before API 15.",
       "items": {
         "type": "object",
         "required": ["id", "label"],
@@ -273,7 +273,7 @@
         "placeholder": { "type": "string" },
         "default": {},
         "options": { "type": "array" },
-        "guards": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "On a connection field: write handlers whose guards a change to this field needs, because it decides what they do; Core asks for the connection's name typed, a recent sign-in and, when one needs an approval, another administrator's approval (API 13)." }
+        "guards": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "On a connection field: write handlers whose guards a change to this field needs, because it decides what they do; Core asks for the connection's name typed, a recent sign-in and, when one needs an approval, another administrator's approval (API 15)." }
       }
     },
     "credentialType": {

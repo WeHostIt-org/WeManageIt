@@ -12,7 +12,7 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Guarded connection fields (API 13, pluginkit/api13.go). A connection
+// Guarded connection fields (API 15, pluginkit/api15.go). A connection
 // field can decide what a guarded action does, such as a mapping that
 // names the request a platform's terminate sends. Whoever may change the
 // field could otherwise point a mild action (suspend, without approval)

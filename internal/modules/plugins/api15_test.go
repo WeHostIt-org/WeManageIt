@@ -16,9 +16,9 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// api13Manifest has a Field Mapping that steers suspend (no approval) and
+// api15Manifest has a Field Mapping that steers suspend (no approval) and
 // terminate (an approval), and a console whose ports each connection lists.
-const api13Manifest = `{"id":"dev.example.thirteen","name":"Thirteen","version":"1.0.0","publisher":"Example","summary":"API 13 fixture","category":"cloud","license":"MIT","api":13,
+const api15Manifest = `{"id":"dev.example.fifteen","name":"Fifteen","version":"1.0.0","publisher":"Example","summary":"API 15 fixture","category":"cloud","license":"MIT","api":15,
  "connection":{"multiple":true,"fields":[{"id":"url","label":"Address","type":"url","required":true},
    {"id":"allowChanges","label":"Allow Changes","type":"boolean"},
    {"id":"consolePorts","label":"Console Ports","type":"text"},
@@ -31,9 +31,9 @@ const api13Manifest = `{"id":"dev.example.thirteen","name":"Thirteen","version":
   "open":{"file":"main.ts","export":"open","mode":"read"},
   "list":{"file":"main.ts","export":"list","mode":"read"}},
  "consoles":[{"id":"server","label":"Console","open":"open","right":"console","enabledBy":"allowChanges","ports":[8080,8443],"portsField":"consolePorts"}],
- "page":{"title":"Thirteen","tabs":[{"id":"s","label":"Services","sections":[{"type":"table","source":"list","key":"id","columns":[{"key":"id","label":"ID"}]}]}]}}`
+ "page":{"title":"Fifteen","tabs":[{"id":"s","label":"Services","sections":[{"type":"table","source":"list","key":"id","columns":[{"key":"id","label":"ID"}]}]}]}}`
 
-const api13Handlers = `
+const api15Handlers = `
 export const list = () => [{ id: "s1" }];
 export const open = () => ({});
 export const suspend = () => ({ message: "suspended" });
@@ -72,7 +72,7 @@ func TestGuardedConnectionFields(t *testing.T) {
 	m.RegisterApprovals(ap)
 	stepped := 0
 	m.Host.StepUp = func(http.ResponseWriter, *http.Request) bool { stepped++; return true }
-	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(api13Manifest)}, "main.ts": {Data: []byte(api13Handlers)}})
+	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(api15Manifest)}, "main.ts": {Data: []byte(api15Handlers)}})
 	if err != nil {
 		t.Fatal(err)
 	}
