@@ -115,6 +115,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "AI permissions": "ai",
   "AI usage": "ai",
   "AI evaluations": "flows",
+  "AI local models": "ai",
   Pipelines: "pipelines",
   Dependencies: "actions",
   Schedules: "schedules",

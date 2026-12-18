@@ -1781,9 +1781,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind(firewall.CloudflareApprovalKind, approvals.Kind{Permit: firewallModule.CloudflareApprovalPermit, Resolved: firewallModule.CloudflareApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
-	metricsModule.Registry.Collect(aiModule.ModelSamples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
 	}
+	metricsModule.Registry.Collect(aiModule.ModelSamples)
 	if has("fail2ban") {
 		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
 		firewallModule.AddEventSource(firewall.Fail2banEvents(db))

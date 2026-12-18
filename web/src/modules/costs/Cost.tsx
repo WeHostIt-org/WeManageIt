@@ -68,6 +68,7 @@ import {
   type TrendMonth,
 } from "./model";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 const noAccess =
   "You need the View Costs right to see costs. An administrator can grant it under Access.";
@@ -193,6 +194,7 @@ export default function CostPage({
                 <Download size={16} aria-hidden="true" /> Export CSV
               </a>
             )}
+            <AIHelperButton helper="cost_spike" node="overview/cost" />
           </span>
         }
       />

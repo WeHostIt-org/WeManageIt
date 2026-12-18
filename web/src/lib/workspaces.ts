@@ -243,6 +243,7 @@ export const pageAreas = {
   "AI policy": "Artificial intelligence",
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
+  "AI local models": "Artificial intelligence",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -299,6 +300,7 @@ const navNames: Partial<Record<Page, string>> = {
   "AI policy": "Policy",
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
+  "AI local models": "Local Models",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -391,6 +393,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "AI local models": [
+    "ollama",
+    "vllm",
+    "lm studio",
+    "llama.cpp",
+    "gpu",
+    "model server",
+  ],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
