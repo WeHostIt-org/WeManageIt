@@ -274,6 +274,12 @@ var (
 	// raisedNeverChange are changes (any method but GET) to a node's
 	// network (create, change, delete, revert) and deleting storage content.
 	raisedNeverChange = regexp.MustCompile(`^/api/proxmox/[^/]+/nodes/[^/]+/(network(/[^/]+)?|storage/[^/]+/content(/.*)?)/?$`)
+	// raisedNeverAdmin is the cluster's administration, reads included:
+	// backup jobs, HA, replication, pools, users, tokens and ACLs, host
+	// configuration backups (which hold secrets), the notification webhook,
+	// and each node's packages, services, logs, disks, certificates, system
+	// settings and power.
+	raisedNeverAdmin = regexp.MustCompile(`^/api/proxmox/[^/]+/((access|rotate-token|admin-settings|backup-jobs|cluster-admin|host-backups|notifications)|nodes/[^/]+/(apt|services|syslog|disks|certificates|system|power))(/.*)?$`)
 )
 
 // neverRaised reports a path under raisedNever. It reads the raw path and
@@ -286,6 +292,9 @@ func neverRaised(p string) bool {
 		}
 	}
 	if strings.HasPrefix(p, "/api/proxmox/") {
+		if raisedNeverAdmin.MatchString(p) {
+			return true
+		}
 		for _, s := range raisedNeverSuffixes {
 			if strings.HasSuffix(p, s) {
 				return true

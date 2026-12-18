@@ -142,7 +142,7 @@ var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, sc
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
-var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow"}
+var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow", "proxmox"}
 
 // Intervals and limits.
 const (

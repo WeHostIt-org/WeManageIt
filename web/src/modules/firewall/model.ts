@@ -479,6 +479,7 @@ export const sourceLabels: Record<string, string> = {
   traefik: "Traefik",
   ids: "Intrusion detection",
   netflow: "Traffic",
+  proxmox: "Proxmox sign-ins",
 };
 export const sourceLabel = (id: string) => sourceLabels[id] ?? id;
 

@@ -1177,6 +1177,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return agent, nil
 	}
 	proxmoxModule.BackupGate = updateModule.BackupGate
+	// A node's configuration copy goes to the Git repository an
+	// administrator picked; the directory it owns is replaced each time.
+	proxmoxModule.GitCopy = func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error) {
+		r, c, err := gitModule.Credentials(ctx, repositoryID)
+		if err != nil {
+			return "", err
+		}
+		sha, _, err := gitmodule.Commit(ctx, r, c, []string{dir}, files, message, "WeManageIt", "proxmox@wemanageit")
+		return sha, err
+	}
 	proxmoxModule.PackageCheck = func(ctx context.Context, id string) (string, []string, bool, error) {
 		agent, err := agentOf(ctx, id)
 		if err != nil {
@@ -1800,6 +1810,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
+	// Proxmox sign-ins become security events of the "proxmox" source.
+	proxmoxModule.SignIns = func(ctx context.Context, cluster string, in []proxmox.SignInEvent) error {
+		events := make([]firewall.Event, 0, len(in))
+		for _, e := range in {
+			action := "auth_failure"
+			if e.OK {
+				action = "auth_success"
+			}
+			events = append(events, firewall.Event{At: e.At, Source: "proxmox", Action: action, SrcIP: e.Address, Proto: "tcp", Port: 8006,
+				Rule: "proxmox:" + e.User, Server: e.Server, Ref: "proxmox:" + cluster + ":" + e.Node + ":" + e.At.UTC().Format(time.RFC3339Nano) + ":" + e.Address + ":" + e.User})
+		}
+		_, err := firewallModule.Ingest(ctx, "proxmox", events)
+		if errors.Is(err, firewall.ErrSourceOff) {
+			return nil
+		}
+		return err
+	}
 	// FW4, Exposure: listening ports and interface addresses through the
 	// agents, the address each agent connects from (ownership proof),
 	// containers' Traefik labels, Pangolin routes from plugins, and the

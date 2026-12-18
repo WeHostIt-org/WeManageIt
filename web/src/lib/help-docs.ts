@@ -75,6 +75,7 @@ export const helpTopics = {
   observe: { file: "OBSERVABILITY.md" },
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
+  "proxmox.admin": { file: "PROXMOX.md", heading: "Administration" },
   "proxmox.firewall": { file: "PROXMOX.md", heading: "Firewall" },
   "proxmox.network": { file: "PROXMOX.md", heading: "Network" },
   "proxmox.provisioning": { file: "PROXMOX-PROVISIONING.md" },

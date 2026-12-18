@@ -123,10 +123,11 @@ func (m *Module) signInsDue(ctx context.Context, cluster, name string, s AdminSe
 	newAddr, late := []string{}, []string{}
 	for _, e := range all {
 		if !e.OK {
-			var first time.Time
+			// The row is new when the insert, not the update, wrote it.
+			var fresh bool
 			if m.DB.QueryRow(ctx, `INSERT INTO proxmox_signin_addresses(integration_id,address,failures) VALUES($1,$2,1)
- ON CONFLICT (integration_id,address) DO UPDATE SET last_at=now(),failures=proxmox_signin_addresses.failures+1 RETURNING first_at`, cluster, e.Address).Scan(&first) == nil &&
-				now.Sub(first) < time.Minute && len(newAddr) < 20 {
+ ON CONFLICT (integration_id,address) DO UPDATE SET last_at=now(),failures=proxmox_signin_addresses.failures+1 RETURNING (xmax = 0)`, cluster, e.Address).Scan(&fresh) == nil &&
+				fresh && len(newAddr) < 20 {
 				newAddr = append(newAddr, e.Address+" ("+e.User+" on "+e.Node+")")
 			}
 		} else if s.ExpectedHours != "" && outsideHours(e.At, s.ExpectedHours) && len(late) < 20 {

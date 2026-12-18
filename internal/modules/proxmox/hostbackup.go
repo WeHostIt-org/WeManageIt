@@ -19,7 +19,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -124,6 +126,9 @@ func parseCapture(out string) (manifest map[string]string, archive []byte, err e
 	manifest = map[string]string{}
 	for _, l := range strings.Split(man, "\n") {
 		sum, name, found := strings.Cut(strings.TrimSpace(l), "  ")
+		// sha256sum names files as given (/etc/...); tar stores them
+		// without the leading slash, and so does the manifest.
+		name = strings.TrimPrefix(name, "/")
 		if found && len(sum) == 64 && len(manifest) < 20000 && !strings.Contains(name, "..") {
 			manifest[name] = sum
 		}
@@ -514,6 +519,11 @@ func (m *Module) drillDue(ctx context.Context, cluster, name string, s AdminSett
 					m.alert(ctx, "proxmox-hostbackup:"+cluster+":drill", cluster, name, "warning", "Restore drill failed on "+name, msg, !ok)
 				}
 			}
+			if err := m.guestDrill(ctx, cluster, s); err != nil {
+				m.alert(ctx, "proxmox-hostbackup:"+cluster+":guestdrill", cluster, name, "warning", "Guest restore drill could not start on "+name, err.Error(), true)
+			} else {
+				m.alert(ctx, "proxmox-hostbackup:"+cluster+":guestdrill", cluster, name, "warning", "", "The guest restore drill started", false)
+			}
 			_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_admin_settings(integration_id,drill_at) VALUES($1,now()) ON CONFLICT (integration_id) DO UPDATE SET drill_at=now()`, cluster)
 		}
 	}
@@ -524,7 +534,104 @@ func (m *Module) drillDue(ctx context.Context, cluster, name string, s AdminSett
 		stale := any && (last == nil || m.now().Sub(*last) > time.Duration(s.DrillAlertDays)*24*time.Hour)
 		m.alert(ctx, "proxmox-hostbackup:"+cluster+":nodrill", cluster, name, "warning", "No restore drill passed on "+name,
 			fmt.Sprintf("No host configuration restore drill passed in %d days.", s.DrillAlertDays), stale)
+		// Guest drills: the newest one failed, or none passed in the period.
+		if s.DrillDays > 0 && s.DrillStorage != "" {
+			var lastOK *time.Time
+			var lastStatus string
+			_ = m.DB.QueryRow(ctx, `SELECT (SELECT max(finished_at) FROM proxmox_backups WHERE integration_id::text=$1 AND kind='verify' AND status='succeeded'),
+ COALESCE((SELECT status FROM proxmox_backups WHERE integration_id::text=$1 AND kind='verify' AND status IN ('succeeded','failed') ORDER BY created_at DESC LIMIT 1),')`, cluster).Scan(&lastOK, &lastStatus)
+			m.alert(ctx, "proxmox-hostbackup:"+cluster+":guestfail", cluster, name, "warning", "A guest restore drill failed on "+name,
+				"The newest restore of a guest backup to a temporary guest failed; see Backups for its evidence.", lastStatus == "failed")
+			m.alert(ctx, "proxmox-hostbackup:"+cluster+":guestnone", cluster, name, "warning", "No guest restore drill passed on "+name,
+				fmt.Sprintf("No guest backup was restored and checked in %d days.", s.DrillAlertDays), lastOK == nil || m.now().Sub(*lastOK) > time.Duration(s.DrillAlertDays)*24*time.Hour)
+		}
 	}
+}
+
+// guestDrill restores one guest backup to a temporary guest on the drill
+// storage, checks it and removes it, as Verify on the Backups tab does.
+// Guests take turns: the one whose last drill is oldest goes next, with
+// its newest backup. Nothing starts while a verification still runs.
+func (m *Module) guestDrill(ctx context.Context, cluster string, s AdminSettings) error {
+	if s.DrillStorage == "" {
+		return nil
+	}
+	var busy bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_backups WHERE integration_id::text=$1 AND kind='verify' AND status IN ('queued','running'))`, cluster).Scan(&busy)
+	if busy {
+		return nil
+	}
+	inv, err := m.Inventory(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	c, _, err := m.Connect(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	type pick struct {
+		node, volid string
+		vmid        int
+		at          int64
+	}
+	newest := map[int]pick{}
+	seen := map[string]bool{}
+	for _, st := range inv.Storage {
+		if !slices.Contains(strings.Split(st.Content, ","), "backup") || st.Status != "available" || st.Shared && seen[st.Name] {
+			continue
+		}
+		seen[st.Name] = true
+		var content []struct {
+			VolID string `json:"volid"`
+			CTime number `json:"ctime"`
+			VMID  number `json:"vmid"`
+		}
+		if c.Get(ctx, "/nodes/"+url.PathEscape(st.Node)+"/storage/"+url.PathEscape(st.Name)+"/content?content=backup", &content) != nil {
+			continue
+		}
+		for _, a := range content {
+			p := pick{node: st.Node, volid: a.VolID, vmid: int(a.VMID), at: int64(a.CTime)}
+			if p.vmid > 0 && len(p.volid) <= 300 && (newest[p.vmid].volid == "" || p.at > newest[p.vmid].at) {
+				newest[p.vmid] = p
+			}
+		}
+	}
+	// Never drilled first, then the oldest drill; ties go to the lowest ID.
+	var chosen pick
+	var chosenAt time.Time
+	for _, vmid := range slices.Sorted(maps.Keys(newest)) {
+		g := slices.IndexFunc(inv.Guests, func(g Guest) bool { return g.VMID == vmid })
+		if g < 0 || inv.Guests[g].Template {
+			continue
+		}
+		var at *time.Time
+		_ = m.DB.QueryRow(ctx, `SELECT max(created_at) FROM proxmox_backups WHERE integration_id::text=$1 AND kind='verify' AND vmid=$2`, cluster, vmid).Scan(&at)
+		when := time.Time{}
+		if at != nil {
+			when = *at
+		}
+		if chosen.volid == "" || when.Before(chosenAt) {
+			chosen, chosenAt = newest[vmid], when
+		}
+	}
+	if chosen.volid == "" {
+		return errors.New("No guest backup was found on the backup storages")
+	}
+	g := inv.Guests[slices.IndexFunc(inv.Guests, func(g Guest) bool { return g.VMID == chosen.vmid })]
+	b := BackupRecord{ID: platform.ID(), Kind: "verify", Node: chosen.node, VMID: chosen.vmid, Type: g.Type, Storage: s.DrillStorage, VolID: chosen.volid,
+		Status: "queued", RequestedBy: "Restore drill", CreatedAt: m.now()}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_backups(id,integration_id,kind,node,vmid,type,storage,volid,mode,target_vmid,status,requested_by,created_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,',0,$9,$10,$11)`, b.ID, cluster, b.Kind, b.Node, b.VMID, b.Type, b.Storage, b.VolID, b.Status, b.RequestedBy, b.CreatedAt); err != nil {
+		return errors.New("Could not record the drill")
+	}
+	j, err := m.Jobs.Enqueue(platform.WithChangeChecked(ctx), platform.User{Username: "Restore drill", Role: "admin"}, "proxmox.verify",
+		fmt.Sprintf("proxmox:%s:%d", cluster, b.VMID), fmt.Sprintf("Restore drill of %d", b.VMID), backupJob{Record: b.ID})
+	if err != nil {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_backups SET status='failed',evidence=$2,finished_at=$3 WHERE id::text=$1`, b.ID, err.Error(), m.now())
+		return err
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_backups SET job_id=$2 WHERE id::text=$1`, b.ID, j.ID)
+	return nil
 }
 
 // RunbookDraft is a rebuild runbook for a node, for POST /api/runbooks.

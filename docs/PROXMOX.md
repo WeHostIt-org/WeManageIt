@@ -193,7 +193,7 @@ The **Backups** tab of the Proxmox page uses Proxmox's own **vzdump**, to any st
 - **Verify** restores a backup to a **temporary guest** (the next free ID, unique MAC addresses, not started) on the storage you choose, checks it has its configuration and disks, and removes it with its disks. The backup then shows when it was verified and by whom. A temporary guest that could not be removed is named in the output.
 - **Restore** creates a **new guest** (the next free ID) from a backup, or, with *Restore over the original guest*, replaces the original, which must be **stopped**; a running guest is never overwritten.
 
-Each backup, restore and verification is an execution with Proxmox's task log, and is listed below the backups. To schedule backups, use Proxmox's backup jobs (Datacenter → Backup); WeManageIt lists what they write.
+Each backup, restore and verification is an execution with Proxmox's task log, and is listed below the backups. Scheduled backups are Proxmox's own backup jobs, managed under **Administration**, **Backup Jobs** (below); WeManageIt lists what they write.
 
 For backups, restores and verification, the token also needs **VM.Backup** and **Datastore.AllocateSpace** on the backup storage, **VM.Allocate** and **VM.Config.*** (for restores), **Datastore.AllocateSpace** on the storage restored to, and **VM.PowerMgmt** for stop mode and starting restored guests.
 
@@ -231,6 +231,68 @@ The token needs more than PVEAuditor for updates: **VM.Snapshot** and **VM.Snaps
 
 The cluster's **Provisioning** tab creates virtual machines and containers from profiles, builds templates from cloud images, keeps an address registry, and brings existing guests in line with a profile; each guest's **Onboarding** tab shows its checklist. See [Proxmox provisioning](PROXMOX-PROVISIONING.md).
 
+## Administration
+
+The **Administration** tab manages the cluster itself. Everything here needs an administrator, is audited as `proxmox.<area>.<action>`, checks the [Change Calendar](CHANGE-CALENDAR.md), and is never given to others through rights or delegation, reads included. Destructive actions need the name typed and a recent sign-in.
+
+### Backup jobs
+
+**Backup Jobs** lists Proxmox's scheduled vzdump jobs and creates, changes, runs and removes them: the schedule (Proxmox's calendar form, such as `02:00` or `sat 03:30`), the guests (chosen guests, a pool, or all guests but some), the node, the mode (snapshot, suspend or stop), the storage (one that holds backups), the compression, retention (`keep-last=3,keep-daily=7`), the notes template and a comment. Changing a job writes exactly what the form shows. **Run Now** runs vzdump on each node with the job's guests there, as an execution with Proxmox's task logs. Removing a job needs its ID typed.
+
+### Nodes
+
+For each node:
+
+- **Updates**: the packages with updates and whether a reboot is needed after them. **Refresh** runs `apt update`; **Upgrade** (type the node's name) runs the upgrade through the node's Server agent, after capturing the host's configuration.
+- **Services**: Proxmox's services and their state; start, stop or restart them. Stopping or restarting one the cluster needs (`pve-cluster`, `corosync`, `pveproxy`, `pvedaemon`, SSH or networking) needs its name typed.
+- **System Log**, **Disks** (health, wear, ZFS pools and LVM volume groups, and SMART data), **Certificates** (subject, issuer, expiry; upload a certificate and key, which go to Proxmox and are not kept, or order one with ACME), and **DNS and Time** (search domain, DNS servers, time zone).
+- **Reboot** and **Shut Down** need the node's name typed, and are refused while guests run there: plan the reboot under Start Order, which stops and starts them in order, or force it with a written reason.
+
+### Cluster
+
+**Cluster** shows HA groups and resources, replication jobs, pools, PCI and USB resource mappings, the datacenter options and the join information. HA groups, HA resources, replication jobs and pools can be added and removed (type the name). Datacenter options are limited to a safe list (the keyboard layout, language, console viewer, email sender, HTTP proxy, MAC prefix, maximum workers, migration and HA settings, tag style, next free ID range and description).
+
+### Access
+
+**Access** lists Proxmox's users (with their two-factor methods), groups, roles, permissions and realms, and every API token with its expiry and privilege separation. Tokens are flagged when they never expire, have expired, belong to `root`, carry their user's full rights (no privilege separation), or hold a wide role (Administrator, PVEAdmin or PVESysAdmin) on `/`. Proxmox does not report when a token was last used.
+
+- Add or change users (no password: users sign in through their realm), add and remove groups, and grant or remove a role on a path. Removing a user or group, and permissions, need a recent sign-in.
+- **Create Token** shows the secret once; it is never kept or written to the audit log. **Revoke** needs the token's ID typed.
+- WeManageIt's own token is marked and cannot be revoked here. **Rotate Token** (type its ID) makes a new token for the same user, copies the old token's permissions, checks the new one can read the cluster, swaps the sealed secret and removes the old token. Nothing changes unless the check passes; a failure removes the new token again. Under **Settings**, **Remind To Rotate** raises an alert when the token is older than the days you set.
+
+### Host configuration backups
+
+A node has no backup of its own configuration in vzdump. **Host Backups** captures each node's configuration through the agent of the Server set for the node under Provisioning settings: `/etc/pve` (the cluster's configuration, storage, firewall, SDN, users and token definitions), the network, `/etc/hosts`, the host name, DNS, corosync, `vzdump.conf`, APT sources, the boot and kernel settings, `fstab`, `sysctl`, cron files, the SSH server's settings, and the systemd units and cron files you list. Captures run on a schedule (every 24 hours by default), before upgrades and other changes made here, and on **Capture Now**.
+
+- Captures are **encrypted** with Core's vault and kept in WeManageIt's database, 30 per node. The list shows each capture's files, what changed since the one before (**drift**), and nodes that are not covered because no agent is set for them.
+- **Git Copy** is off until an administrator picks a [Git repository](GIT.md) under **Settings**; each changed capture is then committed under the folder you choose (`proxmox/<cluster>/<node>`), **without** secrets (private keys, `priv/`, token, shadow and two-factor files, corosync's key), so changes show as diffs. Choosing a repository needs a recent sign-in.
+- **Show Files** reads a capture's files, secrets included. It needs an administrator, a recent sign-in and a written reason (10 characters or more), and every read is audited with the reason.
+- **Rebuild Runbook** drafts a [runbook](RUNBOOKS.md) from a capture: install Proxmox VE with the same host name and address, restore the network, rejoin or recreate the cluster, put back the storage, firewall and users, and restore the guests from their backups.
+- **Restore drills** run every few days you choose: one checks the newest capture of a node (every file present with its recorded checksum, and the files a rebuild needs), and one restores a guest backup to a temporary guest on the drill storage, checks it and removes it, as **Verify** does, with guests taking turns. An alert is raised when a drill fails, or when no drill passed in the days you set (30 by default).
+
+### Notifications
+
+**Notifications** connects Proxmox's own notifications to WeManageIt. **Install** (a recent sign-in) creates a webhook target and a matcher named `wemanageit` on the cluster for the types you pick: backups (`vzdump`), replication, fencing, package updates and system mail. Proxmox posts each notification to `https://<core>/hooks/proxmox/<cluster>/notifications`, Core's address set under Provisioning settings, with a secret WeManageIt makes, keeps sealed and never shows or logs; the secret is kept in Proxmox's own secret store for the target.
+
+Core records each notification (the 500 newest per cluster), raises an alert for warnings and errors through the normal alerts, silences and incident rules, and resolves it when the same job reports success. The tab shows whether the webhook is installed, when it last delivered, how many requests were refused (a wrong secret or a body that is not a notification), and notifications of types WeManageIt does not know, which are kept and marked rather than dropped. **Remove** (type the cluster's name) deletes the target and the matcher, and Core then answers the webhook as if it did not exist.
+
+### Sign-in events
+
+With **Sign-In Events** on (the default), WeManageIt reads Proxmox's authentication log (`pvedaemon` and `pveproxy` in the journal) through each node's agent every five minutes: failed sign-ins with their source address and user, and successful ones. They become security events of the **Proxmox sign-ins** source in [Firewall Management](FIREWALL.md), so detection rules, Active Response and a connected CrowdSec can act on repeated failures. An alert is raised for failed sign-ins from an address not seen before, and for sign-ins outside the **Expected Hours** you set (such as `08-18`, in the server's time zone).
+
+To have a CrowdSec agent on a node read the same log directly, add an acquisition such as this (placeholder path; use the journal or a log file your node writes):
+
+```yaml
+source: journalctl
+journalctl_filter:
+  - "_SYSTEMD_UNIT=pvedaemon.service"
+labels:
+  type: syslog
+```
+
+### Permissions per tier
+
+The token's tier decides what works. **Read** (PVEAuditor on `/`) covers the lists. Backup jobs need **Datastore.Allocate** and **Sys.Modify** on `/`; node updates, services, certificates, DNS, time and power need **Sys.Modify** and **Sys.PowerMgmt** on `/nodes/<node>`; the cluster's HA, replication and pools need **Sys.Console**, **Sys.Modify** and **Pool.Allocate**; access needs **User.Modify** and **Permissions.Modify** on `/access`; notifications need **Mapping.Modify** on `/mapping/notifications`. Host configuration backups and sign-in events need no token rights: they run through the node's agent.
 ## API
 
 - `GET /api/proxmox`: clusters, without secrets, with the time and error of the last poll.
@@ -256,12 +318,19 @@ The cluster's **Provisioning** tab creates virtual machines and containers from 
 - `GET|POST /api/proxmox/{id}/nodes/{node}/network`, `PUT|DELETE …/network/{iface}`, `POST …/network/apply` (`confirm`, `riskConfirm`), `POST …/network/revert`, `GET …/nodes/{node}/nat`.
 - `GET /api/proxmox/{id}/sdn`, `POST …/sdn/simple` (`zone`, `vnet`, `cidr`, `gateway`, `dhcpStart`, `dhcpEnd`, `snat`), `POST …/sdn/apply` (`confirm`).
 - `GET /api/proxmox/{id}/firewall?scope=` (`datacenter`, `node:<node>`, `guest:<vmid>`, `group:<name>`), `POST …/firewall/change` (`scope`, `op`, `digest`, `options`, `pos`, `rule`, `name`, `value`, `required`, `addMissing`, `windowSeconds`, `confirm`).
+- `GET|POST /api/proxmox/{id}/backup-jobs`, `PUT|DELETE …/backup-jobs/{job}`, `POST …/backup-jobs/{job}/run`.
+- `GET /api/proxmox/{id}/nodes/{node}/apt`, `POST …/apt/refresh`, `POST …/apt/upgrade` (`confirm`); `GET …/services`, `POST …/services/{service}/{action}` (`confirm`); `GET …/syslog`; `GET …/disks`, `GET …/disks/smart?disk=`; `GET …/certificates`, `POST …/certificates/custom` (`certificates`, `key`), `POST …/certificates/acme`; `GET|PUT …/system` (`search`, `dns`, `timezone`); `POST …/power` (`action`, `confirm`, `force`, `reason`).
+- `GET /api/proxmox/{id}/cluster-admin`, `POST …/cluster-admin/{kind}` (ha-group, ha-resource, replication, pool), `DELETE …/cluster-admin/{kind}/{name}` (`confirm`), `PUT …/cluster-admin/options`.
+- `GET /api/proxmox/{id}/access`, `POST …/access/users`, `PUT|DELETE …/access/users/{user}`, `POST …/access/groups`, `DELETE …/access/groups/{group}`, `POST …/access/acl`, `POST …/access/users/{user}/tokens`, `DELETE …/access/users/{user}/tokens/{token}` (`confirm`), `POST /api/proxmox/{id}/rotate-token` (`confirm`, `expireDays`).
+- `GET|PUT /api/proxmox/{id}/admin-settings`.
+- `GET /api/proxmox/{id}/host-backups`, `POST …/host-backups/{node}`, `POST …/host-backups/{backup}/reveal` (`reason`, `file`), `POST …/host-backups/{backup}/drill`, `GET …/host-backups/{backup}/runbook`.
+- `GET|POST|DELETE /api/proxmox/{id}/notifications` (`kinds`; `confirm` to remove); Proxmox posts to `POST /hooks/proxmox/{id}/notifications` with the bearer secret.
 
-All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up, storage uploads, downloads, content deletion and definitions, node network changes (create, change, remove, apply and revert), SDN apply, the firewall and the guest settings are never given to others through rights or delegation.
+All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up, storage uploads, downloads, content deletion and definitions, node network changes (create, change, remove, apply and revert), SDN apply, the firewall, the guest settings and everything under Administration are never given to others through rights or delegation.
 
 ## Verification
 
-Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail. Guest management (`TestProxmoxGuestManagement`) covers configuration against the digest, refused settings, tasks with hostile task IDs, the snapshot list and clean-up preview, start order with a refused cycle, a reboot plan, the decommission checklist, orphan clean-up, deletion with a second administrator, and a console through the host agent. Storage, network and the firewall (`TestProxmoxInfrastructure`) cover hostile storage names, refused guest-disk and protected-backup deletions, download checks, a storage definition, the management path and its confirmation, apply and revert, outbound NAT through the agent, the lockout guard adding a missing allow rule before the firewall goes on, a confirmed dead-man switch, one left to its timer when the agent does not answer, a stale digest, and Guest rules.
+Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail. Guest management (`TestProxmoxGuestManagement`) covers configuration against the digest, refused settings, tasks with hostile task IDs, the snapshot list and clean-up preview, start order with a refused cycle, a reboot plan, the decommission checklist, orphan clean-up, deletion with a second administrator, and a console through the host agent. Storage, network and the firewall (`TestProxmoxInfrastructure`) cover hostile storage names, refused guest-disk and protected-backup deletions, download checks, a storage definition, the management path and its confirmation, apply and revert, outbound NAT through the agent, the lockout guard adding a missing allow rule before the firewall goes on, a confirmed dead-man switch, one left to its timer when the agent does not answer, a stale digest, and Guest rules. Administration (`TestProxmoxAdministration`) covers backup jobs with refused storages, guests and comments, a job run on two nodes, node power refused while guests run, token flags, refusing to revoke WeManageIt's own token, a token secret shown once and never audited, a full token rotation with its permissions copied, host configuration captures with drift, sealing, a reveal with its reason and a passing drill, the notification webhook (install, a wrong secret, an error raising an alert, an unknown type kept, removal), and settings versions.
 
 Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Backups are tested against the same fake: a vzdump backup whose log shows the guest agent froze the file systems, the listing of two storages' backups, a verification that restores to a temporary guest, checks its disks and removes it, a restore as a new guest, and refusing to overwrite a running guest. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
 

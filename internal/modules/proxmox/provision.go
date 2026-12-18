@@ -220,6 +220,7 @@ func (m *Module) RegisterProvisioning(mux, public *http.ServeMux) {
 		m.Hooks["breakglass"] = m.BreakGlassHook()
 	}
 	m.registerProvision(mux, public)
+	m.registerNotifications(mux, public)
 }
 
 func (m *Module) registerProvision(mux *http.ServeMux, public *http.ServeMux) {
