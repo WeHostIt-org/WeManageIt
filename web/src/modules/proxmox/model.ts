@@ -701,3 +701,198 @@ export const bytes = (n: number) =>
     : n >= 1 << 20
       ? `${(n / (1 << 20)).toFixed(1)} MiB`
       : `${Math.round(n / 1024)} KiB`;
+
+// Administration (Phase 5).
+export type BackupJob = {
+  id: string;
+  enabled: boolean;
+  schedule: string;
+  storage: string;
+  mode: string;
+  all: boolean;
+  vmids: number[];
+  exclude: number[];
+  pool: string;
+  node: string;
+  compress: string;
+  retention: string;
+  notesTemplate: string;
+  comment: string;
+  nextRun?: number;
+};
+
+export type NodeUpdates = {
+  packages: { package: string; old: string; new: string; origin: string }[];
+  rebootRequired: boolean | null;
+  rebootPackages: string[];
+};
+
+export type NodeService = {
+  name: string;
+  description: string;
+  state: string;
+  active: string;
+  unitState: string;
+};
+
+export type NodeDisk = {
+  path: string;
+  model: string;
+  serial: string;
+  size: number;
+  type: string;
+  health: string;
+  wear: string;
+  used: string;
+};
+
+export type NodeDisks = {
+  disks: NodeDisk[];
+  zfs: Record<string, unknown>[];
+  lvm: Record<string, unknown>[];
+  lvmThin: Record<string, unknown>[];
+};
+
+export type NodeCertificate = {
+  file: string;
+  subject: string;
+  issuer: string;
+  notAfter: number;
+  fingerprint: string;
+  names: string[];
+};
+
+export type NodeSystem = {
+  search: string;
+  dns: string[];
+  timezone: string;
+  time: number;
+};
+
+export type ClusterAdmin = {
+  haGroups: Record<string, unknown>[];
+  haResources: Record<string, unknown>[];
+  replication: Record<string, unknown>[];
+  pools: Record<string, unknown>[];
+  mappings: Record<string, unknown>[];
+  options: Record<string, unknown>;
+  join: Record<string, unknown>;
+};
+
+export type AccessToken = {
+  id: string;
+  user: string;
+  name: string;
+  expire: number;
+  privsep: boolean;
+  comment: string;
+  flags: string[];
+  own: boolean;
+};
+
+export type Access = {
+  users: {
+    id: string;
+    enabled: boolean;
+    expire: number;
+    email: string;
+    comment: string;
+    groups: string[];
+    realm: string;
+    tfa: string[];
+  }[];
+  groups: { id: string; comment: string; users: string[] }[];
+  roles: { id: string; builtin: boolean; privileges: string[] }[];
+  acl: {
+    path: string;
+    type: string;
+    ugid: string;
+    role: string;
+    propagate: boolean;
+  }[];
+  realms: { id: string; type: string; comment: string; tfa: string }[];
+  tokens: AccessToken[];
+  own: string;
+  rotatedAt?: string;
+  rotateDays: number;
+};
+
+export const tokenFlagLabels: Record<string, string> = {
+  "no-expiry": "Never expires",
+  expired: "Expired",
+  root: "Root user",
+  "full-user-rights": "Full user rights",
+  "wide-role": "Wide role on /",
+};
+
+export type HostBackup = {
+  id: string;
+  node: string;
+  takenAt: string;
+  reason: string;
+  files: number;
+  size: number;
+  changed: number;
+  gitSha: string;
+  gitError: string;
+  drillAt: string | null;
+  drillOk: boolean | null;
+  drillMessage: string;
+};
+
+export type HostBackups = {
+  backups: HostBackup[];
+  notCovered: string[];
+  drift: {
+    node: string;
+    added: string[];
+    removed: string[];
+    changed: string[];
+  }[];
+};
+
+export type NotificationEvent = {
+  id: number;
+  receivedAt: string;
+  at: string | null;
+  severity: string;
+  kind: string;
+  subject: string;
+  title: string;
+  message: string;
+  known: boolean;
+};
+
+export type NotificationStatus = {
+  installed: boolean;
+  installedAt: string | null;
+  kinds: string[];
+  deliveredAt: string | null;
+  delivered: number;
+  rejected: number;
+  available: string[];
+  recent: NotificationEvent[];
+  unknown: number;
+};
+
+export const notificationKindLabels: Record<string, string> = {
+  vzdump: "Backups",
+  replication: "Replication",
+  fencing: "Fencing",
+  "package-updates": "Package Updates",
+  "system-mail": "System Mail",
+};
+
+export type AdminSettings = {
+  hostBackupHours: number;
+  gitRepository: string;
+  gitPath: string;
+  units: string[];
+  drillDays: number;
+  drillAlertDays: number;
+  drillStorage: string;
+  rotateDays: number;
+  signIns: boolean;
+  expectedHours: string;
+  version: number;
+};
