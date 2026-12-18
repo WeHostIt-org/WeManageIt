@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -120,8 +121,12 @@ func Defaults() Settings {
 
 // Normalize fills what is missing from the defaults, so settings saved
 // before a kind existed still name every kind.
+//
+// It never writes into s's map: settings are shared between goroutines
+// (a cached copy hands out the same map), so it works on a clone.
 func (s Settings) Normalize() Settings {
 	d := Defaults()
+	s = s.Clone()
 	if s.Lifetimes == nil {
 		s.Lifetimes = map[Kind]int{}
 	}
@@ -142,6 +147,15 @@ func (s Settings) Normalize() Settings {
 	// existed (or written around the API) never keeps longer than allowed.
 	for k, v := range s.Lifetimes {
 		s.Lifetimes[k] = min(max(v, 0), lifetimeBound(k))
+	}
+	return s
+}
+
+// Clone is s with its own Lifetimes map, so a change to one never reaches
+// the other.
+func (s Settings) Clone() Settings {
+	if s.Lifetimes != nil {
+		s.Lifetimes = maps.Clone(s.Lifetimes)
 	}
 	return s
 }
