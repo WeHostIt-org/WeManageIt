@@ -1877,6 +1877,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	workModule.Inbox = workInbox(db)
+	// Transitions with an approval step wait in Approvals.
+	workModule.OpenApproval, workModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved})
 	workModule.Register(route("work", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events

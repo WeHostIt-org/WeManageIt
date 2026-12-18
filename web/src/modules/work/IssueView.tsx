@@ -31,7 +31,11 @@ import {
   priorities,
   priorityLabels,
   resolutionLabels,
+  systemFieldLabels,
   workApi,
+  type AvailableTransition,
+  type Principal,
+  type Transitions,
   type Attachment,
   type Change,
   type Comment,
@@ -171,8 +175,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             {writable && can(issue, "transition") && (
               <Transition
                 issue={issue}
-                statuses={statuses}
-                onDone={setIssue}
+                fields={fields}
+                people={people}
+                onDone={() => void load()}
                 onError={setError}
               />
             )}
@@ -367,83 +372,175 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   );
 }
 
+/** Transition offers the workflow's transitions the person may use now,
+ * asks for what they need (a resolution, missing fields, a note for an
+ * approval), and shows a status change waiting for an approval. */
 function Transition({
   issue,
-  statuses,
+  fields,
+  people,
   onDone,
   onError,
 }: {
   issue: Issue;
-  statuses: Status[];
-  onDone: (i: Issue) => void;
+  fields: WorkField[];
+  people: Principal[];
+  onDone: () => void;
   onError: (e: string) => void;
 }) {
-  const [to, setTo] = useState<Status | null>(null);
+  const [data, setData] = useState<Transitions | null>(null);
+  const [chosen, setChosen] = useState<AvailableTransition | null>(null);
   const [resolution, setResolution] = useState("done");
-  async function move(s: Status, res = "") {
+  const [comment, setComment] = useState("");
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const base = `/work/issues/${enc(issue.key)}`;
+  const refresh = () =>
+    api<Transitions>(base + "/transitions")
+      .then(setData)
+      .catch((e) => onError(message(e)));
+  // A transition waiting for an approval changes no revision, so refresh
+  // after each change made here too.
+  useEffect(() => {
+    void refresh();
+  }, [issue.key, issue.revision]);
+  async function move(t: AvailableTransition) {
     onError("");
     try {
-      onDone(
-        await api<Issue>(`/work/issues/${enc(issue.key)}/transition`, "POST", {
-          statusId: s.id,
-          resolution: res,
-          revision: issue.revision,
-        }),
-      );
-      setTo(null);
+      await api(base + "/transition", "POST", {
+        transition: t.id,
+        resolution: t.toCategory === "done" ? resolution : "",
+        revision: issue.revision,
+        comment,
+        fields: values,
+      });
+      setChosen(null);
+      setComment("");
+      setValues({});
+      await refresh();
+      onDone();
     } catch (e) {
       onError(message(e));
     }
   }
+  async function withdraw(id: string) {
+    onError("");
+    try {
+      await api(`/work/pending/${enc(id)}/cancel`, "POST");
+      await refresh();
+      onDone();
+    } catch (e) {
+      onError(message(e));
+    }
+  }
+  if (!data) return null;
+  const pending = data.pending[0];
+  if (pending)
+    return (
+      <div className="work-pending" role="status">
+        <Badge tone="warn">Waiting for Approval</Badge>
+        <span>
+          {pending.transitionName}, asked by {pending.requestedName}
+        </span>
+        <a className="button" href="#Approvals">
+          Open Approvals
+        </a>
+        <Button onClick={() => withdraw(pending.id)}>Withdraw</Button>
+      </div>
+    );
+  if (data.transitions.length === 0) return null;
+  const customMissing = (t: AvailableTransition) =>
+    t.missing
+      .filter((m) => m.startsWith("cf:"))
+      .map((m) => fields.find((f) => "cf:" + f.id === m))
+      .filter((f): f is WorkField => !!f);
+  const systemMissing = (t: AvailableTransition) =>
+    t.missing
+      .filter((m) => !m.startsWith("cf:"))
+      .map((m) => systemFieldLabels[m] ?? m);
   return (
     <>
       <select
         className="work-status-select"
-        aria-label="Status"
-        value={issue.statusId}
+        aria-label="Change Status"
+        value=""
         onChange={(e) => {
-          const s = statuses.find((x) => x.id === e.target.value);
-          if (!s) return;
-          if (s.category === "done") setTo(s);
-          else void move(s);
+          const t = data.transitions.find((x) => x.id === e.target.value);
+          if (!t) return;
+          if (t.toCategory === "done" || t.approval || t.missing.length > 0)
+            setChosen(t);
+          else void move(t);
         }}
       >
-        {statuses
-          .filter((s) => !s.archived || s.id === issue.statusId)
-          .map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
+        <option value="">{issue.statusName}: Change Status</option>
+        {data.transitions.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name === t.toName ? t.name : `${t.name} (${t.toName})`}
+          </option>
+        ))}
       </select>
-      {to && (
-        <Modal title={`Move to ${to.name}`} onClose={() => setTo(null)}>
-          <Field label="Resolution">
-            <select
-              value={resolution}
-              onChange={(e) => setResolution(e.target.value)}
-            >
-              {Object.entries(resolutionLabels).map(([id, l]) => (
-                <option key={id} value={id}>
-                  {l}
-                </option>
+      {chosen && (
+        <Modal title={chosen.name} onClose={() => setChosen(null)}>
+          {systemMissing(chosen).length > 0 ? (
+            <p>
+              Fill in {systemMissing(chosen).join(", ")} first: choose Edit,
+              then try again.
+            </p>
+          ) : (
+            <>
+              {chosen.approval && (
+                <p>
+                  This change waits for an approval. It happens when someone
+                  approves it in Approvals.
+                </p>
+              )}
+              {chosen.toCategory === "done" && (
+                <Field label="Resolution">
+                  <select
+                    value={resolution}
+                    onChange={(e) => setResolution(e.target.value)}
+                  >
+                    {Object.entries(resolutionLabels).map(([id, l]) => (
+                      <option key={id} value={id}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {customMissing(chosen).map((f) => (
+                <Field key={f.id} label={f.name}>
+                  <CustomInput
+                    field={f}
+                    value={values[f.id]}
+                    people={people}
+                    onChange={(v) => setValues({ ...values, [f.id]: v })}
+                  />
+                </Field>
               ))}
-            </select>
-          </Field>
+              <Field label="Comment">
+                <textarea
+                  rows={3}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
           <div className="form-actions">
-            <button type="button" onClick={() => setTo(null)}>
+            <button type="button" onClick={() => setChosen(null)}>
               Cancel
             </button>
-            <Button className="primary" onClick={() => move(to, resolution)}>
-              Move to {to.name}
-            </Button>
+            {systemMissing(chosen).length === 0 && (
+              <Button className="primary" onClick={() => move(chosen)}>
+                {chosen.approval ? "Ask for Approval" : chosen.name}
+              </Button>
+            )}
           </div>
         </Modal>
       )}
     </>
   );
 }
-
 function EditIssue({
   issue,
   fields,

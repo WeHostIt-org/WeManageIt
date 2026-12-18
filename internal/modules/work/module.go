@@ -35,6 +35,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
@@ -43,7 +44,8 @@ import (
 // Tables lists the module's tables, all tenant-owned.
 var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
-	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent"}
+	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
+	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -316,6 +318,70 @@ CREATE INDEX work_refs_ref ON work_refs(tenant_id,kind,ref);
 CREATE INDEX work_recent_user ON work_recent(tenant_id,user_id,viewed_at DESC);
 INSERT INTO module_migrations VALUES('work',1);`
 
+// schemaV2 adds workflows (WK2): a workflow is a draft and numbered
+// published versions; projects assign one per issue type; each issue
+// follows its workflow's published version (work_issues.workflow_id), and
+// a transition waiting for an approval is a pending transition.
+const schemaV2 = `
+CREATE TABLE work_workflows(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=1000),
+ builtin text NOT NULL DEFAULT '',
+ published integer NOT NULL DEFAULT 0,
+ definition jsonb NOT NULL DEFAULT '{}',
+ draft jsonb,
+ draft_by text NOT NULL DEFAULT '',
+ draft_at timestamptz,
+ version integer NOT NULL DEFAULT 1,
+ archived boolean NOT NULL DEFAULT false,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_workflow_versions(
+ id uuid PRIMARY KEY,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT,
+ number integer NOT NULL,
+ definition jsonb NOT NULL,
+ note text NOT NULL DEFAULT '' CHECK(length(note)<=500),
+ moved integer NOT NULL DEFAULT 0,
+ published_by text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_workflow_assignments(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ type_id uuid REFERENCES work_issue_types(id) ON DELETE RESTRICT,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT);
+CREATE TABLE work_pending_transitions(
+ id uuid PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT,
+ transition text NOT NULL,
+ transition_name text NOT NULL DEFAULT '',
+ from_status uuid NOT NULL,
+ to_status uuid NOT NULL,
+ input jsonb NOT NULL DEFAULT '{}',
+ approver_groups text[] NOT NULL DEFAULT '{}',
+ approval_id text NOT NULL DEFAULT '',
+ state text NOT NULL DEFAULT 'waiting' CHECK(state IN ('waiting','applied','rejected','expired','failed','cancelled')),
+ message text NOT NULL DEFAULT '',
+ requested_by text NOT NULL DEFAULT '',
+ requested_name text NOT NULL DEFAULT '',
+ decided_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ decided_at timestamptz);
+ALTER TABLE work_issues ADD COLUMN workflow_id uuid REFERENCES work_workflows(id) ON DELETE RESTRICT;`
+
+const indexesV2 = `
+CREATE UNIQUE INDEX work_workflows_name ON work_workflows(tenant_id,lower(name));
+CREATE UNIQUE INDEX work_workflow_versions_number ON work_workflow_versions(tenant_id,workflow_id,number);
+CREATE UNIQUE INDEX work_workflow_assignments_scope ON work_workflow_assignments(tenant_id,project_id,COALESCE(type_id,'00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX work_workflow_assignments_workflow ON work_workflow_assignments(tenant_id,workflow_id);
+CREATE INDEX work_issues_workflow ON work_issues(tenant_id,workflow_id,status_id);
+CREATE INDEX work_pending_issue ON work_pending_transitions(tenant_id,issue_id,state);
+CREATE INDEX work_pending_approval ON work_pending_transitions(approval_id);
+INSERT INTO module_migrations VALUES('work',2);`
+
 // Module serves the Work workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -328,6 +394,10 @@ type Module struct {
 	// Inbox puts a notice in a person's notification inbox after the
 	// change that caused it has committed. Nil sends none.
 	Inbox func(ctx context.Context, n Notice) error
+	// OpenApproval and CloseApproval are Approvals: transitions with an
+	// approval step wait in it. Nil refuses those transitions.
+	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	CloseApproval func(ctx context.Context, kind, run string)
 	// transfers limits file uploads and downloads at once.
 	transfers transfers
 	// seeded remembers the tenants whose defaults exist.
@@ -361,6 +431,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV2 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=2)`).Scan(&appliedV2); err != nil {
+		return nil, err
+	}
+	if !appliedV2 {
+		if _, err = tx.Exec(ctx, schemaV2); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -376,6 +455,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, indexesV1); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV2 {
+		if _, err = tx.Exec(ctx, indexesV2); err != nil {
 			return nil, err
 		}
 	}
@@ -451,6 +535,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/refs", m.addRef)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/refs", m.removeRef)
 	mux.HandleFunc("GET /api/work/issues/{issue}/infrastructure", m.infrastructure)
+	mux.HandleFunc("GET /api/work/issues/{issue}/transitions", m.listTransitions)
+	mux.HandleFunc("POST /api/work/pending/{id}/cancel", m.cancelPending)
+	mux.HandleFunc("GET /api/work/workflows", m.listWorkflows)
+	mux.HandleFunc("POST /api/work/workflows", m.createWorkflow)
+	mux.HandleFunc("GET /api/work/workflows/{id}", m.getWorkflow)
+	mux.HandleFunc("PUT /api/work/workflows/{id}", m.updateWorkflow)
+	mux.HandleFunc("PUT /api/work/workflows/{id}/draft", m.saveDraft)
+	mux.HandleFunc("POST /api/work/workflows/{id}/discard", m.discardDraft)
+	mux.HandleFunc("POST /api/work/workflows/{id}/publish", m.publish)
+	mux.HandleFunc("POST /api/work/workflows/{id}/simulate", m.simulate)
+	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
+	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
+	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
 }
 
 // tenantOf is the caller's tenant, which every query names.

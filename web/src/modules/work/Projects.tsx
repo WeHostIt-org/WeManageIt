@@ -23,9 +23,11 @@ import {
   type Permission,
   type Principals,
   type Project,
+  type ProjectWorkflows,
   type Rule,
   type Rules,
   type Version,
+  type Workflow,
   type WorkSettings,
 } from "./model";
 import "./work.css";
@@ -298,6 +300,7 @@ function ProjectDetail({
           { id: "rights", label: "Rights" },
           { id: "components", label: "Components" },
           { id: "versions", label: "Versions" },
+          { id: "workflows", label: "Workflows" },
         ]}
       >
         {tab === "details" && (
@@ -306,6 +309,9 @@ function ProjectDetail({
         {tab === "rights" && <ProjectRules project={project} />}
         {tab === "components" && <Components project={project} />}
         {tab === "versions" && <Versions project={project} />}
+        {tab === "workflows" && (
+          <ProjectWorkflowsPanel project={project} types={types} />
+        )}
       </Tabs>
     </div>
   );
@@ -734,6 +740,129 @@ function Components({ project }: { project: Project }) {
         </div>
       </div>
       <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+/** ProjectWorkflowsPanel chooses the workflow the project's issues follow,
+ * with a different one for some issue types. */
+function ProjectWorkflowsPanel({
+  project,
+  types,
+}: {
+  project: Project;
+  types: IssueType[];
+}) {
+  const [current, setCurrent] = useState<ProjectWorkflows | null>(null);
+  const [form, setForm] = useState<ProjectWorkflows | null>(null);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const path = `/work/projects/${encodeURIComponent(project.key)}/workflows`;
+  useEffect(() => {
+    api<ProjectWorkflows>(path)
+      .then((w) => {
+        setCurrent(w);
+        setForm(w);
+      })
+      .catch((e) => setError(message(e)));
+    api<Workflow[]>("/work/workflows")
+      .then(setWorkflows)
+      .catch(() => {});
+  }, [project.key]);
+  const admin = can(project, "administer");
+  const usable = workflows.filter((w) => w.published > 0 && !w.archived);
+  const nameOf = (id: string) =>
+    workflows.find((w) => w.id === id)?.name ?? "Unknown workflow";
+  async function save() {
+    if (!form) return;
+    setError("");
+    setSaved(false);
+    try {
+      const w = await api<ProjectWorkflows>(path, "PUT", form);
+      setCurrent(w);
+      setForm(w);
+      setSaved(true);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const typeOf = (id: string) =>
+    form?.types.find((t) => t.typeId === id)?.workflowId ?? "";
+  return (
+    <Panel title="Workflows">
+      <p className="help-text">
+        The statuses and transitions this project's issues follow. Changing a
+        workflow moves the issues onto it at once; an issue whose status the new
+        workflow lacks goes to its first status.
+      </p>
+      <ErrorBox error={error} />
+      {!form || !current ? (
+        !error && <LoadingPlaceholder label="Loading workflows" />
+      ) : !admin ? (
+        <Facts
+          items={[
+            ["Default", nameOf(current.default)],
+            ...current.types.map(
+              (t) =>
+                [
+                  types.find((x) => x.id === t.typeId)?.name ?? "A type",
+                  nameOf(t.workflowId),
+                ] as [string, string],
+            ),
+          ]}
+        />
+      ) : (
+        <>
+          <div className="work-form">
+            <Field label="Default Workflow">
+              <select
+                value={form.default}
+                onChange={(e) => setForm({ ...form, default: e.target.value })}
+              >
+                {usable.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {types
+              .filter((t) => !t.archived)
+              .map((t) => (
+                <Field key={t.id} label={t.name}>
+                  <select
+                    value={typeOf(t.id)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        types: [
+                          ...form.types.filter((x) => x.typeId !== t.id),
+                          ...(e.target.value
+                            ? [{ typeId: t.id, workflowId: e.target.value }]
+                            : []),
+                        ],
+                      })
+                    }
+                  >
+                    <option value="">The Default Workflow</option>
+                    {usable.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ))}
+          </div>
+          <div className="form-actions">
+            {saved && <span role="status">Saved</span>}
+            <Button className="primary" onClick={save}>
+              Save Workflows
+            </Button>
+          </div>
+        </>
+      )}
     </Panel>
   );
 }

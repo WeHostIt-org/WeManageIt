@@ -1408,6 +1408,11 @@ var errCall = errors.New("the answer was too large")
 // call runs a request through Core's API as the person making r: their
 // rights decide what it answers, as if they had asked themselves.
 func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (int, []byte, error) {
+	return m.callJSON(ctx, r, method, p, nil)
+}
+
+// callJSON is call with a JSON body (nil for none).
+func (m *Module) callJSON(ctx context.Context, r *http.Request, method, p string, payload any) (int, []byte, error) {
 	if m.API == nil {
 		return 0, nil, errors.New("not wired")
 	}
@@ -1419,9 +1424,20 @@ func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (i
 	}
 	c, cancel := context.WithTimeout(c, callTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(c, method, "http://core"+p, nil)
+	var body io.Reader
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return 0, nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(c, method, "http://core"+p, body)
 	if err != nil {
 		return 0, nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := &capped{header: http.Header{}, code: 200}
 	m.API.ServeHTTP(rec, req)

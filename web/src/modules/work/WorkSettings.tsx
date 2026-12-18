@@ -26,6 +26,7 @@ import {
   type Status,
   type WorkSettings as Settings,
 } from "./model";
+import { Workflows } from "./Workflows";
 import "./work.css";
 
 /** WorkSettings: the tenant's Work settings, issue types, statuses, link
@@ -48,7 +49,7 @@ export default function WorkSettings() {
         helpDoc="work"
         eyebrow="WORK"
         title="Work Settings"
-        description="Issue types, statuses, link types, custom fields and screens every Work project uses."
+        description="Issue types, statuses, link types, custom fields, screens and workflows every Work project uses."
       />
       <ErrorBox error={error} />
       {!settings ? (
@@ -65,6 +66,7 @@ export default function WorkSettings() {
             { id: "links", label: "Link Types" },
             { id: "fields", label: "Custom Fields" },
             { id: "screens", label: "Screens" },
+            { id: "workflows", label: "Workflows" },
           ]}
         >
           {!admin && (
@@ -80,6 +82,7 @@ export default function WorkSettings() {
           {tab === "links" && <LinkTypes admin={admin} />}
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
+          {tab === "workflows" && <Workflows admin={admin} />}
         </Tabs>
       )}
     </div>

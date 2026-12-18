@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -111,11 +112,16 @@ type IssueUpdate struct {
 	Fields             map[string]json.RawMessage `json:"fields"`
 }
 
-// TransitionInput moves an issue to a status.
+// TransitionInput uses a transition: transition is its ID; statusId
+// instead picks the first usable transition to that status. fields are
+// custom field values to set with it, comment an internal comment.
 type TransitionInput struct {
-	StatusID   string `json:"statusId"`
-	Resolution string `json:"resolution"`
-	Revision   int    `json:"revision"`
+	Transition string                     `json:"transition"`
+	StatusID   string                     `json:"statusId"`
+	Resolution string                     `json:"resolution"`
+	Revision   int                        `json:"revision"`
+	Fields     map[string]json.RawMessage `json:"fields"`
+	Comment    string                     `json:"comment"`
 }
 
 // IssuePage is a page of issues.
@@ -647,26 +653,18 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	statuses, err := m.statuses(ctx)
+	// New issues start in their workflow's first status.
+	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	start := ""
-	for _, s := range statuses {
-		if !s.Archived && s.Category == "todo" {
-			start = s.ID
-			break
-		}
+	def, err := definition(ctx, m.DB, wf)
+	if err != nil || def.Initial == "" {
+		fail(w, errors.Join(err, refuse(409, "The workflow has no first status")), "Issue")
+		return
 	}
-	if start == "" {
-		for _, s := range statuses {
-			if !s.Archived {
-				start = s.ID
-				break
-			}
-		}
-	}
+	start := def.Initial
 	id := platform.ID()
 	var key string
 	t := tenantOf(ctx)
@@ -678,11 +676,11 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		key = p.Key + "-" + strconv.FormatInt(number, 10)
 		if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,description,status_id,priority,reporter_id,reporter_name,assignee_id,assignee_name,
- labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,search)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,
+ labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,search)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,
  setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
 			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, v.UserID, v.Name, c.assigneeID, c.assigneeName,
-			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID); err != nil {
+			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf); err != nil {
 			return err
 		}
 		for fid, s := range values {
@@ -1085,6 +1083,12 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// A new type may follow another workflow.
+		if typeID != cur.TypeID {
+			if err := placeTx(ctx, tx, v, x.id); err != nil {
+				return err
+			}
+		}
 		for _, c := range changes {
 			if err := historyTx(ctx, tx, x.id, v, c.field, c.from, c.to); err != nil {
 				return err
@@ -1145,87 +1149,6 @@ func (m *Module) respondIssue(w http.ResponseWriter, ctx context.Context, v View
 		return
 	}
 	platform.JSON(w, status, is)
-}
-
-func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	v := m.viewer(r)
-	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	if err := writable(x, p); err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	if !can["transition"] {
-		platform.Error(w, 403, "You may not change the status of issues in this project")
-		return
-	}
-	var in TransitionInput
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	statuses, err := m.statuses(ctx)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	var to, from Status
-	for _, s := range statuses {
-		if s.ID == in.StatusID && !s.Archived {
-			to = s
-		}
-		if s.ID == x.statusID {
-			from = s
-		}
-	}
-	if to.ID == "" {
-		platform.Error(w, 400, "Unknown status")
-		return
-	}
-	if in.Resolution != "" && !slices.Contains(Resolutions, in.Resolution) {
-		platform.Error(w, 400, "resolution must be one of "+strings.Join(Resolutions, ", "))
-		return
-	}
-	resolution := ""
-	if to.Category == "done" {
-		resolution = in.Resolution
-		if resolution == "" {
-			resolution = "done"
-		}
-	}
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var oldRes string
-		if err := tx.QueryRow(ctx, `SELECT resolution FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, tenantOf(ctx), x.id).Scan(&oldRes); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE work_issues SET status_id=$4,resolution=$5,resolved_at=CASE WHEN $5='' THEN NULL ELSE COALESCE(resolved_at,now()) END,revision=revision+1,updated_at=now()
- WHERE tenant_id=$1 AND id::text=$2 AND revision=$3 AND deleted_at IS NULL`, tenantOf(ctx), x.id, in.Revision, to.ID, resolution)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return refuse(409, "Someone changed this issue; reload it and try again")
-		}
-		if from.ID != to.ID {
-			if err := historyTx(ctx, tx, x.id, v, "status", from.Name, to.Name); err != nil {
-				return err
-			}
-		}
-		if oldRes != resolution {
-			if err := historyTx(ctx, tx, x.id, v, "resolution", oldRes, resolution); err != nil {
-				return err
-			}
-		}
-		return platform.AuditTx(ctx, tx, r, "work.issue.transition", x.key, "success", map[string]string{"status": from.Name}, map[string]string{"status": to.Name, "resolution": resolution})
-	})
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
 func (m *Module) deleteIssue(w http.ResponseWriter, r *http.Request)  { m.trashIssue(w, r, true) }

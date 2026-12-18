@@ -144,10 +144,11 @@ try {
   await page.getByLabel(/^Time Spent/).fill("1h 30m");
   await page.getByRole("button", { name: "Log Work" }).click();
   await expect(page.getByText("1h 30m").first()).toBeVisible();
+  await page.getByLabel("Change Status").selectOption({ label: "Done" });
   await page
-    .getByLabel("Status", { exact: true })
-    .selectOption({ label: "Done" });
-  await page.getByRole("button", { name: "Move to Done" }).click();
+    .getByRole("dialog")
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
   await expect(
     page.locator(".work-issue-side .badge", { hasText: "Done" }),
   ).toBeVisible();
@@ -180,6 +181,75 @@ try {
   ).toBeVisible();
   await shot("work-settings-1440");
 
+  // A workflow of our own, copied from Simple, published and chosen for
+  // the project; then a transition that waits for an approval.
+  await page.getByRole("tab", { name: "Workflows" }).click();
+  await page.getByRole("button", { name: "Create Workflow" }).click();
+  await page.getByLabel(/^Name/).fill("Gate " + key);
+  await page
+    .getByLabel("Start From")
+    .selectOption({ label: "A copy of Simple" });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create Workflow" })
+    .click();
+  await expect(
+    page.getByRole("group", { name: "Workflow diagram" }),
+  ).toBeVisible();
+  const todo = page.getByRole("button", { name: /^To Do:/ });
+  await todo.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Transitions touching To Do" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: "Publish Version 1" }).click();
+  await expect(page.getByText("Version 1").first()).toBeVisible();
+  await shot("work-workflow-1440");
+  const gate = (await request("/work/workflows")).find(
+    (w) => w.name === "Gate " + key,
+  );
+  const def = gate.definition;
+  def.transitions.push({
+    id: "",
+    name: "Escalate",
+    from: [],
+    global: true,
+    to: def.statuses[def.statuses.length - 1],
+    conditions: [],
+    validators: [],
+    actions: [],
+    approval: { roles: ["admin"], groups: [], allowSelf: false, hours: 24 },
+  });
+  const drafted = await request(`/work/workflows/${gate.id}/draft`, "PUT", {
+    definition: def,
+    version: gate.version,
+  });
+  await request(`/work/workflows/${gate.id}/publish`, "POST", {
+    version: drafted.version,
+  });
+  await page.goto(base + "/#Work%20projects");
+  await page
+    .locator(".work-card")
+    .filter({ hasText: key })
+    .getByRole("button", { name: "Manage" })
+    .click();
+  await page.getByRole("tab", { name: "Workflows" }).click();
+  await page
+    .getByLabel("Default Workflow")
+    .selectOption({ label: "Gate " + key });
+  await page.getByRole("button", { name: "Save Workflows" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await shot("work-project-workflows-1440");
+  await page.goto(base + "/#work/" + key + "-3");
+  await page
+    .getByLabel("Change Status")
+    .selectOption({ label: "Escalate (Done)" });
+  await page.getByRole("button", { name: "Ask for Approval" }).click();
+  await expect(page.getByText("Waiting for Approval")).toBeVisible();
+  await shot("work-issue-approval-1440");
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await expect(page.getByLabel("Change Status")).toBeVisible();
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -195,6 +265,18 @@ try {
       await noSidewaysScroll(`${name} at ${width}px`);
       if (width === 390) await shot(`work-${name}-390`);
     }
+    await page.goto(base + "/#Work%20settings");
+    await page.getByRole("tab", { name: "Workflows" }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Gate " + key })
+      .getByRole("button", { name: "Open" })
+      .click();
+    await expect(
+      page.getByRole("group", { name: "Workflow diagram" }),
+    ).toBeVisible();
+    await noSidewaysScroll(`workflow at ${width}px`);
+    if (width === 390) await shot("work-workflow-390");
   }
   assert.deepEqual(errors, []);
   console.log("work: ok");

@@ -11,7 +11,7 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Your Work | Open issues assigned to you, issues you watch and issues you opened lately |
 | Work Projects | Projects you may browse; project leads and administrators manage them here |
 | Issues | Every issue you may browse, with search and filters; an issue opens over it at `#work/<KEY>` |
-| Work Settings | Issue types, statuses, link types, custom fields, screens and the area's limits |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
 
 ## Getting Started
 
@@ -123,6 +123,24 @@ Each field applies to the projects and issue types you choose, or to all. It can
 
 A screen lists the fields a form shows, in order: the **Create**, **Edit**, **View** and **Status Change** forms. Under **Work Settings**, **Screens**, choose a form and, optionally, a project and an issue type, then add, order and remove fields. The most specific screen applies: a project and type's, then a project's, then a type's, then the one for all projects. Without any, a built-in screen lists every field. Project administrators may set their own project's screens through the API.
 
+## Workflows
+
+A workflow is the statuses an issue moves through and the transitions between them. Each project follows a default workflow and may choose another for some issue types: open the project under **Work Projects**, then **Workflows** (project administrators). Changing a project's workflow moves its issues onto it at once; an issue whose status the new workflow lacks goes to the workflow's first status.
+
+Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**, **Incident**, **Change** (with an approval before work starts and a change freeze check) and **Service Request**. A new project follows the one its template suggests.
+
+**Using a workflow.** On an issue, **Change Status** lists the transitions you may use from its status now. A transition asks for what it needs first: a resolution when it ends in a done status, custom fields a validator requires, and an optional comment. A transition with an approval does not happen at once: the issue shows **Waiting for Approval** until someone approves it under [Approvals](APPROVALS.md), and the person who asked may **Withdraw** it. When it is approved, the change is made with the rights of the person who asked, and checked again then.
+
+**Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
+
+- **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value.
+- **Validators**, checked when it is used: required fields, linked issues done, child issues done, and no change freeze in [Change Calendar](CHANGE-CALENDAR.md).
+- **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). A failed webhook or Flow is noted in the issue's history; the status change stands.
+- **An approval**: who may approve, for how long, and whether the person asking may approve their own change.
+
+The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
+
+**Publishing.** Save the draft, then **Publish**. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go; each move is in the issue's history. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
 ## Settings
 
 **Work Settings**, **General**, for administrators:
@@ -140,14 +158,15 @@ wmi work issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--j
 wmi work issue <KEY> [--json]
 wmi work create --project KEY --type NAME --summary TEXT [--description TEXT] [--priority P]
 wmi work comment <KEY> --body TEXT [--public]
-wmi work move <KEY> --status NAME [--resolution R]
+wmi work move <KEY> --status NAME|--transition ID [--resolution R]
+wmi work transitions <KEY> [--json]
 ```
 
 The commands act with your rights, like the API.
 
 ## AI Clients
 
-AI clients connected over [MCP](MCP.md) may read Work with the rights of the person they act for: `wmi_work_search_issues`, `wmi_work_get_issue` and `wmi_work_my_work`. Issue text is masked for secrets and marked as data. AI clients cannot create, change, comment on or move issues.
+AI clients connected over [MCP](MCP.md) may read Work with the rights of the person they act for: `wmi_work_search_issues`, `wmi_work_get_issue` and `wmi_work_my_work`. Issue text is masked for secrets and marked as data. AI clients cannot create, change, comment on or move issues, and never approve a status change.
 
 ## API
 

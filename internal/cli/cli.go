@@ -181,7 +181,8 @@ Work (docs/WORK.md):
   work issue <KEY> [--json]   One issue
   work create --project KEY --type NAME --summary TEXT
   work comment <KEY> --body TEXT [--public]
-  work move <KEY> --status NAME [--resolution R]
+  work move <KEY> --status NAME|--transition ID [--resolution R]
+  work transitions <KEY> [--json]
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness

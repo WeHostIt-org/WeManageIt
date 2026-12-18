@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 92 | 120 |
+| Platform | 99 | 113 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1308** | **420** |
+| **Total** | **1315** | **413** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1910,6 +1910,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1824 — Issue links (blocks, relates, duplicates, clones and custom link types), attachments, watchers, optional votes, public and internal comments, mentions, reactions, worklogs and time tracking.
 - [x] WMI-1825 — History of every field change on an issue, shown on the Activity tab.
 - [x] WMI-1826 — Custom field engine with text, long text, number, date, date and time, select, multi-select, cascading select, user, group, label, checkbox, URL, version, money and duration fields, plus pickers for Inventory assets, alerts and checks, and runbooks.
+- [x] WMI-1833 — Workflow engine with status categories (to do, in progress, done), global, from-any and specific transitions, and workflow assignment per issue type.
+- [x] WMI-1835 — Transition conditions and validators: who may transition, field values, required fields, linked issue states and completed approvals.
+- [x] WMI-1836 — Post-functions: set a field, assign, clear resolution, comment, create a linked issue, notify, call a webhook and trigger a Flow that runs with the acting user's rights.
+- [x] WMI-1837 — Visual workflow designer in the Graphite design system, keyboard operable, with auto layout and a text-mode view.
+- [x] WMI-1838 — Simulation of a transition path, and workflow diagrams exported as an image or Markdown into docs.
+- [x] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
+- [x] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 - [x] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
@@ -2657,14 +2664,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK2**
 
-- [ ] WMI-1833 — Workflow engine with status categories (to do, in progress, done), global, from-any and specific transitions, and workflow assignment per issue type.
 - [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
-- [ ] WMI-1835 — Transition conditions and validators: who may transition, field values, required fields, linked issue states and completed approvals.
-- [ ] WMI-1836 — Post-functions: set a field, assign, clear resolution, comment, create a linked issue, notify, call a webhook and trigger a Flow that runs with the acting user's rights.
-- [ ] WMI-1837 — Visual workflow designer in the Graphite design system, keyboard operable, with auto layout and a text-mode view.
-- [ ] WMI-1838 — Simulation of a transition path, and workflow diagrams exported as an image or Markdown into docs.
-- [ ] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
-- [ ] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 
 **Work management: WK3**
 

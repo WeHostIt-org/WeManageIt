@@ -14218,7 +14218,7 @@ class Operations:
     def change_issue_s_status(self, issue: str, body: Any) -> Any:
         """Change an issue's status.
 
-        Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+        Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights. A transition with an approval answers 202 with the pending change (WorkPending) and happens when someone approves it. A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
 
         ``POST /api/work/issues/{issue}/transition`` · requires any role.
         Body schema: ``WorkTransitionInput`` in the OpenAPI contract.
@@ -14475,6 +14475,129 @@ class Operations:
         ``GET /api/work/issues/{issue}/infrastructure`` · requires any role.
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/infrastructure", {"issue": issue}), query, None)
+
+    def list_issue_s_transitions(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's transitions.
+
+        Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing), and the status changes waiting for an approval.
+
+        ``GET /api/work/issues/{issue}/transitions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/transitions", {"issue": issue}), query, None)
+
+    def withdraw_waiting_status_change(self, id: str) -> Any:
+        """Withdraw a waiting status change.
+
+        The person who asked or a project administrator. Closes its approval.
+
+        ``POST /api/work/pending/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/pending/{id}/cancel", {"id": id}), None, None)
+
+    def list_workflows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List workflows.
+
+        Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+
+        ``GET /api/work/workflows`` · requires any role.
+        """
+        return self.call("GET", "/api/work/workflows", query, None)
+
+    def create_workflow(self, body: Any) -> Any:
+        """Create a workflow.
+
+        Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+
+        ``POST /api/work/workflows`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows", None, body)
+
+    def read_workflow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workflow.
+
+        Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+
+        ``GET /api/work/workflows/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}", {"id": id}), query, None)
+
+    def change_workflow_s_name_or_archive_it(self, id: str, body: Any) -> Any:
+        """Change a workflow's name or archive it.
+
+        Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+
+        ``PUT /api/work/workflows/{id}`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}", {"id": id}), None, body)
+
+    def save_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Save a workflow's draft.
+
+        Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+
+        ``PUT /api/work/workflows/{id}/draft`` · requires administrator.
+        Body schema: ``WorkDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}/draft", {"id": id}), None, body)
+
+    def discard_workflow_s_draft(self, id: str) -> Any:
+        """Discard a workflow's draft.
+
+        Administrators. Only for a workflow already published.
+
+        ``POST /api/work/workflows/{id}/discard`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/discard", {"id": id}), None, None)
+
+    def publish_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Publish a workflow's draft.
+
+        Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+
+        ``POST /api/work/workflows/{id}/publish`` · requires administrator.
+        Body schema: ``WorkPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/publish", {"id": id}), None, body)
+
+    def simulate_path_through_workflow(self, id: str, body: Any) -> Any:
+        """Simulate a path through a workflow.
+
+        Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+
+        ``POST /api/work/workflows/{id}/simulate`` · requires administrator.
+        Body schema: ``WorkSimulateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/simulate", {"id": id}), None, body)
+
+    def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as Markdown.
+
+        Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+
+        ``GET /api/work/workflows/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/export", {"id": id}), query, None)
+
+    def read_project_s_workflows(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's workflows.
+
+        Browse permission. default, and the issue types with their own workflow.
+
+        ``GET /api/work/projects/{project}/workflows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/workflows", {"project": project}), query, None)
+
+    def choose_project_s_workflows(self, project: str, body: Any) -> Any:
+        """Choose a project's workflows.
+
+        Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+
+        ``PUT /api/work/projects/{project}/workflows`` · requires any role.
+        Body schema: ``WorkProjectWorkflows`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
 
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.

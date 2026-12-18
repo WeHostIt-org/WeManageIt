@@ -501,3 +501,136 @@ export const workApi = {
     return api<Principals>("/work/principals" + (s ? "?" + s : ""));
   },
 };
+
+/** A condition, validator or action of a transition (see docs/WORK.md). */
+export type Step = {
+  type: string;
+  roles?: string[];
+  groups?: string[];
+  permissions?: string[];
+  field?: string;
+  op?: string;
+  value?: string;
+  fields?: string[];
+  linkTypeId?: string;
+  direction?: string;
+  category?: string;
+  class?: string;
+  to?: string;
+  recipients?: string[];
+  text?: string;
+  visibility?: string;
+  typeId?: string;
+  url?: string;
+  flowId?: string;
+};
+
+export type TransitionApproval = {
+  roles: string[];
+  groups: string[];
+  allowSelf: boolean;
+  hours: number;
+};
+
+export type WorkflowTransition = {
+  id: string;
+  name: string;
+  from: string[];
+  global: boolean;
+  to: string;
+  conditions: Step[];
+  validators: Step[];
+  actions: Step[];
+  approval?: TransitionApproval | null;
+};
+
+export type Definition = {
+  initial: string;
+  statuses: string[];
+  transitions: WorkflowTransition[];
+};
+
+export type WorkflowVersion = {
+  number: number;
+  note: string;
+  moved: number;
+  publishedBy: string;
+  publishedAt: string;
+};
+
+export type Workflow = {
+  id: string;
+  name: string;
+  description: string;
+  builtin: string;
+  published: number;
+  definition: Definition;
+  draft: Definition | null;
+  draftBy: string;
+  draftAt: string | null;
+  version: number;
+  archived: boolean;
+  updatedAt: string;
+  projects: number;
+  issues: number;
+  versions?: WorkflowVersion[];
+  counts?: Record<string, number>;
+};
+
+export type AvailableTransition = {
+  id: string;
+  name: string;
+  toId: string;
+  toName: string;
+  toCategory: string;
+  approval: boolean;
+  missing: string[];
+};
+
+export type PendingTransition = {
+  id: string;
+  transition: string;
+  transitionName: string;
+  toId: string;
+  state: string;
+  message: string;
+  approvalId: string;
+  requestedBy: string;
+  requestedName: string;
+  decidedBy: string;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export type Transitions = {
+  transitions: AvailableTransition[];
+  pending: PendingTransition[];
+};
+
+export type ProjectWorkflows = {
+  default: string;
+  types: { typeId: string; workflowId: string }[];
+};
+
+export type SimulatedStep = {
+  from: string;
+  to: string;
+  ok: boolean;
+  transition: string;
+  notes: string[];
+};
+
+/** Names of system fields a validator may need. */
+export const systemFieldLabels: Record<string, string> = {
+  priority: "Priority",
+  assignee: "Assignee",
+  reporter: "Reporter",
+  labels: "Labels",
+  components: "Components",
+  fixVersions: "Fix Versions",
+  dueDate: "Due Date",
+  description: "Description",
+  resolution: "Resolution",
+  originalEstimate: "Original Estimate",
+  remainingEstimate: "Remaining Estimate",
+};

@@ -14830,7 +14830,7 @@ impl Client {
 
     /// Change an issue's status.
     ///
-    /// Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+    /// Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights. A transition with an approval answers 202 with the pending change (WorkPending) and happens when someone approves it. A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
     ///
     /// `POST /api/work/issues/{issue}/transition` · requires any role.
     ///
@@ -15096,6 +15096,135 @@ impl Client {
     /// `GET /api/work/issues/{issue}/infrastructure` · requires any role.
     pub async fn read_issue_s_infrastructure_panel(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/issues/{issue}/infrastructure", &[("issue", issue)]), query, None).await
+    }
+
+    /// List an issue's transitions.
+    ///
+    /// Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing), and the status changes waiting for an approval.
+    ///
+    /// `GET /api/work/issues/{issue}/transitions` · requires any role.
+    pub async fn list_issue_s_transitions(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/transitions", &[("issue", issue)]), query, None).await
+    }
+
+    /// Withdraw a waiting status change.
+    ///
+    /// The person who asked or a project administrator. Closes its approval.
+    ///
+    /// `POST /api/work/pending/{id}/cancel` · requires any role.
+    pub async fn withdraw_waiting_status_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/pending/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// List workflows.
+    ///
+    /// Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+    ///
+    /// `GET /api/work/workflows` · requires any role.
+    pub async fn list_workflows(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/workflows", query, None).await
+    }
+
+    /// Create a workflow.
+    ///
+    /// Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+    ///
+    /// `POST /api/work/workflows` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn create_workflow<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/workflows", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a workflow.
+    ///
+    /// Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+    ///
+    /// `GET /api/work/workflows/{id}` · requires administrator.
+    pub async fn read_workflow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a workflow's name or archive it.
+    ///
+    /// Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+    ///
+    /// `PUT /api/work/workflows/{id}` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn change_workflow_s_name_or_archive_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save a workflow's draft.
+    ///
+    /// Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+    ///
+    /// `PUT /api/work/workflows/{id}/draft` · requires administrator.
+    ///
+    /// Body schema: `WorkDraftInput` in the OpenAPI contract.
+    pub async fn save_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a workflow's draft.
+    ///
+    /// Administrators. Only for a workflow already published.
+    ///
+    /// `POST /api/work/workflows/{id}/discard` · requires administrator.
+    pub async fn discard_workflow_s_draft(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/discard", &[("id", id)]), &[], None).await
+    }
+
+    /// Publish a workflow's draft.
+    ///
+    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+    ///
+    /// `POST /api/work/workflows/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `WorkPublishInput` in the OpenAPI contract.
+    pub async fn publish_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Simulate a path through a workflow.
+    ///
+    /// Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+    ///
+    /// `POST /api/work/workflows/{id}/simulate` · requires administrator.
+    ///
+    /// Body schema: `WorkSimulateInput` in the OpenAPI contract.
+    pub async fn simulate_path_through_workflow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/simulate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a workflow as Markdown.
+    ///
+    /// Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+    ///
+    /// `GET /api/work/workflows/{id}/export` · requires administrator.
+    pub async fn export_workflow_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Read a project's workflows.
+    ///
+    /// Browse permission. default, and the issue types with their own workflow.
+    ///
+    /// `GET /api/work/projects/{project}/workflows` · requires any role.
+    pub async fn read_project_s_workflows(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), query, None).await
+    }
+
+    /// Choose a project's workflows.
+    ///
+    /// Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+    ///
+    /// `PUT /api/work/projects/{project}/workflows` · requires any role.
+    ///
+    /// Body schema: `WorkProjectWorkflows` in the OpenAPI contract.
+    pub async fn choose_project_s_workflows<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List Runbook runs.

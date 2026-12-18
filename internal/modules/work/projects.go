@@ -286,6 +286,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
 			return err
 		}
+		// The template's built-in workflow, or the tenant's first one.
+		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
+ SELECT $1,$2,$3,id FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY builtin<>$4,archived,created_at LIMIT 1`, tenantOf(ctx), platform.ID(), id, TemplateWorkflows[in.Template]); err != nil {
+			return err
+		}
 		// The creator administers the project they made, also when they
 		// name someone else its lead.
 		if in.LeadID != v.UserID && v.UserID != "" {

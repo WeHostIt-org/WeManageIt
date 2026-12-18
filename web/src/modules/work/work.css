@@ -1,6 +1,8 @@
 /* Work workspace (prefix work-). Graphite tokens only. */
 .work-page {
   display: grid;
+  /* Wide content (a long tab row, a diagram) scrolls inside, not the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
   min-width: 0;
 }
@@ -205,4 +207,103 @@
 .work-status-select {
   width: auto;
   max-width: 100%;
+}
+
+.work-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.work-diagram {
+  /* The diagram scrolls inside its box on phones; the page does not. */
+  contain: inline-size;
+  overflow-x: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  margin-block: var(--space-12);
+}
+.work-diagram svg {
+  display: block;
+  min-width: 640px;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.work-diagram-col {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.work-diagram-any {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.work-node {
+  cursor: pointer;
+}
+.work-node rect {
+  fill: var(--panel-raised);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.work-node rect.is-initial {
+  stroke-width: 3;
+}
+.work-node text {
+  fill: var(--ink);
+}
+.work-node:focus {
+  outline: none;
+}
+.work-node.is-on rect,
+.work-node:focus-visible rect {
+  stroke: var(--cyan);
+  stroke-width: 3;
+}
+.work-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.work-edge.is-on {
+  stroke: var(--cyan);
+  stroke-width: 2.5;
+}
+.work-edge-head {
+  fill: var(--muted);
+}
+.work-workflow-text h3 {
+  margin-block: var(--space-16) var(--space-8);
+}
+.work-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+}
+.work-fieldset {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  padding: var(--space-12);
+  margin-block: var(--space-12);
+  min-width: 0;
+}
+.work-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--divider);
+}
+.work-step > strong {
+  flex-basis: 100%;
+}
+.work-step select[multiple] {
+  min-height: 6rem;
 }

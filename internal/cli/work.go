@@ -28,11 +28,13 @@ func (c *CLI) work(ctx context.Context, args []string) error {
 		return c.workComment(ctx, args[1:])
 	case "move":
 		return c.workMove(ctx, args[1:])
+	case "transitions":
+		return c.workTransitions(ctx, args[1:])
 	}
 	return usageError(workUsage)
 }
 
-const workUsage = `usage: wmi work projects|issues|issue|create|comment|move
+const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions
   projects [--json]                     Projects you may browse
   issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
                                         Issues, newest change first
@@ -40,8 +42,9 @@ const workUsage = `usage: wmi work projects|issues|issue|create|comment|move
   create --project KEY --type NAME --summary TEXT [--description TEXT] [--priority P]
                                         Create an issue
   comment <KEY> --body TEXT [--public]  Comment (internal unless --public)
-  move <KEY> --status NAME [--resolution R]
-                                        Change an issue's status`
+  move <KEY> --status NAME|--transition ID [--resolution R]
+                                        Change an issue's status
+  transitions <KEY> [--json]            Transitions you may use now`
 
 type workIssueRow struct {
 	ID           string `json:"id"`
@@ -227,13 +230,30 @@ func (c *CLI) workComment(ctx context.Context, args []string) error {
 func (c *CLI) workMove(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("work move", flag.ContinueOnError)
 	status := fs.String("status", "", "status name")
+	transition := fs.String("transition", "", "transition ID (wmi work transitions)")
 	resolution := fs.String("resolution", "", "done, wont_do, duplicate or cannot_reproduce")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(rest) != 1 || *status == "" {
-		return usageError("usage: wmi work move <KEY> --status NAME [--resolution R]")
+	if len(rest) != 1 || (*status == "") == (*transition == "") {
+		return usageError("usage: wmi work move <KEY> --status NAME|--transition ID [--resolution R]")
+	}
+	if *transition != "" {
+		is, err := c.workGet(ctx, rest[0])
+		if err != nil {
+			return err
+		}
+		var out workIssueRow
+		if err := c.api(ctx, "POST", "/api/work/issues/"+url.PathEscape(is.Key)+"/transition", map[string]any{"transition": *transition, "resolution": *resolution, "revision": is.Revision}, &out); err != nil {
+			return err
+		}
+		if out.Key == "" {
+			fmt.Fprintln(c.Stdout, "Waiting for an approval")
+			return nil
+		}
+		fmt.Fprintf(c.Stdout, "%s is %s\n", termSafe(out.Key), termSafe(out.StatusName))
+		return nil
 	}
 	var statuses []struct{ ID, Name string }
 	if err := c.api(ctx, "GET", "/api/work/statuses", nil, &statuses); err != nil {
@@ -257,5 +277,47 @@ func (c *CLI) workMove(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.Stdout, "%s is %s\n", termSafe(out.Key), termSafe(out.StatusName))
+	return nil
+}
+
+func (c *CLI) workTransitions(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work transitions", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi work transitions <KEY> [--json]")
+	}
+	var out struct {
+		Transitions []struct {
+			ID, Name, ToName string
+			Approval         bool
+			Missing          []string
+		} `json:"transitions"`
+		Pending []struct{ TransitionName, RequestedName string } `json:"pending"`
+	}
+	if err := c.api(ctx, "GET", "/api/work/issues/"+url.PathEscape(rest[0])+"/transitions", nil, &out); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(out)
+	}
+	rows := [][]string{}
+	for _, t := range out.Transitions {
+		note := ""
+		if t.Approval {
+			note = "approval"
+		}
+		if len(t.Missing) > 0 {
+			note = strings.TrimSpace(note + " needs " + strings.Join(t.Missing, ", "))
+		}
+		rows = append(rows, []string{t.ID, t.Name, t.ToName, note})
+	}
+	c.table("ID\tTRANSITION\tTO\tNOTE", rows)
+	for _, p := range out.Pending {
+		fmt.Fprintf(c.Stdout, "Waiting for approval: %s (asked by %s)\n", termSafe(p.TransitionName), termSafe(p.RequestedName))
+	}
 	return nil
 }

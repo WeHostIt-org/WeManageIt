@@ -258,10 +258,15 @@ func TestIssueCore(t *testing.T) {
 		t.Fatalf("issue types %+v", types)
 	}
 	statuses := decode[[]Status](t, h.call(admin, "GET", "/api/work/statuses", nil, 200))
-	if len(statuses) != 3 {
+	var done Status
+	for _, s := range statuses {
+		if s.Name == "Done" {
+			done = s
+		}
+	}
+	if done.Category != "done" {
 		t.Fatalf("statuses %+v", statuses)
 	}
-	done := statuses[2]
 
 	// Viewers may not create projects by default; bad keys are refused.
 	h.call(viewer, "POST", "/api/work/projects", ProjectInput{Key: "VIEW", Name: "V", Template: "tasks"}, 403)
