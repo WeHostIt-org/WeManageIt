@@ -522,7 +522,7 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		err = m.checkEnvironment(ctx, p, in)
 	}
 	if err == nil {
-		err = m.checkApplyPolicy(ctx, p, Environment{Approvals: 1, ApproverGroups: []string{}}, in)
+		err = m.checkApplyPolicy(ctx, p, Environment{Approvals: 1, ApproverGroups: []string{}}, &in)
 	}
 	if err == nil {
 		err = m.checkHosts(ctx, p, in)
@@ -585,7 +585,7 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 		err = m.checkEnvironment(ctx, p, in)
 	}
 	if err == nil {
-		err = m.checkApplyPolicy(ctx, p, before, in)
+		err = m.checkApplyPolicy(ctx, p, before, &in)
 	}
 	if err == nil {
 		err = m.checkHosts(ctx, p, in)
@@ -753,6 +753,9 @@ func (m *Module) createVariable(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the variable")
 		return
 	}
+	if in.Sensitive || in.Source == "reference" {
+		m.clearSafe(ctx, p.ID, in.EnvironmentID)
+	}
 	platform.JSON(w, 201, map[string]string{"id": id})
 }
 
@@ -834,6 +837,12 @@ func (m *Module) updateVariable(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the variable")
 		return
 	}
+	// A variable that holds a secret, before or now, reaches the
+	// environments it was and is for.
+	if in.Sensitive || in.Source == "reference" || before.Sensitive || before.Source == "reference" {
+		m.clearSafe(ctx, p.ID, before.EnvironmentID)
+		m.clearSafe(ctx, p.ID, in.EnvironmentID)
+	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -842,7 +851,7 @@ func (m *Module) removeVariable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	v, _, _, err := m.variableProject(ctx, r.PathValue("id"))
+	v, p, _, err := m.variableProject(ctx, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Variable not found")
 		return
@@ -861,6 +870,9 @@ func (m *Module) removeVariable(w http.ResponseWriter, r *http.Request) {
 	if err = platform.AuditTx(ctx, tx, r, "iac.variable.delete", "iac-variable:"+v.ID, "success", v, nil); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not remove the variable")
 		return
+	}
+	if v.Sensitive || v.Source == "reference" {
+		m.clearSafe(ctx, p.ID, v.EnvironmentID)
 	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

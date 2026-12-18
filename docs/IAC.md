@@ -88,18 +88,18 @@ If Core restarts during a run, the run ends as Failed ("interrupted") and its co
 
 On a plan with changes, **Ask for Apply** asks to apply exactly that plan file. Only a person can ask: API keys and AI clients cannot ask for or approve an apply. Asking needs the **Apply infrastructure changes** right, a recent sign-in, the plan to be trusted (not an unapproved merge request plan) and its plan file still kept. A plan that destroys resources needs the environment's name typed to confirm. A plan gets at most one apply; to apply again, plan again.
 
-1. The apply waits for its **Approvals** ([Approvals](APPROVALS.md)). The environment sets how many: one, or two given by two different people. The person who asked never approves their own apply, except on an environment an administrator marked **Safe**, which allows one approval only. **Approver Groups** limit who may approve to groups of the project's workspace; approvers need the apply right and must see the project. The Approval lasts until the plan file expires, at most seven days.
+1. The apply waits for its **Approvals** ([Approvals](APPROVALS.md)). The environment sets how many: one, or two given by two different people. The person who asked never approves their own apply, except on an environment an administrator marked **Safe**, which allows one approval only. **Approver Groups** limit who may approve to groups of the project's workspace; approvers need the apply right and must see the project. The Approval lasts until the plan file expires, at most seven days. The rule in force when the apply was asked for governs all its Approvals; if the environment's rule becomes stricter in the meantime (more approvals, no longer Safe, narrower approver groups), the stricter one applies. Approvers are told apart by account, so one person never gives both approvals, even under another name.
 2. When approved, the apply waits for the project's queue and the [Change Calendar](CHANGE-CALENDAR.md): an apply held by a freeze window fails with the calendar's reason and nothing is applied.
-3. Before running, Core checks that nothing changed since the plan: the commit, the environment's runner, network, limits, backend and workspace, every variable and the Credential, the runner image's digest and, with built-in state, the state version. Any change fails the apply ("changed since the plan"), and a new plan is needed.
-4. The apply runs the sealed plan file in a new container with the same isolation as a plan, then records the outputs. With built-in state, the state is locked for the whole apply and the new state is stored as a new version. The plan file is deleted as soon as the apply container starts.
+3. Before running, Core checks that nothing changed since the plan: the commit, the project's repository, branch and folder, the environment's runner, network, proxy, limits, backend and workspace, every variable and the Credential, the runner image's digest and, with built-in state, the state version. Any change fails the apply ("changed since the plan"), and a new plan is needed.
+4. The apply runs the sealed plan file in a new container with the same isolation as a plan, then records the outputs. With built-in state, the state is locked for the whole apply and the new state is stored as a new version. The plan file is deleted as soon as the apply container starts. Each apply runs once: a second execution of the same apply finds nothing to run.
 
-An apply that is waiting for Approvals can be cancelled, which closes its Approval. A running apply cannot be stopped.
+An apply that is waiting for Approvals, or approved but not yet started, can be cancelled by someone with the **Apply infrastructure changes** right (a plan by someone with **Run infrastructure plans**). An apply that has started cannot be stopped from IaC Runs, Executions or anywhere else.
 
-**Outcome unknown.** If Core restarts or loses the runner while an apply runs, or the container ends without a result, the apply ends as **Outcome Unknown**: resources may or may not have changed. It is never run again by itself. With built-in state, the state stays locked. Check the resources at the provider, upload the state the provider shows if needed, unlock the state and plan again.
+**Outcome unknown.** If Core restarts or loses the runner while an apply runs, or the container ends without a result, the apply ends as **Outcome Unknown**: resources may or may not have changed. It is never run again by itself. With built-in state, the state stays locked, and whatever state the apply left is read back from its stopped container before the container is removed (also after a time limit, a lost runner connection or a Core restart) and kept as a version marked **from an interrupted apply**. When no state can be read back, the apply also ends as Outcome Unknown. Check the resources at the provider, upload the state the provider shows if needed, unlock the state and plan again. Unlocking a state an apply kept locked needs the **Apply infrastructure changes** right and a recent sign-in.
 
-**Apply on merge.** With **Ask for an Apply When a Plan of the Branch Has Changes** on, a push plan of the branch (such as after a merge request is merged) asks for an apply by itself, acting as the webhook's person. It still waits for its Approvals and the Change Calendar; plans that destroy resources are never asked for this way.
+**Apply on merge.** With **Ask for an Apply When a Plan of the Branch Has Changes** on, a push plan of the branch (such as after a merge request is merged) asks for an apply by itself, acting as the webhook's person, who must hold the **Apply infrastructure changes** right; otherwise no apply is asked for. It still waits for its Approvals and the Change Calendar; plans that destroy resources are never asked for this way.
 
-Lowering an environment's approvals, changing its approver groups or marking it safe needs an administrator.
+Lowering an environment's approvals, changing its approver groups or marking it safe needs an administrator. When someone who is not an administrator changes where or how a **Safe** environment applies (its name, Credential, runner, network, proxy, backend or workspace) or a variable that holds a secret (sensitive, or a reference), the environment is no longer Safe until an administrator marks it again.
 
 ## Built-In State
 
@@ -109,11 +109,11 @@ Choose **State** on an environment to see:
 
 - its **outputs** from the newest apply. Sensitive outputs are never shown. Reading outputs needs the **Read infrastructure outputs** right and is audited;
 - its **lock**: who holds it and since when. **Unlock** frees it; unlock only when nothing is writing the state;
-- its **versions**: serial, where each came from (apply, import, client or rollback), who stored it and when. **Download** and **Roll Back** (the version becomes the newest again with the next serial; resources change only at the next apply);
-- **Import State File**: a state as `tofu state pull` prints it. It must continue the newest version (same lineage, same or higher serial) unless **Replace** is chosen;
-- **state tokens** for clients outside WeManageIt, shown once.
+- its **versions**: serial, where each came from (apply, interrupted apply, import, client or rollback), who stored it and when. **Download** and **Roll Back** (the version becomes the newest again with the next serial; resources change only at the next apply);
+- **Import State File**: a state as `tofu state pull` prints it. It must continue the newest version (same lineage, higher serial; the same serial only with the same content) unless **Replace** is chosen. Replace never keeps a state with the newest serial and other content;
+- **state tokens** for clients outside WeManageIt, shown once. A token lasts 90 days unless another lifetime (1 to 365 days) is chosen; **Renew** extends it from now, and the person who renews it becomes the one it depends on. A token stops working when that person loses the **Handle infrastructure state** right or no longer sees the project.
 
-Downloading, importing, rolling back, unlocking and tokens need the **Handle infrastructure state** right and a recent sign-in, and are audited. An environment with state versions can be removed only by an administrator who confirms by its name.
+Downloading, importing, rolling back, unlocking and tokens need the **Handle infrastructure state** right and a recent sign-in in a browser session (never an API key or an AI client), and are audited, refused downloads too. An environment with state versions can be removed only by an administrator who confirms by its name.
 
 **Moving state from another backend** (local files, S3 and others):
 
@@ -134,7 +134,7 @@ terraform {
 }
 ```
 
-Give the token as `TF_HTTP_PASSWORD`. Writing needs the lock held with the same ID, the same lineage and a serial no lower than the newest. Deleting state over the backend is refused.
+Give the token as `TF_HTTP_PASSWORD`. Writing needs the lock held by the same token with the same ID, the same lineage and a higher serial (the same serial only with the same content). A client never frees or writes under a lock another client or an apply holds; when the state is locked, the backend names who holds it, never the lock's ID. Lock IDs starting with `run:` are WeManageIt's own and refused. Deleting state over the backend is refused. Every state write, from clients, imports, rollbacks and applies, is checked and stored in one step.
 
 ## Webhooks
 

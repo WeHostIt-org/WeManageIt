@@ -75808,6 +75808,10 @@
                     "createdBy": {
                       "type": "string"
                     },
+                    "expiresAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -75894,6 +75898,9 @@
       "IacStateToken": {
         "additionalProperties": false,
         "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -75909,6 +75916,9 @@
       "IacStateTokenInput": {
         "additionalProperties": false,
         "properties": {
+          "days": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
@@ -75916,6 +75926,27 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "IacStateTokenRenew": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IacStateTokenRenewed": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "IacStateUpload": {
@@ -323449,7 +323480,7 @@
     },
     "/api/iac/environments/{id}/state-tokens": {
       "post": {
-        "description": "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.",
+        "description": "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment.",
         "operationId": "post_api_iac_environments_id_state_tokens",
         "parameters": [
           {
@@ -328067,6 +328098,158 @@
           }
         ],
         "summary": "Remove a state token",
+        "tags": [
+          "iac"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/iac/state-tokens/{id}/renew": {
+      "post": {
+        "description": "Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in.",
+        "operationId": "post_api_iac_state_tokens_id_renew",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IacStateTokenRenew"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IacStateTokenRenewed"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Renew a state token",
         "tags": [
           "iac"
         ],

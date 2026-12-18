@@ -38217,6 +38217,8 @@ pub struct IacStateOverviewTokensItem {
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
     pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "lastUsed", skip_serializing_if = "::std::option::Option::is_none")]
@@ -38260,6 +38262,8 @@ pub struct IacStateSerial {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct IacStateToken {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "path")]
@@ -38272,8 +38276,28 @@ pub struct IacStateToken {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct IacStateTokenInput {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+/// `IacStateTokenRenew` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacStateTokenRenew {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::string::String>,
+}
+
+/// `IacStateTokenRenewed` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacStateTokenRenewed {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: ::std::string::String,
 }
 
 /// `IacStateUpload` in the OpenAPI contract.

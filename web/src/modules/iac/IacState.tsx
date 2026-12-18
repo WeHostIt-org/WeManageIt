@@ -16,6 +16,7 @@ import {
   loadOutputs,
   loadState,
   removeStateToken,
+  renewStateToken,
   rollbackState,
   showValue,
   stateUrl,
@@ -31,6 +32,7 @@ const sourceLabel: Record<string, string> = {
   upload: "Import",
   client: "Client",
   rollback: "Rollback",
+  interrupted: "Interrupted Apply",
 };
 
 /** StateDialog shows an environment's outputs and, with built-in state,
@@ -49,6 +51,7 @@ export function StateDialog({
     [outputsError, setOutputsError] = useState(""),
     [token, setToken] = useState<{ token: string; path: string } | null>(null),
     [tokenName, setTokenName] = useState(""),
+    [tokenDays, setTokenDays] = useState(90),
     [replace, setReplace] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -278,7 +281,23 @@ export function StateDialog({
                       {t.lastUsed
                         ? "used " + formatDateTime(t.lastUsed)
                         : "never used"}
+                      {", "}
+                      {new Date(t.expiresAt).getTime() < Date.now()
+                        ? "expired " + formatDateTime(t.expiresAt)
+                        : "expires " + formatDateTime(t.expiresAt)}
                     </span>{" "}
+                    <button
+                      aria-label={`Renew token ${t.name} for ${tokenDays} days`}
+                      onClick={() =>
+                        void act(
+                          () => renewStateToken(t.id, tokenDays),
+                          "The token was renewed.",
+                        )
+                      }
+                    >
+                      <RotateCcw size={16} />
+                      Renew
+                    </button>{" "}
                     <button
                       aria-label={`Remove token ${t.name}`}
                       onClick={() =>
@@ -300,7 +319,9 @@ export function StateDialog({
               onSubmit={(e) => {
                 e.preventDefault();
                 void act(async () => {
-                  setToken(await createStateToken(env.id, tokenName));
+                  setToken(
+                    await createStateToken(env.id, tokenName, tokenDays),
+                  );
                   setTokenName("");
                 }, "");
               }}
@@ -312,6 +333,16 @@ export function StateDialog({
                 maxLength={60}
                 value={tokenName}
                 onChange={(e) => setTokenName(e.target.value)}
+              />
+              <label htmlFor="iac-token-days">Lifetime in Days</label>
+              <input
+                id="iac-token-days"
+                type="number"
+                min={1}
+                max={365}
+                required
+                value={tokenDays}
+                onChange={(e) => setTokenDays(Number(e.target.value))}
               />
               <button type="submit">
                 <KeyRound size={16} />

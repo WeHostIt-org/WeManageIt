@@ -268,7 +268,7 @@ func TestInfrastructureApply(t *testing.T) {
 	p6 := plan(staging)
 	a6 := id(f.call(f.admin, "POST", "/api/iac/runs/"+p6.ID+"/apply", map[string]any{"confirm": "staging"}, 202))
 	approve(f.admin, read(a6).ApprovalID, 200)
-	if r := wait(a6); r.State != "failed" || !strings.Contains(r.Error, "locked by run:"+a3) {
+	if r := wait(a6); r.State != "failed" || !strings.Contains(r.Error, "locked by a WeManageIt apply") || strings.Contains(r.Error, a3) {
 		t.Fatalf("apply under a kept lock %+v", r)
 	}
 	f.call(f.operator, "POST", "/api/iac/environments/"+staging+"/state/unlock", nil, 403)

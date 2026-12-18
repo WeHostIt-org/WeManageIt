@@ -21356,7 +21356,7 @@ impl Client {
 
     /// Make a state token.
     ///
-    /// A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.
+    /// A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment.
     ///
     /// `POST /api/iac/environments/{id}/state-tokens` · requires administrator.
     ///
@@ -21372,6 +21372,17 @@ impl Client {
     /// `DELETE /api/iac/state-tokens/{id}` · requires administrator.
     pub async fn remove_state_token(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/iac/state-tokens/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Renew a state token.
+    ///
+    /// Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in.
+    ///
+    /// `POST /api/iac/state-tokens/{id}/renew` · requires administrator.
+    ///
+    /// Body schema: `IacStateTokenRenew` in the OpenAPI contract.
+    pub async fn renew_state_token<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/state-tokens/{id}/renew", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read an environment's outputs.

@@ -269,7 +269,7 @@ var Rights = []Right{
 		match: append(iacReads(), "POST /api/iac/runs/{id}/apply", "POST /api/iac/runs/{id}/cancel")},
 	{Name: "iac.state", Label: "Handle infrastructure state", Separated: true, Description: "Applies to environments with built-in state of the projects its holder may see: download state versions, upload (import) a state, roll back to an earlier version, force-unlock, and make or remove state tokens for the HTTP backend. State holds secret values: every action needs a recent sign-in or is audited.",
 		match: append(iacReads(), "GET /api/iac/environments/{id}/state/download", "POST /api/iac/environments/{id}/state", "POST /api/iac/environments/{id}/state/versions/{version}/rollback",
-			"POST /api/iac/environments/{id}/state/unlock", "POST /api/iac/environments/{id}/state-tokens", "DELETE /api/iac/state-tokens/{id}")},
+			"POST /api/iac/environments/{id}/state/unlock", "POST /api/iac/environments/{id}/state-tokens", "DELETE /api/iac/state-tokens/{id}", "POST /api/iac/state-tokens/{id}/renew")},
 	{Name: "iac.outputs", Label: "Read infrastructure outputs", Description: "Applies to the environments of the projects its holder may see: read the outputs of the newest apply. Sensitive outputs are never shown.",
 		match: append(iacReads(), "GET /api/iac/environments/{id}/outputs")},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",

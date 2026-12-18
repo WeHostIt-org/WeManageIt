@@ -331,6 +331,21 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Run not found")
 		return
 	}
+	// Cancelling needs the right of the run's kind.
+	person, err := m.person(ctx, caller(ctx).ID)
+	if err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
+	if run.Kind == "apply" {
+		if !m.holds(ctx, person, "iac.apply") {
+			platform.Error(w, 403, "Cancelling an apply needs the Apply Infrastructure Changes right")
+			return
+		}
+	} else if !m.holds(ctx, person, "iac.plan") {
+		platform.Error(w, 403, "Cancelling a plan needs the Start Infrastructure Plans right")
+		return
+	}
 	if run.State == "waiting" {
 		if m.ApprovalClose != nil {
 			m.ApprovalClose(ctx, ApprovalKind, run.ID)
@@ -344,8 +359,23 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The run has ended")
 		return
 	}
-	if run.Kind == "apply" && run.State == "running" {
-		platform.Error(w, 409, "An apply that is running is not stopped: stopping it partway could leave resources half changed")
+	if run.Kind == "apply" {
+		// Only an apply that has not started is cancelled, in one step that
+		// fails once it starts; its execution then finds nothing to run.
+		tag, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='cancelled',error='Cancelled before it started',finished_at=now() WHERE id=$1 AND kind='apply' AND state='queued' AND NOT applying`, run.ID)
+		if err != nil {
+			platform.Error(w, 500, "Could not cancel the apply")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "An apply that is running is not stopped: stopping it partway could leave resources half changed")
+			return
+		}
+		if run.JobID != "" {
+			_, _ = m.Jobs.Cancel(ctx, platform.CurrentUser(r), run.JobID)
+		}
+		platform.Audit(m.DB, r, "iac.apply.cancel", "iac-run:"+run.ID, "success")
+		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
 	j, err := m.Jobs.Cancel(ctx, platform.CurrentUser(r), run.JobID)
@@ -462,8 +492,14 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err = m.serialise(ctx, l.Project.ID, l.Run.ID, out); err != nil {
 		return err
 	}
-	if _, err = m.DB.Exec(ctx, `UPDATE iac_runs SET state='running',started_at=now() WHERE id=$1 AND state='queued'`, l.Run.ID); err != nil {
+	// Only one execution starts a run: another that got here first, or a
+	// cancel, leaves nothing to start.
+	tag, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='running',started_at=now() WHERE id=$1 AND state='queued'`, l.Run.ID)
+	if err != nil {
 		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return errNotStarted
 	}
 	// The person the run acts as, checked again now: still active, still
 	// allowed to plan (or apply), still seeing the project and running on
@@ -586,12 +622,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}()
 	if builtin {
 		if apply {
-			lock, got, err := m.lockState(ctx, l.Environment.ID, "run:"+l.Run.ID, "run:"+l.Run.ID, "Apply "+l.Run.ID)
+			// The lock's ID is new for each start and never told to anyone.
+			lock, got, err := m.lockState(ctx, l.Environment.ID, runHolder+l.Run.ID+":"+platform.ID(), runHolder+l.Run.ID, "Apply "+l.Run.ID)
 			if err != nil {
 				return err
 			}
 			if !got {
-				return fmt.Errorf("The state is locked by %s; nothing was applied", lock.Holder)
+				return fmt.Errorf("The state is locked by %s; nothing was applied", holderName(lock.Holder))
 			}
 			lockHeld = true
 		}
@@ -1082,7 +1119,7 @@ func (m *Module) record(ctx context.Context, id string, s Settings, d Diff, plan
 // finish records how a run ended when it did not record a plan: failed
 // with its error (masked), or cancelled.
 func (m *Module) finish(id, jobID string, stopped bool, secrets []string, err error) {
-	if err == nil {
+	if err == nil || errors.Is(err, errNotStarted) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1093,6 +1130,10 @@ func (m *Module) finish(id, jobID string, stopped bool, secrets []string, err er
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state=$2,error=$3,finished_at=now() WHERE id=$1 AND state IN ('queued','running')`, id, state, clip(msg, 2000))
 }
+
+// errNotStarted is an execution that found its run already started or
+// cancelled: it leaves the run alone.
+var errNotStarted = errors.New("This run has already started or was cancelled")
 
 // maskText hides secrets in text.
 func maskText(text string, secrets []string) string {

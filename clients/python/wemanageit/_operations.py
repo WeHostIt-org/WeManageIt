@@ -20480,7 +20480,7 @@ class Operations:
     def make_state_token(self, id: str, body: Any) -> Any:
         """Make a state token.
 
-        A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.
+        A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment.
 
         ``POST /api/iac/environments/{id}/state-tokens`` · requires administrator.
         Body schema: ``IacStateTokenInput`` in the OpenAPI contract.
@@ -20495,6 +20495,16 @@ class Operations:
         ``DELETE /api/iac/state-tokens/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/iac/state-tokens/{id}", {"id": id}), None, None)
+
+    def renew_state_token(self, id: str, body: Any) -> Any:
+        """Renew a state token.
+
+        Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in.
+
+        ``POST /api/iac/state-tokens/{id}/renew`` · requires administrator.
+        Body schema: ``IacStateTokenRenew`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/state-tokens/{id}/renew", {"id": id}), None, body)
 
     def read_environment_s_outputs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an environment's outputs.

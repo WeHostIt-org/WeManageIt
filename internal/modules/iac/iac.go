@@ -218,6 +218,19 @@ CREATE TABLE IF NOT EXISTS iac_state_tokens(id uuid PRIMARY KEY DEFAULT gen_rand
  environment_id uuid NOT NULL REFERENCES iac_environments(id) ON DELETE CASCADE,name text NOT NULL,hash text NOT NULL,
  created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),last_used timestamptz);
 CREATE UNIQUE INDEX IF NOT EXISTS iac_state_tokens_hash ON iac_state_tokens(hash);
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approver_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approval_groups text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approval_safe boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS state_rescued boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_state_tokens ADD COLUMN IF NOT EXISTS created_by_id text NOT NULL DEFAULT '';
+ALTER TABLE iac_state_tokens ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE iac_state_tokens SET expires_at=created_at+interval '90 days' WHERE expires_at IS NULL;
+ALTER TABLE iac_state_versions DROP CONSTRAINT IF EXISTS iac_state_versions_source_check;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_state_versions_source_v2' AND conrelid='iac_state_versions'::regclass) THEN
+  ALTER TABLE iac_state_versions ADD CONSTRAINT iac_state_versions_source_v2 CHECK(source IN ('apply','upload','client','rollback','interrupted'));
+ END IF;
+END $$;
 ALTER TABLE iac_runner_images DROP CONSTRAINT IF EXISTS iac_runner_images_tool_check;
 ALTER TABLE iac_variables DROP CONSTRAINT IF EXISTS iac_variables_kind_check;
 ALTER TABLE iac_projects ADD COLUMN IF NOT EXISTS playbook text NOT NULL DEFAULT '';
@@ -294,6 +307,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		queue.AdminOnly(Kind)
 		queue.HandleLong(ApplyKind, m.execute, 4*time.Hour+10*time.Minute)
 		queue.AdminOnly(ApplyKind)
+		// An apply that has started, or may have, is never stopped through
+		// the Executions API either.
+		queue.GuardCancel(ApplyKind, m.applyCancellable)
 	}
 	return m, nil
 }
@@ -330,6 +346,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/environments/{id}/outputs", m.readOutputs)
 	mux.HandleFunc("POST /api/iac/environments/{id}/state-tokens", m.createStateToken)
 	mux.HandleFunc("DELETE /api/iac/state-tokens/{id}", m.removeStateToken)
+	mux.HandleFunc("POST /api/iac/state-tokens/{id}/renew", m.renewStateToken)
 	mux.HandleFunc("GET /api/iac/runner-images", m.listImages)
 	mux.HandleFunc("POST /api/iac/runner-images", m.createImage)
 	mux.HandleFunc("PUT /api/iac/runner-images/{id}", m.updateImage)
