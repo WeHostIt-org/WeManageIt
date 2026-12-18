@@ -29024,6 +29024,119 @@
     "Status": 200
   },
   {
+    "Name": "askForApplyOfPlan",
+    "Method": "POST",
+    "Path": "/api/iac/runs/{id}/apply",
+    "Title": "Ask for an apply of a plan",
+    "Note": "Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients are refused. The plan must be trusted, have changes and a kept plan file; a plan that destroys needs confirm set to the environment's name. The apply waits for the environment's Approvals (one or two people, never the asker alone unless an administrator marked it safe), then runs exactly the plan file: a different commit, variable, Credential, runner image or state version fails it and a new plan is needed. It checks the Change Calendar when it starts and holds the state lock. Each plan is applied once (409). An interrupted apply ends as outcome_unknown and is never run again by itself.",
+    "Access": "admin",
+    "Input": "IacApplyInput",
+    "Output": "IacRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readEnvironmentSState",
+    "Method": "GET",
+    "Path": "/api/iac/environments/{id}/state",
+    "Title": "Read an environment's state",
+    "Note": "Built-in state versions (newest first, at most 50, without their contents), the lock and the state tokens (never the token).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacStateOverview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importState",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/state",
+    "Title": "Import a state",
+    "Note": "Stores a version 4 state file (at most 32 MB) as the newest version: a migration from another backend or a correction. Needs iac.state and a recent sign-in; 409 while the state is locked, or for another lineage or an older serial unless replace is set.",
+    "Access": "admin",
+    "Input": "IacStateUpload",
+    "Output": "IacStateSerial",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "rollBackState",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/state/versions/{version}/rollback",
+    "Title": "Roll back the state",
+    "Note": "Stores an earlier version again as the newest, with the next serial. Needs iac.state and a recent sign-in; 409 while the state is locked.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacStateSerial",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "unlockState",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/state/unlock",
+    "Title": "Unlock the state",
+    "Note": "Removes the lock a client or an apply holds. Needs iac.state and a recent sign-in; 409 while the apply holding it still runs. Unlock after an outcome_unknown apply once the provider's resources are checked.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeStateToken",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/state-tokens",
+    "Title": "Make a state token",
+    "Note": "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.",
+    "Access": "admin",
+    "Input": "IacStateTokenInput",
+    "Output": "IacStateToken",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeStateToken",
+    "Method": "DELETE",
+    "Path": "/api/iac/state-tokens/{id}",
+    "Title": "Remove a state token",
+    "Note": "Needs iac.state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readEnvironmentSOutputs",
+    "Method": "GET",
+    "Path": "/api/iac/environments/{id}/outputs",
+    "Title": "Read an environment's outputs",
+    "Note": "The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacOutputs",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listRunnerImages",
     "Method": "GET",
     "Path": "/api/iac/runner-images",

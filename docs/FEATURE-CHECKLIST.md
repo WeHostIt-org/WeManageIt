@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 373 | 33 |
+| Infrastructure | 383 | 28 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 99 | 16 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1244** | **449** |
+| **Total** | **1254** | **444** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1241,7 +1241,16 @@ Lives in the plugins repository.
 - [x] WMI-2112 — Source checks that parse configuration as the tool does, check every file whole, resolve names, check provider sources and drop plugin folders, documented as a first check behind the container and its network.
 - [x] WMI-2113 — Time limits inside the container, containers found by label, the next run waiting for the previous container, disk use watched, Git fetches limited in size and time and plan JSON streamed.
 - [x] WMI-2114 — Masking of escaped, URL-encoded and base64 forms across interleaved output and in resource keys, addresses and names, Not Secret names for Credentials, and plans that never create a backend workspace.
-### Backup & recovery
+- [x] WMI-1451 — Built-in encrypted state backend (HTTP backend protocol) with locking, versions, rollback, and outputs readable by right.
+- [x] WMI-1452 — Import of existing state and guided migration from local or S3 backends.
+- [x] WMI-1453 — Apply flow: plan, a review of the plan's changes, Approvals, apply of the exact saved plan, and recorded outputs; policy results come with policy checks (WMI-1463).
+- [x] WMI-1454 — Change Calendar windows for apply, and applies approved by the person who asked only on environments marked safe.
+- [x] WMI-1455 — Merge request integration: plan on a merge request with a summary comment and an apply asked for on merge by policy, with plans from forks off by default.
+- [x] WMI-2180 — Applies wait for one or two Approvals from different people, never the person who asked outside safe environments, limited to approver groups; lowering an environment's approval policy needs an administrator.
+- [x] WMI-2181 — An apply runs only the sealed plan it was approved for, once: the same commit, environment, variables, Credential, image digest and state version, or it fails and asks for a new plan; destroys confirmed by the environment's name; API keys and AI clients never ask for or approve an apply.
+- [x] WMI-2182 — Interrupted applies end as Outcome Unknown with what is known, are never run again by themselves and keep the state locked until someone unlocks it.
+- [x] WMI-2183 — Built-in state refused for untrusted plans and unapproved images, repository backend overrides refused, and environments with state removed only by an administrator who confirms its name.
+- [x] WMI-2184 — State tokens for the HTTP backend, shown once, with writes that need the lock, the lineage and a newer serial, audited use, and `wmi iac state` and `wmi iac outputs`.### Backup & recovery
 
 #### Core database backups
 
@@ -2190,13 +2199,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-2100 — Pulumi projects, with an image per version.
 
-**IaC runner: IC2**
-
-- [ ] WMI-1451 — Built-in encrypted state backend (HTTP backend protocol) with locking, versions, rollback, and outputs readable by right.
-- [ ] WMI-1452 — Import of existing state and guided migration from local or S3 backends.
-- [ ] WMI-1453 — Apply flow: plan, a review page with diff and policy results, Approvals, apply of the exact saved plan, and recorded outputs.
-- [ ] WMI-1454 — Change Calendar windows for apply, and auto-apply only on environments marked safe.
-- [ ] WMI-1455 — GitLab merge request integration: plan on a merge request with a summary comment and apply on merge by policy, with plans from forks off by default.
 
 **IaC runner: IC3**
 

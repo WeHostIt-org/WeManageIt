@@ -218,9 +218,11 @@ wmi iac cancel <run>
 wmi iac images                      # runner images, licences and approval
 wmi iac review <run>                 # what a merge request plan's commit changes
 wmi iac networks                    # networks administrators allowed for plans
+wmi iac state <environment>         # built-in state: lock and versions
+wmi iac outputs <environment>       # outputs of the newest apply, sensitive ones hidden
 ```
 
-- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit happens in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
+- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit, and asking for or approving an apply, happen in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

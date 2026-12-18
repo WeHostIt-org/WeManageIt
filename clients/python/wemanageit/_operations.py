@@ -20429,6 +20429,82 @@ class Operations:
         """
         return self.call("POST", self._path("/api/iac/runs/{id}/cancel", {"id": id}), None, None)
 
+    def ask_for_apply_of_plan(self, id: str, body: Any) -> Any:
+        """Ask for an apply of a plan.
+
+        Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients are refused. The plan must be trusted, have changes and a kept plan file; a plan that destroys needs confirm set to the environment's name. The apply waits for the environment's Approvals (one or two people, never the asker alone unless an administrator marked it safe), then runs exactly the plan file: a different commit, variable, Credential, runner image or state version fails it and a new plan is needed. It checks the Change Calendar when it starts and holds the state lock. Each plan is applied once (409). An interrupted apply ends as outcome_unknown and is never run again by itself.
+
+        ``POST /api/iac/runs/{id}/apply`` · requires administrator.
+        Body schema: ``IacApplyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/iac/runs/{id}/apply", {"id": id}), None, body)
+
+    def read_environment_s_state(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an environment's state.
+
+        Built-in state versions (newest first, at most 50, without their contents), the lock and the state tokens (never the token).
+
+        ``GET /api/iac/environments/{id}/state`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/environments/{id}/state", {"id": id}), query, None)
+
+    def import_state(self, id: str, body: Any) -> Any:
+        """Import a state.
+
+        Stores a version 4 state file (at most 32 MB) as the newest version: a migration from another backend or a correction. Needs iac.state and a recent sign-in; 409 while the state is locked, or for another lineage or an older serial unless replace is set.
+
+        ``POST /api/iac/environments/{id}/state`` · requires administrator.
+        Body schema: ``IacStateUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state", {"id": id}), None, body)
+
+    def roll_back_state(self, id: str, version: str) -> Any:
+        """Roll back the state.
+
+        Stores an earlier version again as the newest, with the next serial. Needs iac.state and a recent sign-in; 409 while the state is locked.
+
+        ``POST /api/iac/environments/{id}/state/versions/{version}/rollback`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state/versions/{version}/rollback", {"id": id, "version": version}), None, None)
+
+    def unlock_state(self, id: str) -> Any:
+        """Unlock the state.
+
+        Removes the lock a client or an apply holds. Needs iac.state and a recent sign-in; 409 while the apply holding it still runs. Unlock after an outcome_unknown apply once the provider's resources are checked.
+
+        ``POST /api/iac/environments/{id}/state/unlock`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state/unlock", {"id": id}), None, None)
+
+    def make_state_token(self, id: str, body: Any) -> Any:
+        """Make a state token.
+
+        A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.
+
+        ``POST /api/iac/environments/{id}/state-tokens`` · requires administrator.
+        Body schema: ``IacStateTokenInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state-tokens", {"id": id}), None, body)
+
+    def remove_state_token(self, id: str) -> Any:
+        """Remove a state token.
+
+        Needs iac.state.
+
+        ``DELETE /api/iac/state-tokens/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/state-tokens/{id}", {"id": id}), None, None)
+
+    def read_environment_s_outputs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an environment's outputs.
+
+        The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited.
+
+        ``GET /api/iac/environments/{id}/outputs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/environments/{id}/outputs", {"id": id}), query, None)
+
     def list_runner_images(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List runner images.
 
