@@ -59,6 +59,10 @@ var internalTypes = []internalType{
 	{"recovery.drill.failed", "Recovery Drill Failed", "warning", "A recovery drill did not succeed; the event names no plan, step or service."},
 	{"recovery.drill.leftovers", "Recovery Drill Leftovers", "warning", "A recovery drill left something on its drill target after cleanup."},
 	{"recovery.drill.paused", "Recovery Drill Schedule Paused", "warning", "A drill schedule was paused because its drill could not start or its person lost the right."},
+	{"recovery.drill.started", "Recovery Drill Started", "info", "A recovery drill started; drills never use the live run events."},
+	{"recovery.drill.attention", "Recovery Drill Needs Someone", "warning", "A step of a recovery drill failed or needs a decision."},
+	{"recovery.drill.finished", "Recovery Drill Finished", "info", "A recovery drill finished, was cancelled or rolled back."},
+	{"recovery.drill.waiting", "Recovery Drill Step Waits", "info", "A manual step of a recovery drill waits for its owner."},
 }
 
 // InternalTypeKeys are the keys of internalTypes.

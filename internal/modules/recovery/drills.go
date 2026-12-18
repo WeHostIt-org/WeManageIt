@@ -73,8 +73,20 @@ type DrillTarget struct {
 	ServerName string `json:"serverName"`
 	Enabled    bool   `json:"enabled"`
 	// Isolated says isolation is shown now; Problem says why not.
-	Isolated  bool      `json:"isolated"`
-	Problem   string    `json:"problem"`
+	Isolated bool   `json:"isolated"`
+	Problem  string `json:"problem"`
+	// ApprovedBy is the administrator who made the Server a drill target,
+	// and when; the drill tag alone is not enough.
+	ApprovedBy string     `json:"approvedBy"`
+	ApprovedAt *time.Time `json:"approvedAt"`
+	// CredentialsBy is the administrator who confirmed the Server may
+	// receive the credentials of the backup repositories its drills restore
+	// from, and when; without it a drill with restore steps is refused.
+	CredentialsBy string     `json:"credentialsBy"`
+	CredentialsAt *time.Time `json:"credentialsAt"`
+	// PolicyEnv lets drill restores on this target run the backup policy's
+	// variables and check hooks; off by default.
+	PolicyEnv bool      `json:"policyEnv"`
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedBy string    `json:"updatedBy"`
@@ -88,7 +100,12 @@ type DrillTargetInput struct {
 	Name     string `json:"name"`
 	ServerID string `json:"serverId"`
 	Enabled  bool   `json:"enabled"`
-	Version  int    `json:"version"`
+	// ReceivesCredentials confirms the Server may receive the backup
+	// repositories' credentials; PolicyEnv lets drill restores run the
+	// policy's variables and check hooks there.
+	ReceivesCredentials bool `json:"receivesCredentials"`
+	PolicyEnv           bool `json:"policyEnv"`
+	Version             int  `json:"version"`
 }
 
 // DrillSchedule starts drills of a plan on a target every so many days,
@@ -138,8 +155,14 @@ type DrillPreview struct {
 	NotSent      []StepNote `json:"notSent"`
 	Environments []string   `json:"environments"`
 	CanDrill     bool       `json:"canDrill"`
-	// ActiveDrill is a drill not over on this target, when there is one.
+	// ActiveDrill is a drill not over on this target's Server, when there
+	// is one the person may see.
 	ActiveDrill string `json:"activeDrill"`
+	// Notes say what the drill target receives and runs: the repositories'
+	// credentials, and whether the policies' variables and check hooks.
+	Notes []string `json:"notes"`
+	// NeedsSignIn says starting it needs a recent sign-in (it restores).
+	NeedsSignIn bool `json:"needsSignIn"`
 }
 
 // DrillInput starts a drill of the plan's published version on a target.
@@ -228,13 +251,17 @@ func (m *Module) drillRefusals(d Definition) []string {
 type drillTargetRow struct {
 	ID, Name, ServerID string
 	Enabled            bool
+	ApprovedBy         string
+	CredentialsBy      string
+	PolicyEnv          bool
 }
 
 func (m *Module) loadDrillTarget(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, t int64, id string) (drillTargetRow, error) {
 	var r drillTargetRow
-	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(&r.ID, &r.Name, &r.ServerID, &r.Enabled)
+	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
+		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv)
 	return r, err
 }
 
@@ -253,10 +280,15 @@ func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Def
 	if !tg.Enabled {
 		return tg, checked, "The drill target is turned off"
 	}
+	// Messages never name the Server: they reach people who may not see it.
+	if tg.ApprovedBy == "" {
+		return tg, checked, "No administrator has approved the drill target's Server for drills"
+	}
+	checked = append(checked, "An administrator, "+tg.ApprovedBy+", made the Server a drill target")
 	if m.DrillServer == nil {
 		return tg, checked, "Drills are not available in this edition: it cannot show a Server is set apart"
 	}
-	name, tags, ok := m.DrillServer(ctx, tg.ServerID)
+	_, tags, ok := m.DrillServer(ctx, tg.ServerID)
 	if !ok {
 		return tg, checked, "The drill target's Server is gone"
 	}
@@ -265,21 +297,34 @@ func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Def
 		return tg, checked, "The Recovery settings could not be read, so isolation cannot be shown"
 	}
 	if !slices.Contains(tags, s.DrillTag) {
-		return tg, checked, "The drill target's Server " + name + " does not carry the drill tag " + s.DrillTag + ", so it cannot be shown to be set apart"
+		return tg, checked, "The drill target's Server does not carry the drill tag " + s.DrillTag + ", so it cannot be shown to be set apart"
 	}
 	checked = append(checked, "The Server carries the drill tag "+s.DrillTag)
+	if m.BackupSource != nil && m.BackupSource(ctx, tg.ServerID) {
+		return tg, checked, "The drill target's Server is the source of a backup policy, so it holds data that is backed up as production and is not set apart"
+	}
+	if m.BackupSource != nil {
+		checked = append(checked, "No backup policy backs it up")
+	}
+	// Facts older than two collection intervals cannot show what runs on
+	// the Server now.
 	f, err := m.facts(ctx, t)
 	if err != nil || f.CollectedAt.IsZero() {
 		return tg, checked, "Recovery's facts are not collected, so it cannot be shown that no protected service runs on the drill target"
+	}
+	if m.now().Sub(f.CollectedAt) > time.Duration(2*s.IntervalMinutes+5)*time.Minute {
+		return tg, checked, "Recovery's facts are older than two collection intervals, so it cannot be shown what runs on the drill target now; collect them again"
 	}
 	objs, err := m.objectives(ctx, t)
 	if err != nil {
 		return tg, checked, "Recovery's objectives could not be read, so isolation cannot be shown"
 	}
+	keys := []string{"server:" + tg.ServerID}
 	for _, sf := range f.Services {
 		if sf.ServerID != tg.ServerID {
 			continue
 		}
+		keys = append(keys, "service:"+sf.Key)
 		// The Server is itself a service in Recovery's facts: it counts as
 		// production once it has objectives. Anything else on it always does.
 		if sf.Kind != "server" {
@@ -289,7 +334,16 @@ func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Def
 			return tg, checked, "The drill target's Server has recovery objectives: Recovery protects it as production, so it is not set apart"
 		}
 	}
-	checked = append(checked, "No service Recovery protects runs on it, and it has no recovery objectives")
+	// No plan may name the Server or what runs on it, whether or not it is
+	// the plan being drilled.
+	var named bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM recovery_plans WHERE tenant_id=$1 AND archived_at IS NULL AND refs && $2::text[])`, t, keys).Scan(&named); err != nil {
+		return tg, checked, "Recovery's plans could not be read, so isolation cannot be shown"
+	}
+	if named {
+		return tg, checked, "A recovery plan names the drill target's Server or something on it, so it counts as production and is not set apart"
+	}
+	checked = append(checked, "Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it")
 	if d != nil {
 		if slices.Contains(targets(*d), tg.ServerID) {
 			return tg, checked, "A step of the plan names the drill target's Server as a Server it acts on, so the drill could not tell it apart from production"
@@ -386,12 +440,44 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 	if problem != "" {
 		out = append(out, problem)
 	}
+	// A drill restore is a restore test on the target: it hands the target
+	// the repository's credentials, so it needs the right to use each
+	// backup policy and an administrator's confirmation for the target.
+	for _, p := range d.steps() {
+		if p.Step.Type != StepRestore {
+			continue
+		}
+		if st := pc.rs.state(Ref{"backup-policy", p.Step.Backup}); st.Level < 2 {
+			out = append(out, p.Step.Title+": restoring it in a drill needs the right to use its backup policy")
+		}
+	}
+	if problem == "" && hasRestore(d) && tg.CredentialsBy == "" {
+		out = append(out, "No administrator has confirmed that the drill target's Server may receive the backup repositories' credentials, which its restores need")
+	}
 	return out, checked, tg
 }
 
-func (m *Module) activeDrill(ctx context.Context, t int64, target string) string {
+// hasRestore reports whether a definition restores a backup.
+func hasRestore(d Definition) bool {
+	for _, p := range d.steps() {
+		if p.Step.Type == StepRestore {
+			return true
+		}
+	}
+	return false
+}
+
+// activeDrill is a drill not over on the target's Server (one drill runs
+// on a Server at a time, whichever target names it), when the person may
+// see it.
+func (m *Module) activeDrill(ctx context.Context, pc planContext, target string) string {
 	var id string
-	_ = m.DB.QueryRow(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND kind='drill' AND drill_target::text=$2 AND state=ANY($3) LIMIT 1`, t, target, activeRunStates).Scan(&id)
+	var refs []string
+	_ = m.DB.QueryRow(ctx, `SELECT r.id::text,r.refs FROM recovery_runs r JOIN recovery_drill_targets g ON g.tenant_id=r.tenant_id AND g.id::text=$2
+ WHERE r.tenant_id=$1 AND r.kind='drill' AND r.drill_server=g.server_id AND r.state=ANY($3) LIMIT 1`, pc.t, target, activeRunStates).Scan(&id, &refs)
+	if id != "" && !pc.rs.visibleRefs(refsFrom(refs)) {
+		return ""
+	}
 	return id
 }
 
@@ -421,7 +507,7 @@ func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	q := r.URL.Query()
-	out := DrillPreview{Problems: []string{}, Isolation: []string{}, Restores: []RestoreChoice{}, NotSent: []StepNote{}, Environments: []string{}, CanDrill: m.may(r, RightDrill)}
+	out := DrillPreview{Problems: []string{}, Isolation: []string{}, Restores: []RestoreChoice{}, NotSent: []StepNote{}, Environments: []string{}, Notes: []string{}, CanDrill: m.may(r, RightDrill)}
 	switch {
 	case p.Archived:
 		out.Problems = append(out.Problems, "Restore the plan before drilling it")
@@ -443,6 +529,7 @@ func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
 		out.Environments = envNames(d)
 		out.NotSent = notSent(d)
 		out.Restores = m.restoreChoices(ctx, pc.u, d)
+		out.NeedsSignIn = hasRestore(d)
 		for _, c := range out.Restores {
 			if c.Problem != "" {
 				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
@@ -456,7 +543,19 @@ func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
 		out.Problems = append(out.Problems, "Starting drills needs the Recovery drill right")
 	}
 	if uuidLike.MatchString(q.Get("target")) {
-		out.ActiveDrill = m.activeDrill(ctx, pc.t, q.Get("target"))
+		out.ActiveDrill = m.activeDrill(ctx, pc, q.Get("target"))
+		if tg, err := m.loadDrillTarget(ctx, m.DB, pc.t, q.Get("target")); err == nil && len(out.Restores) > 0 {
+			who := "No administrator has confirmed it may"
+			if tg.CredentialsBy != "" {
+				who = "An administrator, " + tg.CredentialsBy + ", confirmed it may"
+			}
+			out.Notes = append(out.Notes, "The drill target's Server receives the credentials of the backup repositories it restores from, to read them. "+who+".")
+			if tg.PolicyEnv {
+				out.Notes = append(out.Notes, "Restores there run the backup policies' variables and check hooks, as an administrator allowed for this target.")
+			} else {
+				out.Notes = append(out.Notes, "Restores there run without the backup policies' variables and check hooks: an administrator has not allowed them for this target.")
+			}
+		}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -486,6 +585,11 @@ func (m *Module) startDrill(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := m.readPlan(w, r, pc)
 	if !ok {
+		return
+	}
+	// A drill that restores hands a Server the repositories' credentials:
+	// that is a recent sign-in's decision.
+	if d, _, err := m.published(r.Context(), pc.t, p); err == nil && hasRestore(d) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	id, code, msg := m.launchDrill(r.Context(), pc, p, in, "", true)
@@ -586,7 +690,7 @@ func (m *Module) launchDrill(ctx context.Context, pc planContext, p Plan, in Dri
 		id, pc.t, p.ID, p.PublishedVersion, p.Name, raw, hash, in.Environment, vals, refKeys(d), in.Reason, pc.u.Username, pc.u.ID, pc.u.Role, now, tg.ID, tg.ServerID, schedule)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return "", 409, "A drill already runs on this target; start this one when it ends"
+		return "", 409, "A drill already runs on this Server; start this one when it ends"
 	}
 	if err != nil {
 		return "", 500, "Could not start the drill"
@@ -658,11 +762,12 @@ func (m *Module) drillFinished(ctx context.Context, t int64, runID, to string) {
 			names[s.Key] = s.Name
 		}
 	}
+	// The results name the drill target, never its Server: they reach
+	// people who may not see it.
 	where := "the drill target"
-	if m.DrillServer != nil {
-		if n, _, ok := m.DrillServer(ctx, server); ok {
-			where = "drill target Server " + n
-		}
+	var tname string
+	if m.DB.QueryRow(ctx, `SELECT name FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, target).Scan(&tname) == nil {
+		where = "drill target " + tname
 	}
 	if started != nil {
 		for _, res := range drillMeasure(d, byID, snapAt, objs, names, *started, where) {
@@ -686,8 +791,8 @@ func (m *Module) drillFinished(ctx context.Context, t int64, runID, to string) {
 
 // drillMeasure works out each service's measured times in a drill. A
 // service counts only when every step naming it succeeded by its own work
-// (a manual step by its person), and a restore or check step of it
-// succeeded on its own to verify it; skipped steps, failed ones and steps
+// (a manual step by its person), and a restore test of it passed on its
+// own to verify it (a check step only shows the agent answers); skipped steps, failed ones and steps
 // a person marked done never count. RTO is the time from the drill's start
 // until the last of its steps finished; RPO is how old the oldest backup
 // it restored was when the drill started.
@@ -696,9 +801,12 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 		steps    []Step
 		why      string
 		verified bool
-		last     time.Time
-		oldest   time.Time
-		labels   []string
+		// checkOnly says a check step succeeded, which alone verifies
+		// nothing.
+		checkOnly bool
+		last      time.Time
+		oldest    time.Time
+		labels    []string
 	}
 	seen := map[string]*acc{}
 	order := []string{}
@@ -732,8 +840,15 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 			if r == nil || r.State != stSucceeded {
 				continue
 			}
-			if (s.Type == StepRestore || s.Type == StepCheck) && r.DoneBy == "" {
+			// Only a restore test that passed shows the data came back: it
+			// read every file back and ran the policy's checks on the restored
+			// data. A check step in a drill only shows the drill target's
+			// agent answers, which says nothing about the service.
+			if s.Type == StepRestore && r.DoneBy == "" {
 				a.verified = true
+			}
+			if s.Type == StepCheck && r.DoneBy == "" {
+				a.checkOnly = true
 			}
 			if r.FinishedAt != nil && r.FinishedAt.After(a.last) {
 				a.last = *r.FinishedAt
@@ -750,8 +865,11 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 	for _, key := range order {
 		a := seen[key]
 		res := DrillResult{Service: key, Name: names[key], RTOMinutes: objs[key].RTOMinutes, RPOMinutes: objs[key].RPOMinutes}
+		if a.why == "" && !a.verified && a.checkOnly {
+			a.why = "Only a check that the drill target's agent answers succeeded; no restore test of the service passed, so nothing showed its data came back"
+		}
 		if a.why == "" && !a.verified {
-			a.why = "No restore or check step of the service succeeded by its own work, so nothing verified it came back"
+			a.why = "No restore test of the service passed by its own work, so nothing showed its data came back"
 		}
 		if a.why == "" && a.last.IsZero() {
 			a.why = "Its steps have no finish time"
@@ -765,7 +883,7 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 		res.Counted = true
 		rto := int64(a.last.Sub(started).Seconds())
 		res.RTOSeconds = &rto
-		method := fmt.Sprintf("Measured in a drill on %s. RTO: from the drill's start until the last of the service's %d steps finished; every one succeeded by its own work, verified by a restore or check step.", where, len(a.steps))
+		method := fmt.Sprintf("Measured in a drill on %s. RTO: from the drill's start until the last of the service's %d steps finished; every one succeeded by its own work, verified by a restore test that passed (every file read back and the policy's checks run on the restored data).", where, len(a.steps))
 		if !a.oldest.IsZero() {
 			rpo := int64(started.Sub(a.oldest).Seconds())
 			if rpo < 0 {
@@ -822,8 +940,13 @@ func (m *Module) cleanDrill(ctx context.Context, t int64, id string) {
 		if r.LooseRef != "" {
 			ref = r.LooseRef
 		}
-		if ref != "" {
-			c.Steps = append(c.Steps, CleanStep{StepID: r.StepID, Title: steps[r.StepID].Title, Type: r.Type, Ref: ref})
+		// Every attempt's work is looked at, not only the last one's.
+		refs := slices.Clone(r.PastRefs)
+		if ref != "" && !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+		for _, x := range refs {
+			c.Steps = append(c.Steps, CleanStep{StepID: r.StepID, Title: steps[r.StepID].Title, Type: r.Type, Ref: x})
 		}
 	}
 	leftovers, done := []string{}, true
@@ -972,7 +1095,8 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,created_by,created_at,updated_by,updated_at,version FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,created_at,updated_by,updated_at,version
+ FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the drill targets")
 		return
@@ -980,7 +1104,8 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	out := []DrillTarget{}
 	for rows.Next() {
 		var d DrillTarget
-		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.ApprovedBy, &d.ApprovedAt, &d.CredentialsBy, &d.CredentialsAt, &d.PolicyEnv,
+			&d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not load the drill targets")
 			return
@@ -990,23 +1115,33 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	u := realUser(r)
 	for i := range out {
+		// A Server the person may not see is not named or identified.
+		seen := isAdmin(r)
 		if m.Items != nil {
 			if it, ok := m.Items(ctx, u, "server", out[i].ServerID); ok && it.Level >= 1 {
-				out[i].ServerName = it.Name
+				out[i].ServerName, seen = it.Name, true
 			}
 		} else if isAdmin(r) && m.DrillServer != nil {
 			out[i].ServerName, _, _ = m.DrillServer(ctx, out[i].ServerID)
+		}
+		if !seen {
+			out[i].ServerID = ""
 		}
 		_, _, problem := m.isolation(ctx, t, out[i].ID, nil)
 		out[i].Isolated, out[i].Problem = problem == "", problem
 	}
 	s, _ := m.settings(ctx, m.DB, t)
-	platform.JSON(w, 200, map[string]any{"targets": out, "drillTag": s.DrillTag, "canManage": m.may(r, RightManage), "canDrill": m.may(r, RightDrill)})
+	platform.JSON(w, 200, map[string]any{"targets": out, "drillTag": s.DrillTag, "canManage": isAdmin(r), "canDrill": m.may(r, RightDrill)})
 }
 
+// saveDrillTarget makes a Server a drill target, or changes one. Only an
+// administrator does: it decides which Server drills may restore backups
+// onto, and whether that Server may receive the repositories' credentials
+// and run the policies' variables and check hooks. Each is recorded with
+// who and when.
 func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightManage) {
-		platform.Error(w, 403, "Drill targets need the Recovery management right")
+	if !isAdmin(r) {
+		platform.Error(w, 403, "Only an administrator makes a Server a drill target")
 		return
 	}
 	var in DrillTargetInput
@@ -1025,15 +1160,6 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose a Server")
 		return
 	}
-	if m.Items != nil {
-		if it, ok := m.Items(ctx, u, "server", in.ServerID); !ok || it.Level < 2 {
-			platform.Error(w, 400, "Choose a Server you may use")
-			return
-		}
-	} else if !isAdmin(r) {
-		platform.Error(w, 400, "Choose a Server you may use")
-		return
-	}
 	name, tags, ok := m.DrillServer(ctx, in.ServerID)
 	if !ok {
 		platform.Error(w, 400, "Choose a Server")
@@ -1048,19 +1174,42 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Tag "+name+" with "+s.DrillTag+" first: only a Server with the drill tag can be a drill target")
 		return
 	}
+	if in.Enabled && m.BackupSource != nil && m.BackupSource(ctx, in.ServerID) {
+		platform.Error(w, 400, name+" is the source of a backup policy: it holds production data, so it cannot be a drill target")
+		return
+	}
+	// A credential confirmation names the Server it was given for; moving
+	// the target to another Server needs it again.
+	var oldServer, credBy string
+	var credAt *time.Time
 	id := r.PathValue("id")
-	var err2 error
-	if id == "" {
-		id = platform.ID()
-		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$6)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username)
-	} else {
+	if id != "" {
 		if !uuidLike.MatchString(id) {
 			platform.Error(w, 404, "Drill target not found")
 			return
 		}
+		if err := m.DB.QueryRow(ctx, `SELECT server_id,credentials_by,credentials_at FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(&oldServer, &credBy, &credAt); err != nil {
+			platform.Error(w, 404, "Drill target not found")
+			return
+		}
+	}
+	now := m.now()
+	switch {
+	case !in.ReceivesCredentials:
+		credBy, credAt = "", nil
+	case oldServer != in.ServerID || credBy == "":
+		credBy, credAt = u.Username, &now
+	}
+	var err2 error
+	if id == "" {
+		id = platform.ID()
+		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,updated_by)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv)
+	} else {
 		var tag pgconn.CommandTag
-		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
-			t, id, in.Name, in.ServerID, in.Enabled, u.Username, in.Version)
+		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,approved_by=$6,approved_at=$7,credentials_by=$8,credentials_at=$9,policy_env=$10,
+ updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$11`,
+			t, id, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv, in.Version)
 		if err2 == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone else changed the drill target, or it is gone; reload and try again")
 			return
@@ -1075,7 +1224,8 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the drill target")
 		return
 	}
-	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil, map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled})
+	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil,
+		map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled, "receivesCredentials": credBy != "", "policyEnv": in.PolicyEnv})
 	m.publishDrills(ctx)
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
@@ -1170,6 +1320,26 @@ func (m *Module) saveDrillSchedule(w http.ResponseWriter, r *http.Request) {
 	} else if _, err := m.loadDrillTarget(ctx, m.DB, pc.t, in.TargetID); err != nil {
 		platform.Error(w, 400, "Choose a drill target")
 		return
+	}
+	// Changing a schedule needs sight of the plan it drills now, not only
+	// of the one it is changed to.
+	if id := r.PathValue("id"); id != "" {
+		var old string
+		if !uuidLike.MatchString(id) || m.DB.QueryRow(ctx, `SELECT plan_id::text FROM recovery_drill_schedules WHERE tenant_id=$1 AND id::text=$2`, pc.t, id).Scan(&old) != nil {
+			platform.Error(w, 404, "Drill schedule not found")
+			return
+		}
+		if op, err := loadPlan(ctx, m.DB, pc.t, old, false); err != nil || !pc.rs.visiblePlan(op) {
+			platform.Error(w, 404, "Drill schedule not found")
+			return
+		}
+	}
+	// A schedule that restores runs restores as its person later, so saving
+	// it is a recent sign-in's decision.
+	if in.Enabled {
+		if d, _, err := m.published(ctx, pc.t, p); err == nil && hasRestore(d) && m.StepUp != nil && !m.StepUp(w, r) {
+			return
+		}
 	}
 	next := m.now().Add(time.Duration(in.EveryDays) * 24 * time.Hour)
 	if in.NextAt != nil {

@@ -429,6 +429,8 @@ function TargetDialog({
     [name, setName] = useState(target?.name ?? ""),
     [server, setServer] = useState(target?.serverId ?? ""),
     [enabled, setEnabled] = useState(target?.enabled ?? true),
+    [credentials, setCredentials] = useState(!!target?.credentialsBy),
+    [policyEnv, setPolicyEnv] = useState(target?.policyEnv ?? false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -443,7 +445,14 @@ function TargetDialog({
         "/recovery/drill-targets" +
           (target ? "/" + encodeURIComponent(target.id) : ""),
         target ? "PUT" : "POST",
-        { name, serverId: server, enabled, version: target?.version ?? 0 },
+        {
+          name,
+          serverId: server,
+          enabled,
+          receivesCredentials: credentials,
+          policyEnv,
+          version: target?.version ?? 0,
+        },
       );
       onSaved();
     } catch (e) {
@@ -473,7 +482,7 @@ function TargetDialog({
         <Field
           label="Server"
           required
-          hint={`It must carry the tag ${drillTag}, run no service Recovery protects and have no recovery objectives.`}
+          hint={`It must carry the tag ${drillTag}, back up through no backup policy, run no service Recovery protects, have no recovery objectives and be named by no plan.`}
         >
           <select value={server} onChange={(e) => setServer(e.target.value)}>
             <option value="">Choose a Server</option>
@@ -492,8 +501,39 @@ function TargetDialog({
           />{" "}
           Use for Drills
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={credentials}
+            onChange={(e) => setCredentials(e.target.checked)}
+          />{" "}
+          May Receive Repository Credentials
+        </label>
         <p className="help-text">
-          Targets are never deleted: turn one off to stop using it.
+          Drill restores give this Server the credentials of the backup
+          repositories they read. Drills with restore steps are refused until
+          you confirm this.
+          {target?.credentialsBy &&
+            ` Confirmed by ${target.credentialsBy}${target.credentialsAt ? " on " + formatDateTime(target.credentialsAt) : ""}.`}
+        </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={policyEnv}
+            onChange={(e) => setPolicyEnv(e.target.checked)}
+          />{" "}
+          Run Policy Variables and Check Hooks
+        </label>
+        <p className="help-text">
+          Off: drill restores here run without the backup policies&apos;
+          variables and check hooks.
+        </p>
+        <p className="help-text">
+          Only administrators make a Server a drill target; saving records you
+          as its approver. Targets are never deleted: turn one off to stop using
+          it.
+          {target?.approvedBy &&
+            ` Approved by ${target.approvedBy}${target.approvedAt ? " on " + formatDateTime(target.approvedAt) : ""}.`}
         </p>
         <div className="form-actions">
           <button type="button" onClick={onClose}>

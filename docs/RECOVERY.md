@@ -307,6 +307,9 @@ Step Waits (with the step owner's user name as a field) and Recovery Run Finishe
 step or service, since whoever reads them may not see those. Notify steps send their own message as Recovery Plan
 Message, whatever the setting. Route them like any notification event.
 
+A run's record is append-only: each event has a number and a keyed hash of its contents, and the run page shows
+**Record Problem** when an event was changed, removed or numbered out of order in the database.
+
 ### YAML
 
 **Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
@@ -320,33 +323,54 @@ Start a drill with **Start Drill** on a published plan.
 
 ### Drill targets
 
-A drill target is a Server set apart for rehearsals. Add one with **Add Target** (`recovery.manage`): give it a name and
-choose the Server. Targets are never deleted; turn one off to stop using it. WeManageIt drills on a target only when it
-can show the target is set apart, and checks that when the drill starts, before every step and on every engine pass:
+A drill target is a Server set apart for rehearsals. Only an administrator adds or changes one, with **Add Target**:
+give it a name and choose the Server; the target records who approved it and when (the drill tag alone is not
+enough). Two choices go with it:
 
-- the target is turned on and its Server still exists;
+- **May Receive Repository Credentials**: drill restores hand the drill target's Server the credentials of the backup
+  repositories they read, as **Browse** on another Server does. A drill with restore steps is refused until an
+  administrator confirmed this for the target; moving the target to another Server asks again.
+- **Run Policy Variables and Check Hooks**: off by default, drill restores run without the backup policy's variables
+  and check hooks; turn it on only for a target where those may run.
+
+Targets are never deleted; turn one off to stop using it. Targets list the Server only for people who may see it.
+WeManageIt drills on a target only when it can show the target is set apart, and checks that when the drill starts,
+before every step and on every engine pass:
+
+- the target is turned on, an administrator approved it and its Server still exists;
 - the Server carries the drill tag of the settings;
+- the Server is not the source of any backup policy;
+- Recovery's facts are no older than two collection intervals;
 - the Server runs no service Recovery protects, and the Server itself has no RTO or RPO;
-- no step of the plan names that Server.
+- no recovery plan names that Server or a service on it.
 
 When any of these cannot be shown, the drill is refused, or stops if it is under way, and says why.
 
 ### What a drill does
 
 - **Restore** steps run as Backups restore tests on the drill target: the backup is restored into a temporary directory
-  there, verified and removed. Restores that would replace data in place are refused.
+  there, verified and removed. Restores that would replace data in place are refused. Starting a drill with restore
+  steps, or saving a schedule of one, needs a recent sign-in and the right to use each step's backup policy; the
+  **Start Drill** preview says that the target receives the repositories' credentials and whether the policies'
+  variables and check hooks run there. Before restoring, the agent checks the directory's file system has room for
+  what the path restores, with a margin.
 - **Check** steps check the drill target, and **Approval** steps ask as in a run.
 - **Notify** steps are not sent; the run record says so.
 - **Action**, **Procedure**, **Flow** and **Runbook** steps, and any step that changes or removes data, cannot be part of a
   drill: they act on what their own definitions name, which a drill cannot confine.
 
 A drill needs no run Approval, Change Calendar check or typed confirmation, since it changes nothing outside its target.
-It never holds back a live run and does not count towards **Most Active Runs**; one drill runs at a time per target.
+It never holds back a live run and does not count towards **Most Active Runs**; one drill runs at a time per Server,
+whichever target names it. Holders of `recovery.drill` complete the manual steps of their drills, and see drills but
+not live runs.
 
 ### Cleanup
 
 When a drill ends, however it ends (succeeded, failed, cancelled or stopped by **Longest Drill**), WeManageIt cleans up:
-it stops work still running on the target and removes what the restore tests left. Anything it cannot remove within an
+it stops the work of every attempt of each step (a retried step keeps the job of each earlier attempt) and checks again
+on the next pass that a stopped job ended, then removes what the restore tests left. Removal never follows links and
+stays on the file system of the test directory. The agent also removes restore test directories an earlier test left
+(only its own, only real directories it owns) when it starts and before each test. Anything it cannot remove within an
 hour is reported as a leftover on the drill and raises a `recovery_drill_failed` alert for the target.
 
 ### Measured RTO and RPO
@@ -356,9 +380,10 @@ For each service a drill restores or checks, WeManageIt measures:
 - **RTO**: from the start of the drill to the end of that service's last step;
 - **RPO**: from the time of the oldest backup restored for it to the start of the drill.
 
-Each result says how it was measured. A service counts only when all of its steps succeeded by their own work: a
-skipped step, a step someone marked as done, or a service with no restore or check that succeeded is shown as not
-counted, with the reason. Counted results are compared with the service's objectives. A drill that does not succeed
+Each result says how it was measured. A service counts only when all of its steps succeeded by their own work and a
+restore test of it passed: a skipped step, a step someone marked as done, or a service verified only by a check that the
+drill target's agent answers is shown as not counted, with the reason. A step that failed and then succeeded when
+retried counts; the run shows who retried it apart from who did it. Counted results are compared with the service's objectives. A drill that does not succeed
 raises `recovery_drill_failed` for its plan; the next one that succeeds resolves it.
 
 ### Scheduled drills
@@ -366,7 +391,14 @@ raises `recovery_drill_failed` for its plan; the next one that succeeds resolves
 **Add Schedule** (`recovery.drill`) runs a plan's drill on a target every 1 to 366 days. A schedule runs as the person who
 last saved it. Their account and `recovery.drill` right are checked again each time and at every step; if they lose
 one of them, or the plan or target can no longer be used, the schedule pauses with the reason and a drill under way stops.
-Saving the schedule again resumes it. A busy target delays the drill to the next time instead.
+Saving the schedule again resumes it. A busy target delays the drill to the next time instead. Changing a schedule
+needs sight of the plan it drills now as well as of the one it is changed to.
+
+### Drill notifications
+
+With **Send Drill Notifications** on, drills send their own events, never the live run ones: Recovery Drill Started,
+Recovery Drill Needs Someone, Recovery Drill Step Waits, Recovery Drill Finished, Recovery Drill Failed, Recovery Drill
+Leftovers and Recovery Drill Schedule Paused. Their titles and text say Drill. With the setting off, drills send none.
 
 ## Rights and visibility
 

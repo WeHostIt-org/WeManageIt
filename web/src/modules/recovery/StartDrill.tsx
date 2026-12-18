@@ -144,7 +144,7 @@ export default function StartDrill({
           <>
             {preview.activeDrill && (
               <p className="notice warning" role="status">
-                A drill already runs on this target.{" "}
+                A drill already runs on this Server.{" "}
                 <a href={runsLink(preview.activeDrill)}>Open the Drill</a>
               </p>
             )}
@@ -181,6 +181,21 @@ export default function StartDrill({
                     ))}
                 </ul>
               </section>
+            )}
+            {preview.notes.length > 0 && (
+              <section aria-label="What the drill target receives">
+                <ul className="plain-list">
+                  {preview.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {preview.needsSignIn && (
+              <p className="muted">
+                Starting a drill that restores needs a recent sign-in and the
+                right to use each backup policy.
+              </p>
             )}
             {preview.notSent.length > 0 && (
               <p className="muted">

@@ -12,6 +12,11 @@ export type DrillTarget = {
   enabled: boolean;
   isolated: boolean;
   problem: string;
+  approvedBy: string;
+  approvedAt: string | null;
+  credentialsBy: string;
+  credentialsAt: string | null;
+  policyEnv: boolean;
   createdBy: string;
   createdAt: string;
   updatedBy: string;
@@ -54,6 +59,8 @@ export type DrillPreview = {
   environments: string[];
   canDrill: boolean;
   activeDrill: string;
+  notes: string[];
+  needsSignIn: boolean;
 };
 
 export type DrillResult = {

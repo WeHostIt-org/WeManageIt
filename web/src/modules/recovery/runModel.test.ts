@@ -36,6 +36,7 @@ function step(
     message: "",
     link: "",
     doneBy: "",
+    retriedBy: "",
     startedAt: null,
     finishedAt: null,
     deadline: null,
