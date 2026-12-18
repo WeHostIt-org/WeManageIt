@@ -71,6 +71,21 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Recovery
+
+Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These
+commands only read: runs and drills are started, approved and decided in the app. `--json` prints what the API answers.
+
+```sh
+wmi recovery overview                               # readiness score and services by protection
+wmi recovery plans
+wmi recovery runs --kind drill --active             # also --plan ID
+wmi recovery run 3f6c…                              # one run's steps and what to do next
+wmi recovery drills --plan 3f6c…                    # measured RTO and RPO of drills
+wmi recovery report --quarter 2026-Q4               # summary, trend and gaps
+wmi recovery report --format pdf --out q4.pdf       # also csv or json
+```
+
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
 
 ```sh

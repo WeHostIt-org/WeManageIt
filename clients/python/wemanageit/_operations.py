@@ -17319,6 +17319,25 @@ class Operations:
         """
         return self.call("GET", "/api/recovery/drill-results", query, None)
 
+    def read_quarterly_recovery_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a quarterly recovery report.
+
+        One quarter (quarter=2026-Q4; this quarter by default, in UTC): the runs and drills that ended in it, each with whether its record is intact (event hashes and the audit trail's seal); each drilled service's median and worst measured recovery time and data loss against its RTO and RPO; gaps (changed run records, times over objectives, failed drills, services with objectives that no counted drill measured, uncounted results, drilled services without objectives); the trend over the quarter and the three before; and links to the plans' documentation and to Compliance controls the report was recorded for. format=json (default), csv or pdf; csv and pdf are downloads, audited as recovery.report.export and limited to 30 an hour per person (429 past that). Lists are newest first; past 500 runs or 20000 drill results the report is marked truncated. Holders of only recovery.drill get drills only (drillsOnly), never live runs. 400 for a quarter that has not started. Reused for 30 seconds per person and quarter. Only what the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/reports/quarter`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/reports/quarter", query, None)
+
+    def record_quarterly_report_as_compliance_evidence(self, body: Any) -> Any:
+        """Record a quarterly report as Compliance evidence.
+
+        Saves a summary of the quarter's report (counts only, no service or plan names, since every Compliance reader reads evidence), marked as Recovery's, with a link to the Recovery Reports page when Core's public address is https, as the evidence of one Compliance control for that quarter, replacing evidence already recorded for that control and quarter. Compliance's rules apply: the caller's own role must be operator or administrator. Platform tenant only; 404 for a control that does not exist; 400 for a quarter that has not started; 429 past 30 reports an hour; 409 in editions without Compliance. AI principals are refused. Audited as recovery.report.evidence and compliance.evidence.save.
+
+        ``POST /api/recovery/reports/quarter/evidence`` · requires administrator.
+        Body schema: ``RecoveryEvidenceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/recovery/reports/quarter/evidence", None, body)
+
     def pause_recovery_run(self, id: str, body: Any) -> Any:
         """Pause a recovery run.
 

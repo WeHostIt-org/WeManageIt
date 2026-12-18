@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 383 | 28 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
-| Backup & recovery | 121 | 9 |
+| Backup & recovery | 125 | 8 |
 | Security & access | 207 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 103 | 122 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1400** | **390** |
+| **Total** | **1404** | **389** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1421,6 +1421,13 @@ Lives in the plugins repository.
 - [x] WMI-2260 — Cutover contribution for plugins (API 12): a records handler, an apply handler that changes a record only while it holds its old value, and an optional maintenance page handler.
 - [x] WMI-2261 — Cutover runs that show every record's old and new value before starting, need the run's Approval and an administrator, check the change through configurable public DNS servers within a TTL-based time, and revert in one step to the saved values.
 
+**Recovery: RO6**
+
+- [x] WMI-1490 — Quarterly reports of drills, measured RTO and RPO, gaps and trend, with PDF export for auditors.
+- [x] WMI-2500 — `wmi recovery` CLI and MCP read tools for readiness, plans, runs, drill results and the quarterly report.
+- [x] WMI-2501 — A quarterly recovery report recorded as a Compliance control's evidence, and plan documentation linked to Docs workspace pages.
+- [x] WMI-2502 — Each run's record sealed in the audit trail when it ends and with each person's action.
+
 ### Security & access
 
 #### Authentication
@@ -2321,9 +2328,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO6**
 
-- [ ] WMI-1490 — Quarterly reports of drills, measured RTO and RPO, gaps and trend, with PDF export for auditors.
-- [ ] WMI-1491 — `wmi recovery` CLI, MCP read tools and the desktop app.
-- [ ] WMI-1492 — Links to Compliance evidence, the AI Knowledge store and Docs workspace pages.
+- [ ] WMI-1491 — Recovery readiness, runs and the quarterly report in the desktop app.
+- [ ] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store.
 
 ### Security & access
 

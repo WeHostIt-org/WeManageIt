@@ -13,6 +13,7 @@ import {
   Bot,
   MessageSquare,
   FlaskConical,
+  FileChartColumn,
   Building2,
   GitBranch,
   Workflow,
@@ -531,6 +532,9 @@ const RecoveryObjectives = lazy(
 const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
 const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
 const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
+const RecoveryReports = lazy(
+  () => import("./modules/recovery/RecoveryReports"),
+);
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -2317,6 +2321,7 @@ export default function App() {
           ["Recovery plans", ListOrdered],
           ["Recovery runs", PlayCircle],
           ["Recovery drills", FlaskConical],
+          ["Recovery reports", FileChartColumn],
         ] as typeof nav)
       : []),
     ...(admin
@@ -3515,6 +3520,9 @@ export default function App() {
                 )}
                 {page === "Recovery drills" && (admin || recoveryAccess) && (
                   <RecoveryDrills />
+                )}
+                {page === "Recovery reports" && (admin || recoveryAccess) && (
+                  <RecoveryReports />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

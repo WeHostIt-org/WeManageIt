@@ -667,6 +667,7 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.shown(r, pc, &p)
+	planForAI(r.Context(), &p)
 	platform.JSON(w, 200, p)
 }
 
@@ -1099,7 +1100,7 @@ func (m *Module) getVersion(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"definition": d, "refs": pc.rs.views(d)})
+	platform.JSON(w, 200, map[string]any{"definition": forAI(r.Context(), d), "refs": pc.rs.views(d)})
 }
 
 func (m *Module) diffPlan(w http.ResponseWriter, r *http.Request) {
@@ -1127,7 +1128,7 @@ func (m *Module) diffPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"changes": DiffValues(from, to)})
+	platform.JSON(w, 200, map[string]any{"changes": DiffValues(forAI(r.Context(), from), forAI(r.Context(), to))})
 }
 
 func (m *Module) exportPlan(w http.ResponseWriter, r *http.Request) {
@@ -1148,7 +1149,7 @@ func (m *Module) exportPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	raw, err := ExportYAML(p.Name, p.Description, d)
+	raw, err := ExportYAML(p.Name, p.Description, forAI(r.Context(), d))
 	if err != nil {
 		platform.Error(w, 500, "Could not export the plan")
 		return

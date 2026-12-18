@@ -406,3 +406,23 @@ func TestFailbackTakesSwitchedRecordsAndKeepsSecretsOut(t *testing.T) {
 		t.Fatalf("a secret-looking value was copied: %+v", s)
 	}
 }
+
+// An AI client reading a run learns where traffic stands, not the records
+// and values a cutover saved.
+func TestAIClientsSeeNoCutoverValues(t *testing.T) {
+	c := newCutoverFixture(t)
+	run, _ := c.switchedAndFailed()
+	req := httptest.NewRequest("GET", "/api/recovery/runs/"+run.ID, nil)
+	ctx := platform.WithUser(tenant.With(req.Context(), tenant.Platform), platform.User{ID: "admin", Username: "admin", Role: "admin"})
+	ctx = platform.WithAIPrincipal(ctx, platform.AIPrincipal{Kind: "key", ID: "k1", UserID: "admin", Tier: "read"})
+	w := httptest.NewRecorder()
+	c.mux.ServeHTTP(w, req.WithContext(ctx))
+	if w.Code != 200 || strings.Contains(w.Body.String(), "203.0.113.") {
+		t.Fatalf("an AI client read cutover values: %d", w.Code)
+	}
+	var got Run
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if st := cutStep(got, "dns").Cutover; st == nil || !st.Switched || len(st.Records) != 0 {
+		t.Fatalf("what an AI client sees: %+v", st)
+	}
+}

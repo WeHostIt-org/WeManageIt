@@ -537,45 +537,123 @@ func eventMAC(key []byte, seq int64, body string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// verifyEvents checks a run's record: every event numbered 1 to the run's
-// count, each with the hash Core gave it. It says what is wrong, or "".
-func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
-	var count int64
-	if err := m.DB.QueryRow(ctx, `SELECT event_seq FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count); err != nil {
-		return "The run's record could not be read"
-	}
-	rows, err := m.DB.Query(ctx, `SELECT seq,at,actor,actor_id,kind,step_id,message,mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY seq,id`, t, runID)
+// sealAction is the audit entry that copies a run's seal into the audit
+// trail, which is a chain of its own and may be forwarded out of Core.
+const sealAction = "recovery.run.seal"
+
+// sealMAC keys a run's seal: the run, the number of its events and the hash
+// of the last one, under the event key, so only Core makes a seal that
+// matches.
+func sealMAC(key []byte, t int64, runID string, n int64, last string) string {
+	h := hmac.New(sha256.New, key)
+	fmt.Fprintf(h, "wemanageit recovery run seal v1\n%d\n%s\n%d\n%s", t, runID, n, last)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// seal anchors the run's record, in the transaction that wrote its latest
+// event (docs/RECOVERY.md#the-run-view): the run keeps the sealed count and
+// its keyed seal, and the audit trail gets a copy. The copy on the run
+// survives audit retention; the one in the audit trail shows a seal that
+// was put back to an older one.
+func (m *Module) seal(ctx context.Context, tx pgx.Tx, t int64, runID string) error {
+	var n int64
+	var mac string
+	err := tx.QueryRow(ctx, `SELECT r.event_seq,COALESCE(e.mac,'') FROM recovery_runs r LEFT JOIN recovery_run_events e ON e.tenant_id=r.tenant_id AND e.run_id=r.id AND e.seq=r.event_seq
+ WHERE r.tenant_id=$1 AND r.id::text=$2 FOR UPDATE OF r`, t, runID).Scan(&n, &mac)
 	if err != nil {
-		return "The run's record could not be read"
+		return err
 	}
-	defer rows.Close()
+	s := sealMAC(m.eventKey(), t, runID, n, mac)
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET sealed_seq=$3,seal_mac=$4 WHERE tenant_id=$1 AND id::text=$2`, t, runID, n, s); err != nil {
+		return err
+	}
+	return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: systemActor, Action: sealAction, Resource: "recovery-run:" + runID, Outcome: "success",
+		Category: "execution", Details: map[string]any{"events": n, "last": mac, "seal": s}})
+}
+
+// verifyEvents checks a run's record: every event numbered 1 to the run's
+// count, each with the hash Core gave it, the run's keyed seal matching its
+// sealed event, and the newest seal in the audit trail no newer than the
+// run's. The three are read in one snapshot. It says what is wrong, or "".
+func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
+	const unread = "The run's record could not be read"
+	tx, err := m.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return unread
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var count, sealed int64
+	var sealMac string
+	if err := tx.QueryRow(ctx, `SELECT event_seq,sealed_seq,seal_mac FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count, &sealed, &sealMac); err != nil {
+		return unread
+	}
+	rows, err := tx.Query(ctx, `SELECT seq,at,actor,actor_id,kind,step_id,message,mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY seq,id`, t, runID)
+	if err != nil {
+		return unread
+	}
 	key := m.eventKey()
-	var want int64 = 1
+	macs := []string{""}
+	problem := ""
 	for rows.Next() {
 		var seq int64
 		var at time.Time
 		var actor, actorID, kind, step, message, mac string
 		if err := rows.Scan(&seq, &at, &actor, &actorID, &kind, &step, &message, &mac); err != nil {
-			return "The run's record could not be read"
+			rows.Close()
+			return unread
 		}
+		want := int64(len(macs))
 		switch {
+		case problem != "":
 		case seq < want:
-			return fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
+			problem = fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
 		case seq > want:
-			return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+			problem = fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
 		case !hmac.Equal([]byte(mac), []byte(eventMAC(key, seq, eventBody(t, runID, at, actor, actorID, kind, step, message)))):
-			return fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
+			problem = fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
 		}
-		want++
+		macs = append(macs, mac)
 	}
+	rows.Close()
 	if rows.Err() != nil {
-		return "The run's record could not be read"
+		return unread
 	}
-	if want-1 < count {
-		return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+	if problem != "" {
+		return problem
 	}
-	if want-1 != count {
-		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", want-1, count)
+	held := int64(len(macs) - 1)
+	if held < count {
+		return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", held+1)
+	}
+	if held != count {
+		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", held, count)
+	}
+	// The run's own seal.
+	if sealed > count {
+		return fmt.Sprintf("The run's record ends at event %d, but it was sealed at event %d: events were removed in the database", count, sealed)
+	}
+	if sealed > 0 && !hmac.Equal([]byte(sealMac), []byte(sealMAC(key, t, runID, sealed, macs[sealed]))) {
+		return "The run's seal does not match its record: the run or its seal was changed in the database"
+	}
+	// The audit trail's copy of the newest seal, while retention keeps it.
+	var raw []byte
+	if tx.QueryRow(ctx, `SELECT details FROM audit WHERE action=$1 AND resource=$2 ORDER BY id DESC LIMIT 1`, sealAction, "recovery-run:"+runID).Scan(&raw) != nil {
+		return ""
+	}
+	var a struct {
+		Events int64  `json:"events"`
+		Last   string `json:"last"`
+	}
+	if json.Unmarshal(raw, &a) != nil || a.Events == 0 {
+		return ""
+	}
+	switch {
+	case a.Events > count:
+		return fmt.Sprintf("The run's record ends at event %d, but the audit trail sealed it at event %d: events were removed in the database", count, a.Events)
+	case a.Events > sealed && sealed > 0:
+		return "The run's seal is older than the one in the audit trail: it was put back in the database"
+	case macs[a.Events] != a.Last:
+		return fmt.Sprintf("Event %d of the run's record is not the one the audit trail sealed: it was changed in the database", a.Events)
 	}
 	return ""
 }
@@ -921,6 +999,9 @@ func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []stri
 		return err
 	}
 	if err := m.event(ctx, tx, t, run.ID, systemActor, "", "run."+to, "", message); err != nil {
+		return err
+	}
+	if err := m.seal(ctx, tx, t, run.ID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

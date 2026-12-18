@@ -69,7 +69,18 @@ export type Definition = {
   environments: Environment[];
   stages: Stage[];
   parallelRuns?: boolean;
+  // docs are the plan's documentation: Docs pages (#docs/space/page) or
+  // https pages.
+  docs?: DocLink[];
 };
+export type DocLink = { title: string; link: string };
+
+// docLinkValid says a documentation link is a Docs page or an https page.
+export function docLinkValid(link: string) {
+  return /^(#docs\/[A-Za-z0-9._~-]{1,100}\/[^\s<>]{1,400}|https:\/\/[^\s<>]{1,490})$/.test(
+    link.trim(),
+  );
+}
 
 export type RefView = { name: string; missing?: boolean; usable: boolean };
 
