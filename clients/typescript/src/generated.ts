@@ -9751,13 +9751,13 @@ export interface Operations {
   listApprovals(query?: Query): Promise<Approval[]>;
   /**
    * Read an approval.
-   * With its links: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).
+   * With its links, for an open workflow or Flow approval only: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).
    * `GET /api/approvals/{id}` · requires any role.
    */
   readApproval(id: string, query?: Query): Promise<Approval>;
   /**
    * Approve.
-   * payload is checked against the approval's form and passed to the run. 403 when you may not respond (not a member, the run's starter when self-approval is off, or outside its groups); 409 when already answered or expired.
+   * payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.
    * `POST /api/approvals/{id}/approve` · requires any role.
    */
   approve(id: string, body: ApproveInput): Promise<Approval>;
