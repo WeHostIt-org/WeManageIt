@@ -315,6 +315,54 @@ try {
   ).toBeVisible();
   await expect(page.locator(".work-page svg").first()).toBeVisible();
   await shot("work-reports-1440");
+
+  // Filters: WQL with suggestions, a search, a saved filter.
+  await page.goto(base + "/#Work%20filters");
+  const wql = page.getByRole("combobox", { name: "Query (WQL)" });
+  await wql.click();
+  await wql.fill("proj");
+  await expect(page.getByRole("option", { name: /project/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(wql).toHaveValue("project ");
+  await wql.fill("statuss = Done");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.locator(".wql-problem")).toContainText("status");
+  await wql.fill("project = " + key + " ORDER BY created DESC");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByText(/^Issues 1 to \d+ of \d+\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Save Filter" }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^Name/)
+    .fill("All " + key);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save Filter" })
+    .click();
+  await expect(page.getByText("Saved All " + key + ".")).toBeVisible();
+  await page.getByRole("button", { name: "Subscribe" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Subscribe" })
+    .click();
+  await expect(page.getByText("Subscribed.")).toBeVisible();
+  await shot("work-filters-1440");
+
+  // Dashboards: a statistics gadget computed for the viewer.
+  await page.goto(base + "/#Work%20dashboards");
+  await page.getByRole("button", { name: "Create Dashboard" }).first().click();
+  const dash = page.getByRole("dialog");
+  await dash.getByLabel(/^Name/).fill("Team " + key);
+  await dash.getByLabel("New Gadget").selectOption("stats");
+  await dash.getByRole("button", { name: "Add Gadget" }).click();
+  await dash.getByLabel("Query (WQL)").fill("project = " + key);
+  await dash.getByLabel("New Gadget").selectOption("results");
+  await dash.getByRole("button", { name: "Add Gadget" }).click();
+  await dash.getByRole("button", { name: "Save Dashboard" }).click();
+  await expect(dash).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Statistics" })).toBeVisible();
+  await expect(page.locator(".work-gadgets svg").first()).toBeVisible();
+  await shot("work-dashboards-1440");
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -327,6 +375,11 @@ try {
       ["#Work%20boards?board=" + kanban.id, "board"],
       ["#Backlog?board=" + scrum.id, "backlog"],
       ["#Work%20reports?board=" + scrum.id, "reports"],
+      [
+        "#Work%20filters?wql=" + encodeURIComponent("project = " + key),
+        "filters",
+      ],
+      ["#Work%20dashboards", "dashboards"],
     ]) {
       await page.goto(base + "/" + hash);
       await page.waitForLoadState("networkidle");

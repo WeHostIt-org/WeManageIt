@@ -149,10 +149,9 @@ export default function WorkFilters() {
         description="Find issues with WQL, save and share filters, and subscribe to them."
       />
       <ErrorBox error={error} />
-      <p className="sr-only" role="status">
+      <p className="work-note" role="status">
         {notice}
       </p>
-      {notice && <p className="help-text">{notice}</p>}
       <div className="work-toolbar">
         <Field label="Saved Filter">
           <select
@@ -192,7 +191,7 @@ export default function WorkFilters() {
         </div>
       </div>
       {current && (
-        <p className="help-text">
+        <p className="work-note">
           {current.description || "A saved filter."} Shared with{" "}
           {shareSummary(current.shares).toLowerCase()}
           {current.mine ? "" : `, by ${current.ownerName}`}.
@@ -240,7 +239,7 @@ export default function WorkFilters() {
         !error && !problem && <LoadingPlaceholder label="Searching" />
       ) : (
         <>
-          <p className="help-text" role="status">
+          <p className="work-note" role="status">
             {page.total === 0
               ? "No issues match."
               : `Issues ${offset + 1} to ${offset + page.items.length} of ${page.total}.`}
@@ -443,7 +442,7 @@ function WQLEditor({
             >
               <code>{s.value}</code>
               {s.label !== s.value && (
-                <span className="help-text"> {s.label}</span>
+                <span className="work-note"> {s.label}</span>
               )}
             </li>
           ))}
@@ -597,7 +596,7 @@ function SaveFilter({
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
         </Field>
-        <p className="help-text">
+        <p className="work-note">
           Query: <code>{wql || "(every issue)"}</code>
         </p>
         <ShareEditor

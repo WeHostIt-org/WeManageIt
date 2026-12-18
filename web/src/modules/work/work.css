@@ -599,3 +599,7 @@
   height: 100%;
   background: var(--cyan);
 }
+.work-note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

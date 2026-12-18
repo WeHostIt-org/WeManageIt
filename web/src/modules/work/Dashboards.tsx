@@ -120,7 +120,7 @@ export default function WorkDashboards() {
           </div>
           {current && (
             <>
-              <p className="help-text">
+              <p className="work-note">
                 {current.description || "A dashboard."} Shared with{" "}
                 {shareSummary(current.shares).toLowerCase()}
                 {current.mine ? "" : `, by ${current.ownerName}`}.
@@ -190,7 +190,7 @@ function GadgetView({
       {!data ? (
         !error && <LoadingPlaceholder label={`Loading ${title}`} />
       ) : data.note ? (
-        <p className="help-text">{data.note}</p>
+        <p className="work-note">{data.note}</p>
       ) : (
         <GadgetBody gadget={gadget} data={data} title={title} />
       )}
@@ -211,7 +211,7 @@ function GadgetBody({
     case "stats":
     case "sla":
       return data.total === 0 ? (
-        <p className="help-text">No issues.</p>
+        <p className="work-note">No issues.</p>
       ) : gadget.chart === "pie" ? (
         <ShareOfTotal
           label={title}
@@ -285,10 +285,10 @@ function GadgetBody({
           <IssueTable
             rows={data.items}
             label={title}
-            empty={<p className="help-text">No issues.</p>}
+            empty={<p className="work-note">No issues.</p>}
           />
           {data.total > data.items.length && (
-            <p className="help-text">
+            <p className="work-note">
               {data.items.length} of {data.total} issues.
             </p>
           )}
@@ -310,7 +310,7 @@ function GadgetBody({
       ) : null;
     case "activity":
       return data.activity.length === 0 ? (
-        <p className="help-text">Nothing changed lately.</p>
+        <p className="work-note">Nothing changed lately.</p>
       ) : (
         <ul className="work-activity">
           {data.activity.map((a, i) => (
@@ -325,7 +325,7 @@ function GadgetBody({
       );
     case "health":
       return data.assets.length === 0 ? (
-        <p className="help-text">No open issues name assets you may read.</p>
+        <p className="work-note">No open issues name assets you may read.</p>
       ) : (
         <ul className="work-activity">
           {data.assets.map((a) => (
