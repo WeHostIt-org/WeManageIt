@@ -31,9 +31,10 @@ var kinds = map[string]string{
 	"import.apply":        Deploys,
 	"plugin.import.apply": Deploys,
 	// Updates
-	"updates.apply":  Updates,
-	"host.packages":  Updates,
-	"proxmox.update": Updates,
+	"updates.apply":        Updates,
+	"host.packages":        Updates,
+	"proxmox.update":       Updates,
+	"proxmox.node-upgrade": Updates, // a node's packages, as an execution
 	// Proxmox operations: start, stop, reboot, migrate, snapshot rollback
 	"proxmox.operation": Other,
 	// Proxmox provisioning: creating guests and templates, adopting guests.
@@ -55,6 +56,16 @@ var kinds = map[string]string{
 	"proxmox.network.":         Other,
 	"proxmox.firewall.":        Other,
 	"proxmox.firewall-change":  Other,
+	// Proxmox access (users, groups, tokens, ACLs and rotation), cluster
+	// options and backup jobs, as requested.
+	"proxmox.access.":    Other,
+	"proxmox.cluster.":   Other,
+	"proxmox.backupjob.": Other,
+	// Running a backup job, or capturing a node's own configuration, is a
+	// backup.
+	"proxmox.backupjob.run": None,
+	"proxmox.backup-job":    None,
+	"proxmox.host-backup":   None,
 	// Proxmox Backup Server changes, built in and under the retired
 	// plugin's kinds, are one class, so freezes and overrides written for
 	// either hold both.

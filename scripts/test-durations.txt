@@ -288,7 +288,7 @@ TestWorkspaceKeyRotation 0.00
 TestWorkspaceLifecycle 9.88
 TestWorkspaceRolesAndItemPermissions 10.96
 TestWorkspaceStorage 0.00
-# Estimates for tests added by AI2, AI3, DW3, RA2, RA3, IC1, RO3, AI4, RA4, IC2, AI5, RA5, IC3, IC4, IC5, PBS and PX2 to PX4, until a
+# Estimates for tests added by AI2, AI3, DW3, RA2, RA3, IC1, RO3, AI4, RA4, IC2, AI5, RA5, IC3, IC4, IC5, PBS, PX2 to PX6, WK8 and the approvals hardening, until a
 # pipeline measures them (twice their time without the race detector).
 TestAIAssistant 120
 TestAIAssistantAct 90
@@ -329,3 +329,8 @@ TestProxmoxGuestManagement 200
 TestProxmoxInfrastructure 200
 TestProxmoxProvisioning 200
 TestPerformanceSettings 30
+TestApprovalsNeedAPerson 60
+TestCustomerAccounts 150
+TestNetworkPathsRoutes 120
+TestProxmoxAdministration 200
+TestProxmoxMonitoringRoutes 120
