@@ -788,11 +788,17 @@ func (e *effective) soonest(at *time.Time) {
 	}
 }
 
-// accessChanged ends every kept copy of people's permissions, after a
-// change made outside a request (requests replace it themselves:
-// perfcache.Layer.Writes).
+// accessChanged ends every kept copy of people's permissions (and the
+// kept pages, which depend on them). Every function that commits a change
+// to access calls it after the commit, deferred, whoever its caller is: an
+// API request, a Flow node, the assistant, a single sign-on return, SCIM,
+// a leader loop. TestEveryAccessWriteEndsKeptCopies keeps it so.
 func (m *Module) accessChanged(ctx context.Context) {
-	m.Perf.Bump(ctx, perfcache.AccessArea)
+	if m.Perf != nil {
+		m.Perf.Bump(context.WithoutCancel(ctx), perfcache.AccessArea)
+		return
+	}
+	perfcache.AccessChanged(ctx)
 }
 
 // effectiveFor is a person's permissions: kept in Valkey while nothing

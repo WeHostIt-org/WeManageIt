@@ -18,6 +18,13 @@ import (
 // in a (fake) Valkey, and every request passing the layer's Writes, as in a
 // whole Core.
 func perfPermFixture(t *testing.T) (permFixture, *perfcache.Layer, *valkeytest.Server) {
+	p, l, srv, _ := perfPermFixtureRaw(t)
+	return p, l, srv
+}
+
+// perfPermFixtureRaw also gives the handler without Writes: what Flow
+// nodes, MCP and assistant tools, Docs and Work reach in process.
+func perfPermFixtureRaw(t *testing.T) (permFixture, *perfcache.Layer, *valkeytest.Server, http.Handler) {
 	t.Helper()
 	p := newPermFixture(t)
 	srv := valkeytest.Start(t, "secret")
@@ -29,8 +36,9 @@ func perfPermFixture(t *testing.T) (permFixture, *perfcache.Layer, *valkeytest.S
 	layer := &perfcache.Layer{Prefix: "wmi:auth:", Cache: client, Data: client, Seal: vault.SealFor, Open: vault.OpenFor,
 		KeyMAC: vault.Derive("perfcache.keys"), Settings: func() perfcache.Settings { return settings }}
 	p.m.Perf = layer
+	raw := p.handler
 	p.handler = layer.Writes(p.handler)
-	return p, layer, srv
+	return p, layer, srv, raw
 }
 
 func permissionHits(l *perfcache.Layer) int64 {
@@ -84,15 +92,16 @@ func TestKeptPermissionsNeverOutliveAChange(t *testing.T) {
 	// Role template: assigned and unassigned.
 	vID, _ := p.addUser(t, "val", "viewer")
 	role := decode[RoleTemplate](t, p.call(t, "POST", "/api/iam/roles", map[string]any{"name": "Backups", "rights": []string{"backup.operate"}}, p.admin, 200))
-	if p.m.Permits(ctx, vID, "right:backup.operate") {
+	page := perfcache.Page(ctx)
+	if p.m.Permits(page, vID, "right:backup.operate") {
 		t.Fatal("a right before it was assigned")
 	}
 	p.call(t, "POST", "/api/iam/roles/"+role.ID+"/assignments", map[string]string{"principal": "user:" + vID}, p.admin, 200)
-	if !p.m.Permits(ctx, vID, "right:backup.operate") || !p.m.Permits(ctx, vID, "right:backup.operate") {
+	if !p.m.Permits(page, vID, "right:backup.operate") || !p.m.Permits(page, vID, "right:backup.operate") {
 		t.Fatal("an assigned right was not held")
 	}
 	p.call(t, "DELETE", "/api/iam/roles/"+role.ID+"/assignments/user:"+vID, nil, p.admin, 200)
-	if p.m.Permits(ctx, vID, "right:backup.operate") {
+	if p.m.Permits(page, vID, "right:backup.operate") {
 		t.Fatal("an unassigned right was still held from the kept copy")
 	}
 
@@ -163,4 +172,42 @@ func TestMeasureKeptPermissions(t *testing.T) {
 	p.m.Perf = layer
 	kept := measure()
 	t.Logf("permission check: %v from PostgreSQL, %v kept (%d hits)", live, kept, permissionHits(layer))
+}
+
+// TestChangesMadeInProcessEndKeptCopies: a change that does not pass
+// Writes (a Flow node, an MCP or assistant tool, Docs, Work, a leader
+// loop) ends kept permissions where it is made.
+func TestChangesMadeInProcessEndKeptCopies(t *testing.T) {
+	p, layer, _, raw := perfPermFixtureRaw(t)
+	ctx := context.Background()
+	p.settings(t, func(s *AccessSettings) { s.Mode = "resources" })
+	opID, operator := p.addUser(t, "olga", "operator")
+	health := "/api/environments/" + p.servers["dev-1"] + "/health"
+	p.call(t, "GET", health, nil, operator, 403)
+	p.call(t, "GET", health, nil, operator, 403)
+	hits := permissionHits(layer)
+	if hits == 0 {
+		t.Fatal("not kept")
+	}
+	// Granted through the handler chain in process, which has no Writes.
+	wrapped := p.handler
+	p.handler = raw
+	p.grant(t, "user:"+opID, "server", p.servers["dev-1"], "read")
+	p.handler = wrapped
+	p.call(t, "GET", health, nil, operator, 200)
+	// Changing requests and background checks never read kept copies.
+	before := permissionHits(layer)
+	p.m.Permits(ctx, opID, "right:backup.operate")
+	p.m.Permits(perfcache.Fresh(perfcache.Page(ctx)), opID, "right:backup.operate")
+	if permissionHits(layer) != before {
+		t.Fatal("a background or fresh check read a kept copy")
+	}
+	// A leader loop's change (entitlements that expire) ends them too.
+	bumps := layer.Stats().Bumps
+	if _, err := p.m.expireEntitlements(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if layer.Stats().Bumps == bumps {
+		t.Fatal("expiring entitlements did not end kept permissions")
+	}
 }

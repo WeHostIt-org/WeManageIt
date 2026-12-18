@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // Instance administration: super administrators see every workspace's
@@ -175,6 +176,7 @@ func (m *Module) validMembers(ctx context.Context, q interface {
 // bulk changes many workspaces in one transaction, with one audit record
 // per workspace changed.
 func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if !m.requireSuper(w, r) {
 		return
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -155,6 +156,7 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request, tx pgx.Tx, c chan
 // memberChange runs apply in a transaction with the audit entries: in the
 // tenant's trail, and the platform's too when platform staff made it.
 func (m *Module) memberChange(w http.ResponseWriter, r *http.Request, c change) {
+	defer perfcache.AccessChanged(r.Context())
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Database unavailable")
@@ -204,6 +206,7 @@ func (m *Module) exists(w http.ResponseWriter, r *http.Request, id tenant.ID) bo
 // platformAddMember adds an existing account to a tenant by username.
 // People who are platform staff keep their platform access.
 func (m *Module) PlatformAddMember(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if !m.platformStaff(w, r, "tenants.manage") || !m.stepUp(w, r, false) {
 		return
 	}

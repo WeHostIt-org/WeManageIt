@@ -239,6 +239,10 @@ func (m *Module) Run(ctx context.Context) {
 	if m.Layer == nil {
 		return
 	}
+	// Changes made while this Core was not running were not announced by
+	// it: every generation is replaced before it serves anything kept (a
+	// failure keeps it pending and retried below, serving nothing kept).
+	m.Layer.BumpAll(ctx)
 	// Last-seen times and samples flush on their own tickers, so a slow
 	// sample insert never holds back last-seen times.
 	var wg sync.WaitGroup

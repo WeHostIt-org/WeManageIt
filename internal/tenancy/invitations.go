@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -336,6 +337,7 @@ func (m *Module) GetOffer(w http.ResponseWriter, r *http.Request) {
 // accept creates a new account that belongs to the invitation's tenant
 // only, and uses the invitation.
 func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if !m.limitPublic(w, r) {
 		return
 	}
@@ -413,6 +415,7 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 // joinInvitation adds the invitation's tenant to the signed-in person's own
 // account. Platform staff keep their platform access.
 func (m *Module) JoinInvitation(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	u := platform.CurrentUser(r)
 	if r.Header.Get("Authorization") != "" {

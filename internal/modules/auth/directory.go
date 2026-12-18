@@ -246,6 +246,7 @@ func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e 
 	return id, err
 }
 func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if m.limited(m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts; try later")
 		return

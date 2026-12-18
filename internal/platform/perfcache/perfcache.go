@@ -138,6 +138,11 @@ func (s Settings) Normalize() Settings {
 	if s.CacheMemoryPercent == 0 {
 		s.CacheMemoryPercent = d.CacheMemoryPercent
 	}
+	// Lifetimes are clamped when read, so a value stored before a bound
+	// existed (or written around the API) never keeps longer than allowed.
+	for k, v := range s.Lifetimes {
+		s.Lifetimes[k] = min(max(v, 0), lifetimeBound(k))
+	}
 	return s
 }
 
@@ -272,6 +277,10 @@ func (l *Layer) failed(ctx context.Context, err error) {
 	// Only what kind of failure, never an address or a reply's text.
 	l.lastError.Store(errorCategory(err))
 	l.down.Store(time.Now().Add(downFor).UnixNano())
+	// Changes made while Valkey does not answer are not announced: once
+	// it answers again, every generation is replaced before anything kept
+	// is served (RetryBumps; until then tokens() serves nothing).
+	l.bumps.add(bumpAreas(tenant.Platform, AllAreas()))
 }
 
 // errorCategory names a failure without its details.
@@ -411,6 +420,7 @@ const RefreshHeader = "X-WMI-Refresh"
 // for a refresh (RefreshHeader: 1, or Cache-Control: no-cache) as fresh.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		noteChanger(r.Context())
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			next.ServeHTTP(w, r)
 			return
