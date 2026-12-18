@@ -177,7 +177,7 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if keep {
-				out = append(out, map[string]any{"Id": c.ID, "Labels": labels})
+				out = append(out, map[string]any{"Id": c.ID, "Names": []string{"/" + c.Name}, "Labels": labels})
 			}
 		}
 		jsonOut(200, out)

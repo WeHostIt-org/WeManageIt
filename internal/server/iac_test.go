@@ -323,6 +323,8 @@ func TestInfrastructureCode(t *testing.T) {
 
 	// Reap: a run a restart interrupted ends failed and its container goes.
 	leftover := id(must(engine.Client().Call(f.ctx, "POST", "/containers/create?name=left", map[string]any{})))
+	// A tenant's container claiming to be a run's is never removed.
+	tenantOwned := id(must(engine.Client().Call(f.ctx, "POST", "/containers/create?name=shop-web", map[string]any{"Labels": map[string]string{"wemanageit.iac-run": "anything", "io.wemanageit.tenant": "7"}})))
 	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_runs SET state='running', cleaned=false, container=$2, finished_at=NULL WHERE id=$1`, r.ID, leftover); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +337,11 @@ func TestInfrastructureCode(t *testing.T) {
 		t.Fatalf("reaped run %+v", reaped)
 	}
 	for _, c := range engine.Containers() {
-		if !c.Removed {
+		if c.ID == tenantOwned {
+			if c.Removed {
+				t.Fatal("a tenant's container was removed as a run's")
+			}
+		} else if !c.Removed {
 			t.Fatalf("container %s was left behind", c.Name)
 		}
 	}
