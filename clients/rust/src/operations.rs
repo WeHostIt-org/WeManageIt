@@ -14455,6 +14455,64 @@ impl Client {
         self.call("POST", &crate::path("/api/docs/spaces/{space}/git/sync", &[("space", space)]), &[], None).await
     }
 
+    /// Read a space's public site.
+    ///
+    /// Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
+    ///
+    /// `GET /api/docs/spaces/{space}/site` · requires any role.
+    pub async fn read_space_s_public_site(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/site", &[("space", space)]), query, None).await
+    }
+
+    /// Set a space's public site.
+    ///
+    /// Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+    ///
+    /// `PUT /api/docs/spaces/{space}/site` · requires any role.
+    ///
+    /// Body schema: `DocsPublicSiteInput` in the OpenAPI contract.
+    pub async fn set_space_s_public_site<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}/site", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Verify a public site's host name.
+    ///
+    /// Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. 409 when the claim expired. A verified name is checked again daily and stops being served when its record is gone. Audited.
+    ///
+    /// `POST /api/docs/spaces/{space}/site/verify` · requires any role.
+    pub async fn verify_public_site_s_host_name(&self, space: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/spaces/{space}/site/verify", &[("space", space)]), &[], None).await
+    }
+
+    /// List a space's pages for its public site.
+    ///
+    /// Space administrators. Each page with the revision published (stable) and whether it changed since (draft), why it cannot be published, and the link audit: what the site leaves out or shows as plain text.
+    ///
+    /// `GET /api/docs/spaces/{space}/site/pages` · requires any role.
+    pub async fn list_space_s_pages_for_its_public_site(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/site/pages", &[("space", space)]), query, None).await
+    }
+
+    /// Publish a page on its space's public site.
+    ///
+    /// Space administrators. revision is the revision reviewed (409 when the page changed since). Refused for spaces that are not public, pages in the trash and pages with a deny on them or above them. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/publish` · requires any role.
+    ///
+    /// Body schema: `DocsPublishInput` in the OpenAPI contract.
+    pub async fn publish_page_on_its_space_s_public_site<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take a page off its space's public site.
+    ///
+    /// Space administrators. Takes effect at once. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/unpublish` · requires any role.
+    pub async fn take_page_off_its_space_s_public_site(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/unpublish", &[("id", id)]), &[], None).await
+    }
+
     /// Start a Runbook run.
     ///
     /// Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.

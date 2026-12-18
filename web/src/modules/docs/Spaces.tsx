@@ -14,6 +14,7 @@ import {
   Download,
   FileText,
   GitBranch,
+  Globe,
   GripVertical,
   History as HistoryIcon,
   Pencil,
@@ -53,6 +54,7 @@ import {
 } from "./Linking";
 import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
 import { ExportDialog, GitSyncDialog, ImportDialog } from "./Imports";
+import { PublicSiteDialog } from "./PublicSite";
 import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
@@ -307,6 +309,7 @@ type Dialog =
   | { kind: "runbook" }
   | { kind: "imports" }
   | { kind: "git" }
+  | { kind: "site" }
   | { kind: "export" };
 
 function SpaceView({
@@ -565,6 +568,14 @@ function SpaceView({
               },
             ]
           : []),
+        ...(page.access === "admin" && space.visibility === "public"
+          ? [
+              {
+                label: "Publish on Public Site",
+                onSelect: () => setDialog({ kind: "site" }),
+              },
+            ]
+          : []),
         {
           label: "Download Markdown",
           onSelect: () => download(`/api/docs/pages/${page.id}/export`),
@@ -687,6 +698,15 @@ function SpaceView({
                 >
                   <GitBranch size={16} aria-hidden="true" />
                 </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Public Site"
+                  title="Public Site"
+                  onClick={() => setDialog({ kind: "site" })}
+                >
+                  <Globe size={16} aria-hidden="true" />
+                </button>
               </>
             )}
           </div>
@@ -792,6 +812,9 @@ function SpaceView({
       )}
       {dialog?.kind === "export" && (
         <ExportDialog space={space} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "site" && (
+        <PublicSiteDialog space={space} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "git" && (
         <GitSyncDialog

@@ -41,7 +41,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -380,6 +380,48 @@ CREATE INDEX IF NOT EXISTS docs_import_items_path ON docs_import_items(tenant_id
 CREATE INDEX IF NOT EXISTS docs_git_sync_due ON docs_git_sync(next_at) WHERE enabled;
 INSERT INTO module_migrations VALUES('docs',7) ON CONFLICT DO NOTHING;`
 
+// schemaV8 is DW5: public sites. A site's address is unique across
+// tenants, as it is served without one; so is a host name once its DNS
+// record proved it (an unproved claim blocks nobody and expires).
+const schemaV8 = `
+CREATE TABLE IF NOT EXISTS docs_public_sites(
+ space_id uuid PRIMARY KEY REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ enabled boolean NOT NULL DEFAULT false,
+ slug text NOT NULL CHECK(slug ~ '^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$'),
+ title text NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
+ accent text NOT NULL DEFAULT 'teal',
+ footer text NOT NULL DEFAULT '' CHECK(length(footer)<=300),
+ noindex boolean NOT NULL DEFAULT false,
+ hostname text NOT NULL DEFAULT '' CHECK(length(hostname)<=253),
+ host_token text NOT NULL DEFAULT '',
+ host_state text NOT NULL DEFAULT 'none' CHECK(host_state IN ('none','pending','verified','failed','expired')),
+ host_error text NOT NULL DEFAULT '',
+ checked_at timestamptz,
+ host_claimed_at timestamptz,
+ gate text NOT NULL DEFAULT 'none' CHECK(gate IN ('none','password')),
+ password_hash text NOT NULL DEFAULT '',
+ gate_secret bytea NOT NULL,
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_public_pages(
+ page_id uuid PRIMARY KEY REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ revision integer NOT NULL,
+ slug text NOT NULL DEFAULT '',
+ title text NOT NULL,
+ body text NOT NULL,
+ published_by text NOT NULL DEFAULT '',
+ published_by_name text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV8 = `
+CREATE UNIQUE INDEX IF NOT EXISTS docs_public_sites_slug ON docs_public_sites(slug);
+CREATE UNIQUE INDEX IF NOT EXISTS docs_public_sites_host ON docs_public_sites(hostname) WHERE host_state='verified';
+CREATE INDEX IF NOT EXISTS docs_public_sites_claims ON docs_public_sites(hostname) WHERE hostname<>'';
+CREATE INDEX IF NOT EXISTS docs_public_pages_space ON docs_public_pages(tenant_id,space_id);
+INSERT INTO module_migrations VALUES('docs',8) ON CONFLICT DO NOTHING;`
+
 // dropLegacySearch removes the search trigger and its function, which
 // versions 3 and 4 created before Core set search vectors itself:
 // snapshots carry tables, not functions, and refuse a schema that holds
@@ -419,6 +461,11 @@ type Module struct {
 	GitFiles  func(ctx context.Context, repoID, dir string, maxFile int64, maxFiles int) (files map[string][]byte, skipped []string, err error)
 	GitCommit func(ctx context.Context, repoID string, owned []string, files map[string][]byte, message, author string) (commit string, changed bool, err error)
 	GitHead   func(ctx context.Context, repoID string) (string, error)
+	// CoreNames are Core's own host names: public sites never take them,
+	// and links to them are shown as plain text there.
+	CoreNames func() []string
+	// sites remembers the host names of public sites (publicserve.go).
+	sites siteCache
 	// GitBranch is the branch a repository uses; GitDeploys names what
 	// deploys from it (Stacks, sites and the like).
 	GitBranch  func(ctx context.Context, repoID string) string
@@ -426,6 +473,10 @@ type Module struct {
 	// UserCan says a person may call method and path now, for work done
 	// on their behalf (Git sync runs as its owner).
 	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
+	// HostTaken says a host name belongs to a tenant's domain, a status
+	// page, the File Share page or website previews: public sites neither
+	// claim nor answer on it, and links to it are shown as plain text.
+	HostTaken func(ctx context.Context, host string) bool
 }
 
 // New prepares the module's tables.
@@ -547,6 +598,22 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV8); err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"docs_public_sites", "docs_public_pages"} {
+			if err = tenancy.Own(ctx, tx, table); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV8); err != nil {
+			return nil, err
+		}
+	}
 	var legacy bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname='docs_pages_search')`).Scan(&legacy); err != nil {
 		return nil, err
@@ -576,6 +643,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/docs/spaces/{space}", m.deleteSpace)
 	mux.HandleFunc("POST /api/docs/spaces/{space}/restore", m.restoreSpace)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/tree", m.tree)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/site", m.getSite)
+	mux.HandleFunc("PUT /api/docs/spaces/{space}/site", m.putSite)
+	mux.HandleFunc("POST /api/docs/spaces/{space}/site/verify", m.verifySite)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/site/pages", m.sitePages)
+	mux.HandleFunc("POST /api/docs/pages/{id}/publish", m.publishPage)
+	mux.HandleFunc("POST /api/docs/pages/{id}/unpublish", m.unpublishPage)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/permissions", m.spacePermissions)
 	mux.HandleFunc("PUT /api/docs/spaces/{space}/permissions", m.putSpacePermissions)

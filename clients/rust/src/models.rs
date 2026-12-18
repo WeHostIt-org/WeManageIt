@@ -21137,6 +21137,112 @@ pub struct DocsProperties {
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `DocsPublicPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPublicPage {
+    #[serde(rename = "blocked")]
+    pub blocked: ::std::string::String,
+    #[serde(rename = "draft")]
+    pub draft: bool,
+    #[serde(rename = "issues", skip_serializing_if = "::std::option::Option::is_none")]
+    pub issues: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "publishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub published_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "publishedByName")]
+    pub published_by_name: ::std::string::String,
+    #[serde(rename = "publishedRevision")]
+    pub published_revision: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `DocsPublicSite` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPublicSite {
+    #[serde(rename = "accent")]
+    pub accent: ::std::string::String,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "configured")]
+    pub configured: bool,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "footer")]
+    pub footer: ::std::string::String,
+    #[serde(rename = "gate")]
+    pub gate: ::std::string::String,
+    #[serde(rename = "hostError")]
+    pub host_error: ::std::string::String,
+    #[serde(rename = "hostRecord")]
+    pub host_record: ::std::string::String,
+    #[serde(rename = "hostState")]
+    pub host_state: ::std::string::String,
+    #[serde(rename = "hostToken")]
+    pub host_token: ::std::string::String,
+    #[serde(rename = "hostname")]
+    pub hostname: ::std::string::String,
+    #[serde(rename = "noIndex")]
+    pub no_index: bool,
+    #[serde(rename = "passwordSet")]
+    pub password_set: bool,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "publishable")]
+    pub publishable: bool,
+    #[serde(rename = "published")]
+    pub published: i64,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `DocsPublicSiteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPublicSiteInput {
+    #[serde(rename = "accent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "footer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub footer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "gate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gate: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostname", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hostname: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "noIndex", skip_serializing_if = "::std::option::Option::is_none")]
+    pub no_index: ::std::option::Option<bool>,
+    #[serde(rename = "password", skip_serializing_if = "::std::option::Option::is_none")]
+    pub password: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `DocsPublishInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPublishInput {
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
 /// `DocsRecentSearch` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

@@ -1866,6 +1866,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	docsModule.Register(route("docs", private))
+	docsModule.RegisterPublic(route("docs", public))
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
 	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
@@ -2079,6 +2080,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.TLS = certificateModule.TLSConfig
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreNames = certificateModule.CoreNames
+	// Public Docs sites neither claim nor answer on a tenant's domain, a
+	// status page's, the File Share page's or a website preview's; those
+	// in turn never take a name a Docs site proved.
+	docsModule.HostTaken = func(ctx context.Context, host string) bool {
+		var taken bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT (to_regclass('tenant_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM tenant_domains WHERE domain=$1 AND status='verified'))
+ OR (to_regclass('uptime_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM uptime_domains WHERE hostname=$1))
+ OR (to_regclass('file_page_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>''))
+ OR (to_regclass('website_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM website_settings WHERE preview_domain<>'' AND ($1=preview_domain OR $1 LIKE '%.'||preview_domain)))`, host).Scan(&taken)
+		return err != nil || taken
+	}
+	if has("docs") {
+		uptimeModule.HostTaken = docsModule.HostVerified
+		fileshareModule.HostTaken = docsModule.HostVerified
+	}
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2832,11 +2849,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("websites") {
 		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
+	// Public Docs sites answer on their own host names (docs/DOCS-WORKSPACE.md).
+	if has("docs") {
+		outer = hostRouter(docsModule.SiteHosts, outer)
+	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.
 	var indexable func(*http.Request) bool
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
+	}
+	if has("docs") {
+		status := indexable
+		indexable = func(r *http.Request) bool {
+			return (status != nil && status(r)) || docsModule.SiteSurface(r)
+		}
 	}
 	// Tenancy (docs/TENANCY.md): every module's tables exist now, so
 	// tenant-owned ones get tenant_id and their row-level security policies
@@ -2912,6 +2939,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>'')`, host).Scan(&taken); err != nil || taken {
 				return true
 			}
+		}
+		if has("docs") && docsModule.HostVerified(ctx, host) {
+			return true
 		}
 		return false
 	}

@@ -1447,15 +1447,15 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 			t, mp.page, cleanTitle(it.title), body, tags, j.createdBy, j.createdByName); err != nil {
 			return "", "", err
 		}
-		if err := indexPage(ctx, tx, t, mp.page); err != nil {
-			return "", "", err
-		}
 		var slug string
 		if err := tx.QueryRow(ctx, `SELECT slug FROM docs_pages WHERE tenant_id=$1 AND id=$2`, t, mp.page).Scan(&slug); err != nil {
 			return "", "", err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,$7,$8,$9)`,
 			mp.page, t, cur+1, cleanTitle(it.title), slug, body, "Imported again from Wiki.js", j.createdBy, j.createdByName); err != nil {
+			return "", "", err
+		}
+		if err := indexPage(ctx, tx, t, mp.page); err != nil {
 			return "", "", err
 		}
 		if err := refreshLinks(ctx, tx, t, j.space, mp.page, body); err != nil {
@@ -1518,11 +1518,11 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 	if _, err := tx.Exec(ctx, `UPDATE docs_pages SET body=$3 WHERE tenant_id=$1 AND id=$2`, t, id, body); err != nil {
 		return "", "", err
 	}
-	if err := indexPage(ctx, tx, t, id); err != nil {
-		return "", "", err
-	}
 	if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7,$8)`,
 		id, t, title, slug, body, cutBytes(versionNote(it.meta), 300), j.createdBy, j.createdByName); err != nil {
+		return "", "", err
+	}
+	if err := indexPage(ctx, tx, t, id); err != nil {
 		return "", "", err
 	}
 	if err := refreshLinks(ctx, tx, t, j.space, id, body); err != nil {
@@ -1810,11 +1810,11 @@ func (r *importRun) looseAsset(ctx context.Context, it *runItem) (string, string
 		r.j.t, page, line, r.j.createdBy, r.j.createdByName).Scan(&rev, &title, &slug, &body); err != nil {
 		return "", "", err
 	}
-	if err := indexPage(ctx, r.tx, r.j.t, page); err != nil {
-		return "", "", err
-	}
 	if _, err := r.tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,'Imported from Wiki.js',$7,$8)`,
 		page, r.j.t, rev, title, slug, body, r.j.createdBy, r.j.createdByName); err != nil {
+		return "", "", err
+	}
+	if err := indexPage(ctx, r.tx, r.j.t, page); err != nil {
 		return "", "", err
 	}
 	if err := refreshLinks(ctx, r.tx, r.j.t, r.j.space, page, body); err != nil {
@@ -2003,11 +2003,11 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 			if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,tags=COALESCE($7::text[],tags),revision=revision+1,updated_by=$5,updated_by_name=$6,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, u.page, title, body, j.createdBy, j.createdByName, u.tags); err != nil {
 				return err
 			}
-			if err := indexPage(ctx, tx, j.t, u.page); err != nil {
-				return err
-			}
 			if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'restore',$4,$5,$6,'Import undone',$7,$8)`,
 				u.page, j.t, cur+1, title, slug, body, j.createdBy, j.createdByName); err != nil {
+				return err
+			}
+			if err := indexPage(ctx, tx, j.t, u.page); err != nil {
 				return err
 			}
 			if err := refreshLinks(ctx, tx, j.t, j.space, u.page, body); err != nil {

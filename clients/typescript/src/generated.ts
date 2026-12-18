@@ -480,6 +480,10 @@ export type DocsPageSave = { baseRevision: number; body: string; note?: string; 
 export type DocsPageService = { assetId: string; available: boolean; kind: string; name: string; };
 export type DocsPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
 export type DocsProperties = { ownerId?: string; reviewBy?: string; tags?: string[] | null; };
+export type DocsPublicPage = { blocked: string; draft: boolean; issues: string[] | null; pageId: string; path: string; publishedAt: string | null; publishedByName: string; publishedRevision: number; revision: number; title: string; };
+export type DocsPublicSite = { accent: string; checkedAt: string | null; configured: boolean; enabled: boolean; footer: string; gate: string; hostError: string; hostRecord: string; hostState: string; hostToken: string; hostname: string; noIndex: boolean; passwordSet: boolean; path: string; publishable: boolean; published: number; slug: string; title: string; url: string; version: number; };
+export type DocsPublicSiteInput = { accent?: string; enabled?: boolean; footer?: string; gate?: string; hostname?: string; noIndex?: boolean; password?: string; slug: string; title: string; version?: number; };
+export type DocsPublishInput = { revision: number; };
 export type DocsRecentSearch = { query: string; searchedAt: string; space: string; tags: string[] | null; };
 export type DocsResolved = { pageId: string; path: string; redirected: boolean; };
 export type DocsRestore = { baseRevision: number; };
@@ -10652,6 +10656,42 @@ export interface Operations {
    */
   syncSpaceWithGitNow(space: string): Promise<DocsGitReport>;
   /**
+   * Read a space's public site.
+   * Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
+   * `GET /api/docs/spaces/{space}/site` · requires any role.
+   */
+  readSpaceSPublicSite(space: string, query?: Query): Promise<DocsPublicSite>;
+  /**
+   * Set a space's public site.
+   * Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+   * `PUT /api/docs/spaces/{space}/site` · requires any role.
+   */
+  setSpaceSPublicSite(space: string, body: DocsPublicSiteInput): Promise<DocsPublicSite>;
+  /**
+   * Verify a public site's host name.
+   * Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. 409 when the claim expired. A verified name is checked again daily and stops being served when its record is gone. Audited.
+   * `POST /api/docs/spaces/{space}/site/verify` · requires any role.
+   */
+  verifyPublicSiteSHostName(space: string): Promise<DocsPublicSite>;
+  /**
+   * List a space's pages for its public site.
+   * Space administrators. Each page with the revision published (stable) and whether it changed since (draft), why it cannot be published, and the link audit: what the site leaves out or shows as plain text.
+   * `GET /api/docs/spaces/{space}/site/pages` · requires any role.
+   */
+  listSpaceSPagesForItsPublicSite(space: string, query?: Query): Promise<DocsPublicPage[]>;
+  /**
+   * Publish a page on its space's public site.
+   * Space administrators. revision is the revision reviewed (409 when the page changed since). Refused for spaces that are not public, pages in the trash and pages with a deny on them or above them. Audited.
+   * `POST /api/docs/pages/{id}/publish` · requires any role.
+   */
+  publishPageOnItsSpaceSPublicSite(id: string, body: DocsPublishInput): Promise<unknown>;
+  /**
+   * Take a page off its space's public site.
+   * Space administrators. Takes effect at once. Audited.
+   * `POST /api/docs/pages/{id}/unpublish` · requires any role.
+   */
+  takePageOffItsSpaceSPublicSite(id: string): Promise<unknown>;
+  /**
    * Start a Runbook run.
    * Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
    * `POST /api/runbooks/{id}/runs` · requires any role.
@@ -16328,6 +16368,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSourceSCapturedPayloads: ["GET","/api/notify/sources/{id}/samples",["id"],false],
   listSourceSRejectedRequests: ["GET","/api/notify/sources/{id}/rejects",["id"],false],
   listSourcesForNewShares: ["GET","/api/file-shares/sources",[],false],
+  listSpaceSPagesForItsPublicSite: ["GET","/api/docs/spaces/{space}/site/pages",["space"],false],
   listSpaceSTags: ["GET","/api/docs/spaces/{space}/tags",["space"],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
@@ -16527,6 +16568,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   provisionStorageThroughPlugin: ["POST","/api/plugins/{id}/provisioners/{prov}",["id","prov"],true],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
+  publishPageOnItsSpaceSPublicSite: ["POST","/api/docs/pages/{id}/publish",["id"],true],
   publishRecoveryPlan: ["POST","/api/recovery/plans/{id}/publish",["id"],true],
   publishReview: ["POST","/api/incidents/{id}/review/publish",["id"],false],
   publishRunbookSDraft: ["POST","/api/runbooks/{id}/publish",["id"],true],
@@ -16871,6 +16913,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
   readSpaceSGitSync: ["GET","/api/docs/spaces/{space}/git",["space"],false],
   readSpaceSPageTree: ["GET","/api/docs/spaces/{space}/tree",["space"],false],
+  readSpaceSPublicSite: ["GET","/api/docs/spaces/{space}/site",["space"],false],
   readSpaceSRights: ["GET","/api/docs/spaces/{space}/permissions",["space"],false],
   readStackSCosts: ["GET","/api/costs/stacks/{id}",["id"],false],
   readStackSLatestPullImagesResult: ["GET","/api/stacks/{id}/pull",["id"],false],
@@ -17307,6 +17350,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],
   setSpaceSGitSync: ["PUT","/api/docs/spaces/{space}/git",["space"],true],
+  setSpaceSPublicSite: ["PUT","/api/docs/spaces/{space}/site",["space"],true],
   setSpaceSRights: ["PUT","/api/docs/spaces/{space}/permissions",["space"],true],
   setTenantSBillingReferences: ["PUT","/api/tenants/{id}/billing",["id"],true],
   setTenantSPlanAndLimits: ["PUT","/api/tenants/{id}/quota",["id"],true],
@@ -17365,6 +17409,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
+  takePageOffItsSpaceSPublicSite: ["POST","/api/docs/pages/{id}/unpublish",["id"],false],
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
   testAIProviderSKey: ["POST","/api/ai/providers/{provider}/test",["provider"],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
@@ -17532,6 +17577,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   verifyExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods/{cid}/verify",["id","cid"],true],
   verifyFileShareHostname: ["POST","/api/file-page/domain/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
+  verifyPublicSiteSHostName: ["POST","/api/docs/spaces/{space}/site/verify",["space"],false],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],

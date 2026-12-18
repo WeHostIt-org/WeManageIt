@@ -417,6 +417,10 @@ func (m *Module) addDomain(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, host+" is one of WeManageIt's own names; give the status page a name of its own")
 		return
 	}
+	if m.HostTaken != nil && m.HostTaken(r.Context(), host) {
+		platform.Error(w, 409, host+" is used by a public Docs site; give the status page a name of its own")
+		return
+	}
 	if !in.SameSite && m.coreSite(host) {
 		platform.Error(w, 400, host+" is under WeManageIt's own domain, so the page would be same-site with WeManageIt; use a separate domain, or confirm a name under WeManageIt's domain")
 		return
