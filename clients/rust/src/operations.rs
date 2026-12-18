@@ -15569,6 +15569,360 @@ impl Client {
         self.call("POST", &crate::path("/api/work/projects/{project}/email", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read a project's service desk.
+    ///
+    /// Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.
+    ///
+    /// `GET /api/work/projects/{project}/desk` · requires any role.
+    pub async fn read_project_s_service_desk(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/desk", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's service desk.
+    ///
+    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. Audited as work.desk.update.
+    ///
+    /// `PUT /api/work/projects/{project}/desk` · requires any role.
+    ///
+    /// Body schema: `WorkDesk` in the OpenAPI contract.
+    pub async fn change_project_s_service_desk<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/desk", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who may use a desk.
+    ///
+    /// Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.
+    ///
+    /// `GET /api/work/projects/{project}/desk-access` · requires any role.
+    pub async fn list_who_may_use_desk(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/desk-access", &[("project", project)]), query, None).await
+    }
+
+    /// Set who may use a desk.
+    ///
+    /// Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.
+    ///
+    /// `PUT /api/work/projects/{project}/desk-access` · requires any role.
+    ///
+    /// Body schema: `WorkDeskAccessList` in the OpenAPI contract.
+    pub async fn set_who_may_use_desk<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/desk-access", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a desk's request types.
+    ///
+    /// Browse permission. Hidden ones too; the portal shows only the others.
+    ///
+    /// `GET /api/work/projects/{project}/request-types` · requires any role.
+    pub async fn list_desk_s_request_types(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/request-types", &[("project", project)]), query, None).await
+    }
+
+    /// Add a request type.
+    ///
+    /// Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/request-types` · requires any role.
+    ///
+    /// Body schema: `WorkRequestType` in the OpenAPI contract.
+    pub async fn add_request_type<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/request-types", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a request type.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/request-types/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkRequestType` in the OpenAPI contract.
+    pub async fn change_request_type<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/request-types/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a request type.
+    ///
+    /// Project administrators. 409 while requests use it: hide it instead. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/request-types/{id}` · requires any role.
+    pub async fn remove_request_type(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/request-types/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// List a desk's queues.
+    ///
+    /// Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.
+    ///
+    /// `GET /api/work/projects/{project}/queues` · requires any role.
+    pub async fn list_desk_s_queues(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/queues", &[("project", project)]), query, None).await
+    }
+
+    /// Add a queue.
+    ///
+    /// Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/queues` · requires any role.
+    ///
+    /// Body schema: `WorkQueue` in the OpenAPI contract.
+    pub async fn add_queue<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/queues", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a queue.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/queues/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkQueue` in the OpenAPI contract.
+    pub async fn change_queue<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/queues/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a queue.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/queues/{id}` · requires any role.
+    pub async fn remove_queue(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/queues/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// List a desk's SLAs.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/projects/{project}/slas` · requires any role.
+    pub async fn list_desk_s_s_l_as(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/slas", &[("project", project)]), query, None).await
+    }
+
+    /// Add an SLA.
+    ///
+    /// Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/slas` · requires any role.
+    ///
+    /// Body schema: `WorkSLA` in the OpenAPI contract.
+    pub async fn add_s_l_a<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/slas", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an SLA.
+    ///
+    /// Project administrators. Running timers keep the time they counted. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/slas/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSLA` in the OpenAPI contract.
+    pub async fn change_s_l_a<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/slas/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an SLA.
+    ///
+    /// Project administrators. Its timers go with it. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/slas/{id}` · requires any role.
+    pub async fn remove_s_l_a(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/slas/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// Read SLA states of issues.
+    ///
+    /// Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.
+    ///
+    /// `GET /api/work/projects/{project}/sla-status` · requires any role.
+    pub async fn read_s_l_a_states_of_issues(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/sla-status", &[("project", project)]), query, None).await
+    }
+
+    /// Report a desk's SLAs.
+    ///
+    /// Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.
+    ///
+    /// `GET /api/work/projects/{project}/sla-report` · requires any role.
+    pub async fn report_desk_s_s_l_as(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/sla-report", &[("project", project)]), query, None).await
+    }
+
+    /// Read knowledge base feedback.
+    ///
+    /// Browse permission. How many customers found each article helpful or not, at most 50.
+    ///
+    /// `GET /api/work/projects/{project}/kb-feedback` · requires any role.
+    pub async fn read_knowledge_base_feedback(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/kb-feedback", &[("project", project)]), query, None).await
+    }
+
+    /// Read an issue's SLAs.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/issues/{issue}/sla` · requires any role.
+    pub async fn read_issue_s_s_l_as(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/sla", &[("issue", issue)]), query, None).await
+    }
+
+    /// Read a request's customer.
+    ///
+    /// Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.
+    ///
+    /// `GET /api/work/issues/{issue}/customer` · requires any role.
+    pub async fn read_request_s_customer(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/customer", &[("issue", issue)]), query, None).await
+    }
+
+    /// Start an article from a request.
+    ///
+    /// Edit permission, a resolved request and a desk with a knowledge base. Creates a Docs page in the knowledge base space through Docs, as the caller (Docs decides whether they may), from the summary, the description and the public comments, never internal ones.
+    ///
+    /// `POST /api/work/issues/{issue}/article` · requires any role.
+    pub async fn start_article_from_request(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/article", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Show a file on the portal.
+    ///
+    /// Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+    ///
+    /// `PUT /api/work/attachments/{id}/portal` · requires any role.
+    ///
+    /// Body schema: `WorkPortalFileInput` in the OpenAPI contract.
+    pub async fn show_file_on_portal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/attachments/{id}/portal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List SLA calendars.
+    ///
+    /// Staff (not customers). Working hours per weekday in a time zone, and holidays.
+    ///
+    /// `GET /api/work/sla-calendars` · requires any role.
+    pub async fn list_s_l_a_calendars(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/sla-calendars", query, None).await
+    }
+
+    /// Add an SLA calendar.
+    ///
+    /// Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.
+    ///
+    /// `POST /api/work/sla-calendars` · requires any role.
+    ///
+    /// Body schema: `WorkSLACalendar` in the OpenAPI contract.
+    pub async fn add_s_l_a_calendar<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/sla-calendars", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an SLA calendar.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `PUT /api/work/sla-calendars/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSLACalendar` in the OpenAPI contract.
+    pub async fn change_s_l_a_calendar<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sla-calendars/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List canned responses.
+    ///
+    /// Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.
+    ///
+    /// `GET /api/work/canned` · requires any role.
+    pub async fn list_canned_responses(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/canned", query, None).await
+    }
+
+    /// Add a canned response.
+    ///
+    /// Staff. Shared ones belong to a desk the caller administers. At most 200 each.
+    ///
+    /// `POST /api/work/canned` · requires any role.
+    ///
+    /// Body schema: `WorkCanned` in the OpenAPI contract.
+    pub async fn add_canned_response<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/canned", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a canned response.
+    ///
+    /// The owner only.
+    ///
+    /// `PUT /api/work/canned/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkCanned` in the OpenAPI contract.
+    pub async fn change_canned_response<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/canned/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a canned response.
+    ///
+    /// The owner only.
+    ///
+    /// `DELETE /api/work/canned/{id}` · requires any role.
+    pub async fn remove_canned_response(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/canned/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List customers' organisations.
+    ///
+    /// Instance administrators and administrators of a desk.
+    ///
+    /// `GET /api/work/orgs` · requires any role.
+    pub async fn list_customers_organisations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/orgs", query, None).await
+    }
+
+    /// Add an organisation.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `POST /api/work/orgs` · requires any role.
+    ///
+    /// Body schema: `WorkOrg` in the OpenAPI contract.
+    pub async fn add_organisation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/orgs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a person to an organisation.
+    ///
+    /// Instance administrators. Members see the requests shared with the organisation. Audited.
+    ///
+    /// `PUT /api/work/orgs/{id}/members/{user}` · requires any role.
+    pub async fn add_person_to_organisation(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/orgs/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// Remove a person from an organisation.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `DELETE /api/work/orgs/{id}/members/{user}` · requires any role.
+    pub async fn remove_person_from_organisation(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/orgs/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// List customer accounts.
+    ///
+    /// Instance administrators and administrators of a desk; addresses are masked except for instance administrators. q narrows by name. At most 200.
+    ///
+    /// `GET /api/work/customers` · requires any role.
+    pub async fn list_customer_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/customers", query, None).await
+    }
+
+    /// Create a customer account.
+    ///
+    /// Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.
+    ///
+    /// `POST /api/work/customers` · requires any role.
+    ///
+    /// Body schema: `WorkCustomerInput` in the OpenAPI contract.
+    pub async fn create_customer_account<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/customers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a version's release notes.
     ///
     /// Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.

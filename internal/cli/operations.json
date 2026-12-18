@@ -21253,6 +21253,502 @@
     "Status": 200
   },
   {
+    "Name": "readProjectSServiceDesk",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/desk",
+    "Title": "Read a project's service desk",
+    "Note": "Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDesk",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSServiceDesk",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/desk",
+    "Title": "Change a project's service desk",
+    "Note": "Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. Audited as work.desk.update.",
+    "Access": "user",
+    "Input": "WorkDesk",
+    "Output": "WorkDesk",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoMayUseDesk",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/desk-access",
+    "Title": "List who may use a desk",
+    "Note": "Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDeskAccess[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseDesk",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/desk-access",
+    "Title": "Set who may use a desk",
+    "Note": "Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.",
+    "Access": "user",
+    "Input": "WorkDeskAccessList",
+    "Output": "WorkDeskAccess[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeskSRequestTypes",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/request-types",
+    "Title": "List a desk's request types",
+    "Note": "Browse permission. Hidden ones too; the portal shows only the others.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkRequestType[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRequestType",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/request-types",
+    "Title": "Add a request type",
+    "Note": "Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.",
+    "Access": "user",
+    "Input": "WorkRequestType",
+    "Output": "WorkRequestType",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeRequestType",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/request-types/{id}",
+    "Title": "Change a request type",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkRequestType",
+    "Output": "WorkRequestType",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRequestType",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/request-types/{id}",
+    "Title": "Remove a request type",
+    "Note": "Project administrators. 409 while requests use it: hide it instead. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listDeskSQueues",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/queues",
+    "Title": "List a desk's queues",
+    "Note": "Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkQueue[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addQueue",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/queues",
+    "Title": "Add a queue",
+    "Note": "Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.",
+    "Access": "user",
+    "Input": "WorkQueue",
+    "Output": "WorkQueue",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeQueue",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/queues/{id}",
+    "Title": "Change a queue",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkQueue",
+    "Output": "WorkQueue",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeQueue",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/queues/{id}",
+    "Title": "Remove a queue",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listDeskSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/slas",
+    "Title": "List a desk's SLAs",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLA[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addSLA",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/slas",
+    "Title": "Add an SLA",
+    "Note": "Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.",
+    "Access": "user",
+    "Input": "WorkSLA",
+    "Output": "WorkSLA",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeSLA",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/slas/{id}",
+    "Title": "Change an SLA",
+    "Note": "Project administrators. Running timers keep the time they counted. Audited.",
+    "Access": "user",
+    "Input": "WorkSLA",
+    "Output": "WorkSLA",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSLA",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/slas/{id}",
+    "Title": "Remove an SLA",
+    "Note": "Project administrators. Its timers go with it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readSLAStatesOfIssues",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/sla-status",
+    "Title": "Read SLA states of issues",
+    "Note": "Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAStates",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportDeskSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/sla-report",
+    "Title": "Report a desk's SLAs",
+    "Note": "Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAReport",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKnowledgeBaseFeedback",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/kb-feedback",
+    "Title": "Read knowledge base feedback",
+    "Note": "Browse permission. How many customers found each article helpful or not, at most 50.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkKBFeedback[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIssueSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/sla",
+    "Title": "Read an issue's SLAs",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAState[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRequestSCustomer",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/customer",
+    "Title": "Read a request's customer",
+    "Note": "Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerContext",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startArticleFromRequest",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/article",
+    "Title": "Start an article from a request",
+    "Note": "Edit permission, a resolved request and a desk with a knowledge base. Creates a Docs page in the knowledge base space through Docs, as the caller (Docs decides whether they may), from the summary, the description and the public comments, never internal ones.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPage",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "showFileOnPortal",
+    "Method": "PUT",
+    "Path": "/api/work/attachments/{id}/portal",
+    "Title": "Show a file on the portal",
+    "Note": "Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.",
+    "Access": "user",
+    "Input": "WorkPortalFileInput",
+    "Output": "WorkAttachment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSLACalendars",
+    "Method": "GET",
+    "Path": "/api/work/sla-calendars",
+    "Title": "List SLA calendars",
+    "Note": "Staff (not customers). Working hours per weekday in a time zone, and holidays.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLACalendar[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSLACalendar",
+    "Method": "POST",
+    "Path": "/api/work/sla-calendars",
+    "Title": "Add an SLA calendar",
+    "Note": "Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.",
+    "Access": "user",
+    "Input": "WorkSLACalendar",
+    "Output": "WorkSLACalendar",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSLACalendar",
+    "Method": "PUT",
+    "Path": "/api/work/sla-calendars/{id}",
+    "Title": "Change an SLA calendar",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkSLACalendar",
+    "Output": "WorkSLACalendar",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCannedResponses",
+    "Method": "GET",
+    "Path": "/api/work/canned",
+    "Title": "List canned responses",
+    "Note": "Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCanned[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCannedResponse",
+    "Method": "POST",
+    "Path": "/api/work/canned",
+    "Title": "Add a canned response",
+    "Note": "Staff. Shared ones belong to a desk the caller administers. At most 200 each.",
+    "Access": "user",
+    "Input": "WorkCanned",
+    "Output": "WorkCanned",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCannedResponse",
+    "Method": "PUT",
+    "Path": "/api/work/canned/{id}",
+    "Title": "Change a canned response",
+    "Note": "The owner only.",
+    "Access": "user",
+    "Input": "WorkCanned",
+    "Output": "WorkCanned",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCannedResponse",
+    "Method": "DELETE",
+    "Path": "/api/work/canned/{id}",
+    "Title": "Remove a canned response",
+    "Note": "The owner only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listCustomersOrganisations",
+    "Method": "GET",
+    "Path": "/api/work/orgs",
+    "Title": "List customers' organisations",
+    "Note": "Instance administrators and administrators of a desk.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkOrg[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addOrganisation",
+    "Method": "POST",
+    "Path": "/api/work/orgs",
+    "Title": "Add an organisation",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkOrg",
+    "Output": "WorkOrg",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "addPersonToOrganisation",
+    "Method": "PUT",
+    "Path": "/api/work/orgs/{id}/members/{user}",
+    "Title": "Add a person to an organisation",
+    "Note": "Instance administrators. Members see the requests shared with the organisation. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "removePersonFromOrganisation",
+    "Method": "DELETE",
+    "Path": "/api/work/orgs/{id}/members/{user}",
+    "Title": "Remove a person from an organisation",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listCustomerAccounts",
+    "Method": "GET",
+    "Path": "/api/work/customers",
+    "Title": "List customer accounts",
+    "Note": "Instance administrators and administrators of a desk; addresses are masked except for instance administrators. q narrows by name. At most 200.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCustomerAccount",
+    "Method": "POST",
+    "Path": "/api/work/customers",
+    "Title": "Create a customer account",
+    "Note": "Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.",
+    "Access": "user",
+    "Input": "WorkCustomerInput",
+    "Output": "WorkCustomerCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
     "Name": "readVersionSReleaseNotes",
     "Method": "GET",
     "Path": "/api/work/versions/{id}/notes",
