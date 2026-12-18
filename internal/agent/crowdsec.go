@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/crowdsecconf"
 )
 
 // Limits on what a CrowdSec status reports.
@@ -611,6 +612,9 @@ func machineCredentials(out string) (string, bool) {
 var bouncerKey = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{16,256}$`)
 
 func runCrowdSecAction(ctx context.Context, run f2bRun, in agentprotocol.CrowdSecAction) agentprotocol.CrowdSecActionResult {
+	if in.Op == agentprotocol.CrowdSecHubUpgrade && len(in.Except) > 0 {
+		return upgradeExcept(ctx, run, in.Except)
+	}
 	steps, err := crowdsecArgs(in)
 	if err != nil {
 		return agentprotocol.CrowdSecActionResult{Message: err.Error()}
@@ -648,4 +652,95 @@ func runCrowdSecAction(ctx context.Context, run f2bRun, in agentprotocol.CrowdSe
 	}
 	res.OK = true
 	return res
+}
+
+// upgradeExcept upgrades every outdated hub item one by one, except the
+// held ones and the collections that include a held item (directly or
+// through nested collections): one held item blocks only itself and what
+// would upgrade it. Names come from cscli's own list and are checked.
+func upgradeExcept(ctx context.Context, run f2bRun, except []string) agentprotocol.CrowdSecActionResult {
+	if len(except) > 500 {
+		return agentprotocol.CrowdSecActionResult{Message: "Too many held items"}
+	}
+	held := map[string]bool{}
+	for _, k := range except {
+		kind, name, ok := strings.Cut(k, ":")
+		if !ok || !crowdsecconf.ValidKind(kind) || !crowdsecconf.ValidItem(name) {
+			return agentprotocol.CrowdSecActionResult{Message: "Invalid held item"}
+		}
+		held[k] = true
+	}
+	if out, code, err := run(ctx, "hub", "update"); err != nil || code != 0 {
+		return agentprotocol.CrowdSecActionResult{Message: "cscli hub update refused: " + firstLine(out) + errText(err)}
+	}
+	out, code, err := run(ctx, "hub", "list", "-a", "-o", "json")
+	if err != nil || code != 0 {
+		return agentprotocol.CrowdSecActionResult{Message: "cscli hub list refused: " + firstLine(out) + errText(err)}
+	}
+	catalog, _, err := parseCatalog([]byte(out))
+	if err != nil {
+		return agentprotocol.CrowdSecActionResult{Message: "cscli hub list answered in a form the agent does not read"}
+	}
+	deps := map[string][]string{}
+	inspects := 0
+	depsOf := func(key string) []string {
+		if d, ok := deps[key]; ok {
+			return d
+		}
+		kind, name, _ := strings.Cut(key, ":")
+		d := []string{}
+		if kind == "collections" && inspects < csInspectMax*3 {
+			inspects++
+			if raw, code, err := run(ctx, kind, "inspect", name, "-o", "json"); err == nil && code == 0 {
+				var m map[string]any
+				if json.Unmarshal([]byte(raw), &m) == nil {
+					for _, k := range crowdsecconf.Kinds {
+						list, _ := m[k].([]any)
+						for _, v := range list {
+							if n, _ := v.(string); crowdsecconf.ValidItem(n) && len(d) < 200 {
+								d = append(d, k+":"+n)
+							}
+						}
+					}
+				}
+			}
+		}
+		deps[key] = d
+		return d
+	}
+	var blocked func(key string, depth int) bool
+	blocked = func(key string, depth int) bool {
+		if held[key] {
+			return true
+		}
+		if depth > 8 {
+			return false
+		}
+		for _, d := range depsOf(key) {
+			if blocked(d, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	var done, skipped []string
+	for _, x := range catalog {
+		key := x.Kind + ":" + x.Name
+		if !x.Installed || x.UpToDate || x.Local || !crowdsecconf.ValidItem(x.Name) {
+			continue
+		}
+		if blocked(key, 0) {
+			skipped = append(skipped, x.Name)
+			continue
+		}
+		if out, code, err := run(ctx, x.Kind, "upgrade", x.Name); err != nil || code != 0 {
+			return agentprotocol.CrowdSecActionResult{Message: fmt.Sprintf("cscli %s upgrade %s refused after %d upgrades: %s%s", x.Kind, x.Name, len(done), firstLine(out), errText(err))}
+		}
+		done = append(done, x.Name)
+	}
+	msg := fmt.Sprintf("Upgraded %d hub items", len(done))
+	if len(skipped) > 0 {
+		msg += fmt.Sprintf("; left %d held or including a held item: %s", len(skipped), strings.Join(skipped, ", "))
+	}
+	return agentprotocol.CrowdSecActionResult{OK: true, Output: csText(msg, 2000)}
 }

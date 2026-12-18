@@ -80,15 +80,18 @@ On a Server's CrowdSec tab, administrators can ask for:
 
 - **Allow Address** and **Stop Allowing**: add or remove an address or range on an allowlist, with a comment and an
   optional expiry;
-- **Update Hub**: update the hub index and upgrade installed items. The [Change Calendar](CHANGES.md) is asked first;
+- **Update Hub**: update the hub index and upgrade installed items, one by one. The [Change Calendar](CHANGE-CALENDAR.md) is
+  asked first, as an **Updates** change;
 - **Remove** a bouncer or a machine.
 
 Each is confirmed by typing what it changes and waits for an approval unless the settings turn reviews off.
 
 **Allow Address** needs a comment, kept with the entry. A range of a /16 or wider (a /32 or wider for IPv6) is broad:
-CrowdSec never acts on any address in it, so you tick **Allow the Broad Range** as well.
+CrowdSec never acts on any address in it, so you tick **Allow the Broad Range** as well. An IPv4 range written in IPv6
+form (`::ffff:10.0.0.0/104`) counts as the IPv4 range; give IPv4 ranges in IPv4 form.
 
-While hub items are held (see below), **Update Hub** is refused: upgrade the other items through a plan instead.
+While hub items are held (see below), **Update Hub** leaves out each held item and every collection that includes one,
+and upgrades the rest; the request says what it left out.
 
 **Add Bouncer** registers a bouncer with the Server's Local API after you confirm who you are, and shows its API key
 once. WeManageIt keeps no copy.
@@ -97,8 +100,9 @@ once. WeManageIt keeps no copy.
 
 Administrators find **Hub and Configuration** on every Server's CrowdSec tab where CrowdSec runs; there is no switch
 per Server. Every change there is a **plan**: WeManageIt works out what would change, you review it, and you apply it
-after confirming who you are with a recent sign-in in the browser. API keys and AI assistants cannot apply plans,
-register machines or hold items.
+after confirming who you are with a recent sign-in in the browser. Only administrators in their own right, in a browser
+session, read the configuration, apply plans, register machines or hold items: API keys, AI assistants and roles raised
+through delegation cannot.
 
 ### Hub
 
@@ -109,11 +113,14 @@ plan shows:
 
 - each item and what `cscli` installs or removes with it (a collection's parsers and scenarios);
 - the effect on detection, such as scenarios that stop or start detecting;
-- items changed locally that the plan overwrites: apply only after ticking **Overwrite Local Changes**;
+- items changed locally that the plan overwrites, including a collection's parsers and scenarios: apply only after
+  ticking **Overwrite Local Changes**. Only the items named there are forced; nothing else is;
 - warnings, such as removing the last parser of a log type.
 
-**Hold** keeps an item out of upgrades made from WeManageIt and out of the hub update alert; **Let Go** ends the hold.
-Holds do not stop CrowdSec's own automatic upgrades if you run them.
+**Hold** keeps an item out of upgrades made from WeManageIt and out of the hub update alert for 30 days by default
+(**Hold Hub Items For** in the settings); **Renew Hold** starts the time again and **Let Go** ends the hold. A plan that
+would upgrade a held item through a collection is refused. While a held item has an update, an information alert says
+so, so a hold is not forgotten. Holds do not stop CrowdSec's own automatic upgrades if you run them.
 
 ### Configuration
 
@@ -125,8 +132,10 @@ The **Configuration** view reads CrowdSec live and keeps nothing:
 - **Connectivity**: whether CrowdSec runs and reaches its Local API and the online API, and the AppSec listener.
 - **Remediation**: each bouncer's type, whether it can show a captcha, and when it last pulled decisions.
 - **Configuration Files**: `config.yaml` is not shown; `profiles.yaml`, acquisition, notification, whitelist,
-  simulation and context files are shown read-only with every secret masked (passwords, keys, tokens, headers and the
-  path and query of addresses). Credential files are never read out.
+  simulation and context files are shown read-only with every secret masked: comments are left out, anchors and
+  aliases resolved first, and any value that is an address with a user, path or query, a database connection string or
+  a header with a token is masked whatever its key. Notification files show their keys only. Credential files are never
+  read out, and their fingerprints stay in WeManageIt.
 
 **Add Log Source** writes an acquisition file WeManageIt owns, `acquis.d/wmi-<name>.yaml`, from a template: log files
 below `/var/log`, a systemd journal unit, or container logs, with the log type parsers pick them by. **Remove Log
@@ -137,34 +146,60 @@ Source** removes one. Other acquisition files are never touched. Each is a plan 
 A plan is bound to what you reviewed: its own hash and a hash of CrowdSec's state (hub items and managed files) when it
 was made. When applying:
 
-1. the plan must be the one you reviewed, not applied before and less than 30 minutes old;
+1. the plan must be the one you reviewed (its hash is worked out again from what is stored), not applied before and
+   not expired (4 hours by default, **Plans Can Be Applied For** in the settings);
 2. you type the Server's name and confirm who you are;
-3. the [Change Calendar](CHANGES.md) is asked: hub plans are **Updates** (`crowdsec.hub.change`), log sources **Other**
-   (`crowdsec.config.change`) and restores **Restores** (`crowdsec.restore`);
+3. the [Change Calendar](CHANGE-CALENDAR.md) is asked: plans that only upgrade hub items are **Updates**
+   (`crowdsec.hub.upgrade`), plans that install or remove hub items and log sources are **Other**
+   (`crowdsec.hub.change`, `crowdsec.config.change`) and restores are **Restores** (`crowdsec.restore`);
 4. WeManageIt reads CrowdSec again. When anything changed since the plan was made, the plan is **stale** and you make
    a new one;
 5. when **A Second Administrator Approves Every Plan** is on in the settings (off by default), the plan waits in
-   [Approvals](APPROVALS.md) for another administrator.
+   [Approvals](APPROVALS.md) for another administrator. Approving needs a recent sign-in in the browser; API keys, AI
+   assistants and roles raised through delegation cannot approve. When the approval comes, the plan's expiry and the
+   Change Calendar are checked again before it runs.
 
-On the Server the agent then backs CrowdSec up (sealed in WeManageIt), checks the state once more, makes the changes,
-runs CrowdSec's own configuration test (`crowdsec -t`) and only then reloads CrowdSec. When the test fails, CrowdSec is
-not reloaded; when it does not come back healthy (running, Local API answering), the previous files are put back,
-installed items removed and upgraded items removed again, and CrowdSec is reloaded as it was. The request shows each
-step. An upgraded item cannot be downgraded: rolling back removes it, and the backup taken first holds the previous
-version's name.
+One plan runs on a Server at a time. A plan waiting for approval holds that place until it expires; **Cancel Plan** in
+the requests (by whoever asked for it, or an administrator) or **Cancel** in the plan ends it at once. CrowdSec is
+always pinned: a plan made for CrowdSec on the host does not run against a container, and the reverse.
+
+On the Server the agent then backs CrowdSec up (sealed in WeManageIt), checks the state once more, keeps a copy of
+every hub item an upgrade or removal replaces, makes the changes, runs CrowdSec's own configuration test
+(`crowdsec -t`) and only then reloads CrowdSec. It waits for CrowdSec's log to confirm the reload before checking its
+health. When the test fails, CrowdSec is not reloaded; when it does not come back healthy (running, Local API
+answering), the previous files are put back with their mode and owner, installed items removed, removed items installed
+again and upgraded items put back from the copy kept, and CrowdSec is reloaded as it was. The request shows each step
+and what was put back.
+
+The agent keeps a journal of a change while it runs, readable by root only. When a change is cut short (the task was
+cancelled, or the agent stopped), the agent puts everything back and starts CrowdSec again: at once when the task is
+cancelled, and otherwise before the next CrowdSec task on that Server, which then says what it put back. Until the
+agent has said so, no new plan runs on that Server.
 
 ### Backups
 
 **Backups** lists sealed backups of a Server's CrowdSec, taken on a schedule (every 24 hours by default, 14 kept), on
 demand with **Back Up Now**, and before every plan. By default a backup holds the configuration files, the installed
 hub items, the decisions, allowlists and the names of bouncers and machines, and the Local API database (SQLite, up to
-48 MiB). It is encrypted in WeManageIt's vault, bound to the Server and the tenant: it can only be restored there, and
-its contents, the database and credentials are never shown, logged or returned.
+48 MiB). To copy the database consistently, CrowdSec is stopped for a few seconds and started again; the backup says
+for how long. It is encrypted in WeManageIt's vault, bound to the Server, the tenant and the CrowdSec it was taken from
+(the host, or its container): it can only be restored there, and its contents, the database and credentials are never
+shown, logged or returned. Backups taken before changes are kept for 30 days, at most 20 per Server by default.
+
+Scheduled backups run apart from reading CrowdSec, a few at a time, the Servers longest without a try first. A Server
+whose backup failed is tried again an hour later; after 3 failures in a row (**Alert After Failed Backups in a Row**)
+the **CrowdSec backup failed** alert opens. A Server whose agent is too old to back CrowdSec up is reported once and
+left out until its agent is upgraded.
 
 **Restore** makes a plan comparing the backup with CrowdSec now: each file added, changed or kept (credential files
 named only), and hub items the backup had that are missing. **Also Restore the Local API Database** stops CrowdSec
-while the database is replaced; decisions and registrations made since the backup are lost. Decisions and allowlists in
+while the database is replaced (its old `-wal` and `-shm` files removed with it); decisions and registrations made since
+the backup are lost. Bouncers and machines removed since the backup would come back with their old keys: the plan
+names them, and **Remove Them Again** makes the plan remove them right after the restore. Decisions and allowlists in
 the backup are kept for reference and not restored one by one.
+
+A backup of another CrowdSec (another container, or the host when CrowdSec now runs in a container) restores the
+configuration files only: credentials, the main configuration and the database are not restored.
 
 ### Registrations
 
@@ -194,6 +229,8 @@ Delivered through your [Alerters](ALERTS.md)' rules, each open until it clears:
 | **CrowdSec machine heartbeat stopped** | Warning | Every machine sends its heartbeat |
 | **CrowdSec hub updates available** | Info | The hub is up to date |
 | **CrowdSec stopped answering** | Warning | CrowdSec answers again |
+| **CrowdSec held items have updates** | Info | No held item has an update |
+| **CrowdSec backup failed**: scheduled backups failed several times in a row, or the agent is too old | Warning | A backup succeeds |
 
 ## Privacy
 
@@ -207,9 +244,11 @@ while CrowdSec holds them, so they can be lifted. History is removed after 90 da
 when bouncers and machines count as stale, hub update alerts, which requests need an approval and whether the asker may
 approve, whether changes are reviewed, and whether acting in several places needs you to confirm who you are.
 
-Under **Hub and Configuration**: whether a second administrator approves every plan (off), whether to back up on a
-schedule (on), how often (24 hours, 1 to 168), how many backups to keep per Server (14, 1 to 100), and whether backups
-include the Local API database and the decisions, allowlists and registration names (both on).
+Under **Hub and Configuration**: whether a second administrator approves every plan (off), how long a plan can be
+applied (4 hours, 1 to 72), how long a hold lasts (30 days, 1 to 365), whether to back up on a schedule (on), how often
+(24 hours, 1 to 168), how many backups to keep per Server (14, 1 to 100), how many backups taken before changes to keep
+(20, 1 to 200), after how many failed backups in a row to alert (3, 1 to 50), and whether backups include the Local API
+database and the decisions, allowlists and registration names (both on).
 
 ## Observe and inventory
 
@@ -247,10 +286,11 @@ Other parts of WeManageIt list, add and remove CrowdSec decisions through `crowd
 | `POST /api/environments/{id}/crowdsec/changes` | Ask for a reviewed change (`op`, `name`, `value`, `confirm`) |
 | `POST /api/environments/{id}/crowdsec/bouncers` | Add a bouncer; the key is returned once |
 | `POST /api/environments/{id}/crowdsec/machines` | Register a machine again; its credentials are returned once (browser sign-in) |
-| `GET /api/environments/{id}/crowdsec/config` | Hub catalog, masked configuration, health and findings (administrators) |
+| `GET /api/environments/{id}/crowdsec/config` | Hub catalog, masked configuration, health and findings (administrators, browser session) |
 | `POST /api/environments/{id}/crowdsec/plans`, `GET .../plans/{plan}` | Make or read a plan (`kind` hub, template or restore) |
 | `POST /api/environments/{id}/crowdsec/plans/{plan}/apply` | Apply a plan (`hash`, `confirm`, `forceTainted`; browser sign-in) |
-| `PUT /api/environments/{id}/crowdsec/hub/holds` | Hold or let go of a hub item |
+| `POST /api/environments/{id}/crowdsec/plans/{plan}/cancel` | Cancel a plan not yet running (its requester or an administrator) |
+| `PUT /api/environments/{id}/crowdsec/hub/holds` | Hold, renew or let go of a hub item (browser session) |
 | `GET /api/environments/{id}/crowdsec/registrations` | Bouncers and machines seen in 90 days |
 | `GET`, `POST /api/environments/{id}/crowdsec/backups` | List backups, or back up now |
 | `GET /api/crowdsec` | The fleet |

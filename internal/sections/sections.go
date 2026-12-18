@@ -313,6 +313,8 @@ var eventSections = map[string]string{
 	"alert.crowdsec_bouncer_stale":    "security-access/crowdsec",
 	"alert.crowdsec_machine_stale":    "security-access/crowdsec",
 	"alert.crowdsec_hub_updates":      "security-access/crowdsec",
+	"alert.crowdsec_backup_failed":    "security-access/crowdsec",
+	"alert.crowdsec_held_updates":     "security-access/crowdsec",
 	"alert.crowdsec_down":             "security-access/crowdsec",
 	"alert.security_detection":        "security-access/detections",
 	"alert.security_case_overdue":     "security-access/cases",

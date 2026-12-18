@@ -226,6 +226,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/plans", m.createPlan)
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/plans/{plan}", m.getPlan)
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/plans/{plan}/apply", m.applyPlan)
+	mux.HandleFunc("POST /api/environments/{id}/crowdsec/plans/{plan}/cancel", m.cancelPlan)
 	mux.HandleFunc("PUT /api/environments/{id}/crowdsec/hub/holds", m.holdItem)
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/registrations", m.registrations)
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/backups", m.listBackups)
@@ -287,13 +288,24 @@ type Settings struct {
 	BackupKeep     int  `json:"backupKeep"`
 	BackupDatabase bool `json:"backupDatabase"`
 	BackupLists    bool `json:"backupLists"`
-	Version        int  `json:"version"`
+	// BackupFailAlert raises an alert after this many failed scheduled
+	// backups in a row (1–50); BeforeChangeKeep caps the backups kept
+	// before changes per Server (1–200).
+	BackupFailAlert  int `json:"backupFailAlert"`
+	BeforeChangeKeep int `json:"beforeChangeKeep"`
+	// HoldDays is how long a hub item is held against upgrades (1–365);
+	// holding it again renews the hold. PlanHours is how long a plan may
+	// be applied (1–72), including waiting for an approval.
+	HoldDays  int `json:"holdDays"`
+	PlanHours int `json:"planHours"`
+	Version   int `json:"version"`
 }
 
 func defaultSettings() Settings {
 	return Settings{PollMinutes: 5, EventDays: 90, SpikeMinimum: 20, SpikeFactor: 5, BouncerStaleMinutes: 60, MachineStaleMinutes: 30, HubAlerts: true,
 		Approval: intrusion.ApprovalPolicy{Mode: "none", Groups: []string{}, ExpiresHours: 24}, ReviewChanges: true, StepUpFleet: true,
-		BackupSchedule: true, BackupHours: 24, BackupKeep: 14, BackupDatabase: true, BackupLists: true}
+		BackupSchedule: true, BackupHours: 24, BackupKeep: 14, BackupDatabase: true, BackupLists: true,
+		BackupFailAlert: 3, BeforeChangeKeep: 20, HoldDays: 30, PlanHours: 4}
 }
 
 func (s *Settings) normalize() {
@@ -331,6 +343,18 @@ func (s *Settings) normalize() {
 	if s.BackupKeep == 0 {
 		s.BackupKeep = d.BackupKeep
 	}
+	if s.BackupFailAlert == 0 {
+		s.BackupFailAlert = d.BackupFailAlert
+	}
+	if s.BeforeChangeKeep == 0 {
+		s.BeforeChangeKeep = d.BeforeChangeKeep
+	}
+	if s.HoldDays == 0 {
+		s.HoldDays = d.HoldDays
+	}
+	if s.PlanHours == 0 {
+		s.PlanHours = d.PlanHours
+	}
 }
 
 func (s Settings) validate() error {
@@ -353,6 +377,14 @@ func (s Settings) validate() error {
 		return errors.New("Backups are taken every 1–168 hours")
 	case s.BackupKeep < 1 || s.BackupKeep > 100:
 		return errors.New("Keep 1–100 backups per Server")
+	case s.BackupFailAlert < 1 || s.BackupFailAlert > 50:
+		return errors.New("Alert after 1–50 failed backups in a row")
+	case s.BeforeChangeKeep < 1 || s.BeforeChangeKeep > 200:
+		return errors.New("Keep 1–200 backups taken before changes per Server")
+	case s.HoldDays < 1 || s.HoldDays > 365:
+		return errors.New("Hold hub items for 1–365 days")
+	case s.PlanHours < 1 || s.PlanHours > 72:
+		return errors.New("Plans can be applied for 1–72 hours")
 	}
 	return nil
 }

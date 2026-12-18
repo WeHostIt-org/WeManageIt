@@ -37,6 +37,12 @@ export type CrowdSecConfig = {
   mode?: string;
   version?: string;
   stateHash: string;
+  /** engine is where CrowdSec runs: host, or container:<id>. */
+  engine?: string;
+  /** recovered says what the agent put back from a change left unfinished;
+   * applying that a change is still running there. */
+  recovered?: string;
+  applying?: boolean;
   catalog: HubEntry[];
   files: ConfigFile[];
   fileHashes: Record<string, string>;
@@ -60,6 +66,7 @@ export type Hold = {
   reason: string;
   heldBy: string;
   heldAt: string;
+  expiresAt: string;
 };
 
 export type Finding = { level: "info" | "warning" | "critical"; text: string };
@@ -106,9 +113,16 @@ export type Plan = {
   tainted: string[];
   reload: string;
   database: boolean;
+  /** Bouncers and machines a database restore brings back with their old
+   * keys, and whether the plan removes them again. */
+  returning: string[];
+  removeReturning: boolean;
+  backupId?: string;
+  engine: string;
   state: string;
   expiresAt: string;
   approval: boolean;
+  changeKind: string;
 };
 
 export type Backup = {

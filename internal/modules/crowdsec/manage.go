@@ -19,6 +19,7 @@ import (
 	"wemanageit/internal/fwrules"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Hub and configuration management (CS4). Every change is a plan: Core
@@ -36,25 +37,33 @@ CREATE TABLE crowdsec_plans(
  id uuid PRIMARY KEY, environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
  kind text NOT NULL CHECK(kind IN ('hub','template','restore')), body jsonb NOT NULL, summary jsonb NOT NULL,
  plan_hash text NOT NULL, state_hash text NOT NULL,
- state text NOT NULL DEFAULT 'open' CHECK(state IN ('open','applied','stale')), request_id uuid,
+ state text NOT NULL DEFAULT 'open' CHECK(state IN ('open','applied','stale','cancelled')), request_id uuid,
  created_by text NOT NULL DEFAULT '', created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL, expires_at timestamptz NOT NULL);
 CREATE INDEX crowdsec_plans_env ON crowdsec_plans(environment_id, created_at DESC);
 CREATE TABLE crowdsec_backups(
  id uuid PRIMARY KEY, environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
  reason text NOT NULL CHECK(reason IN ('scheduled','manual','before-change')), files integer NOT NULL DEFAULT 0, size bigint NOT NULL DEFAULT 0,
  includes jsonb NOT NULL DEFAULT '{}', manifest jsonb NOT NULL DEFAULT '[]', sealed text NOT NULL, sealed_tenant text NOT NULL DEFAULT '',
- digest text NOT NULL, note text NOT NULL DEFAULT '', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL);
+ digest text NOT NULL, engine text NOT NULL DEFAULT '', note text NOT NULL DEFAULT '', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL);
 CREATE INDEX crowdsec_backups_env ON crowdsec_backups(environment_id, created_at DESC);
 CREATE TABLE crowdsec_hub_holds(
  environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, kind text NOT NULL, name text NOT NULL,
- reason text NOT NULL DEFAULT '', held_by text NOT NULL DEFAULT '', held_at timestamptz NOT NULL, PRIMARY KEY(environment_id, kind, name));
+ reason text NOT NULL DEFAULT '', held_by text NOT NULL DEFAULT '', held_at timestamptz NOT NULL, expires_at timestamptz NOT NULL, PRIMARY KEY(environment_id, kind, name));
 CREATE TABLE crowdsec_seen(
  environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, kind text NOT NULL CHECK(kind IN ('bouncer','machine')),
  name text NOT NULL, last_seen timestamptz NOT NULL, PRIMARY KEY(environment_id, kind, name));
+ALTER TABLE crowdsec_servers ADD COLUMN backup_attempt_at timestamptz, ADD COLUMN backup_failures integer NOT NULL DEFAULT 0,
+ ADD COLUMN backup_error text NOT NULL DEFAULT '', ADD COLUMN backup_old_agent boolean NOT NULL DEFAULT false;
 INSERT INTO module_migrations VALUES('crowdsec',2);`
 
-// planTTL is how long a plan may be applied.
-const planTTL = 30 * time.Minute
+// Time limits of a plan's run: the backup kept first, then the agent's
+// apply (which puts everything back itself when it fails, with its own
+// time limit past the task's), within planRunTimeout.
+const (
+	planBackupTimeout = 10 * time.Minute
+	planApplyTimeout  = 15 * time.Minute
+	planRunTimeout    = 30 * time.Minute
+)
 
 // strictAdmin lets only an administrator who is one in their own right
 // through: a role raised by delegation never changes CrowdSec's hub or
@@ -70,14 +79,27 @@ func strictAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// browserOnly refuses API keys and AI clients where a person must confirm
-// with a recent sign-in.
+// browserOnly lets only a person in a browser session through: API keys
+// (an Authorization header), AI clients and requests without a session
+// cookie are refused, where a person must look or confirm with a recent
+// sign-in.
 func browserOnly(w http.ResponseWriter, r *http.Request) bool {
-	if r.Header.Get("Authorization") != "" {
-		platform.Error(w, 403, "Apply CrowdSec plans from a browser session")
+	_, ai := platform.AIPrincipalFrom(r.Context())
+	if r.Header.Get("Authorization") != "" || ai || !platform.HasSessionCookie(r) {
+		platform.Error(w, 403, "Do this from a browser session: API keys and AI clients cannot")
 		return false
 	}
 	return true
+}
+
+// serverTenant is ctx acting for the tenant a Server belongs to, for work
+// Core starts itself (scheduled and before-change backups).
+func (m *Module) serverTenant(ctx context.Context, env string) context.Context {
+	var tid int64
+	if err := m.DB.QueryRow(ctx, `SELECT tenant_id FROM environments WHERE id::text=$1`, env).Scan(&tid); err != nil {
+		return ctx
+	}
+	return tenant.With(ctx, tenant.ID(tid))
 }
 
 // managedServer is a Server where CrowdSec runs, with its agent.
@@ -93,15 +115,27 @@ func (m *Module) managedServer(ctx context.Context, env string) (name, agent str
 }
 
 // readConfig reads a Server's CrowdSec configuration through its agent.
-func (m *Module) readConfig(ctx context.Context, agent string, inspect []agentprotocol.CrowdSecHubOp) (agentprotocol.CrowdSecConfig, error) {
+// The agent puts back a change it finds interrupted first; once it says
+// no change is running, a plan run whose end Core never heard of stops
+// holding the Server's one-plan lock.
+func (m *Module) readConfig(ctx context.Context, env, agent string, inspect []agentprotocol.CrowdSecHubOp) (agentprotocol.CrowdSecConfig, error) {
 	if m.Config == nil {
 		return agentprotocol.CrowdSecConfig{}, refuse(409, "This edition does not manage CrowdSec's configuration")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cfg, err := m.Config(ctx, agent, agentprotocol.CrowdSecConfigRequest{Inspect: inspect})
+	cfg, err := m.Config(rctx, agent, agentprotocol.CrowdSecConfigRequest{Inspect: inspect})
 	if err != nil {
 		return cfg, refuse(502, err.Error())
+	}
+	if cfg.Recovered != "" {
+		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "WeManageIt", Action: "crowdsec.plan.recovered", Resource: env, Outcome: "success", Category: "execution",
+			Details: map[string]any{"server": env, "message": clip(cfg.Recovered, 1000)}})
+	}
+	if !cfg.Applying {
+		if tag, err := m.DB.Exec(ctx, `UPDATE crowdsec_requests SET params=params - 'unsettled' WHERE op='plan-apply' AND params->>'server'=$1 AND params->>'unsettled'='true'`, env); err == nil && tag.RowsAffected() > 0 {
+			_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+		}
 	}
 	if cfg.State != agentprotocol.CrowdSecOK {
 		return cfg, refuse(409, firstNonEmpty(cfg.Message, "CrowdSec did not answer"))
@@ -109,13 +143,15 @@ func (m *Module) readConfig(ctx context.Context, agent string, inspect []agentpr
 	return cfg, nil
 }
 
-// Hold keeps a hub item from upgrades made through WeManageIt.
+// Hold keeps a hub item from upgrades made through WeManageIt until it
+// expires (renewed by holding it again).
 type Hold struct {
-	Kind   string    `json:"kind"`
-	Name   string    `json:"name"`
-	Reason string    `json:"reason"`
-	HeldBy string    `json:"heldBy"`
-	HeldAt time.Time `json:"heldAt"`
+	Kind      string    `json:"kind"`
+	Name      string    `json:"name"`
+	Reason    string    `json:"reason"`
+	HeldBy    string    `json:"heldBy"`
+	HeldAt    time.Time `json:"heldAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // Finding is a health finding about remediation, AppSec or connectivity.
@@ -131,10 +167,10 @@ type ConfigView struct {
 	Findings []Finding                    `json:"findings"`
 }
 
-// holds is a Server's held items by kind:name.
+// holds is a Server's held items by kind:name (expired holds left out).
 func (m *Module) holds(ctx context.Context, env string) map[string]bool {
 	out := map[string]bool{}
-	rows, err := m.DB.Query(ctx, `SELECT kind,name FROM crowdsec_hub_holds WHERE environment_id::text=$1`, env)
+	rows, err := m.DB.Query(ctx, `SELECT kind,name FROM crowdsec_hub_holds WHERE environment_id::text=$1 AND expires_at > $2`, env, m.now())
 	if err != nil {
 		return out
 	}
@@ -149,7 +185,7 @@ func (m *Module) holds(ctx context.Context, env string) map[string]bool {
 }
 
 func (m *Module) holdList(ctx context.Context, env string) ([]Hold, error) {
-	rows, err := m.DB.Query(ctx, `SELECT kind,name,reason,held_by,held_at FROM crowdsec_hub_holds WHERE environment_id::text=$1 ORDER BY kind,name`, env)
+	rows, err := m.DB.Query(ctx, `SELECT kind,name,reason,held_by,held_at,expires_at FROM crowdsec_hub_holds WHERE environment_id::text=$1 AND expires_at > $2 ORDER BY kind,name`, env, m.now())
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +193,7 @@ func (m *Module) holdList(ctx context.Context, env string) ([]Hold, error) {
 	out := []Hold{}
 	for rows.Next() {
 		var h Hold
-		if err := rows.Scan(&h.Kind, &h.Name, &h.Reason, &h.HeldBy, &h.HeldAt); err != nil {
+		if err := rows.Scan(&h.Kind, &h.Name, &h.Reason, &h.HeldBy, &h.HeldAt, &h.ExpiresAt); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
@@ -201,10 +237,13 @@ func findings(cfg agentprotocol.CrowdSecConfig) []Finding {
 	return out
 }
 
-// config shows a Server's hub catalog, masked configuration and health
-// (administrators). It is read live and not kept.
+// config shows a Server's hub catalog, masked configuration and health:
+// administrators in their own right, in a browser session (never an API
+// key, an AI client or a role raised by delegation). The hashes of
+// credentials files and the main configuration stay in Core. It is read
+// live and not kept.
 func (m *Module) config(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !strictAdmin(w, r) || !browserOnly(w, r) {
 		return
 	}
 	ctx, env := r.Context(), r.PathValue("id")
@@ -213,10 +252,15 @@ func (m *Module) config(w http.ResponseWriter, r *http.Request) {
 		answer(w, err)
 		return
 	}
-	cfg, err := m.readConfig(ctx, agent, nil)
+	cfg, err := m.readConfig(ctx, env, agent, nil)
 	if err != nil {
 		answer(w, err)
 		return
+	}
+	for p := range cfg.FileHashes {
+		if class, _ := crowdsecconf.Class(p); crowdsecconf.Sensitive(class) {
+			delete(cfg.FileHashes, p)
+		}
 	}
 	holds, err := m.holdList(ctx, env)
 	if err != nil {
@@ -227,9 +271,11 @@ func (m *Module) config(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, ConfigView{Config: cfg, Holds: holds, Findings: findings(cfg)})
 }
 
-// holdItem holds a hub item against upgrades, or lets it go (audited).
+// holdItem holds a hub item against upgrades for the settings' hold days
+// (holding it again renews the hold), or lets it go: administrators in a
+// browser session, audited.
 func (m *Module) holdItem(w http.ResponseWriter, r *http.Request) {
-	if !strictAdmin(w, r) {
+	if !strictAdmin(w, r) || !browserOnly(w, r) {
 		return
 	}
 	var in struct {
@@ -252,10 +298,15 @@ func (m *Module) holdItem(w http.ResponseWriter, r *http.Request) {
 		answer(w, err)
 		return
 	}
-	var err error
+	s, err := m.Settings(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the CrowdSec settings")
+		return
+	}
 	if in.Hold {
-		_, err = m.DB.Exec(ctx, `INSERT INTO crowdsec_hub_holds(environment_id,kind,name,reason,held_by,held_at) VALUES($1::uuid,$2,$3,$4,$5,$6)
- ON CONFLICT(environment_id,kind,name) DO UPDATE SET reason=EXCLUDED.reason,held_by=EXCLUDED.held_by,held_at=EXCLUDED.held_at`, env, in.Kind, in.Name, in.Reason, u.Username, m.now())
+		_, err = m.DB.Exec(ctx, `INSERT INTO crowdsec_hub_holds(environment_id,kind,name,reason,held_by,held_at,expires_at) VALUES($1::uuid,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(environment_id,kind,name) DO UPDATE SET reason=EXCLUDED.reason,held_by=EXCLUDED.held_by,held_at=EXCLUDED.held_at,expires_at=EXCLUDED.expires_at`,
+			env, in.Kind, in.Name, in.Reason, u.Username, m.now(), m.now().Add(time.Duration(s.HoldDays)*24*time.Hour))
 	} else {
 		_, err = m.DB.Exec(ctx, `DELETE FROM crowdsec_hub_holds WHERE environment_id::text=$1 AND kind=$2 AND name=$3`, env, in.Kind, in.Name)
 	}
@@ -283,6 +334,9 @@ type PlanInput struct {
 	Template  *crowdsecconf.Template        `json:"template"`
 	BackupID  string                        `json:"backupId"`
 	Database  bool                          `json:"database"`
+	// RemoveReturning removes again, right after a database restore, the
+	// bouncers and machines the restore brings back with their old keys.
+	RemoveReturning bool `json:"removeReturning"`
 }
 
 // PlanItem is one hub item a plan touches; Dependency marks items cscli
@@ -323,13 +377,23 @@ type Plan struct {
 	Tainted    []string   `json:"tainted"`
 	Reload     string     `json:"reload"`
 	Database   bool       `json:"database"`
-	State      string     `json:"state"`
-	RequestID  string     `json:"requestId,omitempty"`
-	CreatedBy  string     `json:"createdBy"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	ExpiresAt  time.Time  `json:"expiresAt"`
-	Approval   bool       `json:"approval"`
-	ChangeKind string     `json:"changeKind"`
+	// Returning are the bouncers and machines a database restore brings
+	// back with their old keys (removed since the backup), as "bouncer
+	// name" or "machine name"; RemoveReturning says the plan removes them
+	// again.
+	Returning       []string `json:"returning"`
+	RemoveReturning bool     `json:"removeReturning"`
+	// BackupID is the backup a restore plan puts back.
+	BackupID string `json:"backupId,omitempty"`
+	// Engine is where CrowdSec ran when the plan was made.
+	Engine     string    `json:"engine"`
+	State      string    `json:"state"`
+	RequestID  string    `json:"requestId,omitempty"`
+	CreatedBy  string    `json:"createdBy"`
+	CreatedAt  time.Time `json:"createdAt"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+	Approval   bool      `json:"approval"`
+	ChangeKind string    `json:"changeKind"`
 }
 
 // planBody is what a plan applies, as stored.
@@ -340,13 +404,28 @@ type planBody struct {
 	BackupID  string                             `json:"backupId,omitempty"`
 	Digest    string                             `json:"digest,omitempty"`
 	Database  bool                               `json:"database,omitempty"`
+	// ForceItems are the tainted items (kind:name) the reviewer must
+	// acknowledge; --force goes to these only.
+	ForceItems []string `json:"forceItems,omitempty"`
+	// Engine is where CrowdSec ran; a restore from a backup of another
+	// engine leaves the sensitive files out (SkipSensitive).
+	Engine         string   `json:"engine"`
+	SkipSensitive  bool     `json:"skipSensitive,omitempty"`
+	DeleteBouncers []string `json:"deleteBouncers,omitempty"`
+	DeleteMachines []string `json:"deleteMachines,omitempty"`
 }
 
-// changeKind is the Change Calendar kind of a plan.
-func changeKind(kind string) string {
+// changeKind is the Change Calendar kind of a plan: plain hub upgrades
+// are updates; installing, removing, configuration and restores are not.
+func changeKind(kind string, body planBody) string {
 	switch kind {
 	case "hub":
-		return "crowdsec.hub.change"
+		for _, op := range body.Hub {
+			if op.Action != crowdsecconf.Upgrade {
+				return "crowdsec.hub.change"
+			}
+		}
+		return "crowdsec.hub.upgrade"
 	case "restore":
 		return "crowdsec.restore"
 	}
@@ -385,7 +464,7 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 	case "hub":
 		p, body, err = m.hubPlan(ctx, env, agent, in)
 	case "template":
-		p, body, err = m.templatePlan(ctx, agent, in)
+		p, body, err = m.templatePlan(ctx, env, agent, in)
 	case "restore":
 		p, body, err = m.restorePlan(ctx, r, env, agent, in)
 	default:
@@ -400,11 +479,15 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the CrowdSec settings")
 		return
 	}
+	body.Engine = p.Engine
 	raw, _ := json.Marshal(body)
 	p.ID, p.ServerID, p.ServerName, p.Kind, p.State = platform.ID(), env, name, in.Kind, "open"
 	p.Hash = planHash(env, in.Kind, raw, p.StateHash)
-	p.CreatedBy, p.CreatedAt, p.ExpiresAt = u.Username, m.now(), m.now().Add(planTTL)
-	p.Approval, p.ChangeKind = s.ConfigApproval, changeKind(in.Kind)
+	p.CreatedBy, p.CreatedAt, p.ExpiresAt = u.Username, m.now(), m.now().Add(time.Duration(s.PlanHours)*time.Hour)
+	p.Approval, p.ChangeKind = s.ConfigApproval, changeKind(in.Kind, body)
+	if p.Returning == nil {
+		p.Returning = []string{}
+	}
 	summary, _ := json.Marshal(p)
 	if _, err = m.DB.Exec(ctx, `INSERT INTO crowdsec_plans(id,environment_id,kind,body,summary,plan_hash,state_hash,created_by,created_by_name,created_at,expires_at)
  VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, p.ID, env, in.Kind, raw, summary, p.Hash, p.StateHash, u.ID, u.Username, p.CreatedAt, p.ExpiresAt); err != nil {
@@ -421,8 +504,9 @@ func (m *Module) loadPlan(ctx context.Context, env, id string) (Plan, planBody, 
 	var p Plan
 	var body planBody
 	var rawSummary, rawBody []byte
-	var state, requestID string
-	err := m.DB.QueryRow(ctx, `SELECT summary,body,state,COALESCE(request_id::text,'') FROM crowdsec_plans WHERE id::text=$1 AND environment_id::text=$2`, id, env).Scan(&rawSummary, &rawBody, &state, &requestID)
+	var kind, state, requestID, stored, stateHash string
+	err := m.DB.QueryRow(ctx, `SELECT kind,summary,body,state,COALESCE(request_id::text,''),plan_hash,state_hash FROM crowdsec_plans WHERE id::text=$1 AND environment_id::text=$2`, id, env).
+		Scan(&kind, &rawSummary, &rawBody, &state, &requestID, &stored, &stateHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, body, refuse(404, "No such plan")
 	}
@@ -431,6 +515,14 @@ func (m *Module) loadPlan(ctx context.Context, env, id string) (Plan, planBody, 
 	}
 	if json.Unmarshal(rawSummary, &p) != nil || json.Unmarshal(rawBody, &body) != nil {
 		return p, body, refuse(500, "The plan cannot be read")
+	}
+	// The plan is what was reviewed: its hash is worked out again from
+	// what is stored (encoded again the way it was when made, as the
+	// database keeps JSON in its own form), so a body changed in the
+	// database is refused.
+	again, _ := json.Marshal(body)
+	if planHash(env, kind, again, stateHash) != stored || stored != p.Hash || stateHash != p.StateHash || kind != p.Kind {
+		return p, body, refuse(409, "This plan changed after it was made; make a new plan")
 	}
 	p.State, p.RequestID = state, requestID
 	if p.State == "open" && m.now().After(p.ExpiresAt) {
@@ -474,7 +566,7 @@ func (m *Module) hubPlan(ctx context.Context, env, agent string, in PlanInput) (
 			inspect = append(inspect, op)
 		}
 	}
-	cfg, err := m.readConfig(ctx, agent, inspect)
+	cfg, err := m.readConfig(ctx, env, agent, inspect)
 	if err != nil {
 		return p, planBody{}, err
 	}
@@ -485,6 +577,7 @@ func (m *Module) hubPlan(ctx context.Context, env, agent string, in PlanInput) (
 	held := m.holds(ctx, env)
 	p.Items, p.Files, p.Effects, p.Warnings, p.Tainted = []PlanItem{}, []PlanFile{}, []string{}, []string{}, []string{}
 	added, removed := map[string]int{}, map[string]int{}
+	force := map[string]bool{}
 	for _, op := range in.Hub {
 		key := op.Kind + ":" + op.Name
 		x, known := catalog[key]
@@ -505,7 +598,18 @@ func (m *Module) hubPlan(ctx context.Context, env, agent string, in PlanInput) (
 		it := PlanItem{Action: op.Action, Kind: op.Kind, Name: op.Name, Description: x.Description, Version: x.LatestVersion, Tainted: x.Tainted && op.Action != crowdsecconf.Install}
 		if it.Tainted {
 			p.Tainted = append(p.Tainted, op.Name)
+			force[key] = true
 			it.Note = "Changed locally on this Server: " + map[string]string{crowdsecconf.Upgrade: "upgrading overwrites the local changes", crowdsecconf.Remove: "removing deletes the local changes"}[op.Action]
+		}
+		// A hold covers an item whichever way it would be upgraded: as
+		// asked for, or with a collection that includes it.
+		if op.Action == crowdsecconf.Upgrade {
+			for _, dep := range cfg.Dependencies[key] {
+				if d := catalog[dep]; held[dep] && d.Installed && !d.UpToDate {
+					_, dname, _ := strings.Cut(dep, ":")
+					return p, planBody{}, refuse(409, "Upgrading "+op.Name+" would also upgrade "+dname+", which is held against upgrades; let it go first")
+				}
+			}
 		}
 		p.Items = append(p.Items, it)
 		count := added
@@ -518,6 +622,16 @@ func (m *Module) hubPlan(ctx context.Context, env, agent string, in PlanInput) (
 		for _, dep := range cfg.Dependencies[key] {
 			kind, dname, _ := strings.Cut(dep, ":")
 			d := catalog[dep]
+			// A dependency changed locally is overwritten or removed with
+			// the collection: the reviewer acknowledges it too, and --force
+			// goes to the collection only then.
+			if op.Action != crowdsecconf.Install && d.Installed && d.Tainted && !d.Local && (op.Action == crowdsecconf.Remove || !d.UpToDate) {
+				p.Tainted = append(p.Tainted, dname)
+				force[key], force[dep] = true, true
+				p.Items = append(p.Items, PlanItem{Action: op.Action, Kind: kind, Name: dname, Description: d.Description, Version: d.LatestVersion, Tainted: true, Dependency: true,
+					Note: "Changed locally on this Server, and " + map[string]string{crowdsecconf.Upgrade: "upgraded", crowdsecconf.Remove: "removed"}[op.Action] + " with " + op.Name})
+				continue
+			}
 			switch {
 			case op.Action == crowdsecconf.Install && !d.Installed:
 				p.Items = append(p.Items, PlanItem{Action: crowdsecconf.Install, Kind: kind, Name: dname, Description: d.Description, Version: d.LatestVersion, Dependency: true, Note: "Installed with " + op.Name})
@@ -551,9 +665,14 @@ func (m *Module) hubPlan(ctx context.Context, env, agent string, in PlanInput) (
 	if in.HubUpdate {
 		p.Effects = append([]string{"Refreshes the hub index first"}, p.Effects...)
 	}
-	p.Reload, p.StateHash = "reload", cfg.StateHash
+	p.Reload, p.StateHash, p.Engine = "reload", cfg.StateHash, cfg.Engine
 	p.Label = hubLabel(in.Hub)
-	return p, planBody{Hub: in.Hub, HubUpdate: in.HubUpdate}, nil
+	body := planBody{Hub: in.Hub, HubUpdate: in.HubUpdate}
+	for k := range force {
+		body.ForceItems = append(body.ForceItems, k)
+	}
+	sort.Strings(body.ForceItems)
+	return p, body, nil
 }
 
 func plural(n int, word string) string {
@@ -572,7 +691,7 @@ func hubLabel(ops []agentprotocol.CrowdSecHubOp) string {
 
 // templatePlan works out one acquisition template: the file it writes or
 // removes, with a masked diff.
-func (m *Module) templatePlan(ctx context.Context, agent string, in PlanInput) (Plan, planBody, error) {
+func (m *Module) templatePlan(ctx context.Context, env, agent string, in PlanInput) (Plan, planBody, error) {
 	var p Plan
 	if in.Template == nil {
 		return p, planBody{}, refuse(400, "Choose a template")
@@ -581,7 +700,7 @@ func (m *Module) templatePlan(ctx context.Context, agent string, in PlanInput) (
 	if err != nil {
 		return p, planBody{}, refuse(400, err.Error())
 	}
-	cfg, err := m.readConfig(ctx, agent, nil)
+	cfg, err := m.readConfig(ctx, env, agent, nil)
 	if err != nil {
 		return p, planBody{}, err
 	}
@@ -603,7 +722,8 @@ func (m *Module) templatePlan(ctx context.Context, agent string, in PlanInput) (
 		p.Label = "Remove acquisition " + in.Template.Name
 		body.Files = []agentprotocol.CrowdSecFileChange{{Path: rel, Remove: true}}
 	} else {
-		masked, _, err := crowdsecconf.MaskYAML(content)
+		class, _ := crowdsecconf.Class(rel)
+		masked, _, err := crowdsecconf.MaskFile(class, content)
 		if err != nil {
 			return p, planBody{}, refuse(400, err.Error())
 		}
@@ -616,7 +736,7 @@ func (m *Module) templatePlan(ctx context.Context, agent string, in PlanInput) (
 		p.Label = "Acquisition " + in.Template.Name
 		body.Files = []agentprotocol.CrowdSecFileChange{{Path: rel, Content: content}}
 	}
-	p.Reload, p.StateHash = "reload", cfg.StateHash
+	p.Reload, p.StateHash, p.Engine = "reload", cfg.StateHash, cfg.Engine
 	return p, body, nil
 }
 
@@ -674,12 +794,12 @@ func (m *Module) applyPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg, err := m.readConfig(ctx, agent, nil)
+	cfg, err := m.readConfig(ctx, env, agent, nil)
 	if err != nil {
 		answer(w, err)
 		return
 	}
-	if cfg.StateHash != p.StateHash {
+	if cfg.StateHash != p.StateHash || cfg.Engine != p.Engine {
 		_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_plans SET state='stale' WHERE id::text=$1 AND state='open'`, p.ID)
 		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.plan.apply", p.ID, "denied", map[string]any{"reason": "stale"}))
 		platform.Error(w, 409, "CrowdSec changed since this plan was made; make a new plan")
@@ -696,7 +816,8 @@ func (m *Module) applyPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sub := &submission{user: u, client: platform.ClientAddress(r), op: "plan-apply", in: ActionInput{Value: p.ID}, steps: []Step{{Kind: "server", ID: env, Name: name, State: "pending"}}, sources: 1, s: s,
-		plan: true, label: p.Label, params: map[string]any{"plan": p.ID, "server": env, "kind": p.Kind, "label": p.Label, "force": in.ForceTainted, "hash": p.Hash}}
+		plan: true, label: p.Label, params: map[string]any{"plan": p.ID, "server": env, "kind": p.Kind, "label": p.Label, "force": in.ForceTainted, "hash": p.Hash},
+		expires: p.ExpiresAt}
 	req, err := m.record(ctx, r, sub)
 	if err != nil {
 		_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_plans SET state='open' WHERE id::text=$1 AND state='applied' AND request_id IS NULL`, p.ID)
@@ -707,10 +828,71 @@ func (m *Module) applyPlan(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 202, req)
 }
 
+// cancelPlan cancels a plan not yet running: an open plan, or one whose
+// apply waits for an approval or in the queue. Its requester or an
+// administrator may; it is audited.
+func (m *Module) cancelPlan(w http.ResponseWriter, r *http.Request) {
+	ctx, env, u := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
+	var createdBy, state, requestID string
+	err := m.DB.QueryRow(ctx, `SELECT created_by,state,COALESCE(request_id::text,'') FROM crowdsec_plans WHERE id::text=$1 AND environment_id::text=$2`, r.PathValue("plan"), env).Scan(&createdBy, &state, &requestID)
+	if err != nil {
+		platform.Error(w, 404, "No such plan")
+		return
+	}
+	var requester string
+	if requestID != "" {
+		_ = m.DB.QueryRow(ctx, `SELECT requested_by FROM crowdsec_requests WHERE id::text=$1`, requestID).Scan(&requester)
+	}
+	mine := u.ID != "" && (u.ID == createdBy || u.ID == requester)
+	if !mine && !strictAdminOK(r) {
+		platform.Error(w, 403, "Only the person who asked for the plan or an administrator can cancel it")
+		return
+	}
+	if state != "open" && state != "applied" {
+		platform.Error(w, 409, "This plan cannot be cancelled now")
+		return
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not cancel the plan")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if requestID != "" {
+		tag, err := tx.Exec(ctx, `UPDATE crowdsec_requests SET state='rejected',message=$2,finished_at=$3 WHERE id::text=$1 AND state IN ('approval','queued')`, requestID, "Cancelled by "+u.Username, m.now())
+		if err != nil || tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "The plan is already running or finished; it cannot be cancelled")
+			return
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE crowdsec_plans SET state='cancelled' WHERE id::text=$1`, r.PathValue("plan")); err != nil {
+		platform.Error(w, 500, "Could not cancel the plan")
+		return
+	}
+	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "crowdsec.plan.cancel", r.PathValue("plan"), "success", map[string]any{"server": env, "request": requestID})); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not cancel the plan")
+		return
+	}
+	_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+	w.WriteHeader(204)
+}
+
+// strictAdminOK is strictAdmin without answering the request.
+func strictAdminOK(r *http.Request) bool {
+	u := platform.CurrentUser(r)
+	if u.Role != "admin" {
+		return false
+	}
+	if d, ok := platform.DelegationFrom(r.Context()); (ok && d.Role != "admin") || platform.RaisedWithoutGrant(r.Context()) {
+		return false
+	}
+	return true
+}
+
 // executePlan runs an approved plan: a backup first, then the agent
 // applies it against the plan's state, tests, reloads and checks health,
 // putting everything back when that fails.
-func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, rawParams []byte, actor, name string) error {
+func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, rawParams []byte, actor, name, role string) error {
 	var steps []Step
 	var params map[string]any
 	_ = json.Unmarshal(rawSteps, &steps)
@@ -724,6 +906,9 @@ func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, r
 		}
 		raw, _ := json.Marshal(steps)
 		rp, _ := json.Marshal(params)
+		// Written even when the run's own time is up.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
 		_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state=$2,targets=$3,params=$4,message=$5,finished_at=$6 WHERE id::text=$1`, id, state, raw, rp, clip(msg, 500), m.now())
 		outcome := "success"
 		if state != "done" {
@@ -747,32 +932,57 @@ func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, r
 	if err != nil || p.Hash != hash {
 		return finish("failed", "The plan is gone or changed; nothing was changed", nil)
 	}
+	// What was true when the plan was asked for is checked again when it
+	// runs: an approval can come much later.
+	if m.now().After(p.ExpiresAt) {
+		return finish("failed", "The plan expired before it ran; nothing was changed. Make a new plan", nil)
+	}
 	_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
 	srv, agent, _, err := m.managedServer(ctx, env)
 	if err != nil || m.Apply == nil {
 		return finish("failed", "CrowdSec is not running on this Server; nothing was changed", nil)
 	}
-	in := agentprotocol.CrowdSecApply{ExpectState: p.StateHash, HubUpdate: body.HubUpdate, Hub: body.Hub, Force: force && len(p.Tainted) > 0, Files: body.Files}
+	if m.ChangeGate != nil {
+		if err := m.ChangeGate(ctx, platform.User{ID: actor, Username: name, Role: role}, p.ChangeKind, "CrowdSec: "+p.Label+" on "+srv, []string{env}); err != nil {
+			return finish("failed", "The Change Calendar does not allow this change now, so nothing was changed: "+err.Error(), nil)
+		}
+	}
+	in := agentprotocol.CrowdSecApply{ExpectState: p.StateHash, ExpectEngine: body.Engine, HubUpdate: body.HubUpdate, Hub: body.Hub, Files: body.Files,
+		DeleteBouncers: body.DeleteBouncers, DeleteMachines: body.DeleteMachines}
+	if force && len(p.Tainted) > 0 {
+		in.ForceItems = body.ForceItems
+	}
 	if p.Kind == "restore" {
 		a, err := m.openBackup(ctx, env, body.BackupID)
 		if err != nil || a.digest != body.Digest {
 			return finish("failed", "The backup cannot be opened for this Server; nothing was changed", nil)
 		}
-		in.Files = restoreFiles(a)
+		in.Files = restoreFiles(a, body.SkipSensitive)
 		if body.Database {
-			in.Database = a.Database
+			in.Database, in.DatabaseWAL = a.Database, a.DatabaseWAL
 		}
 	}
 	// Keep what is there now first: a change is never made without a way
-	// back.
-	if _, err := m.takeBackup(ctx, env, srv, agent, "before-change", name, "Before: "+p.Label); err != nil {
+	// back. The backup belongs to the Server's tenant.
+	bctx, bcancel := context.WithTimeout(m.serverTenant(ctx, env), planBackupTimeout)
+	_, err = m.takeBackup(bctx, env, srv, agent, "before-change", name, "Before: "+p.Label)
+	bcancel()
+	if err != nil {
 		return finish("failed", "Could not keep a backup before the change, so nothing was changed: "+err.Error(), nil)
 	}
-	actx, cancel := context.WithTimeout(ctx, 8*time.Minute)
+	actx, cancel := context.WithTimeout(ctx, planApplyTimeout)
 	defer cancel()
 	res, err := m.Apply(actx, agent, in)
+	in = agentprotocol.CrowdSecApply{}
 	if err != nil {
-		return finish("failed", "The agent did not apply the plan: "+err.Error(), nil)
+		// Core did not hear how it ended: the agent may still be applying
+		// or putting back. The Server's one-plan lock holds until the
+		// agent says no change runs there any more (readConfig).
+		params["unsettled"] = true
+		return finish("failed", "Core did not hear back from the agent: "+err.Error()+". The agent puts back an unfinished change itself; new plans on this Server wait until it reports that it has finished", nil)
+	}
+	if res.Busy {
+		return finish("failed", firstNonEmpty(res.Message, "Another CrowdSec change is running on this Server; nothing was changed"), &res)
 	}
 	if t, err := m.target(ctx, env); err == nil && m.Status != nil {
 		_ = m.poll(ctx, t)

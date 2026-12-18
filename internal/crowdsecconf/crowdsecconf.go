@@ -164,18 +164,42 @@ const Mask = "********"
 
 var (
 	secretKey = regexp.MustCompile(`(?i)(pass|secret|token|apikey|api_key|key$|^key|auth|cookie|credential|bearer|private|dsn|signature|webhook)`)
-	urlKey    = regexp.MustCompile(`(?i)^(url|uri|endpoint|address|server|host_url)$`)
 	headerKey = regexp.MustCompile(`(?i)^headers?$`)
 )
 
-// maxMaskInput bounds a file masked.
-const maxMaskInput = 1 << 20
+// maxMaskInput bounds a file masked; maxMaskNodes bounds the nodes a file
+// grows to once its aliases are resolved (an alias bomb is not shown).
+const (
+	maxMaskInput = 1 << 20
+	maxMaskNodes = 100000
+)
 
-// MaskYAML returns a YAML file with secret values replaced by Mask: values
-// of keys that name a secret, every header, and the path and query of
-// URLs (keeping scheme and host). It also reports how many values it
-// masked. A file that is not YAML is not shown at all.
-func MaskYAML(b []byte) (string, int, error) {
+var (
+	// dsnValue is a connection string with credentials: user:password@host
+	// or key=value pairs naming a password.
+	dsnValue = regexp.MustCompile(`(?i)(^[^\s/@:]+:[^\s@]*@\S|\b(password|passwd|pwd|pass|secret|sslkey)\s*=)`)
+	// secretText is a secret written inside a value: an Authorization
+	// header, a bearer token, a key or password given as key: value.
+	secretText = regexp.MustCompile(`(?i)(authorization|bearer\s+\S|basic\s+[A-Za-z0-9+/=]{8,}|api[-_]?key|x-api-key|token|secret|password|passwd)`)
+)
+
+// MaskYAML returns a YAML file with secret values replaced by Mask. See
+// MaskFile.
+func MaskYAML(b []byte) (string, int, error) { return mask(b, false) }
+
+// MaskFile returns a file of a class as it may be shown: every comment
+// removed, aliases resolved before masking (so a secret behind an alias
+// is masked where it is used), values of keys that name a secret masked,
+// every header masked, any value that is a URL with credentials, a path or
+// a query cut to its scheme and host, any connection string or value
+// carrying a token, password or Authorization header masked whatever its
+// key. Notification files show their keys only. It also reports how many
+// values it masked. A file that is not YAML is not shown at all.
+func MaskFile(class string, b []byte) (string, int, error) {
+	return mask(b, class == ClassNotification)
+}
+
+func mask(b []byte, keysOnly bool) (string, int, error) {
 	if len(b) > maxMaskInput {
 		return "", 0, errors.New("file too large to show")
 	}
@@ -183,7 +207,7 @@ func MaskYAML(b []byte) (string, int, error) {
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
-	n := 0
+	n, budget := 0, maxMaskNodes
 	for docs := 0; ; docs++ {
 		if docs > 200 {
 			return "", 0, errors.New("too many documents")
@@ -196,8 +220,16 @@ func MaskYAML(b []byte) (string, int, error) {
 		if err != nil {
 			return "", 0, errors.New("not valid YAML")
 		}
-		n += maskNode(&doc, false, 0)
-		if err := enc.Encode(&doc); err != nil {
+		plain, err := resolve(&doc, &budget, 0)
+		if err != nil {
+			return "", 0, err
+		}
+		if keysOnly {
+			n += maskAll(plain)
+		} else {
+			n += maskNode(plain, false, 0)
+		}
+		if err := enc.Encode(plain); err != nil {
 			return "", 0, errors.New("not valid YAML")
 		}
 	}
@@ -205,9 +237,33 @@ func MaskYAML(b []byte) (string, int, error) {
 	return out.String(), n, nil
 }
 
+// resolve copies node with every alias replaced by a copy of what it
+// names, and without comments or anchors.
+func resolve(node *yaml.Node, budget *int, depth int) (*yaml.Node, error) {
+	*budget--
+	if *budget < 0 || depth > 1000 {
+		return nil, errors.New("too complex to show")
+	}
+	if node.Kind == yaml.AliasNode {
+		if node.Alias == nil {
+			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: Mask}, nil
+		}
+		return resolve(node.Alias, budget, depth+1)
+	}
+	c := &yaml.Node{Kind: node.Kind, Style: node.Style &^ (yaml.TaggedStyle), Tag: node.Tag, Value: node.Value}
+	for _, child := range node.Content {
+		r, err := resolve(child, budget, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		c.Content = append(c.Content, r)
+	}
+	return c, nil
+}
+
 // maskNode masks below node; secret says a parent key named a secret.
 func maskNode(node *yaml.Node, secret bool, depth int) int {
-	if depth > 64 {
+	if depth > 100 {
 		node.Kind, node.Value, node.Content, node.Tag = yaml.ScalarNode, Mask, nil, "!!str"
 		return 1
 	}
@@ -223,19 +279,22 @@ func maskNode(node *yaml.Node, secret bool, depth int) int {
 			switch {
 			case secret || secretKey.MatchString(k.Value) || headerKey.MatchString(k.Value):
 				n += maskAll(v)
-			case urlKey.MatchString(k.Value) && v.Kind == yaml.ScalarNode:
-				if masked := maskURL(v.Value); masked != v.Value {
-					v.Value, v.Style = masked, 0
-					n++
-				}
 			default:
 				n += maskNode(v, false, depth+1)
 			}
 		}
-	case yaml.AliasNode:
-		// Aliases point at nodes already walked.
 	case yaml.ScalarNode:
-		if secret && node.Value != "" {
+		switch {
+		case node.Value == "":
+		case secret:
+			node.Value, node.Tag, node.Style = Mask, "!!str", 0
+			n++
+		case strings.Contains(node.Value, "://"):
+			if masked := maskURL(node.Value); masked != node.Value {
+				node.Value, node.Tag, node.Style = masked, "!!str", 0
+				n++
+			}
+		case dsnValue.MatchString(node.Value) || secretText.MatchString(node.Value):
 			node.Value, node.Tag, node.Style = Mask, "!!str", 0
 			n++
 		}
@@ -243,7 +302,7 @@ func maskNode(node *yaml.Node, secret bool, depth int) int {
 	return n
 }
 
-// maskAll masks every scalar below node.
+// maskAll masks every scalar below node, keeping mapping keys.
 func maskAll(node *yaml.Node) int {
 	switch node.Kind {
 	case yaml.ScalarNode:
@@ -266,16 +325,15 @@ func maskAll(node *yaml.Node) int {
 	return n
 }
 
-// maskURL keeps a URL's scheme and host and masks the rest.
+// maskURL keeps a URL's scheme and host and masks the rest; a value with
+// a URL inside other text is masked whole.
 func maskURL(s string) string {
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil || u.Host == "" {
-		if strings.TrimSpace(s) == "" {
-			return s
-		}
+	t := strings.TrimSpace(s)
+	u, err := url.Parse(t)
+	if err != nil || u.Host == "" || strings.ContainsAny(t, " \t\r\n") {
 		return Mask
 	}
-	if u.User == nil && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" {
+	if u.User == nil && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" {
 		return s
 	}
 	return u.Scheme + "://" + u.Host + "/" + Mask
@@ -288,11 +346,12 @@ type HubState struct {
 }
 
 // StateHash binds a plan to what CrowdSec looked like when it was made:
-// the installed hub items with their versions and the SHA-256 of every
-// managed file. Any change makes a new hash, so a plan made before it no
-// longer applies.
-func StateHash(hub []HubState, files map[string]string) string {
-	lines := make([]string, 0, len(hub)+len(files))
+// where it runs (engine: host, or the container by its ID), the installed
+// hub items with their versions and the SHA-256 of every managed file. Any
+// change makes a new hash, so a plan made before it no longer applies.
+func StateHash(engine string, hub []HubState, files map[string]string) string {
+	lines := make([]string, 0, len(hub)+len(files)+1)
+	lines = append(lines, "engine\x00"+engine)
 	for _, h := range hub {
 		lines = append(lines, fmt.Sprintf("hub\x00%s\x00%s\x00%s\x00%t", h.Kind, h.Name, h.Version, h.Tainted))
 	}

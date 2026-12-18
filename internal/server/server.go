@@ -2369,7 +2369,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
-	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{StepUp: true, Permit: crowdsecModule.ApprovalPermit, Resolved: crowdsecModule.ApprovalResolved})
 	// Firewall Exposure's external scans ask the change calendar too.
 	if has("changes") {
 		firewallModule.ChangeGate = crowdsecModule.ChangeGate

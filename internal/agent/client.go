@@ -275,6 +275,9 @@ type Client struct {
 	seen      map[string]time.Time
 	seenMu    sync.Mutex // serialises writes of seen-tasks.json
 	artifacts map[string]string
+	// crowdsecBusy is held while a CrowdSec plan or backup changes or stops
+	// CrowdSec (crowdsecmanage.go): one at a time.
+	crowdsecBusy sync.Mutex
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
 	// obs collects metrics and logs once Core sends collection settings.

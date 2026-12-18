@@ -9,11 +9,18 @@ import "time"
 //     never leave it, only their hashes), AppSec, remediation and health,
 //     and the state hash plans are bound to. Body CrowdSecConfigRequest.
 //     Read-only.
-//   - CrowdSecApplyTask applies a reviewed plan (body CrowdSecApply): it
-//     refuses when CrowdSec's state hash is no longer the plan's, keeps the
-//     files it replaces, runs CrowdSec's own configuration test before any
-//     reload, reloads, checks health and puts everything back when the test
-//     or the health check fails.
+//   - CrowdSecApplyTask applies a reviewed plan: a CrowdSecApply sent as
+//     the task's artifact (a database restore does not fit in a task body),
+//     checked against the artifact's signed SHA-256. It refuses when
+//     CrowdSec's state hash or engine is no longer the plan's, keeps what it
+//     replaces in a root-only journal in the agent's state directory first,
+//     runs CrowdSec's own configuration test before any reload, reloads,
+//     confirms the reload, checks health and puts everything back when the
+//     test or the health check fails or the task is cancelled. Putting back,
+//     starting and reloading run with their own time limits, past the
+//     task's. A journal left by an apply that never finished (the agent
+//     stopped) is put back by the next config or apply task, which reports
+//     it (CrowdSecConfig.Recovered).
 //   - CrowdSecBackupTask returns the managed files, the installed hub items,
 //     the lists and, when asked, the Local API database (body
 //     CrowdSecBackupRequest). It carries credentials: Core seals it at
@@ -48,9 +55,16 @@ type CrowdSecConfig struct {
 	State   string `json:"state"`
 	Message string `json:"message,omitempty"`
 	Mode    string `json:"mode,omitempty"`
+	// Engine is where CrowdSec runs: host, or container:<full container ID>.
+	Engine  string `json:"engine,omitempty"`
 	Version string `json:"version,omitempty"`
-	// StateHash is crowdsecconf.StateHash of the installed hub items and
-	// FileHashes.
+	// Applying says a plan or backup is changing or stopping CrowdSec now;
+	// Recovered describes a change the agent found interrupted and put back
+	// while answering.
+	Applying  bool   `json:"applying,omitempty"`
+	Recovered string `json:"recovered,omitempty"`
+	// StateHash is crowdsecconf.StateHash of the engine, the installed hub
+	// items and FileHashes.
 	StateHash string `json:"stateHash"`
 	// Catalog is every hub item, installed or not.
 	Catalog []CrowdSecHubEntry `json:"catalog"`
@@ -146,17 +160,29 @@ type CrowdSecFileChange struct {
 
 // CrowdSecApply is a reviewed plan for the agent to apply.
 type CrowdSecApply struct {
-	// ExpectState is the state hash the plan was made against.
-	ExpectState string `json:"expectState"`
+	// ExpectState is the state hash the plan was made against;
+	// ExpectEngine where CrowdSec ran then.
+	ExpectState  string `json:"expectState"`
+	ExpectEngine string `json:"expectEngine"`
 	// HubUpdate refreshes the hub index first.
 	HubUpdate bool            `json:"hubUpdate,omitempty"`
 	Hub       []CrowdSecHubOp `json:"hub,omitempty"`
-	// Force overwrites or removes tainted items (confirmed by a person).
-	Force bool                 `json:"force,omitempty"`
-	Files []CrowdSecFileChange `json:"files,omitempty"`
+	// ForceItems are the items (kind:name) whose local changes a person
+	// confirmed overwriting: --force is passed for these only.
+	ForceItems []string             `json:"forceItems,omitempty"`
+	Files      []CrowdSecFileChange `json:"files,omitempty"`
 	// Database replaces the Local API's SQLite database: CrowdSec is
-	// stopped, the file written and CrowdSec started.
-	Database []byte `json:"database,omitempty"`
+	// stopped, the current database kept in the journal, stale -wal and
+	// -shm files removed, the file written (DatabaseWAL with it when the
+	// backup had one) and CrowdSec started.
+	Database    []byte `json:"database,omitempty"`
+	DatabaseWAL []byte `json:"databaseWal,omitempty"`
+	// DeleteBouncers and DeleteMachines are removed right after a database
+	// restore: registrations removed since the backup, which the restore
+	// would bring back with their old keys. A failure puts the database
+	// back.
+	DeleteBouncers []string `json:"deleteBouncers,omitempty"`
+	DeleteMachines []string `json:"deleteMachines,omitempty"`
 	// DryRun checks the plan against the state and the files' YAML without
 	// changing anything.
 	DryRun bool `json:"dryRun,omitempty"`
@@ -174,7 +200,9 @@ type CrowdSecApplyResult struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message,omitempty"`
 	// Stale says the state no longer matched the plan: nothing changed.
-	Stale      bool                `json:"stale,omitempty"`
+	Stale bool `json:"stale,omitempty"`
+	// Busy says another change was running: nothing changed.
+	Busy       bool                `json:"busy,omitempty"`
 	Validated  bool                `json:"validated"`
 	Reloaded   bool                `json:"reloaded"`
 	RolledBack bool                `json:"rolledBack"`
@@ -184,8 +212,9 @@ type CrowdSecApplyResult struct {
 }
 
 // CrowdSecBackupRequest asks for a backup: Database adds the Local API's
-// SQLite database, Lists the decisions, allowlists and machine and bouncer
-// names.
+// SQLite database (CrowdSec is stopped for the few seconds the copy takes,
+// so the copy is consistent), Lists the decisions, allowlists and machine
+// and bouncer names.
 type CrowdSecBackupRequest struct {
 	Database bool `json:"database"`
 	Lists    bool `json:"lists"`
@@ -199,15 +228,18 @@ type CrowdSecBackupFile struct {
 
 // CrowdSecBackup answers a CrowdSecBackupTask.
 type CrowdSecBackup struct {
-	OK      bool                 `json:"ok"`
-	Message string               `json:"message,omitempty"`
-	Files   []CrowdSecBackupFile `json:"files"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message,omitempty"`
+	// Engine is where CrowdSec ran (see CrowdSecConfig.Engine).
+	Engine string               `json:"engine"`
+	Files  []CrowdSecBackupFile `json:"files"`
 	// Hub lists the installed hub items as kind:name.
 	Hub []string `json:"hub"`
 	// Lists are cscli exports by name (decisions, allowlists, bouncers,
 	// machines), JSON; bouncer and machine lists hold names, never keys.
-	Lists    map[string][]byte `json:"lists,omitempty"`
-	Database []byte            `json:"database,omitempty"`
+	Lists       map[string][]byte `json:"lists,omitempty"`
+	Database    []byte            `json:"database,omitempty"`
+	DatabaseWAL []byte            `json:"databaseWal,omitempty"`
 	// DatabaseNote says why the database was left out.
 	DatabaseNote string `json:"databaseNote,omitempty"`
 }

@@ -5602,7 +5602,7 @@ class Operations:
     def read_server_s_crowd_sec_configuration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Server's CrowdSec configuration.
 
-        Read live through the agent and not kept: the hub catalog with installed versions, updates and local changes, the managed configuration files with every secret masked (credential files are never read out), AppSec, what each bouncer can enforce, connectivity of the Local and online APIs, held items and health findings.
+        Administrators in their own right in a browser session only: API keys, AI clients and roles raised through delegation are refused (403). Read live through the agent and not kept: the hub catalog with installed versions, updates and local changes, the managed configuration files with every secret masked (comments dropped, aliases resolved, addresses with credentials, paths or queries and connection strings masked whatever their key, notification files as keys only; credential files are never read out and their fingerprints are not returned), AppSec, what each bouncer can enforce, connectivity of the Local and online APIs, held items and health findings.
 
         ``GET /api/environments/{id}/crowdsec/config`` · requires administrator.
         """
@@ -5611,7 +5611,7 @@ class Operations:
     def make_crowd_sec_plan(self, id: str, body: Any) -> Any:
         """Make a CrowdSec plan.
 
-        Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash and to CrowdSec's state, and expires after 30 minutes. Held items cannot be upgraded. Audited.
+        Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
 
         ``POST /api/environments/{id}/crowdsec/plans`` · requires administrator.
         Body schema: ``CrowdSecPlanInput`` in the OpenAPI contract.
@@ -5630,7 +5630,7 @@ class Operations:
     def apply_crowd_sec_plan(self, id: str, plan: str, body: Any) -> Any:
         """Apply a CrowdSec plan.
 
-        Needs a recent browser sign-in (API keys and AI clients are refused), the plan's hash (409 when it is not the plan reviewed), the Server's name typed back, forceTainted when the plan overwrites local changes, and the Change Calendar (kinds crowdsec.hub.change, crowdsec.config.change, crowdsec.restore). CrowdSec's state is read again: when it changed, the plan is stale (409) and a new one is needed. Waits for a second administrator when the settings ask. On the Server a backup is taken, CrowdSec tests its configuration before reloading, and a failed test or health check puts everything back. Audited.
+        Needs a recent browser sign-in (API keys and AI clients are refused), the plan's hash (409 when it is not the plan reviewed), the Server's name typed back, forceTainted when the plan overwrites local changes, and the Change Calendar (kinds crowdsec.hub.upgrade for plans that only upgrade, crowdsec.hub.change, crowdsec.config.change, crowdsec.restore). The plan's hash is worked out again from what is stored. Only one plan runs per Server; a plan waiting for approval holds that place until it expires, and a run Core lost holds it until the agent reports that no change runs. When the approval comes, the plan's expiry and the Change Calendar are checked again. CrowdSec's state is read again: when it changed, the plan is stale (409) and a new one is needed. Waits for a second administrator when the settings ask. On the Server a backup is taken, CrowdSec tests its configuration before reloading, and a failed test or health check puts everything back. Audited.
 
         ``POST /api/environments/{id}/crowdsec/plans/{plan}/apply`` · requires administrator.
         Body schema: ``CrowdSecPlanApply`` in the OpenAPI contract.
@@ -5638,10 +5638,19 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/crowdsec/plans/{plan}/apply", {"id": id, "plan": plan}), None, body)
 
+    def cancel_crowd_sec_plan(self, id: str, plan: str) -> Any:
+        """Cancel a CrowdSec plan.
+
+        Cancels a plan that is open, waiting for approval or queued: its requester or an administrator. A running plan cannot be cancelled (409). Audited.
+
+        ``POST /api/environments/{id}/crowdsec/plans/{plan}/cancel`` · requires .
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/plans/{plan}/cancel", {"id": id, "plan": plan}), None, None)
+
     def hold_crowd_sec_hub_item(self, id: str, body: Any) -> Any:
         """Hold a CrowdSec hub item.
 
-        hold true keeps an item out of upgrades made from WeManageIt and out of hub update alerts; false lets it go. CrowdSec's own automatic upgrades are not affected. Audited.
+        Browser session only. hold true keeps an item out of upgrades made from WeManageIt and out of hub update alerts for the settings' hold days (30 by default), and renews a hold; false lets it go. Update Hub leaves out held items and the collections that include one. CrowdSec's own automatic upgrades are not affected. Audited.
 
         ``PUT /api/environments/{id}/crowdsec/hub/holds`` · requires administrator.
         Body schema: ``CrowdSecHoldInput`` in the OpenAPI contract.

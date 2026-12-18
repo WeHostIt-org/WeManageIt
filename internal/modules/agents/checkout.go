@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -350,10 +351,41 @@ func (m *Module) CrowdSecConfig(ctx context.Context, id string, in agentprotocol
 	return res, m.crowdsecTask(ctx, id, agentprotocol.CrowdSecConfigTask, in, &res, 64<<20)
 }
 
-// CrowdSecApply applies a reviewed CrowdSec plan through the agent.
+// CrowdSecApply applies a reviewed CrowdSec plan through the agent. The
+// plan travels as the task's artifact, a private temporary file the agent
+// downloads and checks against the digest in the signed task: a database
+// restore is far larger than a task body may be.
 func (m *Module) CrowdSecApply(ctx context.Context, id string, in agentprotocol.CrowdSecApply) (agentprotocol.CrowdSecApplyResult, error) {
 	var res agentprotocol.CrowdSecApplyResult
-	return res, m.crowdsecTask(ctx, id, agentprotocol.CrowdSecApplyTask, in, &res, 4<<20)
+	dir, err := os.MkdirTemp("", "wmi-crowdsec-plan-")
+	if err != nil {
+		return res, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "plan.json")
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return res, err
+	}
+	err = json.NewEncoder(f).Encode(in)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(context.WithValue(ctx, artifactKey{}, file), id, agentprotocol.Task{Kind: agentprotocol.CrowdSecApplyTask, Body: []byte("{}"), Artifact: true})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, errors.New("This server's agent predates CrowdSec configuration management; upgrade it")
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
 }
 
 // CrowdSecBackup reads a server's CrowdSec backup through its agent. It

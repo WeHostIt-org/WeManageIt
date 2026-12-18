@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -63,6 +64,19 @@ type ChangeInput struct {
 
 // broadRange reports a range so wide that allowing it needs a second
 // look.
+// unmapPrefix turns an IPv4-mapped IPv6 address or range into the IPv4
+// one it names, so the broad-range check sees it as IPv4; a mapped range
+// wider than the whole IPv4 space is refused.
+func unmapPrefix(p netip.Prefix) (netip.Prefix, bool) {
+	if !p.Addr().Is4In6() {
+		return p, true
+	}
+	if p.Bits() < 96 {
+		return p, false
+	}
+	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96).Masked(), true
+}
+
 func broadRange(v4 bool, bits int) bool {
 	if v4 {
 		return bits <= 16
@@ -145,7 +159,10 @@ func normalizeAction(op string, in *ActionInput) error {
 		if err != nil {
 			return refuse(400, "Give a range such as 203.0.113.0/24")
 		}
-		p = p.Masked()
+		var ok bool
+		if p, ok = unmapPrefix(p.Masked()); !ok {
+			return refuse(400, "Give IPv4 ranges in IPv4 form, such as 203.0.113.0/24")
+		}
 		if (p.Addr().Is4() && p.Bits() < 8) || (p.Addr().Is6() && p.Bits() < 16) {
 			return refuse(400, "A range is at most a /8 (IPv4) or a /16 (IPv6)")
 		}
@@ -208,6 +225,8 @@ type submission struct {
 	plan   bool
 	params map[string]any
 	label  string
+	// expires is when the plan expires.
+	expires time.Time
 }
 
 // prepare checks a Ban or Unban and plans its steps. The requester's own
@@ -354,7 +373,12 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if !open && sub.plan && len(sub.steps) == 1 {
 		// One plan at a time per Server: a second would be made against a
 		// state the first changes.
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests WHERE state IN ('approval','queued','running') AND op='plan-apply' AND params->>'server'=$1)`, sub.steps[0].ID).Scan(&open)
+		// A plan waiting for approval holds the lock only until the plan
+		// expires; a run Core never heard the end of holds it until the
+		// agent reports that no change runs (unsettled, see readConfig).
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests q WHERE q.op='plan-apply' AND q.params->>'server'=$1
+ AND (q.state IN ('queued','running') OR q.params->>'unsettled'='true'
+  OR (q.state='approval' AND NOT EXISTS(SELECT 1 FROM crowdsec_plans p WHERE p.id::text=q.params->>'plan' AND p.expires_at < $2))))`, sub.steps[0].ID, m.now()).Scan(&open)
 		if err != nil {
 			return req, err
 		}
@@ -398,7 +422,7 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 			SourceID: req.ID, SourceName: "CrowdSec", Title: fmt.Sprintf("CrowdSec: %s on %s", what, where),
 			Description:  fmt.Sprintf("%s asks to %s on %s.", u.Username, strings.ToLower(what), where),
 			DisallowSelf: noSelf, Groups: sub.s.Approval.Groups, Roles: roles,
-			Timeout: time.Duration(sub.s.Approval.ExpiresHours) * time.Hour, StartedBy: u})
+			Timeout: approvalTimeout(sub, m.now()), StartedBy: u})
 		if err != nil {
 			return req, refuse(400, err.Error())
 		}
@@ -425,6 +449,18 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 		m.launch(req.ID)
 	}
 	return req, nil
+}
+
+// approvalTimeout is how long an approval waits: the settings' expiry,
+// and for a plan no longer than the plan itself lasts.
+func approvalTimeout(sub *submission, now time.Time) time.Duration {
+	d := time.Duration(sub.s.Approval.ExpiresHours) * time.Hour
+	if sub.plan && !sub.expires.IsZero() {
+		if left := sub.expires.Sub(now); left < d {
+			d = max(left, time.Minute)
+		}
+	}
+	return d
 }
 
 // changeName is what a reviewed change names: an allowlist, bouncer or
@@ -458,7 +494,9 @@ func (m *Module) launch(id string) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		// A plan's run is the longest (backup, apply and putting back);
+		// other requests are bounded by requestTimeout in execute.
+		ctx, cancel := context.WithTimeout(context.Background(), planRunTimeout)
 		defer cancel()
 		_ = m.execute(ctx, id)
 	}()
@@ -549,6 +587,11 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Give an address or a range")
 			return
 		}
+		var ok bool
+		if p, ok = unmapPrefix(p); !ok {
+			platform.Error(w, 400, "Give IPv4 ranges in IPv4 form, such as 203.0.113.0/24")
+			return
+		}
 		if p.IsSingleIP() {
 			in.Value = p.Addr().String()
 		} else {
@@ -571,13 +614,9 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 		}
 		want = in.Value
 	case "hub-upgrade":
+		// Held items are left out when it runs (and collections that
+		// include one): one hold blocks only itself.
 		want, in.Name, in.Value = name, "", ""
-		var held int
-		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM crowdsec_hub_holds WHERE environment_id::text=$1`, env).Scan(&held)
-		if held > 0 {
-			platform.Error(w, 409, "Some hub items on this Server are held against upgrades; upgrade the others with a hub plan")
-			return
-		}
 		if m.ChangeGate != nil {
 			if err := m.ChangeGate(ctx, u, "crowdsec.hub.upgrade", "CrowdSec hub update on "+name, []string{env}); err != nil {
 				_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.change.hub-upgrade", env, "denied", map[string]any{"reason": err.Error()}))
@@ -672,6 +711,20 @@ func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 201, NewBouncer{Name: in.Name, Key: res.Secret})
 }
 
+// ApprovalPermit decides who may answer a CrowdSec approval beyond what
+// the approval names: a person in their own right, never an AI client or
+// a role raised by delegation. (Approving also needs a recent browser
+// sign-in, which API keys never have: the kind asks for step-up.)
+func (m *Module) ApprovalPermit(ctx context.Context, _ approvals.Approval, _ platform.User) (bool, string) {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false, "AI clients cannot answer CrowdSec approvals"
+	}
+	if d, ok := platform.DelegationFrom(ctx); (ok && d.Role != "admin") || platform.RaisedWithoutGrant(ctx) {
+		return false, "Answering CrowdSec approvals needs the role in your own right, not through delegation"
+	}
+	return true, ""
+}
+
 // ApprovalResolved runs an approved request, or closes a rejected,
 // expired or cancelled one.
 func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
@@ -697,15 +750,17 @@ func (m *Module) execute(ctx context.Context, id string) error {
 	if err != nil || tag.RowsAffected() == 0 {
 		return errors.New("The CrowdSec request is not waiting to run")
 	}
-	var op, scope, value, actor, name string
+	var op, scope, value, actor, name, role string
 	var rawSteps, rawParams []byte
-	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name FROM crowdsec_requests WHERE id::text=$1`, id).
-		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name,requested_by_role FROM crowdsec_requests WHERE id::text=$1`, id).
+		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name, &role); err != nil {
 		return errors.New("The CrowdSec request is gone")
 	}
 	if op == "plan-apply" {
-		return m.executePlan(ctx, id, value, rawSteps, rawParams, actor, name)
+		return m.executePlan(ctx, id, value, rawSteps, rawParams, actor, name, role)
 	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
 	var steps []Step
 	var params map[string]any
 	if err := json.Unmarshal(rawSteps, &steps); err != nil {
@@ -742,7 +797,18 @@ func (m *Module) execute(ctx context.Context, id string) error {
 			agent, err = m.agentOf(ctx, s.ID)
 			if err == nil {
 				var res agentprotocol.CrowdSecActionResult
-				res, err = m.Act(ctx, agent, in)
+				act := in
+				if op == "hub-upgrade" {
+					// Held items, as they are when it runs, are left out.
+					for k := range m.holds(ctx, s.ID) {
+						act.Except = append(act.Except, k)
+					}
+					sort.Strings(act.Except)
+				}
+				res, err = m.Act(ctx, agent, act)
+				if err == nil && res.OK && res.Output != "" {
+					s.Message = clip(res.Output, 500)
+				}
 				if err == nil && !res.OK {
 					err = errors.New(res.Message)
 				}

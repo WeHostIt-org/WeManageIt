@@ -66,9 +66,24 @@ export function DecisionChart({
 
 /** Requests lists Ban, Unban and reviewed changes with their state. */
 export function Requests({ list }: { list: CrowdSecRequest[] }) {
+  const [cancelError, setCancelError] = useState("");
   if (!list.length) return <p className="panel-note">No requests yet.</p>;
+  // A plan waiting for approval or in the queue can be cancelled by whoever
+  // asked for it or an administrator.
+  async function cancelPlan(r: CrowdSecRequest) {
+    setCancelError("");
+    try {
+      await api(
+        `/environments/${String(r.params.server)}/crowdsec/plans/${String(r.params.plan)}/cancel`,
+        "POST",
+      );
+    } catch (e) {
+      setCancelError(message(e));
+    }
+  }
   return (
     <div className="table-scroll">
+      <ErrorBox error={cancelError} />
       <table aria-label="CrowdSec requests">
         <thead>
           <tr>
@@ -117,6 +132,16 @@ export function Requests({ list }: { list: CrowdSecRequest[] }) {
                   >
                     {requestText(r)}
                   </Status>
+                  {r.op === "plan-apply" &&
+                    (r.state === "approval" || r.state === "queued") && (
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => void cancelPlan(r)}
+                      >
+                        Cancel Plan
+                      </button>
+                    )}
                 </td>
               </tr>
             );
@@ -1457,6 +1482,10 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             />
             A Second Administrator Approves Every Plan
           </label>
+          <div className="form-grid">
+            {num("planHours", "Plans Can Be Applied For (Hours)", 1, 72)}
+            {num("holdDays", "Hold Hub Items For (Days)", 1, 365)}
+          </div>
           <label className="check">
             <input
               type="checkbox"
@@ -1468,6 +1497,18 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           <div className="form-grid">
             {num("backupHours", "Back Up Every (Hours)", 1, 168)}
             {num("backupKeep", "Keep Backups per Server", 1, 100)}
+            {num(
+              "beforeChangeKeep",
+              "Keep Backups Taken Before Changes",
+              1,
+              200,
+            )}
+            {num(
+              "backupFailAlert",
+              "Alert After Failed Backups in a Row",
+              1,
+              50,
+            )}
           </div>
           <label className="check">
             <input
