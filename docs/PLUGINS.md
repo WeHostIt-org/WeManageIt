@@ -1296,7 +1296,7 @@ Core calls them only for records a published plan names, only in live runs (neve
 
 ## More rights, console ports and guarded settings (API 15)
 
-`"api": 15` adds four things.
+`"api": 15` adds five things.
 
 - **Up to 32 rights**, so a plugin can give each kind of change its own right (tag sync, templates, plans) instead of sharing one.
 - **Console ports per connection.** A console's `portsField` names a text field of the connection that lists, comma separated, which of the console's declared `ports` this connection may use. Core refuses any other port on a host other than the connection's own addresses, even one the plugin declares, and refuses to save a list naming a port the plugin does not declare. An administrator therefore opens only the ports each panel's nodes use.
@@ -1313,6 +1313,8 @@ Core calls them only for records a published plan names, only in live runs (neve
   Changes to other fields save as before. A secret field cannot be guarded, since nobody could see what changes.
 
 - **The caller's own email.** A guarded write handler (one with a `right`) may set `"callerEmail": true` to get the calling person's own address in `ctx.caller.email`, such as for a test email that may go only to them. No other handler gets it, and installing or updating to a version that asks for it lists `caller-email:<handler>` for consent. A person with no address on their account gets none.
+
+- **Inputs an approval hides.** A handler's `approval` may list `"hide": ["confirmEmail"]`: the approver sees those input values as dots, such as a typed confirmation that repeats a person's email. The approval still binds the exact input by its digest, and values whose names look like secrets are hidden as before.
 ## API
 | Route | Does |
 | --- | --- |

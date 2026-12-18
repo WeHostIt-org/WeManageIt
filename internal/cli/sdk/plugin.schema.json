@@ -18,7 +18,7 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 15, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField, a connection field's guards and a handler's callerEmail need 15." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 15, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField, a connection field's guards, a handler's callerEmail and an approval's hide need 15." },
     "consoles": {
       "type": "array",
       "maxItems": 4,
@@ -424,7 +424,7 @@
           "additionalProperties": false,
           "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
         },
-        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" } } }] },
+        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" }, "hide": { "type": "array", "maxItems": 16, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" }, "description": "Input keys the approval's description shows as dots, such as a typed confirmation that repeats an email (API 15)." } } }] },
         "workspaceRole": { "enum": ["operator", "admin"] },
         "right": { "type": "string", "description": "A declared right the run's owner must hold (API 12; infra handler operations only)." },
         "enabledBy": { "type": "string", "description": "A boolean connection field that must be on (API 12; infra handler operations only)." },

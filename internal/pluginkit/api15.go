@@ -2,6 +2,7 @@ package pluginkit
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -19,7 +20,11 @@ import (
 //     as a mapping of a platform's terminate request). Core asks for the
 //     strongest of them when someone changes the field: a recent sign-in,
 //     the connection's name typed, and another administrator's approval
-//     when one of the handlers needs one.
+//     when one of the handlers needs one;
+//   - a handler's callerEmail: a guarded write handler gets the calling
+//     person's own address in ctx.caller.email, with consent at install;
+//   - an approval's hide: input keys the approval's description shows as
+//     dots, such as a typed confirmation that repeats an email.
 
 // maxRights is how many rights a plugin of api may declare.
 func maxRights(api int) int {
@@ -135,6 +140,22 @@ func (m *Manifest) api15Problems(conn map[string]Field, bad func(string, ...any)
 			bad("handler %q: callerEmail is for guarded write handlers, which a person calls with a right", name)
 		}
 	}
+	for name, h := range m.Handlers {
+		if h.Approval == nil || len(h.Approval.Hide) == 0 {
+			continue
+		}
+		if m.API < 15 {
+			bad("handler %q: approval.hide needs api 15", name)
+		}
+		if len(h.Approval.Hide) > 16 {
+			bad("handler %q: approval.hide: up to 16 keys", name)
+		}
+		for _, k := range h.Approval.Hide {
+			if !inputKey.MatchString(k) {
+				bad("handler %q: approval.hide: %q is not an input key", name, k)
+			}
+		}
+	}
 	for _, f := range m.Connection.Fields {
 		if len(f.Guards) == 0 {
 			continue
@@ -171,3 +192,6 @@ func (m *Manifest) grants15() []string {
 	}
 	return out
 }
+
+// inputKey is what approval.hide may name.
+var inputKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)

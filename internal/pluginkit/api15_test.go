@@ -131,3 +131,25 @@ func TestCallerEmailProblems(t *testing.T) {
 		t.Fatalf("a read handler asked: %s", p)
 	}
 }
+
+// TestApprovalHide: approval.hide is API 15's, names input keys, and the
+// approval's description shows those values as dots.
+func TestApprovalHide(t *testing.T) {
+	files := map[string]bool{"h.ts": true}
+	m := api15Manifest()
+	h := m.Handlers["power"]
+	h.Approval = &Approval{Approvers: "admins", Hide: []string{"confirmEmail"}}
+	m.Handlers["power"] = h
+	if p := m.Problems(files); len(p) != 0 {
+		t.Fatalf("a valid hide: %v", p)
+	}
+	h.Approval.Hide = []string{"a.b"}
+	if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, `approval.hide: "a.b" is not an input key`) {
+		t.Fatalf("a bad key: %s", p)
+	}
+	h.Approval.Hide = []string{"confirmEmail"}
+	m.API = 14
+	if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, "approval.hide needs api 15") {
+		t.Fatalf("api 14: %s", p)
+	}
+}

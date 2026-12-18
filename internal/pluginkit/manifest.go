@@ -38,7 +38,8 @@ import (
 // API 14 adds publishing through a reverse proxy and mesh evidence for
 // Network Paths (contributes.publish and contributes.mesh, see api14.go).
 // API 15 adds 32 rights, console ports set per connection and connection
-// fields guarded like the actions they steer (see api15.go).
+// fields guarded like the actions they steer, the caller's email for a
+// guarded action that asks, and inputs an approval hides (see api15.go).
 const API = 15
 
 // ManifestFile is the manifest's name at the root of a plugin.

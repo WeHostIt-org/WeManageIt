@@ -234,3 +234,12 @@ func TestCallerEmail(t *testing.T) {
 		t.Fatalf("another handler got the address: %s", got)
 	}
 }
+
+// TestDescribeInputHides: keys a handler's approval hides, and keys that
+// look like secrets, show as dots; the rest show their values.
+func TestDescribeInputHides(t *testing.T) {
+	got := describeInput(map[string]any{"id": "u1", "confirmEmail": "kim@example.test", "apiToken": "t"}, []string{"confirmEmail"})
+	if strings.Contains(got, "kim@example.test") || strings.Contains(got, `"t"`) || !strings.Contains(got, `- id: "u1"`) {
+		t.Fatalf("description: %s", got)
+	}
+}
