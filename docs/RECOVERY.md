@@ -5,7 +5,8 @@
 holds the plans that bring services back, checked with a dry run and published as versions, and **Recovery Runs** runs
 them: step by step, through the code that already restores backups and runs Actions, Procedures, Flows and Runbooks,
 with a live view of where the run stands. Recovery reads what WeManageIt already knows about backups, restore tests and
-the service map; only a run changes anything on Servers. Drills and DNS or route cutover come in later releases.
+the service map; only a run changes anything on Servers. A run can also switch DNS records or routes through a plugin
+(see [Cutover](#cutover)), and **Generate Failback** drafts the plan that goes back (see [Failback](#failback)).
 
 Recovery is in the full WeManageIt and in WeRecoverIt. Without the inventory (WeRecoverIt), only Servers are listed.
 WeRecoverIt runs restore, check, wait and manual steps; a plan with a step type the edition cannot run does not start
@@ -116,6 +117,9 @@ groups of the Default workspace (empty lets any approver answer), and **Let Whoe
 asked, or who last changed the draft, to answer too; it is off by default. Approver groups must exist when the settings
 are saved. **Most Plans Kept** caps the number of plans, archived ones included (500 by default, up to 10000).
 
+**Cutover DNS Servers** are the 1 to 5 public DNS servers a cutover asks to check its change from outside (1.1.1.1,
+8.8.8.8 and 9.9.9.9 by default).
+
 **Runs**: **Most Active Runs** caps the runs that are not over, across all plans (20 by default, 1 to 200), and **Send
 Run Notifications** (on by default) sends the run notifications described under [Notifications](#run-notifications).
 
@@ -145,6 +149,8 @@ or **Import Runbook**.
 | Manual | A task for a person, with instructions | Optional service or Server |
 | Approval | Waits for an Approval from someone other than the person who runs the plan | Optional service or Server |
 | Notify | Sends its message as a Recovery Plan Message notification | Optional service or Server |
+| Cutover | Switches DNS records or routes to new values (see [Cutover](#cutover)) | DNS or route provider, its records |
+| Maintenance | Shows or takes away a maintenance page in front of records | DNS or route provider, its records |
 
 Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. It may also have:
 
@@ -235,9 +241,9 @@ approves it. A Change Calendar freeze that covers the plan's Servers holds the r
 and people who hold both `changes.override` and `recovery.approve`, starts it at once without the Approval and during a freeze; it is recorded and
 audited. Each execution a step starts still passes the Change Calendar on its own.
 
-When a version is published, Core stores its hash, signed with a key Core holds; versions and run records cannot be
-changed or deleted in the database. A version whose stored definition no longer matches its signed hash cannot start, and
-a run whose version no longer matches is stopped. A run copies the published version it runs, with its hash: publishing a
+When a version is published, Core stores its hash, signed with a key Core holds, and each entry of a run's record has a
+number and a keyed hash. A version whose stored definition no longer matches its signed hash cannot start, and a run whose
+version no longer matches is stopped; a record changed in the database shows as **Record Problem** on the run. A run copies the published version it runs, with its hash: publishing a
 newer version or archiving the plan never changes it. Starting locks the plan until the run is recorded, so an archive or a
 new version cannot slip in between. A plan has one run that is not over at a time unless it allows
 parallel runs; two people starting at once get one run.
@@ -310,7 +316,60 @@ Message, whatever the setting. Route them like any notification event.
 A run's record is append-only: each event has a number and a keyed hash of its contents, and the run page shows
 **Record Problem** when an event was changed, removed or numbered out of order in the database.
 
-### YAML
+## Cutover
+
+A **Cutover** step switches production traffic to the recovery site: it changes DNS records or routes at a provider. Core
+names no provider. A plugin that contributes cutover handlers (plugin API 12, see [PLUGINS.md](PLUGINS.md#dns-and-route-cutover-api-12))
+offers its configured connections as **DNS or Route Providers**; without such a plugin the step types say so and runs
+refuse them.
+
+In the plan editor, an administrator chooses the provider and **Choose Records** from what it has now, and gives each
+record its new value (it may use `{{vars.name}}`) and, optionally, a TTL of 30 to 86400 seconds (0 keeps the record's
+own). A step changes 1 to 50 records and never touches any other record or zone. A **Maintenance** step shows a
+maintenance page in front of the chosen records (**On**) or takes it away (**Off**), where the provider can.
+
+**Before the run.** **Start Run** shows every record each cutover changes: its value and TTL now, which the run saves, and
+the value and TTL it gets, and how long caches may keep the old value. A plan with cutover or maintenance steps always
+needs the run's Approval (Break-Glass does not skip it) and an administrator to start it; the plan's name is typed back,
+since a cutover is destructive. A record that changed between the preview and the start stops the start.
+
+**During the run.** As the step starts, it checks again that each record still holds the saved value (or already holds the
+new one, after a retry) and changes nothing when one does not. It saves the records before changing them. It then checks
+from outside: records public DNS shows as they are (A, AAAA, CNAME and TXT records no proxy stands in front of) are asked
+of every DNS server in **Cutover DNS Servers** (Settings: 1 to 5 public addresses, 1.1.1.1, 8.8.8.8 and 9.9.9.9 by
+default) every 30 seconds until all answer the new value; other records are read back from the provider, and the step
+says they were not checked from outside. Steps after it wait until the check passes.
+
+**Time estimates follow the TTLs.** A cutover waits up to twice the longest TTL involved (old or new) plus two minutes,
+between 2 and 120 minutes, then fails and leaves the records as they are. Lower a record's TTL a day ahead of a planned
+cutover so caches let go of the old value sooner; the TTL a cutover sets only matters for the next change.
+
+**Revert.** **Revert** on a cutover step (administrators, with a reason and a recent sign-in) puts back, in one step, the
+values the run saved. It checks every record first: if one now holds neither value, nothing is changed and the page says
+which. Only records the run changed are touched. On a maintenance step, Revert takes the step back. Cancelling a run
+never reverts: the records stay as they are until someone reverts them.
+
+**Drills** never run cutover or maintenance steps: a drill with one is refused before it starts.
+
+## Failback
+
+**Generate Failback** on a plan (`recovery.manage`) drafts **Failback: plan name** from its published version (or its
+draft), to go back to the original site once it works again:
+
+- stages and steps run in reverse order, each step waiting for the steps that waited for it; rollback stages are left
+  out;
+- a cutover switches back to the values the plan's last live run saved; when no run saved any, it becomes a manual step
+  listing the records to set back by hand;
+- a maintenance page shown is taken away, and the other way round;
+- a restore becomes a manual **Re-sync** step: data written at the recovery site since the cutover is not at the original
+  site, and WeManageIt does not copy it back by itself. The step says how: stop writes, back up or replicate from the
+  recovery site, restore at the original site, check the data, and only then switch traffic back;
+- Actions, Procedures, Flows and Runbooks become manual **Undo** steps that say what to look at, since what undoes them
+  depends on what they did.
+
+The draft's description lists what to check. It is an ordinary draft: review it, then publish it as any plan.
+
+## YAML
 
 **Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
 **Import YAML** takes one such document of up to 512 KiB, 12 levels deep, without anchors or aliases, with only known
@@ -440,4 +499,6 @@ read, change, archive, restore, validate, suggestions, publish, withdraw, versio
 `POST /api/recovery/runs/{id}/` pause, resume, cancel and rollback, and `steps/{step}/` complete, skip, retry and
 decide. Drills: `GET` and `POST /api/recovery/drill-targets`, `PUT /api/recovery/drill-targets/{id}`, `GET` and
 `POST /api/recovery/drill-schedules`, `PUT /api/recovery/drill-schedules/{id}`, `GET /api/recovery/plans/{id}/drill-preview`,
-`POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills. See the [API catalogue](API.md).
+`POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills.
+Cutover and failback: `GET /api/recovery/cutover-providers`, `GET /api/recovery/cutover-providers/{id}/records`,
+`POST /api/recovery/runs/{id}/steps/{step}/revert` and `POST /api/recovery/plans/{id}/failback`. See the [API catalogue](API.md).

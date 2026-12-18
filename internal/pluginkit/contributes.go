@@ -194,6 +194,7 @@ type Cutover struct {
 	Apply       string `json:"apply"`
 	Maintenance string `json:"maintenance,omitempty"`
 }
+
 // HostFunctions are what a plugin may ask for in "host", with how the
 // install review describes each.
 var HostFunctions = map[string]string{

@@ -16319,7 +16319,7 @@ class Operations:
     def change_recovery_settings(self, body: Any) -> Any:
         """Change recovery settings.
 
-        Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included.
+        Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included. cutoverResolvers (1 to 5 public IP addresses, default 1.1.1.1, 8.8.8.8 and 9.9.9.9) are the DNS servers a cutover asks to check its change from outside.
 
         ``PUT /api/recovery/settings`` · requires administrator.
         Body schema: ``RecoverySettings`` in the OpenAPI contract.
@@ -16473,7 +16473,7 @@ class Operations:
     def preview_starting_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Preview starting a recovery run.
 
-        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots),cutovers (each cutover and maintenance step with every record it changes: its current value and TTL saved as from and fromTtl, the new value and TTL, whether public DNS shows it, minutes to wait for caches, and key; send the keys back as cutovers), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
 
         ``GET /api/recovery/plans/{id}/run-preview`` · requires administrator.
         """
@@ -16482,7 +16482,7 @@ class Operations:
     def start_recovery_run(self, id: str, body: Any) -> Any:
         """Start a recovery run.
 
-        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). A plan with cutover or maintenance steps always needs the run's Approval (breakGlass does not skip it) and an administrator (403 otherwise); cutovers must hold the keys the preview showed, and a record that changed since answers 409. The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
 
         ``POST /api/recovery/plans/{id}/runs`` · requires administrator.
         Body schema: ``RecoveryStartRun`` in the OpenAPI contract.
@@ -16583,6 +16583,43 @@ class Operations:
         Body schema: ``RecoveryStartDrill`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/recovery/plans/{id}/drills", {"id": id}), None, body)
+
+    def list_d_n_s_and_route_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List DNS and route providers.
+
+        The configured connections of installed plugins that contribute cutover handlers (plugin API 12): id (<plugin>|<connection>), name, label and whether it can show a maintenance page. Empty without such a plugin. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+
+        ``GET /api/recovery/cutover-providers`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/cutover-providers", query, None)
+
+    def list_provider_s_records(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a provider's records.
+
+        The provider's zones (or sites) and records as it has them now: id, type, name, content, ttl and outside (public DNS shows content as it is). For choosing what a cutover or maintenance step changes. Administrators only. 404 for a provider that is not configured; 502 when it does not answer.
+
+        ``GET /api/recovery/cutover-providers/{id}/records`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/recovery/cutover-providers/{id}/records", {"id": id}), query, None)
+
+    def revert_cutover_step(self, id: str, step: str, body: Any) -> Any:
+        """Revert a cutover step.
+
+        Puts back, in one step, the values a cutover saved when its run started (or takes back a maintenance step). Every record the step changed is checked first: one that holds neither value stops the revert with 409 and nothing changes; records the run never changed are never touched. A step still checking from outside fails. reason is required. Live runs only; administrators, with a recent sign-in. AI principals are refused. Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/revert`` · requires administrator.
+        Body schema: ``RecoveryRevert`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/revert", {"id": id, "step": step}), None, body)
+
+    def generate_failback_plan(self, id: str) -> Any:
+        """Generate a failback plan.
+
+        Creates the draft plan Failback: <name> from the plan's published version (or its draft): stages and steps in reverse order, each step waiting for those that waited for it; a cutover switches back to the values the plan's last live run saved (a manual step listing the records when none was saved); a maintenance step flips; restores become manual re-sync steps with guidance; Actions, Procedures, Flows and Runbooks become manual steps saying what to undo; rollback stages are left out. Its description says what a person must check before publishing it. Holders of recovery.manage. AI principals are refused. Audited as recovery.plan.failback.
+
+        ``POST /api/recovery/plans/{id}/failback`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/recovery/plans/{id}/failback", {"id": id}), None, None)
 
     def list_drill_results(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List drill results.

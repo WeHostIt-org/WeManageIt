@@ -1278,6 +1278,19 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
 
 A guarded action may also need more than its own right when its input decides what it changes, such as a game server schedule whose tasks may stop the server. `await ctx.rights.holds("power")` tells a guarded action's run (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation's handler) whether its person also holds another of the plugin's declared rights. It answers only those runs, only about the person Core checked, and only for rights the manifest declares; anything else is refused. The plugin then refuses what the person may not do. Core does not know what the input means, so this check is the plugin's own, as checking that a target belongs to the connection is.
 
+### DNS and route cutover (API 12)
+
+`contributes.cutover` lets recovery plans switch production traffic through the plugin, such as DNS records at a DNS host or routes at a reverse proxy (see [RECOVERY.md](RECOVERY.md#cutover)). Core names no provider: any plugin that contributes cutover is offered as a **DNS or Route Provider**, once per configured connection.
+
+```json
+"contributes": { "cutover": { "label": "DNS records", "records": "cutoverRecords", "apply": "cutoverApply", "maintenance": "cutoverMaintenance" } }
+```
+
+- **`records`**, a read handler, lists what may be switched: `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl", "outside" }] }] }`. `outside` says public DNS answers `content` as it is (no proxy stands in front of it), so Core checks a change through public DNS servers; otherwise Core reads the record back through this handler. At most 500 zones and 10,000 records; text is cut to 2,000 characters.
+- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and changes exactly those records, each only while it still holds `from` (a `ttl` of 0 keeps the record's own). It answers `{ "results": [{ "id", "ok", "content", "ttl", "error" }] }`. `key` is the same when Core asks again for the same step attempt, so a plugin can answer it once.
+- **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
+
+Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
 ## API
 | Route | Does |
 | --- | --- |
