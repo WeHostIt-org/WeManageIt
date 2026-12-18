@@ -27,7 +27,8 @@ type idsStat struct {
 	size         int64
 	ino, dev     uint64
 	nlink        uint64
-	uid          int64
+	uid, gid     int64
+	perm         uint32
 	mtime        time.Time
 }
 

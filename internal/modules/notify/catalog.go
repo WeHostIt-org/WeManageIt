@@ -71,6 +71,8 @@ var alertLabels = map[string]string{
 	alerts.CrowdSecBouncerStale:    "CrowdSec Bouncer Not Pulling",
 	alerts.CrowdSecMachineStale:    "CrowdSec Machine Heartbeat Stopped",
 	alerts.CrowdSecHubUpdates:      "CrowdSec Hub Updates Available",
+	alerts.CrowdSecBackupFailed:    "CrowdSec Backup Failed",
+	alerts.CrowdSecHeldUpdates:     "CrowdSec Held Items Have Updates",
 	alerts.CrowdSecDown:            "CrowdSec Stopped Answering",
 	alerts.FirewallExposure:        "Firewall Exposure Finding",
 	alerts.FirewallDrift:           "Firewall Rules Drifted",

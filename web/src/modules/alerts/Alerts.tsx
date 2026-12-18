@@ -133,6 +133,8 @@ export const alertTypes: [string, string][] = [
   ["crowdsec_bouncer_stale", "CrowdSec bouncer not pulling"],
   ["crowdsec_machine_stale", "CrowdSec machine heartbeat stopped"],
   ["crowdsec_hub_updates", "CrowdSec hub updates available"],
+  ["crowdsec_backup_failed", "CrowdSec backup failed"],
+  ["crowdsec_held_updates", "CrowdSec held items have updates"],
   ["crowdsec_down", "CrowdSec stopped answering"],
   ["firewall_exposure", "Firewall exposure finding"],
   ["firewall_drift", "Firewall rules drifted"],

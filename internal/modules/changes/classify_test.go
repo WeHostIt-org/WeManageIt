@@ -22,6 +22,10 @@ func TestClassify(t *testing.T) {
 		"checkout.anything":       Automation,
 		"iac.plan":                None,
 		"iac.apply":               Deploys,
+		"crowdsec.hub.change":     Other,
+		"crowdsec.hub.upgrade":    Updates,
+		"crowdsec.config.change":  Other,
+		"crowdsec.restore":        Restores,
 		"something.unknown":       Other,
 	} {
 		if got := Classify(kind); got != want {
@@ -37,7 +41,7 @@ func TestClassify(t *testing.T) {
 	if Classify("proxmox.pbs.startGc") != Classify("plugin.wemanageit.pbs.startGc") || !Classified("proxmox.pbs.forgetSnapshot") || !Classified("plugin.wemanageit.pbs.forgetSnapshot") {
 		t.Fatal("Proxmox Backup Server kinds")
 	}
-	if !Classified("compose.deploy") || !Classified("checkout.x") || Classified("something.unknown") {
+	if !Classified("compose.deploy") || !Classified("checkout.x") || !Classified("crowdsec.config.change") || Classified("something.unknown") {
 		t.Fatal("Classified")
 	}
 }

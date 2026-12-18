@@ -11,12 +11,14 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 | Class | Examples |
 | --- | --- |
 | Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps and infrastructure-as-code apply; container create and replace |
-| Updates | Package updates, Proxmox updates, image pulls and prunes, plugin installs |
+| Updates | Package updates, Proxmox updates, image pulls and prunes, plugin installs, CrowdSec hub upgrades |
 | Remediation | Vulnerability and compliance remediation |
-| Restores | Backup restores and recoveries, Proxmox and Kubernetes restores |
+| Restores | Backup restores and recoveries, Proxmox and Kubernetes restores, CrowdSec restores |
 | Automation | Actions, Procedures, Flows, Pipelines, edge jobs, container exec |
 | Runbooks | Runbook steps marked as making a change, done by hand |
-| Other | Proxmox operations and anything new not yet classified |
+| Other | Proxmox operations, CrowdSec plans that install or remove hub items or change its configuration, and anything new not yet classified |
+
+Freeze windows and rules on **Updates** therefore also hold CrowdSec hub upgrades (the **Update Hub** request and plans that only upgrade hub items); CrowdSec plans that install or remove items are **Other**.
 
 Scans, checks, validations, backups, restore tests and plans (GitOps and infrastructure-as-code plans) are not changes and are never held. An Action can be marked as not making changes (`PUT /api/changes/actions/{id}`); its runs are never held either.
 

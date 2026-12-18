@@ -996,7 +996,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 // credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "os-check", agentprotocol.Fail2banStatusTask, agentprotocol.CrowdSecStatusTask, agentprotocol.FirewallStateTask:
+	case "stats", "os-check", agentprotocol.Fail2banStatusTask, agentprotocol.CrowdSecStatusTask, agentprotocol.CrowdSecConfigTask, agentprotocol.FirewallStateTask:
 		return true
 	case "host":
 		return !hostinfo.IsChange(t.Action)

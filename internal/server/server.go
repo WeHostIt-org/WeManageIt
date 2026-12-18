@@ -2480,6 +2480,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	crowdsecModule.Status, crowdsecModule.Act, crowdsecModule.Relay = agentModule.CrowdSecStatus, agentModule.CrowdSecAction, agentModule.Relay
+	// Hub and configuration management (CS4): reviewed plans, sealed
+	// backups, on every Server where CrowdSec runs.
+	crowdsecModule.Config, crowdsecModule.Apply, crowdsecModule.Backup = agentModule.CrowdSecConfig, agentModule.CrowdSecApply, agentModule.CrowdSecBackup
 	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
 	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
 	crowdsecModule.PublicURL = actionModule.PublicURL
@@ -2543,7 +2546,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
-	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{StepUp: true, Permit: crowdsecModule.ApprovalPermit, Resolved: crowdsecModule.ApprovalResolved})
 	// Firewall Exposure's external scans ask the change calendar too.
 	if has("changes") {
 		firewallModule.ChangeGate = crowdsecModule.ChangeGate

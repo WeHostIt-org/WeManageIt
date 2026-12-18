@@ -165,6 +165,10 @@ type CrowdSecAction struct {
 	DecisionID int64  `json:"decisionId,omitempty"`
 	Name       string `json:"name,omitempty"`
 	Comment    string `json:"comment,omitempty"`
+	// Except are hub items (kind:name) held against upgrades: hub-upgrade
+	// then upgrades every other outdated item, leaving out the held ones
+	// and the collections that include one.
+	Except []string `json:"except,omitempty"`
 }
 
 // CrowdSecActionResult answers a CrowdSecActionTask. Secret is a new
