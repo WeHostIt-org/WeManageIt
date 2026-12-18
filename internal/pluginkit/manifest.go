@@ -177,6 +177,10 @@ type Field struct {
 	// needs, because the field decides what those handlers do (API 15,
 	// api15.go).
 	Guards []string `json:"guards,omitempty"`
+	// Confirms marks an action's or form's text field as a typed
+	// confirmation, such as the email of the user an action changes: only
+	// such a field may be among the inputs an approval hides (API 15).
+	Confirms bool `json:"confirms,omitempty"`
 }
 
 // Option is one choice of a select field.

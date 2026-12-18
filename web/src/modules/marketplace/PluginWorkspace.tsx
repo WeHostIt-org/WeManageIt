@@ -665,7 +665,7 @@ function NamedSetup({
         {guarded.length > 0 && (
           <GuardedConfirm
             id="plugin-named-connection-confirm"
-            name={name.trim() || "the connection's name"}
+            name={connection?.name ?? (name.trim() || "the connection's name")}
             fields={guarded}
             value={confirmed}
             onChange={setConfirmed}
@@ -1755,8 +1755,9 @@ function GuardedConfirm({
       <p className="help-text muted small">
         {fields.join(", ")} decide what guarded actions send, so changing{" "}
         {fields.length === 1 ? "it" : "them"} needs {name} typed and a recent
-        sign-in. When one of those actions needs an approval, the change waits
-        for another administrator.
+        sign-in. Save the change on its own, without other settings or a new
+        name. When one of those actions needs an approval, the change waits for
+        another administrator.
       </p>
     </div>
   );

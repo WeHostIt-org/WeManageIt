@@ -236,6 +236,8 @@ export type Manifest = {
       right?: string;
       enabledBy?: string;
       change?: boolean;
+      // API 15: the action gets the caller's own email address.
+      callerEmail?: boolean;
     }
   >;
   // API 3: what the plugin may use in Core, what it runs on its own and

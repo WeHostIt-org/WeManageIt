@@ -1,8 +1,11 @@
 package pluginkit
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -132,24 +135,69 @@ func TestCallerEmailProblems(t *testing.T) {
 	}
 }
 
-// TestApprovalHide: approval.hide is API 15's, names input keys, and the
-// approval's description shows those values as dots.
+// TestApprovalHide: approval.hide is API 15's and names only fields an
+// action of the handler marks confirms, never every input, never an
+// audited key; the approval's description shows those values as dots.
 func TestApprovalHide(t *testing.T) {
 	files := map[string]bool{"h.ts": true}
-	m := api15Manifest()
-	h := m.Handlers["power"]
-	h.Approval = &Approval{Approvers: "admins", Hide: []string{"confirmEmail"}}
-	m.Handlers["power"] = h
-	if p := m.Problems(files); len(p) != 0 {
+	build := func() Manifest {
+		m := api15Manifest()
+		h := m.Handlers["power"]
+		h.Approval = &Approval{Approvers: "admins", Hide: []string{"confirmEmail"}}
+		m.Handlers["power"] = h
+		m.Page = &Page{Title: "P", Tabs: []Tab{{ID: "t", Label: "T", Sections: []View{{Type: "table", Source: "read", Columns: []Column{{Key: "id", Label: "ID"}},
+			Actions: []Action{{Label: "Power", Handler: "power", Bind: map[string]string{"id": "id"},
+				Fields: []Field{{ID: "confirmEmail", Label: "Type The Email", Type: "text", Confirms: true}, {ID: "note", Label: "Note", Type: "text"}}}}}}}}}
+		return m
+	}
+	if m := build(); len(m.Problems(files)) != 0 {
+		p := m.Problems(files)
 		t.Fatalf("a valid hide: %v", p)
 	}
-	h.Approval.Hide = []string{"a.b"}
-	if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, `approval.hide: "a.b" is not an input key`) {
-		t.Fatalf("a bad key: %s", p)
+	for want, change := range map[string]func(m *Manifest){
+		`"a.b" is not an input key`:             func(m *Manifest) { m.Handlers["power"].Approval.Hide = []string{"a.b"} },
+		`"note" is not a field marked confirms`: func(m *Manifest) { m.Handlers["power"].Approval.Hide = []string{"note"} },
+		"approval.hide needs api 15":            func(m *Manifest) { m.API = 14 },
+		"confirms needs api 15":                 func(m *Manifest) { m.API = 14 },
+		`"confirmEmail" is audited`: func(m *Manifest) {
+			h := m.Handlers["power"]
+			h.Audit = []string{"confirmEmail"}
+			m.Handlers["power"] = h
+		},
+		"hides every input": func(m *Manifest) {
+			a := &m.Page.Tabs[0].Sections[0].Actions[0]
+			a.Bind = nil
+			a.Fields = a.Fields[:1]
+		},
+		"confirms is for a text field": func(m *Manifest) { m.Page.Tabs[0].Sections[0].Actions[0].Fields[0].Type = "email" },
+		"confirms is for an action's or form's field": func(m *Manifest) {
+			m.Connection.Fields[0].Confirms = true
+		},
+	} {
+		m := build()
+		change(&m)
+		if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, want) {
+			t.Errorf("%s: %s", want, p)
+		}
 	}
-	h.Approval.Hide = []string{"confirmEmail"}
-	m.API = 14
-	if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, "approval.hide needs api 15") {
-		t.Fatalf("api 14: %s", p)
+}
+
+// TestGrantsParity: the web's Marketplace lists the same grants as Core
+// for this manifest (web/src/modules/marketplace/grants.test.ts reads the
+// same file), so the consent installing sends matches what Core asks for.
+func TestGrantsParity(t *testing.T) {
+	raw, err := os.ReadFile("../../web/src/modules/marketplace/grants.parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Grants   []string `json:"grants"`
+		Manifest Manifest `json:"manifest"`
+	}
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fx.Manifest.Grants(); !slices.Equal(got, fx.Grants) {
+		t.Fatalf("Core %v vs the web's fixture %v", got, fx.Grants)
 	}
 }

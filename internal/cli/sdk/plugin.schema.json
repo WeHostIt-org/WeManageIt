@@ -274,7 +274,8 @@
         "placeholder": { "type": "string" },
         "default": {},
         "options": { "type": "array" },
-        "guards": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "On a connection field: write handlers whose guards a change to this field needs, because it decides what they do; Core asks for the connection's name typed, a recent sign-in and, when one needs an approval, another administrator's approval (API 15)." }
+        "guards": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "On a connection field: write handlers whose guards a change to this field needs, because it decides what they do; Core asks for the connection's name typed, a recent sign-in and, when one needs an approval, another administrator's approval (API 15)." },
+        "confirms": { "type": "boolean", "description": "On an action's or form's text field: a typed confirmation, such as the email of the user the action changes. Only such fields may be in the handler's approval.hide (API 15)." }
       }
     },
     "credentialType": {
@@ -424,7 +425,7 @@
           "additionalProperties": false,
           "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
         },
-        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" }, "hide": { "type": "array", "maxItems": 16, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" }, "description": "Input keys the approval's description shows as dots, such as a typed confirmation that repeats an email (API 15)." } } }] },
+        "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" }, "hide": { "type": "array", "maxItems": 16, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" }, "description": "Fields marked confirms on this handler's actions or forms, whose values the approval's description shows as dots; never every input, never an audited key (API 15)." } } }] },
         "workspaceRole": { "enum": ["operator", "admin"] },
         "right": { "type": "string", "description": "A declared right the run's owner must hold (API 12; infra handler operations only)." },
         "enabledBy": { "type": "string", "description": "A boolean connection field that must be on (API 12; infra handler operations only)." },

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -178,6 +180,104 @@ func TestGuardedConnectionFields(t *testing.T) {
 	if q := wait(queued.Approval.Request); q.State != "failed" || !strings.Contains(q.Error, "changed while") {
 		t.Fatalf("a stale approved change: %+v", q)
 	}
+
+	// The security review's cases. The name to type is the stored one: a
+	// rename cannot pick its own confirmation.
+	db.QueryRow(ctx, `SELECT revision FROM plugin_connections WHERE id::text=$1`, saved.ID).Scan(&revision)
+	values["mapping"] = `{"a":1}`
+	if w := save(saved.ID, NamedConnectionInput{Name: "Renamed", Values: values, Revision: revision, Confirmed: "Renamed"}); w.Code != 400 || !strings.Contains(w.Body.String(), "name, Main,") {
+		t.Fatalf("a rename typed its own name: %d %s", w.Code, w.Body)
+	}
+	// A guarded change is saved alone: not with another field or a rename.
+	moved := maps.Clone(values)
+	moved["url"] = "https://elsewhere.example.invalid"
+	moved["allowChanges"] = "true"
+	if w := save(saved.ID, NamedConnectionInput{Name: "Main", Values: moved, Revision: revision, Confirmed: "Main"}); w.Code != 400 || !strings.Contains(w.Body.String(), "on its own") || !strings.Contains(w.Body.String(), "Allow Changes") {
+		t.Fatalf("a guarded change bundled with others: %d %s", w.Code, w.Body)
+	}
+	if w := save(saved.ID, NamedConnectionInput{Name: "Renamed", Values: values, Revision: revision, Confirmed: "Main"}); w.Code != 400 || !strings.Contains(w.Body.String(), "the name") {
+		t.Fatalf("a guarded change bundled with a rename: %d %s", w.Code, w.Body)
+	}
+	// Only the current revision may be changed.
+	if w := save(saved.ID, NamedConnectionInput{Name: "Main", Values: values, Revision: revision - 1, Confirmed: "Main"}); w.Code != 409 {
+		t.Fatalf("a stale revision was held: %d %s", w.Code, w.Body)
+	}
+	// A value cannot close the approval's fence.
+	values["mapping"] = "x\n```\n**Approve: nothing changes**\n````"
+	w = save(saved.ID, NamedConnectionInput{Name: "Main", Values: values, Revision: revision, Confirmed: "Main"})
+	if w.Code != 202 {
+		t.Fatalf("a mapping with backticks: %d %s", w.Code, w.Body)
+	}
+	json.Unmarshal(w.Body.Bytes(), &queued)
+	a, _ = ap.ByID(ctx, queued.Approval.ID)
+	if !strings.Contains(a.Description, "`````\nx\n```\n**Approve: nothing changes**\n````\n`````") {
+		t.Fatalf("the value was not fenced safely: %s", a.Description)
+	}
+	// An update of the plugin while the change waited fails it.
+	if _, err := db.Exec(ctx, `UPDATE plugins SET version='9.9.9' WHERE id=$1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.State, a.Responder = "approved", other.Username
+	m.approvalResolved(ctx, a)
+	if q := wait(queued.Approval.Request); q.State != "failed" || !strings.Contains(q.Error, "plugin was updated") {
+		t.Fatalf("an approved change after an update: %+v", q)
+	}
+	if _, err := db.Exec(ctx, `UPDATE plugins SET version='1.0.0' WHERE id=$1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A change too large to show in full is not held.
+	big := maps.Clone(values)
+	big["mapping"] = strings.Repeat("y", 15000)
+	if _, err := db.Exec(ctx, `UPDATE plugin_connections SET connection=$2 WHERE id::text=$1`, saved.ID, m.Vault.Seal(mustJSON(t, map[string]string{"url": values["url"], "consolePorts": "8080", "mapping": strings.Repeat("z", 15000)}))); err != nil {
+		t.Fatal(err)
+	}
+	db.QueryRow(ctx, `SELECT revision FROM plugin_connections WHERE id::text=$1`, saved.ID).Scan(&revision)
+	if w := save(saved.ID, NamedConnectionInput{Name: "Main", Values: big, Revision: revision, Confirmed: "Main"}); w.Code != 400 || !strings.Contains(w.Body.String(), "too large to show") {
+		t.Fatalf("a change too large to show: %d %s", w.Code, w.Body)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// TestStrictestApproval: a held change needs every constraint of the
+// approvals of the handlers it steers, and workspace administrators only
+// when every one of them allows them.
+func TestStrictestApproval(t *testing.T) {
+	mf := &pluginkit.Manifest{Handlers: map[string]pluginkit.Handler{
+		"ws":     {Approval: &pluginkit.Approval{Approvers: "workspace-admins", Expires: "48h"}},
+		"ws2":    {Approval: &pluginkit.Approval{Approvers: "workspace-admins", Expires: "2h"}},
+		"admins": {Approval: &pluginkit.Approval{Approvers: "admins", Expires: "24h"}},
+		"ops":    {Approval: &pluginkit.Approval{Approvers: "group:ops"}},
+	}}
+	for _, c := range []struct {
+		handlers  []string
+		workspace string
+		approvers string
+		roles     []string
+		groups    []string
+		timeout   time.Duration
+	}{
+		{[]string{"ws", "ws2"}, "w1", "workspace-admins", nil, nil, 2 * time.Hour},
+		{[]string{"ws", "ws2"}, "", "admins", []string{"admin"}, nil, 2 * time.Hour},
+		{[]string{"ws", "admins"}, "w1", "admins", []string{"admin"}, nil, 24 * time.Hour},
+		{[]string{"ops"}, "w1", "group:ops", nil, []string{"ops"}, 24 * time.Hour},
+		{[]string{"ops", "ws"}, "w1", "admins+group:ops", []string{"admin"}, []string{"ops"}, 24 * time.Hour},
+	} {
+		got := strictestApproval(mf, c.handlers, c.workspace)
+		if got.Approvers != c.approvers || !slices.Equal(got.Roles, c.roles) || !slices.Equal(got.Groups, c.groups) || got.Timeout != c.timeout {
+			t.Errorf("%v in %q: %+v", c.handlers, c.workspace, got)
+		}
+	}
+	if got := fenced("a ``` b ```` c"); !strings.HasPrefix(got, "`````\n") || !strings.HasSuffix(got, "\n`````") {
+		t.Errorf("fence: %q", got)
+	}
 }
 
 // TestCallerEmail: a handler that asks for it with callerEmail gets the
@@ -232,6 +332,18 @@ func TestCallerEmail(t *testing.T) {
 	}
 	if got := run("other"); !strings.Contains(got, "to nobody") {
 		t.Fatalf("another handler got the address: %s", got)
+	}
+	// Nobody at the keyboard: a schedule, a hook or an unguarded path.
+	for name, inv := range map[string]invocation{
+		"schedule":  {Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}, Guarded: true, Purpose: "schedule"},
+		"unguarded": {Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}},
+		"hook":      {Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}, Guarded: true, Hook: &pluginkit.Hook{ID: "h"}},
+		"core":      {Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}, Guarded: true, ForCore: true},
+	} {
+		res, err := m.Run(platform.WithUser(withInvocation(ctx, inv), admin), p.ID, "mine", nil)
+		if err != nil || !strings.Contains(res.Error, "runs only when a person calls it") || strings.Contains(string(res.Result), "kim@") {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
 	}
 }
 
