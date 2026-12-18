@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 99 | 16 |
-| Security & access | 189 | 40 |
+| Security & access | 195 | 38 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1233** | **450** |
+| **Total** | **1239** | **448** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1605,6 +1605,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1981 — Alert type `remote_break_glass`, linked to Remote Access → Access Requests.
 - [x] WMI-1983 — Access policies on a Server's own connection hold every terminal on that Server (Terminals page, CLI, desktop app, API keys, AI tools, container and pod terminals) with all their controls, and refuse one-off commands and consoles that cannot keep them; a refused terminal offers Request Access.
 - [x] WMI-1984 — Access requests keep what was approved and need every set of approvers; approver groups by ID; break-glass only from a recent browser or desktop sign-in, never for Everyone or every connection, with its alert sent through an outbox; limits counted with the insert.
+- [x] WMI-1606 — Core-side bridge from the guacd add-on to a browser canvas client, reading every Guacamole instruction both ways with size limits. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#graphical-sessions).
+- [x] WMI-1607 — Browser RDP and VNC through the agent tunnel, with credentials injected server-side: guacd reaches the desktop through a one-time relay on Core and the Server's agent.
+- [x] WMI-1608 — Clipboard, file transfer, drive mapping, sound and resizing as policy options, off by default, with size limits and an audit entry for each copy and file.
+- [x] WMI-1609 — Graphical session recording with in-browser replay, under the same retention and hash chain, keeping the drawing only.
+- [x] WMI-2140 — Graphical Gateway settings: the guacd add-on to use, the relay address and the network guacd connects from, checked to stay loopback or private.
+- [x] WMI-2141 — Remote Desktop Credential type for RDP and VNC connections, given to the gateway only and limited to its allowed hosts.
 
 ### Websites
 
@@ -2330,10 +2336,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA4**
 
-- [ ] WMI-1606 — Core-side bridge from the guacd add-on to a browser canvas client.
-- [ ] WMI-1607 — Browser RDP and VNC through the agent tunnel, with credentials injected server-side.
-- [ ] WMI-1608 — Clipboard, file transfer, drive mapping, audio, resize and multiple monitors as policy options.
-- [ ] WMI-1609 — Graphical session recording with in-browser replay, under the same retention and hash chain.
+- [ ] WMI-2142 — Several monitors for one RDP desktop.
+- [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
 - [ ] WMI-1610 — Wake-on-LAN through an agent on the same network.
 
 **Remote Access: RA5**

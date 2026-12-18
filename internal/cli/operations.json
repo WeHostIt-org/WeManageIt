@@ -28804,6 +28804,30 @@
     "Status": 200
   },
   {
+    "Name": "readGraphicalGatewaySettings",
+    "Method": "GET",
+    "Path": "/api/remote/gateway",
+    "Title": "Read the graphical gateway settings",
+    "Note": "Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteGatewayView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveGraphicalGatewaySettings",
+    "Method": "PUT",
+    "Path": "/api/remote/gateway",
+    "Title": "Save the graphical gateway settings",
+    "Note": "installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay; sourceNetwork is the loopback or private network guacd connects from, at most a /8 (IPv4) or /32 (IPv6). Audited.",
+    "Access": "admin",
+    "Input": "RemoteGatewaySettings",
+    "Output": "RemoteGatewayView",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listAccessRequests",
     "Method": "GET",
     "Path": "/api/remote/requests",

@@ -66641,6 +66641,68 @@ pub struct RemoteFolderInput {
     pub parent_id: ::std::option::Option<::std::string::String>,
 }
 
+/// `RemoteGatewaySettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoteGatewaySettings {
+    #[serde(rename = "installation", skip_serializing_if = "::std::option::Option::is_none")]
+    pub installation: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "relayAddress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub relay_address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sourceNetwork", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source_network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+/// `RemoteGatewayView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoteGatewayView {
+    #[serde(rename = "gateways", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gateways: ::std::option::Option<::std::vec::Vec<RemoteGatewayViewGatewaysItem>>,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "settings")]
+    pub settings: RemoteGatewayViewSettings,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoteGatewayViewGatewaysItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "installation")]
+    pub installation: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoteGatewayViewSettings {
+    #[serde(rename = "installation")]
+    pub installation: ::std::string::String,
+    #[serde(rename = "relayAddress")]
+    pub relay_address: ::std::string::String,
+    #[serde(rename = "sourceNetwork")]
+    pub source_network: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+}
+
 /// `RemoteHoldInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -66683,6 +66745,8 @@ pub struct RemotePolicy {
     pub approver_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "approverNames", skip_serializing_if = "::std::option::Option::is_none")]
     pub approver_names: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "audio", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audio: ::std::option::Option<bool>,
     #[serde(rename = "breakGlass", skip_serializing_if = "::std::option::Option::is_none")]
     pub break_glass: ::std::option::Option<bool>,
     #[serde(rename = "clipboard", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66695,12 +66759,16 @@ pub struct RemotePolicy {
     pub days: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "drive", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drive: ::std::option::Option<bool>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "end", skip_serializing_if = "::std::option::Option::is_none")]
     pub end: ::std::option::Option<::std::string::String>,
     #[serde(rename = "fileTransfer", skip_serializing_if = "::std::option::Option::is_none")]
     pub file_transfer: ::std::option::Option<bool>,
+    #[serde(rename = "fixedSize", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fixed_size: ::std::option::Option<bool>,
     #[serde(rename = "folders", skip_serializing_if = "::std::option::Option::is_none")]
     pub folders: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
@@ -77608,6 +77676,8 @@ pub struct TerminalInput {
     pub container: ::std::option::Option<::std::string::String>,
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "height", skip_serializing_if = "::std::option::Option::is_none")]
+    pub height: ::std::option::Option<i64>,
     #[serde(rename = "login", skip_serializing_if = "::std::option::Option::is_none")]
     pub login: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
@@ -77620,6 +77690,8 @@ pub struct TerminalInput {
     pub target: ::std::string::String,
     #[serde(rename = "via", skip_serializing_if = "::std::option::Option::is_none")]
     pub via: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "width", skip_serializing_if = "::std::option::Option::is_none")]
+    pub width: ::std::option::Option<i64>,
 }
 
 /// `TerminalResult` in the OpenAPI contract.
@@ -77654,6 +77726,8 @@ pub struct TerminalSession {
     pub environment_id: ::std::string::String,
     #[serde(rename = "exitCode", skip_serializing_if = "::std::option::Option::is_none")]
     pub exit_code: ::std::option::Option<i64>,
+    #[serde(rename = "graphical")]
+    pub graphical: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "lastActivity")]

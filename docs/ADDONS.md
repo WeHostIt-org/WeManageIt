@@ -15,7 +15,7 @@ They are listed in **Integrations → Marketplace → Core Add-Ons**, and in the
 | Trust | Official, private, community or local | Always part of Core: images pinned by digest and reviewed with each Core release |
 | How it looks | Cyan cards with a trust badge and a publisher | Pink cards with a left edge and a **Core add-on** badge. Detail pages say "This is a Core add-on, not a plugin" |
 
-A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC plugins are planned to use an installed **guacd** instead of each shipping their own.
+A plugin can depend on an add-on. For example, Remote Access opens RDP and VNC desktops through an installed **guacd**, and the Guacamole and Authentik RAC plugins are planned to use it instead of each shipping their own. Core runs guacd without Linux capabilities and with no-new-privileges.
 
 ## The catalog
 
@@ -33,7 +33,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
 | [PgBouncer](https://www.pgbouncer.org/) | Postgres connection pooling for HA and many workers | 0.1 vCPU, 10–50 MB | **Today**: in **session** mode, by pointing `DATABASE_URL` at it |
-| [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
+| [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Partial**: [Remote Access](REMOTE-ACCESS.md#graphical-sessions) opens RDP and VNC desktops through it; Guacamole and Authentik RAC plugins planned |
 | [Ollama](https://ollama.com/) | Local AI models for future AI features | 4+ vCPU or a GPU, 8–16 GB. **Heavy and opt-in** | **Planned**: no design yet |
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt. To read and act on CrowdSec on your Servers, see [CrowdSec](CROWDSEC.md) |
 | [Valkey](https://valkey.io/) | **Retired: built into Core.** Core runs its own Valkey ([CACHE.md](CACHE.md)) | Listed only while an older installation exists | **No**: it cannot be installed; existing installations keep running until you uninstall them ([below](#valkey-retired-built-into-core)) |

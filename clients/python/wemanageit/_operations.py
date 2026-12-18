@@ -20278,6 +20278,25 @@ class Operations:
         """
         return self.call("PUT", "/api/remote/access-settings", None, body)
 
+    def read_graphical_gateway_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the graphical gateway settings.
+
+        Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).
+
+        ``GET /api/remote/gateway`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/gateway", query, None)
+
+    def save_graphical_gateway_settings(self, body: Any) -> Any:
+        """Save the graphical gateway settings.
+
+        installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay; sourceNetwork is the loopback or private network guacd connects from, at most a /8 (IPv4) or /32 (IPv6). Audited.
+
+        ``PUT /api/remote/gateway`` · requires administrator.
+        Body schema: ``RemoteGatewaySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/remote/gateway", None, body)
+
     def list_access_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List access requests.
 

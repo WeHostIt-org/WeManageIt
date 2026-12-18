@@ -21146,6 +21146,26 @@ impl Client {
         self.call("PUT", "/api/remote/access-settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the graphical gateway settings.
+    ///
+    /// Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).
+    ///
+    /// `GET /api/remote/gateway` · requires administrator.
+    pub async fn read_graphical_gateway_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/gateway", query, None).await
+    }
+
+    /// Save the graphical gateway settings.
+    ///
+    /// installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay; sourceNetwork is the loopback or private network guacd connects from, at most a /8 (IPv4) or /32 (IPv6). Audited.
+    ///
+    /// `PUT /api/remote/gateway` · requires administrator.
+    ///
+    /// Body schema: `RemoteGatewaySettings` in the OpenAPI contract.
+    pub async fn save_graphical_gateway_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/remote/gateway", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List access requests.
     ///
     /// Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500.

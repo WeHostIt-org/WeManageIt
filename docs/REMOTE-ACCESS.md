@@ -11,9 +11,9 @@ Remote Access is part of the full app. It is not offered inside [tenants](TENANC
 - **Tags** and the **search** box filter by name, Server, host, login, protocol and tag. Saved connections are also found by the global search, by the people a grant on the connection, a folder above it or one of their groups lets open them.
 - **Favourites:** the star on a row adds the connection to your **Favourites**. Favourites are your own.
 
-SSH connections can be opened today. SFTP, RDP, VNC and Telnet entries can be catalogued so the list is complete, and show why they cannot be opened yet.
+SSH connections open as terminals, and RDP and VNC connections open as desktops in the browser through the [graphical gateway](#graphical-sessions). SFTP and Telnet entries can be catalogued so the list is complete, and show why they cannot be opened yet.
 
-The catalogue never holds a password or key. A connection to a host names an SSH [Credential](CONNECTIONS.md) in a workspace; the secret stays in the Credential, and the catalogue only shows the Credential's name.
+The catalogue never holds a password or key. A connection to a host names a [Credential](CONNECTIONS.md) in a workspace: an SSH Credential for SSH, a Remote Desktop Credential for RDP and VNC (optional for a VNC server that takes no password). The secret stays in the Credential, and the catalogue only shows the Credential's name.
 
 ## Opening a connection
 
@@ -25,6 +25,29 @@ The catalogue never holds a password or key. A connection to a host names an SSH
 
 **Detach** closes the view and leaves the session running; administrators find it under **Terminals**. **End Session** hangs up the shell.
 
+## Graphical sessions
+
+RDP and VNC connections open as desktops in the browser. They run through **guacd**, the Apache Guacamole proxy, installed as an [add-on](ADDONS.md) on a Server:
+
+1. Install the **guacd** add-on on a Server that Core reaches on a private address, with its listen address set to 127.0.0.1 or a private address. guacd has no password of its own, so Core does not use a guacd that listens on every address or a public one.
+2. In **Remote Connections**, choose **Graphical Gateway** (administrators), pick the add-on, and set:
+   - **Relay Address**: the address on Core that guacd connects to for each session, a loopback or private address. When guacd runs in a container on Core's own host, use the Docker bridge address (often 172.17.0.1).
+   - **Gateway Network**: where guacd connects from, such as 172.17.0.0/16; at most a /8 (IPv4) or /32 (IPv6), loopback or private only.
+3. Add a **Remote Desktop** Credential under Connections, Credentials, with the desktop's user, password, domain (RDP) and its allowed hosts, and choose it on the RDP or VNC connection.
+
+How a desktop opens:
+
+- Opening the connection runs the same checks as a terminal: Connect access, the access policies, the Terminal permission on the connection's Server, the Server's rules, the host rules and step-up. The gateway must be ready, and an RDP connection needs its Credential.
+- Core reads the Credential as the person opening it (they need use access to it), checks the desktop against its allowed hosts, and gives it to guacd only. **The password never reaches the browser**, the logs or the recording.
+- guacd is not told the desktop's address. It is told a one-time relay on Core: a port that waits 30 seconds for one connection from the gateway network, then goes on through the connection's Server's agent to the desktop, like an SSH jump. So the agent's jump rules, the host rules (no cloud metadata addresses, no loopback) and the outbound rules apply, and guacd itself only needs to reach Core. guacd does not check the desktop's certificate: the agent's network and the host rules decide where it goes.
+- Core sits between guacd and the browser and reads every instruction both ways, with limits on size (16 KiB per instruction, 128 elements). Drawing, mouse and keyboard pass. The clipboard, files, a mapped drive and sound pass only as the access policies allow, within their limits; a refused copy or file is answered with a refusal, never passed. Requests for a password, microphones, pipes and anything unknown are dropped. Error texts from guacd are replaced with fixed ones.
+- A desktop shows in the tab that opened it, once. Closing the tab, leaving the page or losing the connection ends the session; open the connection again to continue. It cannot be attached from the Terminals page or the CLI.
+- In the desktop, **Ctrl+Alt+Shift** gives the keyboard back to the page. **Clipboard And Files** shows text the desktop copied (copy it with **Copy Text**), sends text to the desktop's clipboard, sends a file, and lists files the desktop sent: nothing downloads by itself, each waits for **Save**.
+- Each clipboard copy and file, passed or refused, writes `remote.session.clipboard` or `remote.session.file` with its direction, size and cleaned file name, never its content.
+- Sessions end like terminals: when access goes, outside the policy hours, at the longest session or idle limits, when the connection changes, or when an administrator ends it. A policy change that takes away a right the session opened with (the clipboard, files, a smaller limit, the drive, sound or resizing) ends the session.
+- The mapped drive lives in guacd's memory (`/tmp`, emptied when guacd restarts); each session has its own folder there.
+
+Recording a desktop keeps what the screen showed: the drawing only. Clipboard text, files, sound and typed keys are never recorded, whatever **Record Typed Input** says. Recordings are sealed, hash chained and kept like terminal recordings, and replay in the browser on the same display, with the same controls. Graphical recordings are larger than terminal ones: the size limit stops a long one, and a session that must be recorded then ends.
 ## Who can open what
 
 Opening a connection never gives more than you already have. A launch is a Server terminal on the connection's Server (`POST /api/terminals` with a `connectionId`), so everything that applies to terminals applies here too:
@@ -153,7 +176,8 @@ A policy has:
 | **Connections, Folders, Tags** | Which connections it covers. A folder covers the folders below it, and the **Servers** folder covers every Server's own connection. All three empty covers every connection. |
 | **When** | Days of the week with a start and end time in a time zone. An end before the start runs past midnight; the same start and end means the whole day. No days means any time. Outside these hours the connections cannot be opened, and open sessions end within 30 seconds of the window closing. |
 | **Protocols** | The protocols it allows; none ticked allows every protocol. |
-| **Allow Clipboard**, **Allow File Transfer** | Separate rights, off by default, each with a size limit (up to 1024 KB and 10240 MB). Terminal sessions have no clipboard or file channel yet, so these take effect with graphical and file sessions (see [Limitations](#limitations)); text pasted into a terminal is typed input. |
+| **Allow Clipboard**, **Allow File Transfer** | Separate rights, off by default, each with a size limit (up to 1024 KB and 10240 MB). They apply to [graphical sessions](#graphical-sessions); terminal sessions have no clipboard or file channel, and text pasted into a terminal is typed input. |
+| **Map A Drive (RDP)**, **Play The Desktop's Sound**, **Keep The Desktop Size Fixed** | For graphical sessions, off by default. A mapped drive needs file transfer too. Without a fixed size the desktop follows the browser window. |
 | **Approval Required** | The people it names open the covered connections only with an approved [access request](#access-requests), standing Connect access or not. **This can widen access:** when the policy names a person or group directly (not only through Everyone) and chooses connections, folders or tags, those people see the connections it covers and may ask for them without Connect access, and an approval opens them. **Approver Groups** are chosen from the groups of the approval workspace (stored by ID, so renaming a group keeps it); none leaves approval to administrators. |
 | **Allow Break-Glass** | **This widens access:** the people it names directly may open the covered connections at once in an emergency, also without Connect access. It cannot be saved for the Everyone group or without connections, folders or tags. See [Break-glass](#break-glass). |
 | **Recording Required** | Sessions are recorded, and refused when they cannot be, like a connection set to **Always Record**. Switching it on applies to sessions already open. |
@@ -161,7 +185,7 @@ A policy has:
 | **Longest Session (Minutes)** | Sessions end after this long (0 is no limit). |
 | **End After Idle (Minutes)** | Sessions end when nothing is typed for this long (0 is no limit). |
 
-When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, and the clipboard and file transfer stay off unless every policy allows them (with the smallest limit). Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
+When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, the clipboard, file transfer, a mapped drive and sound stay off unless every policy allows them (with the smallest limit), and the size is fixed when any policy fixes it. Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
 
 The policies list shows a policy that names something that no longer exists: a person or group, an approver group, a connection or a folder. A policy with a missing approver group refuses the requests it covers until it is fixed; it never falls back to other approvers.
 
@@ -225,6 +249,7 @@ Each launch writes `remote.connection.launch` with the connection, Server, proto
 Sessions and recordings write:
 
 - `remote.session.start` and `remote.session.end` (with the recording's chunk count and last MAC), `remote.session.terminate` and `remote.session.watch`.
+- `remote.session.clipboard` and `remote.session.file` for each clipboard copy and file of a graphical session, and `remote.gateway.settings` for the graphical gateway.
 - `remote.recording.view`, `remote.recording.export`, `remote.recording.delete` (also by retention), `remote.recording.hold`, `remote.recording.share`, `remote.recording.unshare` and `remote.recording.settings`.
 
 Access policies and requests write:
@@ -261,6 +286,8 @@ An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the
 | Access settings (administrators) | `GET` and `PUT /api/remote/access-settings` |
 | Access requests | `GET` and `POST /api/remote/requests` (`breakGlass: true` for break-glass, `?scope=all` for administrators), `POST /api/remote/requests/{id}/cancel`, `/revoke` and `/review` (administrators) |
 | Access reviews (administrators) | `GET /api/remote/reviews`, `POST /api/remote/access/{id}/review` |
+| Graphical gateway (administrators) | `GET` and `PUT /api/remote/gateway` |
+| Open a desktop | `POST /api/terminals` with `connectionId`, `environmentId`, `target: "server"`, and `width` and `height` in pixels; then `GET /api/terminals/{id}/attach` (WebSocket, `wmi.terminal.v1`) carries Guacamole instructions as binary frames |
 
 The full contract is in [openapi.json](openapi.json).
 
@@ -268,8 +295,12 @@ The full contract is in [openapi.json](openapi.json).
 
 - A second person cannot type into someone else's session yet; watching is read only.
 - With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
-- RDP and VNC sessions cannot be opened yet, so only terminal sessions are recorded.
-- Access policies store the clipboard and file transfer rights and their limits, but terminal sessions have no clipboard or file channel, so these rights have no effect yet.
+- Graphical sessions cannot be watched live yet, and only one tab shows a desktop: it cannot be shared, reattached or handed to another person.
+- Several monitors are not supported: a desktop is one screen.
+- The browser draws the common Guacamole instructions (images, rectangles, copies and the cursor); rare drawing such as arcs and gradients is left out.
+- Each part of a long desktop recording replays from a blank screen until the desktop redraws it.
+- Terminal sessions have no clipboard or file channel, so the clipboard and file transfer rights apply to graphical sessions only.
+- The desktop app and the CLI do not show desktops yet.
 - Access policy hours are a weekly schedule; Change Calendar windows cannot be used as policy hours yet.
 - There is no command policy (allowed or blocked commands) yet.
 - Search lists only the connections you may open with standing Connect access, not those you may request.

@@ -1310,9 +1310,11 @@ export type RemoteConnectionInput = { credential?: string; description?: string;
 export type RemoteEndInput = { reason?: string; };
 export type RemoteFolder = { automatic: boolean; id: string; name: string; parentId: string; };
 export type RemoteFolderInput = { name: string; parentId?: string; };
+export type RemoteGatewaySettings = { installation?: string; relayAddress?: string; sourceNetwork?: string; updatedAt?: string | null; updatedBy?: string; };
+export type RemoteGatewayView = { gateways: ({ address: string; detail: string; environment: string; installation: string; name: string; status: string; })[] | null; problem: string; ready: boolean; settings: { installation: string; relayAddress: string; sourceNetwork: string; updatedAt: string | null; updatedBy: string; }; };
 export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
-export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; breakGlass?: boolean; clipboard?: boolean; clipboardKb?: number; connections?: string[] | null; days?: number[] | null; description?: string; enabled?: boolean; end?: string; fileTransfer?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet")[]; recordingRequired?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; };
+export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; audio?: boolean; breakGlass?: boolean; clipboard?: boolean; clipboardKb?: number; connections?: string[] | null; days?: number[] | null; description?: string; drive?: boolean; enabled?: boolean; end?: string; fileTransfer?: boolean; fixedSize?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet")[]; recordingRequired?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; parts: number; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
 export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; status: string; };
 export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
@@ -1626,9 +1628,9 @@ export type TenantUsageRow = { day: string; kind: string; slug: string; tenantId
 export type TenantView = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; sections: string[] | null; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
 export type TenantWorkResult = { deployed: boolean; error: string; id: string; keptVolumes: string[] | null; output: string; removedVolumes: string[] | null; version: number; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
-export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; connectionId?: string; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
+export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; connectionId?: string; container?: string; environmentId: string; height?: number; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; width?: number; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
+export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; graphical: string; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -14676,6 +14678,18 @@ export interface Operations {
    */
   saveAccessRequestSettings(body: RemoteAccessSettings): Promise<RemoteAccessSettings>;
   /**
+   * Read the graphical gateway settings.
+   * Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).
+   * `GET /api/remote/gateway` · requires administrator.
+   */
+  readGraphicalGatewaySettings(query?: Query): Promise<RemoteGatewayView>;
+  /**
+   * Save the graphical gateway settings.
+   * installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay; sourceNetwork is the loopback or private network guacd connects from, at most a /8 (IPv4) or /32 (IPv6). Audited.
+   * `PUT /api/remote/gateway` · requires administrator.
+   */
+  saveGraphicalGatewaySettings(body: RemoteGatewaySettings): Promise<RemoteGatewayView>;
+  /**
    * List access requests.
    * Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500.
    * `GET /api/remote/requests` · requires any role.
@@ -16097,6 +16111,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readGitStackSCommitsAndFiles: ["GET","/api/stacks/{id}/git",["id"],false],
   readGitStackSDrift: ["GET","/api/stacks/{id}/drift",["id"],false],
   readGraphNodeSItems: ["GET","/api/flow-runs/{job}/nodes/{path}",["job","path"],false],
+  readGraphicalGatewaySettings: ["GET","/api/remote/gateway",[],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
   readHelmRelease: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
@@ -16582,6 +16597,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveFreezeWindow: ["PUT","/api/changes/freezes/{id}",["id"],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGlobalOrGroupAIKey: ["PUT","/api/ai/keys/{provider}",["provider"],true],
+  saveGraphicalGatewaySettings: ["PUT","/api/remote/gateway",[],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
   saveHunt: ["POST","/api/firewall/hunts",[],true],
   saveHunt2: ["POST","/api/hunt/queries",[],true],
