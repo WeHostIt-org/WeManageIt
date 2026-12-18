@@ -121,6 +121,11 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "IaC projects": "iac",
   "IaC runs": "iac",
   "IaC runners": "iac",
+  // Work (docs/WORK.md): the full app only.
+  "Your work": "work",
+  "Work projects": "work",
+  Issues: "work",
+  "Work settings": "work",
   Pipelines: "pipelines",
   Dependencies: "actions",
   Schedules: "schedules",

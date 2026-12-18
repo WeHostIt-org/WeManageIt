@@ -17,6 +17,7 @@ export const workspaceAreas = [
   "Docs",
   "Artificial intelligence",
   "Infrastructure as code",
+  "Work",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -41,6 +42,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Docs: "docs",
   "Artificial intelligence": "ai",
   "Infrastructure as code": "iac",
+  Work: "work",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -259,6 +261,12 @@ export const pageAreas = {
   "IaC projects": "Infrastructure as code",
   "IaC runs": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
+  // Work (docs/WORK.md): projects of issues with custom fields and rights
+  // per project. An issue opens over Issues: #work/<KEY>.
+  "Your work": "Work",
+  "Work projects": "Work",
+  Issues: "Work",
+  "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -320,6 +328,8 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC projects": "Projects",
   "IaC runs": "Runs",
   "IaC runners": "Runners",
+  "Work projects": "Projects",
+  "Work settings": "Settings",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -426,6 +436,22 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
   "IaC runs": ["plans", "plan output", "resource changes", "drift"],
   "IaC runners": ["runner images", "opentofu image", "limits"],
+  "Your work": ["assigned to me", "my issues", "watching", "recent issues"],
+  "Work projects": [
+    "projects",
+    "project keys",
+    "project rights",
+    "components",
+    "versions",
+  ],
+  Issues: ["tickets", "tasks", "bugs", "stories", "epics", "backlog"],
+  "Work settings": [
+    "issue types",
+    "statuses",
+    "custom fields",
+    "screens",
+    "link types",
+  ],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
@@ -933,6 +959,8 @@ function routeFromLocation(): Page | null {
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
   // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
   if (location.hash.startsWith("#docs/")) return "Spaces";
+  // A Work issue (#work/<KEY>) opens over Issues.
+  if (location.hash.startsWith("#work/")) return "Issues";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

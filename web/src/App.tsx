@@ -121,6 +121,9 @@ import {
   Camera,
   Wrench,
   BookText,
+  ListTodo,
+  FolderKanban,
+  CircleDot,
 } from "lucide-react";
 import {
   api,
@@ -404,6 +407,11 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Work workspace (docs/WORK.md).
+const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
+const WorkProjects = lazy(() => import("./modules/work/Projects"));
+const WorkIssues = lazy(() => import("./modules/work/Issues"));
+const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
 const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
@@ -2165,6 +2173,11 @@ export default function App() {
     ["Docs search", SearchIcon],
     ["Docs trash", Trash2],
     ["Docs settings", Settings2],
+    // Work: everyone sees the projects shared with them (docs/WORK.md).
+    ["Your work", ListTodo],
+    ["Work projects", FolderKanban],
+    ["Issues", CircleDot],
+    ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -3323,6 +3336,10 @@ export default function App() {
                 {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
+                {page === "Your work" && <WorkYourWork />}
+                {page === "Work projects" && <WorkProjects />}
+                {page === "Issues" && <WorkIssues />}
+                {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}

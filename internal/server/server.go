@@ -108,6 +108,7 @@ import (
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
+	"wemanageit/internal/modules/work"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -1921,6 +1922,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
 	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
+	// Work workspace (docs/WORK.md): projects of issues with custom fields,
+	// screens and rights per project. Closed inside tenants.
+	workModule, err := work.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	workModule.Inbox = workInbox(db)
+	workModule.Register(route("work", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
@@ -2167,6 +2176,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
 	docsModule.UserCan = a.UserCan
+	// Work's Infrastructure panel and references read as the reader too.
+	workModule.API = auditModule.Outer(a.InProcess(auditModule.Inner(guarded)))
 	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)

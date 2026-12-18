@@ -21,6 +21,7 @@ export const helpTopics = {
   "ai.evaluations": { file: "AI-EVALUATIONS.md" },
   "ai.local-models": { file: "AI-LOCAL-MODELS.md" },
   iac: { file: "IAC.md" },
+  work: { file: "WORK.md" },
   "ai.mcp": { file: "MCP.md" },
   alerts: { file: "ALERTS.md" },
   api: { file: "API-INTEGRATION.md" },

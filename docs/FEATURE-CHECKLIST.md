@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 103 | 122 |
+| Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1420** | **383** |
+| **Total** | **1429** | **378** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1959,6 +1959,20 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1728 — Daily metering per tenant and a usage API for billing.
 - [x] WMI-1730 — Tenant usage page and a platform view of the top consumers.
 
+#### Work management
+
+[Work](WORK.md)
+
+- [x] WMI-1822 — Issue types with a configurable hierarchy of at least three levels (initiative, epic, story, task or bug, sub-task), enabled per project.
+- [x] WMI-1824 — Issue links (blocks, relates, duplicates, clones and custom link types), attachments, watchers, optional votes, public and internal comments, mentions, reactions, worklogs and time tracking.
+- [x] WMI-1825 — History of every field change on an issue, shown on the Activity tab.
+- [x] WMI-1826 — Custom field engine with text, long text, number, date, date and time, select, multi-select, cascading select, user, group, label, checkbox, URL, version, money and duration fields, plus pickers for Inventory assets, alerts and checks, and runbooks.
+- [x] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
+- [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
+- [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
+- [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
+- [x] WMI-2703 — Assignment and mention notices decided per recipient when sent, after the change commits, only to people who may browse the project.
+
 ### Artificial intelligence
 
 #### Artificial Intelligence workspace
@@ -2670,11 +2684,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK1**
 
 - [ ] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
-- [ ] WMI-1822 — Issue types with a configurable hierarchy of at least three levels (initiative, epic, story, task or bug, sub-task), enabled per project.
 - [ ] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
-- [ ] WMI-1824 — Issue links (blocks, relates, duplicates, clones and custom link types), attachments, watchers, optional votes, public and internal comments, mentions, reactions, worklogs and time tracking.
-- [ ] WMI-1825 — History of every field change on an issue, shown on the Activity tab.
-- [ ] WMI-1826 — Custom field engine with text, long text, number, date, date and time, select, multi-select, cascading select, user, group, label, checkbox, URL, version, money and duration fields, plus pickers for Inventory assets, alerts and checks, and runbooks.
 - [ ] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
 - [ ] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
 - [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights.
@@ -2710,7 +2720,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
 - [ ] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
-- [ ] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
 - [ ] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
 - [ ] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
 - [ ] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.

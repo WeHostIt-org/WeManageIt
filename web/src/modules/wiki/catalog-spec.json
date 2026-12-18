@@ -214,6 +214,11 @@
           "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC runners"]
         },
         {
+          "file": "WORK.md",
+          "label": "Work",
+          "pages": ["Your work", "Work projects", "Issues", "Work settings"]
+        },
+        {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
           "pages": [

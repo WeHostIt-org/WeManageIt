@@ -1,0 +1,522 @@
+import { useEffect, useState } from "react";
+import { api, message } from "../../lib/api";
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import { Panel } from "../../components/workspace";
+import {
+  can,
+  categoryLabels,
+  issueFromHash,
+  openIssue,
+  parseDuration,
+  priorities,
+  priorityLabels,
+  type Field as WorkField,
+  type Issue,
+  type IssuePage,
+  type IssueType,
+  type Project,
+  type Screen,
+} from "./model";
+import IssueView from "./IssueView";
+import { CustomInput, IssueTable, useCatalog, usePeople } from "./ui";
+import "./work.css";
+
+const pageSize = 50;
+
+function hashFilters() {
+  const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  return {
+    project: q.get("project") ?? "",
+    q: q.get("q") ?? "",
+    assignee: q.get("assignee") ?? "",
+    category: q.get("category") ?? "open",
+    type: q.get("type") ?? "",
+    trash: q.get("trash") === "true",
+  };
+}
+
+/** Issues lists and searches issues in the projects the person may
+ * browse; #work/<KEY> shows one issue. */
+export default function Issues() {
+  const [key, setKey] = useState(issueFromHash);
+  useEffect(() => {
+    const on = () => setKey(issueFromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  if (key) return <IssueView issueKey={key} />;
+  return <IssueList />;
+}
+
+function IssueList() {
+  const catalog = useCatalog();
+  const [filters, setFilters] = useState(hashFilters);
+  const [page, setPage] = useState<IssuePage | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    const p = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String(offset),
+      sort: "updated",
+    });
+    if (filters.project) p.set("project", filters.project);
+    if (filters.q) p.set("q", filters.q);
+    if (filters.assignee) p.set("assignee", filters.assignee);
+    if (filters.category && !filters.trash) p.set("category", filters.category);
+    if (filters.type) p.set("type", filters.type);
+    if (filters.trash) p.set("trash", "true");
+    const t = setTimeout(
+      () =>
+        api<IssuePage>("/work/issues?" + p.toString())
+          .then((r) => {
+            setPage(r);
+            setError("");
+          })
+          .catch((e) => setError(message(e))),
+      filters.q ? 250 : 0,
+    );
+    return () => clearTimeout(t);
+  }, [filters, offset]);
+  const set = (change: Partial<typeof filters>) => {
+    setOffset(0);
+    setFilters({ ...filters, ...change });
+  };
+  const creatable = (catalog.projects ?? []).filter(
+    (p) => can(p, "create") && !p.archivedAt,
+  );
+  const filtered =
+    filters.q ||
+    filters.assignee ||
+    filters.type ||
+    filters.trash ||
+    filters.category !== "open";
+  return (
+    <div className="work-page">
+      <SectionTitle
+        helpDoc="work"
+        eyebrow="WORK"
+        title="Issues"
+        description="Issues in the projects you may browse. Search by key or words, or narrow by project, assignee and status."
+        action={
+          creatable.length > 0 && (
+            <Button className="primary" onClick={() => setCreating(true)}>
+              Create Issue
+            </Button>
+          )
+        }
+      />
+      <ErrorBox error={error || catalog.error} />
+      <div className="work-filters">
+        <Field label="Search">
+          <input
+            type="search"
+            value={filters.q}
+            maxLength={200}
+            placeholder="A key such as OPS-12, or words"
+            onChange={(e) => set({ q: e.target.value })}
+          />
+        </Field>
+        <Field label="Project">
+          <select
+            value={filters.project}
+            onChange={(e) => set({ project: e.target.value })}
+          >
+            <option value="">All Projects</option>
+            {(catalog.projects ?? []).map((p) => (
+              <option key={p.id} value={p.key}>
+                {p.key} · {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Assignee">
+          <select
+            value={filters.assignee}
+            onChange={(e) => set({ assignee: e.target.value })}
+          >
+            <option value="">Anyone</option>
+            <option value="me">Me</option>
+            <option value="none">Unassigned</option>
+          </select>
+        </Field>
+        <Field label="Status">
+          <select
+            value={filters.trash ? "trash" : filters.category}
+            onChange={(e) =>
+              e.target.value === "trash"
+                ? set({ trash: true })
+                : set({ trash: false, category: e.target.value })
+            }
+          >
+            <option value="open">Not Done</option>
+            <option value="">Any Status</option>
+            {Object.entries(categoryLabels).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+            <option value="trash">In the Trash</option>
+          </select>
+        </Field>
+        <Field label="Type">
+          <select
+            value={filters.type}
+            onChange={(e) => set({ type: e.target.value })}
+          >
+            <option value="">Any Type</option>
+            {catalog.types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {!page ? (
+        !error && <LoadingPlaceholder label="Loading issues" />
+      ) : (
+        <Panel
+          title={filters.trash ? "Issues in the Trash" : "Issues"}
+          meta={`${page.total}`}
+          flush
+        >
+          <IssueTable
+            rows={page.items}
+            label="Issues"
+            empty={
+              <Empty
+                title={filtered ? "No Issues Match" : "No Issues Yet"}
+                action={
+                  filtered ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        set({
+                          q: "",
+                          assignee: "",
+                          type: "",
+                          trash: false,
+                          category: "open",
+                        })
+                      }
+                    >
+                      Clear Filters
+                    </button>
+                  ) : (
+                    creatable.length > 0 && (
+                      <Button
+                        className="primary"
+                        onClick={() => setCreating(true)}
+                      >
+                        Create Issue
+                      </Button>
+                    )
+                  )
+                }
+              >
+                {filtered
+                  ? "No issue you may browse matches these filters."
+                  : (catalog.projects ?? []).length === 0
+                    ? "Create a project first, or ask a project lead to share theirs."
+                    : "Issues created in your projects show here."}
+              </Empty>
+            }
+          />
+          {page.total > pageSize && (
+            <div className="work-actions">
+              <button
+                type="button"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - pageSize))}
+              >
+                Previous
+              </button>
+              <span className="work-muted">
+                {offset + 1} to {Math.min(offset + pageSize, page.total)} of{" "}
+                {page.total}
+              </span>
+              <button
+                type="button"
+                disabled={offset + pageSize >= page.total}
+                onClick={() => setOffset(offset + pageSize)}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </Panel>
+      )}
+      {creating && (
+        <CreateIssue
+          projects={creatable}
+          types={catalog.types}
+          fields={catalog.fields}
+          project={filters.project}
+          onClose={() => setCreating(false)}
+          onCreated={(i) => {
+            setCreating(false);
+            openIssue(i.key);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** CreateIssue asks for what the project's create screen lists. */
+export function CreateIssue({
+  projects,
+  types,
+  fields,
+  project,
+  parent,
+  onClose,
+  onCreated,
+}: {
+  projects: Project[];
+  types: IssueType[];
+  fields: WorkField[];
+  project?: string;
+  parent?: { key: string; level: number };
+  onClose: () => void;
+  onCreated: (i: Issue) => void;
+}) {
+  const first =
+    projects.find((p) => p.key === project)?.key ?? projects[0]?.key ?? "";
+  const [form, setForm] = useState({
+    projectId: first,
+    typeId: "",
+    summary: "",
+    description: "",
+    priority: "medium",
+    assigneeId: "",
+    labels: "",
+    dueDate: "",
+    estimate: "",
+    parentId: parent?.key ?? "",
+  });
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [screen, setScreen] = useState<Screen | null>(null);
+  const [error, setError] = useState("");
+  const p = projects.find((x) => x.key === form.projectId);
+  const people = usePeople(form.projectId);
+  const allowed = types.filter(
+    (t) =>
+      !t.archived &&
+      p?.issueTypeIds.includes(t.id) &&
+      (parent
+        ? t.level === parent.level - 1 || (parent.level === 0 && t.level === -1)
+        : t.level >= 0),
+  );
+  const typeId = allowed.some((t) => t.id === form.typeId)
+    ? form.typeId
+    : ((allowed.find((t) => t.name === "Task") ?? allowed[0])?.id ?? "");
+  useEffect(() => {
+    if (!p || !typeId) return;
+    api<Screen>(
+      `/work/screens?kind=create&project=${encodeURIComponent(p.id)}&type=${encodeURIComponent(typeId)}`,
+    )
+      .then(setScreen)
+      .catch(() => setScreen(null));
+  }, [p?.id, typeId]);
+  const shown = (f: string) => !screen || screen.fields.includes(f);
+  const custom = fields.filter(
+    (f) =>
+      !f.archived &&
+      (screen
+        ? screen.fields.includes("cf:" + f.id)
+        : (!f.projectIds?.length || f.projectIds.includes(p?.id ?? "")) &&
+          (!f.typeIds?.length || f.typeIds.includes(typeId))),
+  );
+  async function create() {
+    setError("");
+    const estimate = form.estimate ? parseDuration(form.estimate) : null;
+    if (estimate !== null && Number.isNaN(estimate)) {
+      setError("Write the estimate as 1d 2h 30m, 90m or 1.5h.");
+      return;
+    }
+    try {
+      onCreated(
+        await api<Issue>("/work/issues", "POST", {
+          projectId: form.projectId,
+          typeId,
+          summary: form.summary,
+          description: form.description,
+          priority: form.priority,
+          assigneeId: form.assigneeId,
+          labels: form.labels.split(/[\s,]+/).filter(Boolean),
+          dueDate: form.dueDate || null,
+          originalEstimate: estimate,
+          parentId: form.parentId,
+          fields: Object.fromEntries(
+            Object.entries(values).filter(([, v]) => v !== null),
+          ),
+        }),
+      );
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Modal
+      title={parent ? "Add Child Issue" : "Create Issue"}
+      onClose={onClose}
+      wide
+    >
+      <div className="work-form">
+        <Field label="Project" required>
+          <select
+            value={form.projectId}
+            disabled={!!parent}
+            onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+          >
+            {projects.map((x) => (
+              <option key={x.id} value={x.key}>
+                {x.key} · {x.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Type" required>
+          <select
+            value={typeId}
+            onChange={(e) => setForm({ ...form, typeId: e.target.value })}
+          >
+            {allowed.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {shown("priority") && (
+          <Field label="Priority">
+            <select
+              value={form.priority}
+              onChange={(e) => setForm({ ...form, priority: e.target.value })}
+            >
+              {priorities.map((x) => (
+                <option key={x} value={x}>
+                  {priorityLabels[x]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Summary" required>
+          <input
+            className="work-wide"
+            value={form.summary}
+            maxLength={255}
+            onChange={(e) => setForm({ ...form, summary: e.target.value })}
+          />
+        </Field>
+        {shown("assignee") && can(p, "assign") && (
+          <Field label="Assignee">
+            <select
+              value={form.assigneeId}
+              onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
+            >
+              <option value="">Unassigned</option>
+              {people.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {shown("labels") && (
+          <Field label="Labels" hint="Separate labels with spaces.">
+            <input
+              value={form.labels}
+              maxLength={600}
+              spellCheck={false}
+              onChange={(e) => setForm({ ...form, labels: e.target.value })}
+            />
+          </Field>
+        )}
+        {shown("dueDate") && (
+          <Field label="Due Date">
+            <input
+              type="date"
+              value={form.dueDate}
+              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            />
+          </Field>
+        )}
+        {shown("originalEstimate") && (
+          <Field label="Estimate" hint="Such as 2h 30m or 1d.">
+            <input
+              value={form.estimate}
+              maxLength={20}
+              onChange={(e) => setForm({ ...form, estimate: e.target.value })}
+            />
+          </Field>
+        )}
+        {shown("parent") && !parent && (
+          <Field label="Parent" hint="The key of the issue one level above.">
+            <input
+              value={form.parentId}
+              maxLength={20}
+              spellCheck={false}
+              onChange={(e) =>
+                setForm({ ...form, parentId: e.target.value.toUpperCase() })
+              }
+            />
+          </Field>
+        )}
+        {custom.map((f) => (
+          <Field
+            key={f.id}
+            label={f.name}
+            required={f.required && f.default === undefined}
+            hint={f.description || undefined}
+          >
+            <CustomInput
+              field={f}
+              value={values[f.id] ?? null}
+              people={people}
+              onChange={(v) => setValues({ ...values, [f.id]: v })}
+            />
+          </Field>
+        ))}
+      </div>
+      {shown("description") && (
+        <Field
+          label="Description"
+          hint="Markdown. Mention someone with @username; they are told if they may see the issue."
+        >
+          <textarea
+            value={form.description}
+            maxLength={65536}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
+        </Field>
+      )}
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button
+          className="primary"
+          disabled={!form.summary.trim() || !typeId}
+          onClick={create}
+        >
+          Create Issue
+        </Button>
+      </div>
+    </Modal>
+  );
+}
