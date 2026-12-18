@@ -6,7 +6,7 @@ WeManageIt runs as the full product or as one of four standalone apps. Each is a
 
 | Edition (`WMI_EDITION`) | Product | What it is |
 |---|---|---|
-| `full` | WeManageIt | Everything, including [Remote Access](REMOTE-ACCESS.md). This is the default. |
+| `full` | WeManageIt | Everything, including [Remote Access](REMOTE-ACCESS.md) (see [Remote Access in the editions](#remote-access-in-the-editions)). This is the default. |
 | `status` | WeMonitorIt, the Status edition of WeManageIt | Uptime monitors, status pages and vantage points |
 | `observe` | WeObserveIt, the Observe edition of WeManageIt | Metrics, logs and traces, with dashboards, alert rules and external data sources |
 | `vulnerabilities` | WeSecureIt, the Vulnerabilities edition of WeManageIt | Vulnerability scans of servers, containers and registries, the software inventory, remediation, [CrowdSec](CROWDSEC.md), read-only [Firewall Management](FIREWALL.md), [Detections](DETECTIONS.md), [File Integrity](FILE-INTEGRITY.md), [Cases](CASES.md), [Assessments](ASSESSMENTS.md), [Hunt](HUNTING.md), [Secret Scanning](SECRET-SCANNING.md) findings (the scanner needs Observe) and [Security Reports](SECURITY-REPORTS.md): all of [Security analytics](SECURITY-ANALYTICS.md), with its retention and `wmi security` commands (its MCP tools are in the full edition, which serves MCP) |
@@ -65,6 +65,19 @@ The web app reads the edition from `GET /api/auth/status` and shows a standalone
 ## Enforced by Core
 
 Core, not only the web app, keeps an edition to its parts: routes of absent parts answer 404, their background work does not run, and the API contract and API key scopes list only what the edition serves. WeMonitorIt also refuses to save monitors that check what it does not manage (stacks, Kubernetes workloads, Swarm services, and containers on a Server rather than through a Docker socket host); Docker socket hosts, Servers and the agents' vantage points stay. WeObserveIt refuses to switch a signal to a storage engine (only back to PostgreSQL), answers OTLP over gRPC with a pointer to OTLP over HTTP, refuses scrape jobs that discover a Server's containers, does not read Server monitoring, Kubernetes or uptime history as metrics, and refuses to add dashboard widgets of parts it does not run (those already on a dashboard stay). Every standalone app refuses to save or run Procedures with steps of parts it does not run, and lists only the targets of its own steps. WeSecureIt fixes findings only by replacing containers' images and installing host packages: it refuses Procedure substitutions and a new backup before each step, leaves Compose projects to a person, and leaves steps that change stacks, propose merge requests, update apps or plugins or run builds to a person (in plans the full WeManageIt made). WeRecoverIt refuses to change or ask the backup gate before updates, which nothing it runs consults, and refuses shared values a repository does not already use (Shared configuration belongs to Stacks).
+
+## Remote Access in the editions
+
+Remote Access, with everything it brings (terminal, desktop, SFTP and port forward sessions, recordings, access policies, requests and reviews, shared typing and the `wmi remote` commands), is part of the full WeManageIt only. No standalone app runs it, and it stays closed inside tenants in every edition. An installation that moves down from the full WeManageIt keeps its connections, policies and recordings in the database, inactive, like other data of parts the app does not run.
+
+Licences of what Remote Access runs:
+
+| Part | Licence | How it runs |
+|---|---|---|
+| Apache Guacamole `guacd` (graphical gateway add-on) | Apache License 2.0 | A separate, pinned container image installed as an add-on, on an internal network; Core talks to it over its protocol and does not link it |
+| SFTP and SSH (`github.com/pkg/sftp`, `golang.org/x/crypto/ssh`) | BSD-2-Clause and BSD-3-Clause | Linked into Core |
+| Teleport (optional, for listing its sessions) | Teleport's own licence | Not shipped: Core reads a connected cluster's audit log through its API; the licence of the Teleport you run covers it |
+| ClamAV (optional malware scan of downloads) | GPL-2.0 | Not shipped: Core sends files to a scanner you run, over its network protocol |
 
 ## Availability
 

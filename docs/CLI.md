@@ -206,6 +206,22 @@ wmi recordings export <recording> -o session.cast
 ```
 
 - **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
+```sh
+wmi remote end <session> --reason "Rotating keys"   # administrators
+wmi remote share <session> <user-id>                # let a person type in your session
+wmi remote unshare <session> <user-id>
+wmi remote files "Orders files" ls /var/log
+wmi remote files "Orders files" get /var/log/app.log -o app.log
+wmi remote files "Orders files" put ./fix.sql /tmp/fix.sql [--overwrite]
+wmi remote files "Orders files" mkdir /tmp/upload
+wmi remote forward "Orders DB" --listen 127.0.0.1:15432
+wmi remote teleport --live                          # platform administrators
+```
+
+- **`wmi remote files`** opens an [SFTP files session](REMOTE-ACCESS.md#files) for each command and closes it after, with the same access, policies, limits, scan and audit as the browser.
+- **`wmi remote forward`** opens a [port forward](REMOTE-ACCESS.md#port-forwards), which needs an approved access request (`wmi access request`), and listens on a loopback address only; each program that connects gets its own connection through Core. Ctrl+C ends it.
+- **`wmi remote share`** and **`unshare`** choose who may type in your live terminal session ([Typing together](REMOTE-ACCESS.md#typing-together)).
+
 - **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
 
 ```sh

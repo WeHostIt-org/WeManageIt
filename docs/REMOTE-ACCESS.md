@@ -11,7 +11,7 @@ Remote Access is part of the full app. It is not offered inside [tenants](TENANC
 - **Tags** and the **search** box filter by name, Server, host, login, protocol and tag. Saved connections are also found by the global search, by the people a grant on the connection, a folder above it or one of their groups lets open them.
 - **Favourites:** the star on a row adds the connection to your **Favourites**. Favourites are your own.
 
-SSH connections open as terminals, and RDP and VNC connections open as desktops in the browser through the [graphical gateway](#graphical-sessions). SFTP and Telnet entries can be catalogued so the list is complete, and show why they cannot be opened yet.
+SSH connections open as terminals, RDP and VNC connections open as desktops in the browser through the [graphical gateway](#graphical-sessions), SFTP connections open a [file browser](#files) and **Port Forward** connections open a [port forward](#port-forwards). Telnet entries can be catalogued so the list is complete, and show why they cannot be opened yet.
 
 The catalogue never holds a password or key. A connection to a host names a [Credential](CONNECTIONS.md) in a workspace: an SSH Credential for SSH, a Remote Desktop Credential for RDP and VNC (optional for a VNC server that takes no password). The secret stays in the Credential, and the catalogue only shows the Credential's name.
 
@@ -21,7 +21,7 @@ The catalogue never holds a password or key. A connection to a host names a [Cre
 - **Open In New Tab** opens the page in a new browser tab with the connection started. It hands the new tab a single-use token, valid for a minute, so only this app's own button starts a connection directly.
 - A link `#Remote%20connections?connection=<id>&open=1` from anywhere else (a message, a bookmark, another site) never starts a session on its own: the page highlights the connection and asks first, naming its target. Choose **Open Connection** to start it.
 - **Open In Terminals** (administrators) hands the connection to the [Terminals](TERMINALS.md) page.
-- **CLI:** `wmi connections` lists your catalogue and `wmi connect <connection>` opens one; `wmi sessions` and `wmi recordings` list sessions and recordings, and `wmi recordings verify` and `wmi recordings export` check and save one. See [CLI](CLI.md#remote-connections).
+- **CLI:** `wmi connections` lists your catalogue and `wmi connect <connection>` opens one; `wmi sessions` and `wmi recordings` list sessions and recordings, and `wmi recordings verify` and `wmi recordings export` check and save one. `wmi remote` ends sessions, shares typing, moves files over SFTP, forwards ports and lists Teleport sessions. See [CLI](CLI.md#remote-connections).
 
 **Detach** closes the view and leaves the session running; administrators find it under **Terminals**. **End Session** hangs up the shell.
 
@@ -52,6 +52,49 @@ How a desktop opens:
 - Sessions end like terminals: when access goes, outside the policy hours, at the longest session or idle limits, when the connection changes, or when an administrator ends it. A policy change that takes away a right the session opened with (the clipboard, files, a smaller limit, the drive, sound or resizing) ends the session.
 - The mapped drive lives in guacd's memory (`/tmp`, emptied when guacd restarts). Each session has its own folder there, named for the session and the latest time it can end (its longest session limit, or 12 hours). The add-on removes folders whose time has passed, and any folder over its **Drive Limit** (256 MB by default), every 30 seconds. A folder stays until then after its session ends early.
 Recording a desktop keeps what the screen showed: the drawing only. Clipboard text, files, sound and typed keys are never recorded, whatever **Record Typed Input** says. Recordings are sealed, hash chained and kept like terminal recordings, and replay in the browser on the same display, with the same controls. Graphical recordings are larger than terminal ones: the size limit stops a long one, and a session that must be recorded then ends.
+## Files
+
+An **SFTP** connection reaches a host through a Server with an SSH Credential, like an SSH connection, and opens a **file browser** in the split view instead of a terminal. It goes through the same Connect access, access policies, approval, hours, recording, limits and live checks as a terminal, and ends the same way.
+
+- **Browse:** the browser starts in the login's home folder. **Up**, a folder name or a typed path moves around; up to 1,000 entries show, folders first. Names come from the host and are shown as text only.
+- **Download** and **Upload** need **Allow File Transfer** in the access policies, within its **Largest File (MB)**; without it the browser is read only. An upload refuses a file that exists (the CLI's `--overwrite` replaces it); a file over the limit or cut short is removed again. **New Folder** needs the same right.
+- **Blocked File Types** in a policy refuse transfers of those extensions both ways (every policy's list counts).
+- **Scan Files For Malware** in a policy sends each download to the installation's malware scanner (the one [Docs](DOCS.md) uses) before it leaves Core. A file the scanner flags, cannot scan or will not take (too large) is refused, and so is every download while no scanner is set up. Uploads are not scanned.
+- **Audit:** each transfer writes `remote.session.file` with the direction, path, size and SHA-256, and refusals with the reason; a new folder writes `remote.session.folder`.
+- **Recording:** a files session records its activity log, every folder listed and every file moved with its size and SHA-256, never the files. **Required** recording keeps the log like a terminal's output.
+
+From the CLI, `wmi remote files <connection> ls [PATH]`, `get <PATH> [-o FILE]`, `put <FILE> <PATH> [--overwrite]` and `mkdir <PATH>` each open a files session, use it and close it.
+
+## Port forwards
+
+A **Port Forward** connection names a host and port that a Server can reach. Opening it lets the person who opened it, and only them, connect a program on their own computer (a database client, for example) to that port through Core and the Server's agent.
+
+- **Always approved:** a port forward needs an approved [access request](#access-requests) every time, also for people with standing Connect access and for administrators. The request is temporary, and the forward ends when it ends or is revoked. Break-glass, where a policy allows it, opens one too.
+- **Only the requester:** each connection of the forward is a WebSocket (`wmi.forward.v1`) to Core from the person who opened it; Core refuses anyone else as if the forward did not exist. Up to 8 connections at once.
+- **Same rules:** every connection goes through the agent's jump rules and the host rules (no cloud metadata or loopback addresses), and the forward follows the access policies' hours, limits and live checks.
+- **Not recorded:** a forward carries the program's own traffic, which Core cannot record. A connection or policy that requires recording refuses forwards. The session's log (each connection opened and closed, with its byte counts) is recorded and audited like any launch.
+- **Use it from the CLI:** a browser cannot listen for a program, so **Open** shows the command: `wmi remote forward <connection> --listen 127.0.0.1:PORT`. The CLI listens on a loopback address only.
+
+## Typing together
+
+The person who opens a terminal session from a connection can let others type in it: **Remote Sessions â†’ Share Typing** on their live session.
+
+- The other person needs **Watch** access to the connection and must be able to open it now themselves, and every access policy that covers either of them must have **Allow Shared Typing** (off by default). Up to three people.
+- They join through **Join And Type** on Remote Sessions. Everyone in the session sees a line when someone may start or stops typing, and Remote Sessions lists who may type. Only the owner's window sets the terminal size.
+- The recording marks who typed whenever the person typing changes (a marker in the replay's list of places), and command rules apply to each person's own line.
+- The owner takes typing back at once with **Stop Typing**; administrators can too. Typing also ends when the person loses Watch access, can no longer open the connection, or a policy stops allowing shared typing.
+- Desktops and service sessions (files, forwards) cannot be shared for typing.
+- Audit: `remote.session.typist.add` and `remote.session.typist.remove`.
+
+## Command rules
+
+An access policy can hold up to 50 **command rules**, each an RE2 pattern (up to 300 characters) with an action, checked against each line typed in a terminal session the policy covers:
+
+- **Deny** stops a matching line: Core sends Ctrl+C instead of its Enter, the session says the policy refused it, and the audit trail gets `remote.session.command` with outcome `denied`.
+- **Alert** lets the line run and writes `remote.session.command` with outcome `alert`.
+- **Allow** lists: when a policy has allow rules, a line must match one of them; with several such policies, it must match one in each.
+
+Lines in the audit entry are masked like the recording. Command rules follow the policies as they change in open sessions, and also hold terminals on a Server opened from the Terminals page. **They are a guard rail, not a security boundary:** Core sees typed keys, not what the shell runs, so a script, an editor, history, completion or pasted text with its own line breaks can run what a rule would deny.
 ## Who can open what
 
 Opening a connection never gives more than you already have. A launch is a Server terminal on the connection's Server (`POST /api/terminals` with a `connectionId`), so everything that applies to terminals applies here too:
@@ -85,7 +128,8 @@ The agent never reaches the server itself (loopback, its interface addresses and
 
 **Remote Access → Remote Sessions** lists sessions: every launched connection, and other terminals while recording covers them. Administrators see all of them; everyone else sees their own and the sessions of connections they hold **Watch** access to. **Live** and **Ended** filter the list.
 
-- **Watch** opens a live session read only: you see the recent output and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes.
+- **Watch** opens a live session read only: you see the recent output and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes. When the session's owner lets you type, the button reads **Join And Type** (see [Typing together](#typing-together)).
+- **Teleport sessions** (administrators of the main organisation): when [Teleport](TELEPORT.md) clusters are connected, their sessions from the clusters' audit logs are listed below Core's own, with **Open In Teleport** for the recording. Teleport applies its own access, recording and limits to them; Core does not import Teleport recordings, which are in Teleport's own format.
 - Watchers see output **masked** like a recording, so they see what a replay would show and no more. Masking needs a little output after a secret to be sure of it, so the watch runs a moment behind the terminal: usually under half a second, and up to 10 seconds after a long word or a value that looks like the start of a secret, when nothing follows it.
 - Watching has its own limits, apart from people's own terminals: up to 4 watchers on a session, 3 watches at once per person and 32 on a Core. A watcher that falls behind is disconnected and can reconnect; it never slows the session.
 - **End Session** (administrators, by their own role) ends a live session at once, with an optional reason that is kept with the session and in the audit trail.
@@ -188,8 +232,13 @@ A policy has:
 | **Recent Sign-In Required** | Opening a covered connection asks for a recent sign-in (step-up). |
 | **Longest Session (Minutes)** | Sessions end after this long (0 is no limit). |
 | **End After Idle (Minutes)** | Sessions end when nothing is typed for this long (0 is no limit). |
+| **Blocked File Types**, **Scan Files For Malware** | For [SFTP files](#files), with file transfer: extensions refused, and a malware scan before each download. |
+| **Allow Shared Typing** | Owners of terminal sessions may let others type ([Typing together](#typing-together)). Off by default; every policy must allow it. |
+| **Command Rules** | Allow, deny and alert patterns for typed lines ([Command rules](#command-rules)). |
+| **Open During These Windows** | [Change Calendar](CHANGE-CALENDAR.md) freeze windows during which the covered connections open, together with the days and hours above when set. A window that is switched off or removed closes them. |
+| **Close Connections During Change Freezes** | While a freeze in block, approval or defer mode covers the connection's Server, the connections do not open and open sessions end at the next live check. Only break-glass passes. When the Change Calendar cannot answer, the connections stay closed. |
 
-When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, the clipboard, file transfer, a mapped drive and sound stay off unless every policy allows them (with the smallest limit), and the size is fixed when any policy fixes it. Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
+When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, the clipboard, file transfer, a mapped drive and sound stay off unless every policy allows them (with the smallest limit), and the size is fixed when any policy fixes it. Shared typing needs every policy to allow it, blocked file types add up, a malware scan applies when any policy asks, every policy's change windows must be on, and change freezes close the connections when any policy asks. Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
 
 The policies list shows a policy that names something that no longer exists: a person or group, an approver group, a connection or a folder. A policy with a missing approver group refuses the requests it covers until it is fixed; it never falls back to other approvers.
 
@@ -203,7 +252,7 @@ Not covered: environments that are not agent-managed (a Docker engine reached di
 
 ### Changes that move a connection out of a policy
 
-Moving or copying a connection to another folder, removing a tag from it or from its Server, or changing its Server can take it out of a policy, and with it the policy's controls. These changes are audited (emote.connection.update, and the Server's own change entries), and an approved request stops counting as soon as the connection it was approved for changes (see [Access requests](#access-requests)).
+Moving or copying a connection to another folder, removing a tag from it or from its Server, or changing its Server can take it out of a policy, and with it the policy's controls. These changes are audited (`remote.connection.update`, and the Server's own change entries), and an approved request stops counting as soon as the connection it was approved for changes (see [Access requests](#access-requests)).
 
 ### When access cannot be checked
 
@@ -254,6 +303,7 @@ Sessions and recordings write:
 
 - `remote.session.start` and `remote.session.end` (with the recording's chunk count and last MAC), `remote.session.terminate` and `remote.session.watch`.
 - `remote.session.clipboard` and `remote.session.file` for each clipboard copy and file of a graphical session, and `remote.gateway.settings` for the graphical gateway.
+- `remote.session.file` (with path, size and SHA-256) and `remote.session.folder` for SFTP files; `remote.session.typist.add` and `remote.session.typist.remove` for shared typing; `remote.session.command` for denied and alert lines.
 - `remote.recording.view`, `remote.recording.export`, `remote.recording.delete` (also by retention), `remote.recording.hold`, `remote.recording.share`, `remote.recording.unshare` and `remote.recording.settings`.
 
 Access policies and requests write:
@@ -266,7 +316,9 @@ A replay, download or watch that cannot be written to the audit trail is refused
 
 ## AI Clients
 
-An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the connections the person may see (`read.config` on Remote connections in the [AI permission rules](AI.md#permissions)), never a credential. AI clients cannot open, change or share connections.
+An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the connections the person may see (`read.config` on Remote connections in the [AI permission rules](AI.md#permissions)), never a credential, list sessions (`wmi_remote_list_sessions`, `read.personal` on Remote sessions) and the person's access requests (`wmi_remote_list_requests`), and ask for access with `wmi_remote_request_access` (`act` on Access requests): the person approves the tool call, then the request waits for its approvers as usual; it is never break-glass.
+
+AI clients cannot open, change or share connections, and never open or join a session: they cannot watch, type, move files, forward ports, end sessions, or read a recording's content or shares (they may list recordings and check one). No setting enables this.
 
 ## API
 
@@ -291,13 +343,22 @@ An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the
 | Access requests | `GET` and `POST /api/remote/requests` (`breakGlass: true` for break-glass, `?scope=all` for administrators), `POST /api/remote/requests/{id}/cancel`, `/revoke` and `/review` (administrators) |
 | Access reviews (administrators) | `GET /api/remote/reviews`, `POST /api/remote/access/{id}/review` |
 | Graphical gateway (administrators) | `GET` and `PUT /api/remote/gateway` |
+| Shared typing | `POST /api/remote/sessions/{id}/typists` (`userId`), `DELETE /api/remote/sessions/{id}/typists/{user}` |
+| SFTP files | `GET /api/remote/files/{terminal}` (`?path=`), `GET .../download?path=`, `PUT .../upload?path=` (raw body, `&overwrite=true`), `POST .../folders` |
+| Port forward | `GET /api/remote/forwards/{terminal}/connect` (WebSocket, `wmi.forward.v1`, binary frames) |
+| Teleport sessions (platform administrators) | `GET /api/remote/teleport-sessions` |
+| Change Calendar windows for policies (administrators) | `GET /api/remote/change-windows` |
 | Open a desktop | `POST /api/terminals` with `connectionId`, `environmentId`, `target: "server"`, and `width` and `height` in pixels; then `GET /api/terminals/{id}/attach` (WebSocket, `wmi.terminal.v1`) carries Guacamole instructions as binary frames |
 
 The full contract is in [openapi.json](openapi.json).
 
 ## Limitations
 
-- A second person cannot type into someone else's session yet; watching is read only.
+- Shared typing covers terminal sessions; desktops cannot be shared, and a person who may type cannot change the terminal size.
+- Command rules see typed keys only (see [Command rules](#command-rules)).
+- Port forwards run from the CLI; the browser cannot carry them, and the desktop app does not yet.
+- Teleport recordings replay in Teleport; Core lists Teleport sessions but does not import their recordings.
+- Wake-on-LAN is not available: waking a Server needs the agent to send the packet, which it cannot yet.
 - With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
 - Graphical sessions cannot be watched live yet, and only one tab shows a desktop: it cannot be shared, reattached or handed to another person.
 - Through the relay, guacd sees the desktop's certificate under the relay's address, so **Verify** fails for most desktops: pin their certificates or trust them on first use.
@@ -307,8 +368,6 @@ The full contract is in [openapi.json](openapi.json).
 - Each part of a long desktop recording replays from a blank screen until the desktop redraws it.
 - Terminal sessions have no clipboard or file channel, so the clipboard and file transfer rights apply to graphical sessions only.
 - The desktop app and the CLI do not show desktops yet.
-- Access policy hours are a weekly schedule; Change Calendar windows cannot be used as policy hours yet.
-- There is no command policy (allowed or blocked commands) yet.
 - Search lists only the connections you may open with standing Connect access, not those you may request.
 - Access policies do not apply to environments that are not agent-managed (see [Terminals on a Server](#terminals-on-a-server)).
 - Approved requests and break-glass uses from before this version carry no record of what was approved, so they no longer count; ask again.

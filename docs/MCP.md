@@ -121,7 +121,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Databases | `wmi_databases_list` |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
-| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential |
+| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 
 The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.
@@ -138,6 +138,7 @@ A read tool's calls can only read: anything but `GET` (and the read-only Observe
 | `wmi_observe_propose_alert_rule` | Propose | The alert rule is created **paused**, for review |
 | `wmi_dashboards_propose` | Propose | The dashboard is created as the person's own |
 | `wmi_automation_propose_item` | Propose | The item is validated when proposed (the approver sees the change) and saved as a new version on approval, through the workspace's protection rules |
+| `wmi_remote_request_access` | Act | An access request for the connection opens as the person, for its approvers to answer as usual; it never opens a session and is never break-glass |
 | `wmi_containers_restart` | Act | The container restarts |
 | `wmi_backups_run_policy` | Act | The backup policy runs |
 | `wmi_alerts_resolve` | Act | The alert is resolved |
