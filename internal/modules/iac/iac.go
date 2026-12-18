@@ -108,6 +108,8 @@ type Module struct {
 	// certificate may last (an hour when unset).
 	RunnerSSH  func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (SSHAccess, error)
 	SSHCertMax time.Duration
+	// Alert raises (or resolves) an alert about an environment: drift.
+	Alert func(ctx context.Context, key, environmentID, name, level, title, message string, raise bool) error
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -118,7 +120,7 @@ type Module struct {
 
 // tables are the module's tables, all tenant-owned.
 var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries",
-	"iac_state_versions", "iac_state_locks", "iac_state_tokens"}
+	"iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS iac_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -252,6 +254,8 @@ ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS check_login text NOT NULL 
 ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS auto_host_checks boolean NOT NULL DEFAULT false;
 ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS show_diff boolean NOT NULL DEFAULT false;
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS host_access text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS cost_estimate boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS cost text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v3;
 DO $$ BEGIN
@@ -291,15 +295,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.iac.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
-		return nil, err
+	for _, s := range []string{schema, policySchema, driftSchema} {
+		if _, err = tx.Exec(ctx, s); err != nil {
+			return nil, err
+		}
 	}
 	for _, t := range tables {
 		if err = tenancy.Own(ctx, tx, t); err != nil {
 			return nil, err
 		}
 	}
-	if _, err = tx.Exec(ctx, keys); err != nil {
+	if _, err = tx.Exec(ctx, keys+policyKeys); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -366,6 +372,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/networks", m.listNetworks)
 	mux.HandleFunc("POST /api/iac/networks", m.createNetwork)
 	mux.HandleFunc("DELETE /api/iac/networks/{id}", m.removeNetwork)
+	mux.HandleFunc("GET /api/iac/policies", m.listPolicies)
+	mux.HandleFunc("POST /api/iac/policies", m.savePolicy)
+	mux.HandleFunc("POST /api/iac/policies/test", m.testPolicy)
+	mux.HandleFunc("PUT /api/iac/policies/{id}", m.savePolicy)
+	mux.HandleFunc("DELETE /api/iac/policies/{id}", m.removePolicy)
+	mux.HandleFunc("GET /api/iac/runs/{id}/policies", m.runPolicies)
+	mux.HandleFunc("GET /api/iac/waivers", m.listWaivers)
+	mux.HandleFunc("POST /api/iac/waivers", m.createWaiver)
+	mux.HandleFunc("POST /api/iac/waivers/{id}/revoke", m.revokeWaiver)
+	mux.HandleFunc("GET /api/iac/drift", m.listDrift)
+	mux.HandleFunc("POST /api/iac/drift/{id}/accept", m.acceptDrift)
+	mux.HandleFunc("POST /api/iac/drift/{id}/reconcile", m.reconcileDrift)
 	mux.HandleFunc("GET /api/iac/settings", m.readSettings)
 	mux.HandleFunc("PUT /api/iac/settings", m.saveSettings)
 }

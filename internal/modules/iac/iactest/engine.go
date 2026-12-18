@@ -432,11 +432,21 @@ func FakeProvider(files map[string][]byte) Outcome {
 		"configuration": map[string]any{"provider_config": map[string]any{"fake": map[string]any{"expressions": map[string]any{"token": password}}}},
 	}
 	b, _ := json.Marshal(plan)
-	return Outcome{Logs: logs.String(), Files: map[string][]byte{
+	out := Outcome{Logs: logs.String(), Files: map[string][]byte{
 		"/work/.wmi-out/plan.bin":  []byte("PLANFILE:" + password),
 		"/work/.wmi-out/plan.json": b,
 	}}
+	if env["WMI_COST"] != "" {
+		// An Infracost-format estimate, as "infracost breakdown" writes it.
+		out.Files["/work/.wmi-out/cost.json"] = []byte(FakeCost)
+	}
+	return out
 }
+
+// FakeCost is an estimate in Infracost's JSON format.
+const FakeCost = `{"version":"0.2","currency":"USD","totalMonthlyCost":"142.5","pastTotalMonthlyCost":"100","diffTotalMonthlyCost":"42.5",
+"projects":[{"name":"network","breakdown":{"resources":[{"name":"fake_database.main","monthlyCost":"120.25"},{"name":"fake_network.edge","monthlyCost":"22.25"},{"name":"fake_free.thing","monthlyCost":null}]}}],
+"summary":{"totalUnsupportedResources":1}}`
 
 // FakeApply applies a saved plan: it needs the plan file, writes the next
 // state serial (keeping the lineage of the state it was given) and the

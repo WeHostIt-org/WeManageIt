@@ -633,6 +633,16 @@ echo "WMI_STEP plan"
 code=$?
 case "$code" in 0|2) ;; *) exit 12 ;; esac
 "$WMI_TOOL" show -json -no-color /work/.wmi-out/plan.bin > /work/.wmi-out/plan.json || exit 13
+if [ -n "${WMI_COST:-}" ]; then
+  # An estimate is optional: it never fails the plan.
+  echo "WMI_STEP cost"
+  if command -v infracost >/dev/null 2>&1; then
+    infracost breakdown --path /work/.wmi-out/plan.json --format json --out-file /work/.wmi-out/cost.json --no-color >/dev/null 2>&1 ||
+      { echo "The cost estimate failed."; rm -f /work/.wmi-out/cost.json; }
+  else
+    echo "The runner image has no infracost, so there is no cost estimate."
+  fi
+fi
 echo "WMI_PLAN_EXIT $code"
 exit 0
 `

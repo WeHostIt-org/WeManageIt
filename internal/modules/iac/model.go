@@ -135,6 +135,10 @@ type Environment struct {
 	CheckLogin     string `json:"checkLogin"`
 	AutoHostChecks bool   `json:"autoHostChecks"`
 	ShowDiff       bool   `json:"showDiff"`
+	// CostEstimate runs an Infracost-compatible estimate after each plan,
+	// when the runner image has infracost (its pricing settings come from
+	// the environment's variables).
+	CostEstimate bool `json:"costEstimate"`
 	// ScheduleHours plans (or checks) the environment every so many hours,
 	// as ScheduleOwner, who set it; never an apply. ScheduleNote says why a
 	// schedule is paused.
@@ -173,6 +177,7 @@ type EnvironmentInput struct {
 	CheckLogin     string   `json:"checkLogin"`
 	AutoHostChecks bool     `json:"autoHostChecks"`
 	ShowDiff       bool     `json:"showDiff"`
+	CostEstimate   bool     `json:"costEstimate"`
 	ScheduleHours  int      `json:"scheduleHours"`
 	Version        int      `json:"version"`
 }
@@ -282,6 +287,8 @@ type Run struct {
 	// inventory only), check_login (the environment's Check Login) or login
 	// (a Check On Hosts, approved as a run is, with the run's login).
 	HostAccess string `json:"hostAccess,omitempty"`
+	// Cost is the plan's cost estimate, when its environment asks for one.
+	Cost *CostEstimate `json:"cost,omitempty"`
 	// Fingerprint, image and StateVersion seal what a plan was made from.
 	Fingerprint  string `json:"-"`
 	StateVersion string `json:"-"`

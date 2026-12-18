@@ -42,6 +42,8 @@ type containerSpec struct {
 	// after it ends, applied or failed partway (missing ones are skipped).
 	Apply    bool
 	ReadBack []string
+	// Cost reads the plan's cost estimate back, when there is one.
+	Cost bool
 }
 
 // runLabel marks a run's container with the run's ID, so containers are
@@ -60,6 +62,9 @@ type containerResult struct {
 	ExitCode int
 	// ReadErrors are why files to read back could not be read.
 	ReadErrors map[string]error
+	// Cost is the plan's cost estimate; CostNote why there is none.
+	Cost     *CostEstimate
+	CostNote string
 }
 
 // errNoFile is a file a run did not leave.
@@ -335,6 +340,16 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if s.ReadPlan != nil {
 		if err = s.ReadPlan(plan); err != nil {
 			return res, err
+		}
+	}
+	if s.Cost {
+		// An estimate that is missing or unreadable never fails the plan.
+		b, err := readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/cost.json", maxCostFile)
+		if err == nil {
+			res.Cost, err = parseCost(b)
+		}
+		if err != nil {
+			res.CostNote = clip(err.Error(), 200)
 		}
 	}
 	return res, nil

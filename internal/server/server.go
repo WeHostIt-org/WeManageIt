@@ -2910,6 +2910,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Ansible runs reach their hosts with a short-lived SSH certificate
 	// step-ca signs for the person the run acts as.
 	iacModule.SSHCertMax = stepca.RunnerCertMax
+	iacModule.Alert = func(ctx context.Context, key, environmentID, name, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.IacDrift, Level: level, Title: title, Message: message,
+			ResourceKind: "iac-environment", ResourceID: environmentID, ResourceName: name})
+	}
 	iacModule.RunnerSSH = func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (iac.SSHAccess, error) {
 		g, err := stepcaModule.RunnerAccess(ctx, u, servers, login, keyID, lifetime)
 		a := iac.SSHAccess{Hosts: map[string]iac.SSHHost{}, Skipped: g.Skipped, PrivateKey: g.PrivateKey, Certificate: g.Certificate, KnownHosts: g.KnownHosts}

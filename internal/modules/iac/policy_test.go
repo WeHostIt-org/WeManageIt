@@ -1,0 +1,196 @@
+package iac
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"wemanageit/internal/modules/iac/iactest"
+)
+
+func policyDiff() Diff {
+	return Diff{Summary: Summary{Add: 1, Destroy: 1}, Changes: []ResourceChange{
+		{Address: "fake_database.main", Type: "fake_database", Action: "create", After: map[string]any{"password": SensitiveValue, "region": "eu"}},
+		{Address: "fake_network.edge", Type: "fake_network", Action: "delete"},
+	}}
+}
+
+func policyLoaded() loaded {
+	var l loaded
+	l.Project.ID, l.Project.Name, l.Project.Path, l.Tool = "p1", "network", "network", "tofu"
+	l.Environment.ID, l.Environment.Name = "e1", "production"
+	l.Run.ID, l.Run.Trigger = "r1", "manual"
+	return l
+}
+
+func TestRegoPolicy(t *testing.T) {
+	ctx := context.Background()
+	input := policyInput(policyLoaded(), policyDiff(), &CostEstimate{Currency: "USD", Monthly: "142.50", Diff: "42.50"})
+	src := `package wmi
+
+deny contains msg if {
+	some c in input.changes
+	c.action == "delete"
+	input.environment.name == "production"
+	msg := sprintf("%s is destroyed in production", [c.address])
+}
+
+warn contains msg if {
+	to_number(input.cost.diff) > 10
+	msg := "The plan adds more than 10 a month"
+}
+`
+	deny, warn, err := evalRego(ctx, "t.rego", src, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(deny) != 1 || deny[0] != "fake_network.edge is destroyed in production" || len(warn) != 1 {
+		t.Fatalf("deny %q warn %q", deny, warn)
+	}
+	// A policy sees masked values only.
+	leak := `package wmi
+deny contains v if { some c in input.changes; v := c.after.password }`
+	if deny, _, err = evalRego(ctx, "t.rego", leak, input); err != nil || len(deny) != 1 || deny[0] != SensitiveValue {
+		t.Fatalf("masked %q %v", deny, err)
+	}
+
+	// The evaluator refuses the network and its runtime (print calls are
+	// dropped, as print statements are not enabled), other
+	// packages and oversized policies.
+	for name, bad := range map[string]string{
+		"http":    `package wmi` + "\n" + `deny contains x if { r := http.send({"method": "get", "url": "https://example.com"}); x := r.body }`,
+		"runtime": `package wmi` + "\n" + `deny contains x if { x := opa.runtime().env.HOME }`,
+		"dns":     `package wmi` + "\n" + `deny contains x if { x := net.lookup_ip_addr("example.com") }`,
+		"package": `package other` + "\n" + `deny contains "x"`,
+		"syntax":  `package wmi` + "\n" + `deny contains`,
+		"size":    `package wmi` + "\n#" + strings.Repeat("x", maxPolicyBytes),
+	} {
+		if err := checkRego("t.rego", bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+
+	// A policy that runs too long is stopped.
+	slow := `package wmi
+deny contains "slow" if {
+	every x in numbers.range(1, 4000) {
+		every y in numbers.range(1, 4000) {
+			x + y > 0
+		}
+	}
+}`
+	old := policyTimeout
+	policyTimeout = 20 * time.Millisecond
+	defer func() { policyTimeout = old }()
+	start := time.Now()
+	if _, _, err = evalRego(ctx, "t.rego", slow, input); err == nil || !strings.Contains(err.Error(), "longer than") || time.Since(start) > 5*time.Second {
+		t.Fatalf("slow policy: %v after %s", err, time.Since(start))
+	}
+}
+
+func TestPolicyVerdicts(t *testing.T) {
+	for _, c := range []struct {
+		deny, warn []string
+		err        error
+		enforced   bool
+		want       string
+	}{
+		{nil, nil, nil, true, "pass"},
+		{[]string{"x"}, nil, nil, true, "fail"},
+		{[]string{"x"}, nil, nil, false, "warn"},
+		{nil, []string{"y"}, nil, true, "warn"},
+		{nil, nil, context.DeadlineExceeded, true, "error"},
+	} {
+		if got, _ := verdict(c.deny, c.warn, c.err, c.enforced); got != c.want {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+	many := make([]any, 50)
+	for i := range many {
+		many[i] = map[string]any{"msg": "m"}
+	}
+	if got := messages(many); len(got) != maxPolicyMessages+1 {
+		t.Fatalf("messages %d", len(got))
+	}
+}
+
+func TestRepoPolicies(t *testing.T) {
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	add := func(name, body string) {
+		tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeReg, Size: int64(len(body)), Mode: 0o644})
+		tw.Write([]byte(body))
+	}
+	add("work/network/policy/tags.rego", "package wmi\n")
+	add("work/network/policy/tags_test.rego", "package wmi\n")
+	add("work/network/policy/sub/deep.rego", "package wmi\n")
+	add("work/network/policy/readme.md", "x")
+	add("work/other/policy/x.rego", "package wmi\n")
+	tw.Close()
+	path := filepath.Join(t.TempDir(), "src.tar")
+	os.WriteFile(path, b.Bytes(), 0o600)
+	got, err := repoPolicies(path, "network")
+	if err != nil || len(got) != 1 || got["tags.rego"] == "" {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestParseCost(t *testing.T) {
+	e, err := parseCost([]byte(iactest.FakeCost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Monthly != "142.50" || e.Past != "100.00" || e.Diff != "42.50" || e.Currency != "USD" || e.Unsupported != 1 {
+		t.Fatalf("%+v", e)
+	}
+	if len(e.Resources) != 2 || e.Resources[0].Name != "fake_database.main" {
+		t.Fatalf("resources %+v", e.Resources)
+	}
+	for _, bad := range []string{"", "nope", `{"currency":"USD"}`} {
+		if _, err := parseCost([]byte(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if s := "1e400"; money(&s) != "0" {
+		t.Fatal("an out-of-range amount was kept")
+	}
+}
+
+func TestDriftOf(t *testing.T) {
+	d := policyDiff()
+	d.Changes = append(d.Changes, ResourceChange{Address: "fake_thing.same", Action: "no-op"})
+	res, sig, n := driftOf(d)
+	if n != 2 || len(res) != 2 || res[0] != "create fake_database.main" {
+		t.Fatalf("%v %d", res, n)
+	}
+	d.Changes[0], d.Changes[1] = d.Changes[1], d.Changes[0]
+	if _, sig2, _ := driftOf(d); sig2 != sig {
+		t.Fatal("the signature depends on order")
+	}
+	a := Diff{Tasks: []TaskGroup{{Task: "Install nginx", Status: "changed", Hosts: []string{"web1"}}, {Task: "Ping", Status: "ok", Hosts: []string{"web1"}}}}
+	if res, _, n := driftOf(a); n != 1 || res[0] != "change Install nginx on web1" {
+		t.Fatalf("ansible %v", res)
+	}
+	var l loaded
+	l.Run.Trigger, l.Run.Kind = "schedule", "plan"
+	if !driftRun(l) {
+		t.Fatal("a scheduled plan is a drift check")
+	}
+	l.Tool, l.Run.HostAccess = "ansible", "none"
+	if driftRun(l) {
+		t.Fatal("a check that reached no host is not a drift check")
+	}
+	l.Run.HostAccess = "check_login"
+	if !driftRun(l) {
+		t.Fatal("a scheduled check on the hosts is a drift check")
+	}
+	l.Run.Untrusted = true
+	if driftRun(l) {
+		t.Fatal("an untrusted run is not a drift check")
+	}
+}
