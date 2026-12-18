@@ -27,6 +27,7 @@ import {
   type AIRequest,
   type AssistantState,
   type ChatMessage,
+  pageExtra,
   type PageContext,
 } from "./store";
 
@@ -100,8 +101,30 @@ function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
           {m.error && <span className="ai-chat-error"> {m.error}</span>}
         </p>
       )}
+      {m.role === "assistant" && m.helper && (
+        <div className="ai-chat-sources">
+          <span className="ai-generated">AI Generated</span>
+          {!!m.sources?.length && (
+            <details>
+              <summary>Sources ({m.sources.length})</summary>
+              <ul>
+                {m.sources.map((s) => (
+                  <li key={s.ref}>
+                    {s.title} <code>{s.ref}</code>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
       {m.role === "user" && m.page && (
         <p className="ai-chat-meta">Shared: {m.page}</p>
+      )}
+      {m.role === "user" && m.shared && (
+        <p className="ai-chat-meta">
+          Sent with what you chose to share for help (not kept here)
+        </p>
       )}
     </li>
   );
@@ -154,7 +177,9 @@ export function Chat({
     const t = text.trim();
     if (!t || live.running || !provider) return;
     setText("");
-    void send(t, provider, model, context);
+    // The page's item and filters go with its key and title (WMI-1913).
+    const extra = context ? pageExtra(context.node) : undefined;
+    void send(t, provider, model, context && { ...context, ...extra });
   }
   function keys(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

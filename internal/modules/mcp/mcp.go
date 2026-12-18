@@ -77,6 +77,10 @@ type AI interface {
 	OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error)
 	// ClientRequest reads a request the calling client itself made.
 	ClientRequest(ctx context.Context, p platform.AIPrincipal, id string) (ai.RequestView, error)
+	// ReadContainerLogs reads a container's logs for AI (ai/logs.go).
+	ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error)
+	// GrantObserveLogs bounds an Observe log query for AI (ai/loggrant.go).
+	GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, datasource, query, from, to string) (ai.LogGrant, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -821,6 +825,17 @@ func (m *Module) call(r *http.Request, name string, a map[string]any) (any, erro
 		}
 		return out, err
 	case "get_run":
+		// A run's output is content: an AI client reads it only where the
+		// rules allow that run, as item execution/<id>, like the page.
+		if p, isAI := principal(r); isAI {
+			if m.AI == nil {
+				return nil, errRefused{"the AI permission engine is not available"}
+			}
+			if d := m.AI.DecideFor(r.Context(), currentUserID(r))(ai.Question{UserID: currentUserID(r), Node: "automation/executions", Capability: "read.state",
+				ItemKind: "execution", ItemID: arg(a, "id"), Tier: p.Tier}); !d.Allowed {
+				return nil, errRefused{d.Reason}
+			}
+		}
 		return m.run(r, arg(a, "id"))
 	case "firewall_blocks", "firewall_exposure_findings", "firewall_top_attackers", "firewall_investigate_ip":
 		if !m.Firewall {

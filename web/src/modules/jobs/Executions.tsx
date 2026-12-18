@@ -66,6 +66,7 @@ import "./executions.css";
 import { poll } from "../../lib/poll";
 import { formatDate } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { setPageExtra } from "../ai/assistant/store";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -143,6 +144,14 @@ export default function Executions({
   const filters = useMemo(() => parse(line), [line]);
   const issues = problems(filters);
   const filtered = !empty(filters);
+  // The assistant sees the filter line and the open run (WMI-1913).
+  useEffect(() => {
+    setPageExtra("automation/executions", {
+      filters: line.trim() ? { filter: line.trim() } : undefined,
+      item: run ? { kind: "execution", id: run, name: run } : undefined,
+    });
+    return () => setPageExtra("automation/executions", null);
+  }, [line, run]);
 
   // The address carries the filter line and the open run.
   useEffect(() => {

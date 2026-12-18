@@ -27,6 +27,7 @@ import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
 
 type Delivery = {
   alerter: string;
@@ -87,6 +88,7 @@ type Alerter = {
   block: Ref[];
   sendResolved: boolean;
   uptimeDefault: boolean;
+  aiDigests: boolean;
   version: number;
   lastSent: string | null;
   lastError: string;
@@ -316,6 +318,7 @@ function AlertsView({
       block: [],
       sendResolved: true,
       uptimeDefault: false,
+      aiDigests: false,
       version: 0,
       lastSent: null,
       lastError: "",
@@ -385,6 +388,9 @@ function AlertsView({
             </Empty>
           ) : (
             <TableWrap>
+              <div className="ai-helpers">
+                <AIHelperButton helper="alert_dedupe" node="overview/alerts" />
+              </div>
               <table aria-label="Alerts">
                 <thead>
                   <tr>
@@ -401,6 +407,22 @@ function AlertsView({
                       <td>
                         <strong>{a.title}</strong>
                         {a.message && <small>{a.message}</small>}
+                        {!a.resolvedAt && a.level !== "info" && (
+                          <AIHelpButton
+                            kind="error"
+                            node="overview/alerts"
+                            title={a.title}
+                            item={{
+                              kind: "alert",
+                              id: String(a.id),
+                              name: a.title,
+                            }}
+                            error={[a.title, a.message]
+                              .filter(Boolean)
+                              .join("\n")}
+                            details={a.details}
+                          />
+                        )}
                         {a.details && Object.keys(a.details).length > 0 && (
                           <small aria-label={"Details of " + a.title}>
                             {Object.entries(a.details)
@@ -1167,6 +1189,14 @@ function AlerterEditor({
                   }
                 />
                 Tick on new uptime monitors
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={a.aiDigests}
+                  onChange={(e) => setA({ ...a, aiDigests: e.target.checked })}
+                />
+                Let everyone send their AI ops digests through it
               </label>
               <label className="check">
                 <input

@@ -10,6 +10,7 @@ import { Empty, ErrorBox, Field, SectionTitle } from "../../../components/ui";
 import { Ago, Panel, Tabs } from "../../../components/workspace";
 import { HelpTip } from "../../../components/HelpTip";
 import { Chat } from "./Chat";
+import { Digests } from "./Digests";
 import {
   closeConversation,
   openConversation,
@@ -173,7 +174,10 @@ export default function AssistantPage() {
             </div>
           )}
           {tab === "mine" && (
-            <MySettings state={state} onSaved={() => void load()} />
+            <>
+              <MySettings state={state} onSaved={() => void load()} />
+              <Digests state={state} on={!!state.digests} />
+            </>
           )}
           {tab === "admin" && state.admin && (
             <AdminSettings state={state} onSaved={() => void load()} />
@@ -249,8 +253,8 @@ function MySettings({
           Share The Page I Am On By Default
         </label>
         <p className="help-text">
-          When shared, the assistant gets the page's name and the item it shows,
-          as data. You can change this for each message.
+          When shared, the assistant gets the page's name, the item it shows and
+          its filters, as data. You can change this for each message.
         </p>
         <label className="check">
           <input
@@ -266,6 +270,19 @@ function MySettings({
           Off: a reply stops when you close the page or lose the connection. On:
           it is written to the end and kept for when you come back. Signing out
           always stops it.
+        </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!p.errorHelpOff}
+            onChange={(e) => setP({ ...p, errorHelpOff: !e.target.checked })}
+          />
+          Offer Help With AI On Errors
+        </label>
+        <p className="help-text">
+          Where an administrator turned Error Help on, errors and failed runs
+          show a Help With AI button. Nothing is sent until you have seen what
+          would be shared and send it.
         </p>
         <Field label="Provider">
           <select

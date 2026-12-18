@@ -132,6 +132,8 @@ type ChatInput struct {
 	Provider string       `json:"provider"`
 	Model    string       `json:"model"`
 	Context  *PageContext `json:"context,omitempty"`
+	// Help sends what a person previewed for Error Help or logs (AI4).
+	Help *HelpShare `json:"help,omitempty"`
 }
 
 // assistantPoll is how often a running turn checks the kill switch and
@@ -414,6 +416,13 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	if !redact {
 		red = NewRedactor(Redaction{}, nil)
 	}
+	// What a person previewed for help goes with the message as data,
+	// masked with the conversation's placeholders and only then cut.
+	shared, err := m.takeShare(ctx, u, in.Help, red, provider, model, rules, redact)
+	if err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	model0, err := llm.New(prov, endpointOf(pp), model, m.keyDoer(prov.API, key.Key, local))
 	if err != nil {
 		platform.Error(w, 400, scrub(err, key.Key).Error())
@@ -429,7 +438,13 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, status, msg)
 		return
 	}
-	userMsg := ChatMessage{Role: "user", Text: text}
+	// A preview is used up only now the turn has started, once.
+	if shared.id != "" && !m.useShare(ctx, u.ID, shared.id) {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE ai_turns SET state='failed',error='The preview was sent already',finished_at=now() WHERE id=$1::uuid`, turnID)
+		platform.Error(w, 403, "That preview was sent already or is not yours; ask for help again")
+		return
+	}
+	userMsg := ChatMessage{Role: "user", Text: text, Shared: in.Help != nil && shared.text != ""}
 	if pc != nil && pc.Share {
 		userMsg.Page = pc.Title
 	}
@@ -470,7 +485,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	go m.watchTurn(tctx, cancel, turnID, u.ID, session)
 
 	t := &turn{m: m, ctx: tctx, u: u, convID: convID, turnID: turnID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
-		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy}
+		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared.text}
 	t.price, t.priced = m.priceOf(ctx, model)
 	out.send("turn", map[string]any{"turnId": turnID, "conversationId": convID, "provider": provider, "providerTitle": prov.Title, "model": model,
 		"locality": t.locality, "redacted": t.redact})
@@ -479,6 +494,10 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 		history = history[:len(history)-1] // the message just saved
 	}
 	msg := t.run(history, contextText(pc)+text)
+	// A helper's reply says it is one and lists the sources it read.
+	if shared.helper != "" {
+		msg.Helper, msg.Sources = shared.helper, shared.sources
+	}
 
 	// Store the reply, the placeholders and the turn's end.
 	saveCtx := context.WithoutCancel(ctx)
@@ -644,6 +663,8 @@ type turn struct {
 	budgetNote      string
 	key             string
 	available       map[string]bool
+	// extra is what the person shared for help, masked already.
+	extra string
 }
 
 // run is the reply's loop. It returns the reply to store.
@@ -697,7 +718,7 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	}
 	// Providers need turns to alternate, starting with the person.
 	msgs = alternate(msgs)
-	msgs = append(msgs, llm.Text("user", t.red.Mask(first)))
+	msgs = append(msgs, llm.Text("user", t.red.Mask(first)+t.extra))
 	finish := func(state string, err error) ChatMessage {
 		msg.Text = strings.TrimSpace(t.text.String())
 		msg.Tools, msg.Requests, msg.State, msg.Masked, msg.Tokens = t.tools, t.requests, state, t.red.Masked(), t.usage.Total()

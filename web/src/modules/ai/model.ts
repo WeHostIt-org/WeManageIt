@@ -92,6 +92,17 @@ export type Policy = {
   redaction: Redaction;
   actEnabled: boolean;
   retentionDays: number;
+  /** Error Help and logs for AI (AI4): off until turned on. */
+  errorHelp: boolean;
+  containerLogs: boolean;
+  logLines: number;
+  logMinutes: number;
+  logReadsPerHour: number;
+  helpers: Record<string, boolean>;
+  digests: boolean;
+  knowledge: boolean;
+  knowledgeEmbedder: string;
+  knowledgeModel: string;
   version: number;
   updatedBy: string;
   updatedAt: string | null;

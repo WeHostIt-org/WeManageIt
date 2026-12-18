@@ -343,10 +343,13 @@ type Alerter struct {
 	Block        []Ref    `json:"block"`
 	SendResolved bool     `json:"sendResolved"`
 	// UptimeDefault ticks this Alerter on new uptime monitors.
-	UptimeDefault bool       `json:"uptimeDefault"`
-	Version       int        `json:"version"`
-	LastSent      *time.Time `json:"lastSent"`
-	LastError     string     `json:"lastError"`
+	UptimeDefault bool `json:"uptimeDefault"`
+	// AIDigests lets people who are not administrators send their AI ops
+	// digests through this Alerter. Off by default.
+	AIDigests bool       `json:"aiDigests"`
+	Version   int        `json:"version"`
+	LastSent  *time.Time `json:"lastSent"`
+	LastError string     `json:"lastError"`
 }
 
 type Module struct {
@@ -498,6 +501,17 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, inboxContextSchema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=10)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// An administrator marks the Alerters people may send their AI ops
+		// digests through (docs/AI-ASSISTANT.md, Ops Digests).
+		if _, err = tx.Exec(ctx, `ALTER TABLE alerters ADD COLUMN ai_digests boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('alerts',10);`); err != nil {
 			return nil, err
 		}
 	}
@@ -940,7 +954,7 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.version,
+const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.ai_digests,a.version,
  (SELECT max(sent_at) FROM alert_deliveries d WHERE d.alerter_id=a.id),
  COALESCE((SELECT last_error FROM alert_deliveries d WHERE d.alerter_id=a.id AND d.last_error<>'' ORDER BY d.id DESC LIMIT 1),'')`
 
@@ -958,7 +972,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 		var a Alerter
 		var sealed string
 		var allow, block []byte
-		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.Version, &a.LastSent, &a.LastError)
+		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.AIDigests, &a.Version, &a.LastSent, &a.LastError)
 		if err != nil {
 			return a, err
 		}
@@ -1272,12 +1286,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default,ai_digests) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault, in.AIDigests)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,ai_digests=$13,version=version+1 WHERE id=$1 AND version=$11`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault, in.AIDigests)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

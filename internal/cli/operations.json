@@ -8498,7 +8498,7 @@
     "Method": "PUT",
     "Path": "/api/ai/policy",
     "Title": "Change the AI policy",
-    "Note": "Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).",
+    "Note": "Current version required (409). Fields left out keep their current values. Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), the log bounds (logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500; 0 is the defaults 200, 60 and 30), helpers (a switch per helper key, merged into the current ones), digests, knowledge and its embedder (local, ai_ollama or ai_openai_compatible on the private network, with knowledgeModel). Loosening redaction, turning the act tier, Error Help, logs, a helper, digests or the Knowledge store on, changing the embedder, or raising a log bound or retention needs a recent sign-in. Audited (ai.policy.update).",
     "Access": "admin",
     "Input": "AIPolicyInput",
     "Output": "AIPolicyView",
@@ -9078,6 +9078,156 @@
     "Access": "admin",
     "Input": "AIGroupLimit",
     "Output": "AIGroupLimit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewWhatErrorHelpWouldShare",
+    "Method": "POST",
+    "Path": "/api/ai/help/preview",
+    "Title": "Preview what Error Help would share",
+    "Note": "Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads logs as the person (logs.kind container, the default; observe with datasource and a LogQL query; service with source, administrators) through the same access as the page (only logs they could read). What is read decides: the container's name is read from the container, and the rules on container/\u003cname\u003e and server/\u003cid\u003e apply whatever item the request names. In the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Error text and details are scanned for secrets whatever the provider. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput) with the same provider and model; a preview is used once, by its person, only when the reply starts, and decided again then (a changed masking needs a new preview). At most 20 previews not sent per person (429).",
+    "Access": "user",
+    "Input": "AIHelpInput",
+    "Output": "AIHelpPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAIHelpers",
+    "Method": "GET",
+    "Path": "/api/ai/helpers",
+    "Title": "List AI helpers",
+    "Note": "Every helper with its category, page (node), the item kind it needs, whether it needs the person's words (needsQuery) or text from the page (needsText), and on: the AI policy's switch for it. Every helper is off until an administrator turns it on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIHelper[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewWhatAIHelperWouldShare",
+    "Method": "POST",
+    "Path": "/api/ai/helpers/preview",
+    "Title": "Preview what an AI helper would share",
+    "Note": "Needs Use AI, the helper on in the AI policy and the rules to allow explain at its page and item (403 otherwise). The helper reads what it needs through the API as the person (403 when a required read is refused; others are left out and listed in skipped), adds passages from the Knowledge store it may use (only items the person may open; restricted Docs spaces never for a cloud model), and answers the parts masked for the reply's provider, with sources and the question to send. Nothing reaches a model: send the shareId with POST /api/ai/conversations/{id}/messages (help), once, within 15 minutes. The reply is labelled with the helper and lists the sources.",
+    "Access": "user",
+    "Input": "AIHelperInput",
+    "Output": "AIHelpPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readKnowledgeStoreSStatus",
+    "Method": "GET",
+    "Path": "/api/ai/knowledge",
+    "Title": "Read the Knowledge store's status",
+    "Note": "Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AIKnowledgeState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "indexKnowledgeStoreAgain",
+    "Method": "POST",
+    "Path": "/api/ai/knowledge/reindex",
+    "Title": "Index the Knowledge store again",
+    "Note": "Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AIKnowledgeState",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "searchKnowledgeStoreByMeaning",
+    "Method": "GET",
+    "Path": "/api/ai/knowledge/search",
+    "Title": "Search the Knowledge store by meaning",
+    "Note": "q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIKnowledgeHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourOpsDigests",
+    "Method": "GET",
+    "Path": "/api/ai/digests",
+    "Title": "List your ops digests",
+    "Note": "The caller's own scheduled digests with their next and last runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIDigest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "scheduleOpsDigest",
+    "Method": "POST",
+    "Path": "/api/ai/digests",
+    "Title": "Schedule an ops digest",
+    "Note": "Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through: any enabled Alerter for administrators, only those with aiDigests for everyone else, 403 otherwise; checked again at every run), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent straight to the Alerters, never stored as an alert, labelled AI generated with its sources, always masked, and with only links into Core kept. Audited.",
+    "Access": "user",
+    "Input": "AIDigestInput",
+    "Output": "AIDigest",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeOpsDigest",
+    "Method": "PUT",
+    "Path": "/api/ai/digests/{id}",
+    "Title": "Change an ops digest",
+    "Note": "The caller's own; as creating. Audited.",
+    "Access": "user",
+    "Input": "AIDigestInput",
+    "Output": "AIDigest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeOpsDigest",
+    "Method": "DELETE",
+    "Path": "/api/ai/digests/{id}",
+    "Title": "Remove an ops digest",
+    "Note": "The caller's own. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "sendOpsDigestNow",
+    "Method": "POST",
+    "Path": "/api/ai/digests/{id}/run",
+    "Title": "Send an ops digest now",
+    "Note": "The caller's own, at most once an hour (429); 403 while ops digests are off or the kill switch is on. Answers the digest with lastState sent or failed and lastError. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIDigest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAlertersForOpsDigests",
+    "Method": "GET",
+    "Path": "/api/ai/digests/alerters",
+    "Title": "List Alerters for ops digests",
+    "Note": "Needs Use AI. Every enabled Alerter for administrators; for everyone else only those an administrator marked aiDigests. IDs, names and kinds only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIDigestAlerter[]",
     "Params": [],
     "Status": 200
   },

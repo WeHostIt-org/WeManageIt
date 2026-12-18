@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -53,9 +54,30 @@ type Policy struct {
 	// ActEnabled is the act tier: off until an administrator enables it.
 	ActEnabled bool `json:"actEnabled"`
 	// RetentionDays is how long conversations are kept (the assistant, AI3).
-	RetentionDays int    `json:"retentionDays"`
-	Version       int    `json:"version"`
-	UpdatedBy     string `json:"updatedBy"`
+	RetentionDays int `json:"retentionDays"`
+	// ErrorHelp is the Help With AI button on errors and failed work (AI4):
+	// off until an administrator turns it on.
+	ErrorHelp bool `json:"errorHelp"`
+	// ContainerLogs lets AI read container and Observe logs at all (AI4):
+	// off until an administrator turns it on; rules then decide where.
+	ContainerLogs bool `json:"containerLogs"`
+	// LogLines, LogMinutes and LogReadsPerHour bound what one log read for
+	// AI takes: lines, the time window before now, and reads per person.
+	LogLines        int `json:"logLines"`
+	LogMinutes      int `json:"logMinutes"`
+	LogReadsPerHour int `json:"logReadsPerHour"`
+	// Helpers turns each AI helper on (helpers.go); every one is off until
+	// an administrator turns it on.
+	Helpers map[string]bool `json:"helpers"`
+	// Digests lets people schedule an ops digest (AI4); off by default.
+	Digests bool `json:"digests"`
+	// Knowledge turns the Knowledge store on (knowledge.go); Embedder is
+	// local (built in, nothing leaves Core) or a provider type, with Model.
+	Knowledge         bool   `json:"knowledge"`
+	KnowledgeEmbedder string `json:"knowledgeEmbedder"`
+	KnowledgeModel    string `json:"knowledgeModel"`
+	Version           int    `json:"version"`
+	UpdatedBy         string `json:"updatedBy"`
 }
 
 // ProviderPolicy is one provider's policy.
@@ -110,17 +132,19 @@ func (m *Module) policy(ctx context.Context, q querier) (Policy, error) {
 	}
 	t := tid(ctx)
 	var p Policy
-	var red []byte
-	err := q.QueryRow(ctx, `SELECT kill_switch,kill_reason,kill_by,kill_at,flows_mode,flows_notice,redaction,act_enabled,retention_days,version,updated_by
- FROM ai_policy WHERE tenant_id=$1`, t).Scan(&p.KillSwitch, &p.KillReason, &p.KillBy, &p.KillAt, &p.FlowsMode, &p.FlowsNotice, &red, &p.ActEnabled, &p.RetentionDays, &p.Version, &p.UpdatedBy)
+	var red, helpers []byte
+	err := q.QueryRow(ctx, `SELECT kill_switch,kill_reason,kill_by,kill_at,flows_mode,flows_notice,redaction,act_enabled,retention_days,error_help,container_logs,log_lines,log_minutes,log_reads_per_hour,helpers,digests,knowledge,knowledge_embedder,knowledge_model,version,updated_by
+ FROM ai_policy WHERE tenant_id=$1`, t).Scan(&p.KillSwitch, &p.KillReason, &p.KillBy, &p.KillAt, &p.FlowsMode, &p.FlowsNotice, &red, &p.ActEnabled, &p.RetentionDays, &p.ErrorHelp, &p.ContainerLogs, &p.LogLines, &p.LogMinutes, &p.LogReadsPerHour, &helpers, &p.Digests, &p.Knowledge, &p.KnowledgeEmbedder, &p.KnowledgeModel, &p.Version, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Policy{FlowsMode: "policy", FlowsNotice: "pending", Redaction: defaultRedaction, RetentionDays: 90, Version: 1}, nil
+		return Policy{FlowsMode: "policy", FlowsNotice: "pending", Redaction: defaultRedaction, RetentionDays: 90, LogLines: 200, LogMinutes: 60, LogReadsPerHour: 30, Helpers: map[string]bool{}, KnowledgeEmbedder: "local", Version: 1}, nil
 	}
 	if err != nil {
 		return Policy{}, err
 	}
 	p.Redaction = defaultRedaction
 	_ = json.Unmarshal(red, &p.Redaction)
+	p.Helpers = map[string]bool{}
+	_ = json.Unmarshal(helpers, &p.Helpers)
 	if p.Redaction.Patterns == nil {
 		p.Redaction.Patterns = []string{}
 	}
@@ -313,7 +337,19 @@ type PolicyInput struct {
 	Redaction     Redaction `json:"redaction"`
 	ActEnabled    bool      `json:"actEnabled"`
 	RetentionDays int       `json:"retentionDays"`
-	Version       int       `json:"version"`
+	ErrorHelp     bool      `json:"errorHelp"`
+	ContainerLogs bool      `json:"containerLogs"`
+	// Zero keeps the default (200 lines, 60 minutes, 30 reads an hour).
+	LogLines        int `json:"logLines"`
+	LogMinutes      int `json:"logMinutes"`
+	LogReadsPerHour int `json:"logReadsPerHour"`
+	// Helpers, when given, replaces the helpers' switches; nil keeps them.
+	Helpers           map[string]bool `json:"helpers"`
+	Digests           bool            `json:"digests"`
+	Knowledge         bool            `json:"knowledge"`
+	KnowledgeEmbedder string          `json:"knowledgeEmbedder"`
+	KnowledgeModel    string          `json:"knowledgeModel"`
+	Version           int             `json:"version"`
 }
 
 func checkRedaction(r *Redaction) error {
@@ -356,7 +392,17 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	var in PolicyInput
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	before, err := m.policy(ctx, nil)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the AI policy")
+		return
+	}
+	// Fields left out keep their current values.
+	in := PolicyInput{Redaction: before.Redaction, ActEnabled: before.ActEnabled, RetentionDays: before.RetentionDays, ErrorHelp: before.ErrorHelp,
+		ContainerLogs: before.ContainerLogs, LogLines: before.LogLines, LogMinutes: before.LogMinutes, LogReadsPerHour: before.LogReadsPerHour,
+		Helpers: maps.Clone(before.Helpers), Digests: before.Digests, Knowledge: before.Knowledge, KnowledgeEmbedder: before.KnowledgeEmbedder,
+		KnowledgeModel: before.KnowledgeModel, Version: -1}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -368,21 +414,35 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	ctx, u := r.Context(), platform.CurrentUser(r)
-	before, err := m.policy(ctx, nil)
-	if err != nil {
-		platform.Error(w, 500, "Could not read the AI policy")
+	in.LogLines, in.LogMinutes, in.LogReadsPerHour = orInt(in.LogLines, 200), orInt(in.LogMinutes, 60), orInt(in.LogReadsPerHour, 30)
+	if in.LogLines < 10 || in.LogLines > 1000 || in.LogMinutes < 1 || in.LogMinutes > 1440 || in.LogReadsPerHour < 1 || in.LogReadsPerHour > 500 {
+		platform.Error(w, 400, "Read 10 to 1,000 log lines, from 1 to 1,440 minutes back, 1 to 500 times an hour")
 		return
 	}
 	if before.Version != in.Version {
 		platform.Error(w, 409, "The policy changed since you opened it; reload and try again")
 		return
 	}
+	if in.Helpers == nil {
+		in.Helpers = before.Helpers
+	}
+	if err := checkHelperSwitches(in.Helpers); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if err := checkEmbedder(&in.KnowledgeEmbedder, &in.KnowledgeModel); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	// Loosening asks for a recent sign-in.
-	if (before.Redaction.loosens(in.Redaction) || (!before.ActEnabled && in.ActEnabled)) && m.StepUp != nil && !m.StepUp(w, r) {
+	if (before.Redaction.loosens(in.Redaction) || (!before.ActEnabled && in.ActEnabled) || (!before.ContainerLogs && in.ContainerLogs) || (!before.ErrorHelp && in.ErrorHelp) ||
+		helpersWiden(before.Helpers, in.Helpers) || (!before.Digests && in.Digests) || (!before.Knowledge && in.Knowledge) ||
+		(in.Knowledge && in.KnowledgeEmbedder != before.KnowledgeEmbedder) ||
+		in.LogLines > before.LogLines || in.LogMinutes > before.LogMinutes || in.LogReadsPerHour > before.LogReadsPerHour || in.RetentionDays > before.RetentionDays) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	red, _ := json.Marshal(in.Redaction)
+	helpers, _ := json.Marshal(in.Helpers)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the AI policy")
@@ -393,14 +453,16 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the AI policy")
 		return
 	}
-	tag, err := tx.Exec(ctx, `UPDATE ai_policy SET redaction=$2,act_enabled=$3,retention_days=$4,version=version+1,updated_by=$5,updated_at=now()
- WHERE tenant_id=$1 AND version=$6`, tid(ctx), red, in.ActEnabled, in.RetentionDays, u.Username, in.Version)
+	tag, err := tx.Exec(ctx, `UPDATE ai_policy SET redaction=$2,act_enabled=$3,retention_days=$4,error_help=$7,container_logs=$8,log_lines=$9,log_minutes=$10,log_reads_per_hour=$11,helpers=$12,digests=$13,knowledge=$14,knowledge_embedder=$15,knowledge_model=$16,version=version+1,updated_by=$5,updated_at=now()
+ WHERE tenant_id=$1 AND version=$6`, tid(ctx), red, in.ActEnabled, in.RetentionDays, u.Username, in.Version, in.ErrorHelp, in.ContainerLogs, in.LogLines, in.LogMinutes, in.LogReadsPerHour, helpers, in.Digests, in.Knowledge, in.KnowledgeEmbedder, in.KnowledgeModel)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The policy changed since you opened it; reload and try again")
 		return
 	}
 	after := before
-	after.Redaction, after.ActEnabled, after.RetentionDays = in.Redaction, in.ActEnabled, in.RetentionDays
+	after.Redaction, after.ActEnabled, after.RetentionDays, after.ErrorHelp, after.ContainerLogs = in.Redaction, in.ActEnabled, in.RetentionDays, in.ErrorHelp, in.ContainerLogs
+	after.LogLines, after.LogMinutes, after.LogReadsPerHour = in.LogLines, in.LogMinutes, in.LogReadsPerHour
+	after.Helpers, after.Digests, after.Knowledge, after.KnowledgeEmbedder, after.KnowledgeModel = in.Helpers, in.Digests, in.Knowledge, in.KnowledgeEmbedder, in.KnowledgeModel
 	if err = platform.AuditTx(ctx, tx, r, "ai.policy.update", "ai/policy", "success", policyAudit(before), policyAudit(after)); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the AI policy")
 		return
@@ -412,7 +474,9 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 
 // policyAudit is what the audit trail keeps of a policy: never keys.
 func policyAudit(p Policy) map[string]any {
-	return map[string]any{"killSwitch": p.KillSwitch, "flowsMode": p.FlowsMode, "redaction": p.Redaction, "actEnabled": p.ActEnabled, "retentionDays": p.RetentionDays}
+	return map[string]any{"killSwitch": p.KillSwitch, "flowsMode": p.FlowsMode, "redaction": p.Redaction, "actEnabled": p.ActEnabled, "retentionDays": p.RetentionDays, "errorHelp": p.ErrorHelp, "containerLogs": p.ContainerLogs,
+		"logLines": p.LogLines, "logMinutes": p.LogMinutes, "logReadsPerHour": p.LogReadsPerHour,
+		"helpers": p.Helpers, "digests": p.Digests, "knowledge": p.Knowledge, "knowledgeEmbedder": p.KnowledgeEmbedder, "knowledgeModel": p.KnowledgeModel}
 }
 
 // ProviderPolicyInput changes one provider's policy.

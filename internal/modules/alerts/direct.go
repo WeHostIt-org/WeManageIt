@@ -79,3 +79,10 @@ func (m *Module) WatcherAlerters(ctx context.Context, ids []string) ([]Alerter, 
 	}
 	return out, nil
 }
+
+// EnabledAlerters lists the enabled Alerters with their settings (not
+// their destinations' secrets in any answer of their own), for modules
+// that let people choose among them (AI ops digests).
+func (m *Module) EnabledAlerters(ctx context.Context) ([]Alerter, error) {
+	return m.alerters(ctx, m.DB, false)
+}

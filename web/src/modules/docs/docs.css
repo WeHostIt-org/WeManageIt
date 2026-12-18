@@ -1121,3 +1121,11 @@ a.docs-tag-link:hover {
     white-space: normal;
   }
 }
+
+.docs-meaning {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  align-self: end;
+}

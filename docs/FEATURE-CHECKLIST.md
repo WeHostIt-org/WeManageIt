@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 93 | 126 |
-| Artificial intelligence | 34 | 18 |
-| **Total** | **1309** | **426** |
+| Artificial intelligence | 61 | 8 |
+| **Total** | **1336** | **416** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1952,6 +1952,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
 - [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
 - [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
+- [x] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
+- [x] WMI-2005 — Help With AI on failed executions: a What Will Be Shared preview after masking where parts can be left out, nothing sent until the person sends it, its own AI policy switch (off by default), rules per page and item, and a personal opt-out.
+- [x] WMI-2006 — Logs for AI: an AI policy switch (off by default) that also gates AI clients' log tools, rules per page and per container, reads as the person within a window, line count and hourly limit, masked before cutting, audited without content, and an AI Can Read Logs note on the container's Logs tab.
+- [x] WMI-2007 — Tests with hostile log lines: lines that try to steer the model reach it only as data, and a tool they ask for is still decided by the rules.
 
 ## Remaining
 
@@ -2754,22 +2758,32 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
-**Artificial Intelligence: AI3**
-
-- [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
-
 **Artificial Intelligence: AI4**
 
 - [ ] WMI-1805 — Incident and alert helpers: summaries, correlation with logs, metrics and changes, a likely cause with evidence, noisy alert deduplication, and status-page and post-incident drafts.
-- [ ] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
-- [ ] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
-- [ ] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
-- [ ] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
-- [ ] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
-- [ ] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
-- [ ] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
-- [ ] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
-- [ ] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
+- [x] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
+- [x] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
+- [x] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
+- [x] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
+- [x] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
+- [x] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
+- [x] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
+- [x] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-2220 — Logs for AI decided by what is actually read: the container by name and its Server, whatever a request calls it, for Error Help, helpers and the AI log tool, which keeps to the policy's lines, window and hourly limit.
+- [x] WMI-2221 — What Will Be Shared bound to the provider, model and masking it was previewed for, used once only when the reply starts, capped per person and swept when expired.
+- [x] WMI-2222 — Secret scanning of error text and details for every provider, and masking of OAuth codes, tokens and request signatures in addresses.
+- [x] WMI-2223 — AI policy changes keep the fields they leave out, and raising a log limit or retention asks for a recent sign-in.
+- [x] WMI-2224 — Run output read by AI clients (get_run) decided for the run itself, so a rule on one execution applies.
+- [x] WMI-2225 — Observe log queries by AI clients and the assistant bounded by the AI policy's logs switch, lines, window and hourly limit, and audited as ai.logs.read.
+- [x] WMI-2226 — AI ops digests sent straight to their Alerters, never stored in the shared alerts list, always masked, with only links into Core kept.
+- [x] WMI-2227 — Alerters opened for AI digests by an administrator (off by default); people who are not administrators choose only those, checked at save and at every run.
+- [x] WMI-2228 — Send Now for digests obeys the digest switch and the kill switch; digests run in their own bounded worker and catch up once after downtime.
+- [x] WMI-2229 — AI rules on an incident, approval, Action or run decided on the item's own ID, whatever spelling a request uses.
+- [x] WMI-2230 — Knowledge passages checked against their item as it is now, decided at its page, masked for secrets, and the store kept in step with edits, moves, deletions and space visibility.
+- [x] WMI-2231 — Helper sources decided at their own pages, masked for secrets, and restricted Docs pages left out of search results for cloud providers.
+- [x] WMI-2232 — Observe log queries for AI decided on the Servers their selectors name, and refused when they cannot be tied while a Server deny exists.
+- [x] WMI-2233 — Search By Meaning needs Use AI, is limited per person and in concurrency, runs on Search only, and the kill switch stops embedding calls.
 
 **Artificial Intelligence: AI5**
 

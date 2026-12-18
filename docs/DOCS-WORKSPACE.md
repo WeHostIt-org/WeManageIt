@@ -145,6 +145,8 @@ Rights changes are recorded in **Activity** with the rules before and after.
 
 Pressing **Enter** or **Search** keeps the search in **Recent Searches**, your last 10, which only you see. **Clear Recent Searches** forgets them.
 
+When an administrator has turned on the [Knowledge store](AI-ASSISTANT.md#knowledge-store), **Search By Meaning** finds pages by what they are about rather than their exact words. It searches the same pages you may read: each match is opened again as you, and one you cannot open, or that changed since it was indexed, is left out. It needs the Use AI right, runs when you press **Search** (not as you type) and is limited to 120 searches an hour. Embeddings are made inside Core or on a provider on your own network, never by a cloud provider. Pages are ranked by how close their words are to your search, so anyone who can write a page can influence where it ranks. AI helpers that answer from Docs (**Ask The Docs**, **Answer In Search**) leave out pages in restricted spaces when they use a cloud provider, in search results as well as in the Knowledge store.
+
 The search box beside a page searches its space. Either way, search lists only pages you may read, up to 50 of them.
 
 ## Settings
@@ -277,7 +279,7 @@ The site's pages run no scripts: they load styles of their own and images from t
 
 ## AI Clients
 
-An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
 
 ## Tenants
 

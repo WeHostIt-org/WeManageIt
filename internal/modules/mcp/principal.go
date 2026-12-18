@@ -296,6 +296,22 @@ func scope(p platform.AIPrincipal, s spec, a map[string]any) string {
 // argChecks decides what a call's arguments reach (wmi_observe_query: the
 // kind of data source), as the engine and the client's domains allow.
 func (m *Module) argChecks(r *http.Request, p *platform.AIPrincipal, decide func(string, string) ai.Decision, s spec, a map[string]any) string {
+	if s.item != nil {
+		kind, itemID, err := s.item(m, r, a)
+		if err != nil {
+			return err.Error()
+		}
+		if m.AI == nil {
+			return "the AI permission engine is not available"
+		}
+		tier := ""
+		if p != nil {
+			tier = p.Tier
+		}
+		if d := m.AI.DecideFor(r.Context(), currentUserID(r))(ai.Question{UserID: currentUserID(r), Node: s.Node, Capability: s.Cap, ItemKind: kind, ItemID: itemID, Tier: tier}); !d.Allowed {
+			return d.Reason
+		}
+	}
 	if s.check == nil {
 		return ""
 	}
