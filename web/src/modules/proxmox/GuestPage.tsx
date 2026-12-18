@@ -32,6 +32,7 @@ import {
 } from "./model";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { GuestOnboarding } from "./provisioning/Onboarding";
 
 type Detail = {
   guest: Guest;
@@ -358,6 +359,9 @@ export function GuestPage({
                 badge: detail.snapshots.length,
               },
               { id: "operations", label: "Operations" },
+              ...(g.template
+                ? []
+                : [{ id: "onboarding", label: "Onboarding" }]),
             ]}
             active={tab}
             onChange={setTab}
@@ -539,6 +543,13 @@ export function GuestPage({
             )}
             {tab === "operations" && (
               <OperationsTable cluster={cluster} vmid={vmid} />
+            )}
+            {tab === "onboarding" && (
+              <GuestOnboarding
+                cluster={cluster}
+                vmid={vmid}
+                guestName={g.name}
+              />
             )}
           </Tabs>
         </>

@@ -23,6 +23,7 @@ import {
 } from "../../components/workspace";
 import { GuestUpdates } from "./GuestUpdates";
 import { GuestBackups } from "./GuestBackups";
+import { Provisioning } from "./provisioning/Provisioning";
 import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
 import {
   busyLabels,
@@ -298,6 +299,7 @@ export default function Proxmox({
             },
             { id: "backups", label: "Backups" },
             { id: "updates", label: "Updates" },
+            { id: "provisioning", label: "Provisioning" },
             { id: "operations", label: "Operations" },
           ]}
           active={tab}
@@ -606,6 +608,9 @@ export default function Proxmox({
           )}
           {tab === "updates" && (
             <GuestUpdates cluster={selected} guests={inventory.guests} />
+          )}
+          {tab === "provisioning" && (
+            <Provisioning cluster={selected} inventory={inventory} />
           )}
           {tab === "operations" && <OperationsTable cluster={selected} />}
         </Tabs>
