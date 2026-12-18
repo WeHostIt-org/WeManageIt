@@ -20,6 +20,138 @@ export const maxSide = 8192;
 export const maxLayers = 256;
 /** An image is at most this large, once its blobs are joined. */
 export const maxImageBytes = 16 << 20;
+/** Stream indexes are 0 to 63, as Core allows; at most that many are
+ * open at once. */
+export const maxStreams = 64;
+/** Everything streams hold at once, before they end. */
+export const maxBuffered = 64 << 20;
+/** An image is at most this many pixels, read from its header before it
+ * is decoded. */
+export const maxImagePixels = 4096 * 4096;
+/** All layers and buffers together are at most this many pixels. */
+export const maxCanvasArea = 64 << 20;
+
+/** streamIndex accepts canonical decimal stream indexes 0 to 63 only. */
+export function streamIndex(s: string | undefined): boolean {
+  return (
+    s !== undefined && /^(0|[1-9][0-9]?)$/.test(s) && Number(s) < maxStreams
+  );
+}
+
+/** StreamIndexes hands out the indexes of streams this page opens (the
+ * clipboard and uploads): the lowest free one from 0 to 63, never one
+ * still open. An upload waits for the desktop's answer to each part. */
+export class StreamIndexes {
+  private used = new Set<string>();
+  private waiting = new Map<string, (ok: boolean) => void>();
+  take(): string | null {
+    for (let i = 0; i < maxStreams; i++) {
+      const s = String(i);
+      if (!this.used.has(s)) {
+        this.used.add(s);
+        return s;
+      }
+    }
+    return null;
+  }
+  open(s: string | undefined): boolean {
+    return s !== undefined && this.used.has(s);
+  }
+  /** wait resolves with the next answer for s: true for OK, false for a
+   * refusal or no answer within the time. */
+  wait(s: string, ms = 30000): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(s);
+        resolve(false);
+      }, ms);
+      this.waiting.set(s, (ok) => {
+        clearTimeout(timer);
+        resolve(ok);
+      });
+    });
+  }
+  answer(s: string | undefined, ok: boolean): void {
+    if (s === undefined) return;
+    const w = this.waiting.get(s);
+    this.waiting.delete(s);
+    w?.(ok);
+  }
+  release(s: string): void {
+    this.used.delete(s);
+    this.answer(s, false);
+  }
+}
+
+/** headOf joins the first n bytes of parts. */
+export function headOf(parts: Uint8Array[], n: number): Uint8Array {
+  const out = new Uint8Array(
+    Math.min(
+      n,
+      parts.reduce((t, p) => t + p.length, 0),
+    ),
+  );
+  let at = 0;
+  for (const p of parts) {
+    if (at >= out.length) break;
+    const take = p.subarray(0, out.length - at);
+    out.set(take, at);
+    at += take.length;
+  }
+  return out;
+}
+
+/** imageSize reads a PNG, JPEG or WebP image's width and height from its
+ * header, or null when it cannot. */
+export function imageSize(
+  mime: string,
+  b: Uint8Array,
+): { width: number; height: number } | null {
+  const u32 = (i: number) =>
+    ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  const u16 = (i: number) => (b[i] << 8) | b[i + 1];
+  if (mime === "image/png") {
+    if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+    return { width: u32(16), height: u32(20) };
+  }
+  if (mime === "image/jpeg") {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1];
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        ![0xc4, 0xc8, 0xcc].includes(marker)
+      )
+        return { height: u16(i + 5), width: u16(i + 7) };
+      i += 2 + u16(i + 2);
+    }
+    return null;
+  }
+  if (mime === "image/webp") {
+    if (b.length < 30) return null;
+    const tag = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (tag === "VP8X")
+      return {
+        width: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)),
+        height: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)),
+      };
+    if (tag === "VP8 ")
+      return {
+        width: (b[26] | (b[27] << 8)) & 0x3fff,
+        height: (b[28] | (b[29] << 8)) & 0x3fff,
+      };
+    if (tag === "VP8L") {
+      const bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+      return {
+        width: (bits & 0x3fff) + 1,
+        height: ((bits >> 14) & 0x3fff) + 1,
+      };
+    }
+  }
+  return null;
+}
 
 /** encode writes one instruction: each element as its length in code
  * points, a dot and its value. */
@@ -213,6 +345,7 @@ export type Callbacks = {
 export class Display {
   private layers = new Map<number, HTMLCanvasElement>();
   private streams = new Map<string, Stream>();
+  private buffered = 0;
   private queue: Promise<void> = Promise.resolve();
   private audioCtx: AudioContext | null = null;
   private audioAt = 0;
@@ -258,6 +391,24 @@ export class Display {
   handle(ins: Instruction): void {
     const a = ins.args;
     const num = (i: number) => Number(a[i]) || 0;
+    if (
+      ["img", "clipboard", "file", "audio", "blob", "end"].includes(
+        ins.opcode,
+      ) &&
+      !streamIndex(a[0])
+    )
+      return;
+    if (
+      ["img", "clipboard", "file", "audio"].includes(ins.opcode) &&
+      (this.streams.has(a[0]) || this.streams.size >= maxStreams)
+    ) {
+      // A stream still open is dropped, not joined to the new one.
+      this.drop(a[0]);
+      if (this.streams.size >= maxStreams) {
+        this.cb.send?.(encode("ack", a[0], "Too many streams", 776));
+        return;
+      }
+    }
     switch (ins.opcode) {
       case "size": {
         const w = Math.min(Math.max(num(1), 0), maxSide),
@@ -265,6 +416,13 @@ export class Display {
         this.queue = this.queue.then(() => {
           const c = this.layer(num(0));
           if (!c) return;
+          // All canvases together stay within maxCanvasArea.
+          if (this.area() - c.width * c.height + w * h > maxCanvasArea) {
+            this.cb.onError?.(
+              "The desktop asked for more drawing space than allowed",
+            );
+            return;
+          }
           // Resizing a canvas clears it: keep what is drawn.
           const keep = document.createElement("canvas");
           keep.width = c.width;
@@ -338,25 +496,26 @@ export class Display {
         s.bytes += bytes.length;
         const cap =
           s.kind === "img" ? maxImageBytes : (this.cb.limit ?? maxImageBytes);
-        if (s.bytes > cap) {
-          this.streams.delete(a[0]);
+        if (s.bytes > cap || this.buffered + bytes.length > maxBuffered) {
+          this.drop(a[0]);
           this.cb.send?.(encode("ack", a[0], "Over the size limit", 781));
           if (s.kind !== "img") this.cb.onAborted?.("Over the size limit");
           return;
         }
         s.parts.push(bytes);
+        this.buffered += bytes.length;
         this.ack(a[0]);
         return;
       }
       case "end": {
         const s = this.streams.get(a[0]);
-        this.streams.delete(a[0]);
+        this.drop(a[0]);
         if (!s) return;
         this.finish(s);
         return;
       }
       case "wmi-abort": {
-        this.streams.delete(a[0]);
+        this.drop(a[0]);
         this.cb.onAborted?.(a[1] ?? "The transfer stopped");
         return;
       }
@@ -448,6 +607,20 @@ export class Display {
     }
   }
 
+  /** area is the pixels every layer and buffer holds. */
+  private area(): number {
+    let n = 0;
+    for (const c of this.layers.values()) n += c.width * c.height;
+    return n;
+  }
+
+  /** drop forgets a stream and what it held. */
+  private drop(stream: string) {
+    const s = this.streams.get(stream);
+    if (s) this.buffered -= s.bytes;
+    this.streams.delete(stream);
+  }
+
   private ack(stream: string) {
     this.cb.send?.(encode("ack", stream, "OK", 0));
   }
@@ -460,6 +633,15 @@ export class Display {
     );
     if (s.kind === "img") {
       if (!/^image\/(png|jpeg|webp)$/.test(s.mime)) return;
+      // The size is read before decoding: an image too large is skipped.
+      const size = imageSize(s.mime, headOf(s.parts, 64 << 10));
+      if (
+        !size ||
+        size.width > maxSide ||
+        size.height > maxSide ||
+        size.width * size.height > maxImagePixels
+      )
+        return;
       const { layer = 0, x = 0, y = 0, mask = 0xe } = s;
       const decoded = createImageBitmap(blob).catch(() => null);
       this.queue = this.queue.then(async () => {
@@ -537,6 +719,7 @@ export class Display {
     const d = this.desktop;
     d.getContext("2d")?.clearRect(0, 0, d.width, d.height);
     this.streams.clear();
+    this.buffered = 0;
     this.queue = Promise.resolve();
   }
 
@@ -546,6 +729,7 @@ export class Display {
     for (const c of this.layers.values()) c.remove();
     this.layers.clear();
     this.streams.clear();
+    this.buffered = 0;
   }
 }
 

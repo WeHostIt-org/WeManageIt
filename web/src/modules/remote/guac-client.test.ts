@@ -1,7 +1,11 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   Parser,
+  StreamIndexes,
   base64Bytes,
+  headOf,
+  imageSize,
+  streamIndex,
   chunks,
   composite,
   encode,
@@ -83,4 +87,41 @@ test("channel masks map to canvas operations", () => {
   assert.equal(composite(0xe), "source-over");
   assert.equal(composite(0xc), "copy");
   assert.equal(composite(0x99), "source-over");
+});
+
+test("stream indexes are canonical 0 to 63", () => {
+  for (const ok of ["0", "1", "63"]) assert.ok(streamIndex(ok), ok);
+  for (const bad of ["01", "64", "-1", "+1", " 1", "", "a", undefined])
+    assert.ok(!streamIndex(bad), String(bad));
+});
+
+test("the page's own streams take free indexes and wait for answers", async () => {
+  const ix = new StreamIndexes();
+  const a = ix.take(),
+    b = ix.take();
+  assert.equal(a, "0");
+  assert.equal(b, "1");
+  const waiting = ix.wait("1", 1000);
+  ix.answer("1", false);
+  assert.equal(await waiting, false);
+  ix.release("0");
+  assert.equal(ix.take(), "0");
+  for (let i = 0; i < 62; i++) ix.take();
+  assert.equal(ix.take(), null);
+});
+
+test("image sizes are read from headers before decoding", () => {
+  const png = new Uint8Array(24);
+  png.set([0x89, 0x50, 0x4e, 0x47], 0);
+  png.set([0, 0, 0x10, 0, 0, 0, 0x08, 0], 16);
+  assert.deepEqual(imageSize("image/png", png), { width: 4096, height: 2048 });
+  const jpeg = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0x01, 0x00, 0x02, 0x00, 3, 0, 0, 0, 0,
+  ]);
+  assert.deepEqual(imageSize("image/jpeg", jpeg), { width: 512, height: 256 });
+  assert.equal(imageSize("image/png", new Uint8Array(8)), null);
+  assert.deepEqual(
+    Array.from(headOf([new Uint8Array([1, 2]), new Uint8Array([3, 4])], 3)),
+    [1, 2, 3],
+  );
 });

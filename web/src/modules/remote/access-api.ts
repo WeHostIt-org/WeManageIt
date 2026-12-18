@@ -27,6 +27,8 @@ export type AccessPolicy = {
   audio: boolean;
   drive: boolean;
   fixedSize: boolean;
+  /** A VNC connection without a Credential may open. */
+  vncWithoutCredential: boolean;
   recordingRequired: boolean;
   stepUp: boolean;
   approvalRequired: boolean;
@@ -180,6 +182,7 @@ export function controlsText(p: AccessPolicy) {
   if (p.drive && p.fileTransfer) out.push("Drive");
   if (p.audio) out.push("Sound");
   if (p.fixedSize) out.push("Fixed Size");
+  if (p.vncWithoutCredential) out.push("VNC Without Credential");
   return out;
 }
 
@@ -260,6 +263,7 @@ export const emptyPolicy = (): AccessPolicy => ({
   audio: false,
   drive: false,
   fixedSize: false,
+  vncWithoutCredential: false,
   recordingRequired: false,
   stepUp: false,
   approvalRequired: false,

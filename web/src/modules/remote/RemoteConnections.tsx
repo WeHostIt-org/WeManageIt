@@ -61,6 +61,7 @@ import {
   targetText,
   type Catalogue,
   type AccessRight,
+  type CertificateCheck,
   type ConnectAccess,
   type JumpState,
   type Protocol,
@@ -808,6 +809,9 @@ function ConnectionDialog({
       connection?.host ? "host" : "server",
     ),
     [protocol, setProtocol] = useState<Protocol>(connection?.protocol ?? "ssh"),
+    [certificate, setCertificate] = useState<CertificateCheck>(
+      connection?.certificate || "verify",
+    ),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState(connection?.workspace ?? ""),
     [credentials, setCredentials] = useState<Credential[] | null>(null),
@@ -877,6 +881,18 @@ function ConnectionDialog({
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
           recording: f.get("recording") === "required" ? "required" : "",
+          ...(host && protocol === "rdp"
+            ? {
+                rdpSecurity: f.get("rdpSecurity") === "tls" ? "tls" : "nla",
+                certificate: certificate,
+                fingerprints:
+                  certificate === "pin" || certificate === "tofu"
+                    ? String(f.get("fingerprints") || "")
+                        .split(/[\s,]+/)
+                        .filter(Boolean)
+                    : [],
+              }
+            : {}),
         },
         connection?.id,
       );
@@ -1096,6 +1112,51 @@ function ConnectionDialog({
             defaultValue={connection?.description}
           />
         </Field>
+        {through === "host" && protocol === "rdp" && (
+          <>
+            <Field
+              label="RDP Security"
+              hint="NLA checks the Credential before the desktop shows anything. TLS Only shows the desktop's sign-in screen first; use it only for desktops without NLA."
+            >
+              <select
+                name="rdpSecurity"
+                defaultValue={connection?.rdpSecurity || "nla"}
+              >
+                <option value="nla">NLA</option>
+                <option value="tls">TLS Only</option>
+              </select>
+            </Field>
+            <Field
+              label="Desktop Certificate"
+              hint="Verify accepts only a certificate guacd trusts for the relay address, which few desktops have: most need Pin or Trust On First Use. Ignore is audited for every session."
+            >
+              <select
+                value={certificate}
+                onChange={(e) =>
+                  setCertificate(e.target.value as CertificateCheck)
+                }
+              >
+                <option value="verify">Verify</option>
+                <option value="pin">Pin Fingerprints</option>
+                <option value="tofu">Trust On First Use, Then Pin</option>
+                <option value="ignore">Ignore (Not Checked)</option>
+              </select>
+            </Field>
+            {(certificate === "pin" || certificate === "tofu") && (
+              <Field
+                label="Fingerprints"
+                hint="SHA-256 fingerprints of the desktop's certificate, separated by commas. With Trust On First Use, Core fills this in from the first session."
+              >
+                <input
+                  name="fingerprints"
+                  spellCheck={false}
+                  autoComplete="off"
+                  defaultValue={connection?.fingerprints?.join(", ") ?? ""}
+                />
+              </Field>
+            )}
+          </>
+        )}
         <Field
           label="Recording"
           hint="Always Record records every session of this connection, even when recording is off, and people cannot skip it. A session that cannot be recorded does not start."

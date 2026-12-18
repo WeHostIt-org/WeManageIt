@@ -7,13 +7,17 @@ export type Gateway = {
   name: string;
   environment: string;
   address: string;
+  local: boolean;
+  source?: string;
+  relay?: string;
   status: string;
   detail: string;
 };
 export type GatewayConfig = {
   installation: string;
   relayAddress: string;
-  sourceNetwork: string;
+  sourceAddress: string;
+  fingerprint: string;
   updatedBy?: string;
   updatedAt?: string;
 };
@@ -22,6 +26,8 @@ export type GatewayView = {
   gateways: Gateway[];
   ready: boolean;
   problem?: string;
+  relayInUse?: string;
+  sourceInUse?: string;
 };
 
 export const loadGateway = () => api<GatewayView>("/remote/gateway");
@@ -34,8 +40,9 @@ export default function GatewaySettings({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<GatewayView | null>(null),
     [form, setForm] = useState<GatewayConfig>({
       installation: "",
-      relayAddress: "127.0.0.1",
-      sourceNetwork: "127.0.0.1/32",
+      relayAddress: "",
+      sourceAddress: "",
+      fingerprint: "",
     }),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -119,30 +126,48 @@ export default function GatewaySettings({ onClose }: { onClose: () => void }) {
           ))}
         <Field
           label="Relay Address"
-          hint="The address on Core that guacd connects to for each session: a loopback or private address. Use the Docker bridge address when guacd runs in a container on Core's host."
+          hint="The address on Core that guacd connects to for each session: a loopback or private address. Leave empty to use the first address of the add-on's own network."
         >
           <input
             value={form.relayAddress}
             onChange={(e) => setForm({ ...form, relayAddress: e.target.value })}
             spellCheck={false}
             autoComplete="off"
-            placeholder="127.0.0.1"
+            placeholder={view?.relayInUse || "From the add-on's network"}
           />
         </Field>
         <Field
-          label="Gateway Network"
-          hint="Where guacd connects from, as an address or a network such as 172.17.0.0/16. The relay takes nothing from elsewhere."
+          label="guacd Address"
+          hint="The one address guacd connects from. The relay takes nothing from any other address, and only one connection per session. Leave empty to use guacd's address on its own network."
         >
           <input
-            value={form.sourceNetwork}
+            value={form.sourceAddress}
             onChange={(e) =>
-              setForm({ ...form, sourceNetwork: e.target.value })
+              setForm({ ...form, sourceAddress: e.target.value })
             }
             spellCheck={false}
             autoComplete="off"
-            placeholder="127.0.0.1/32"
+            placeholder={view?.sourceInUse || "From the add-on's network"}
           />
         </Field>
+        <Field
+          label="TLS Fingerprint"
+          hint="The SHA-256 fingerprint of guacd's TLS certificate. Set, Core reaches guacd only over TLS with that certificate. A gateway on another server than Core needs it."
+        >
+          <input
+            value={form.fingerprint}
+            onChange={(e) => setForm({ ...form, fingerprint: e.target.value })}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Not set: Core's own server only"
+          />
+        </Field>
+        {view?.ready && (
+          <p className="muted">
+            In use: relay on {view.relayInUse}, connections from{" "}
+            {view.sourceInUse} only.
+          </p>
+        )}{" "}
         {saved && (
           <p className="muted" role="status">
             Saved.

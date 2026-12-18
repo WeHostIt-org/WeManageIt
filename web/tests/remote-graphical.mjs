@@ -1,5 +1,6 @@
 // Remote Access graphical sessions in a real browser against the built
-// app (npm run build), with Core's API and the session's WebSocket mocked:
+// app (npm run build), with Core's API mocked and the session's WebSocket
+// serving what Core's own filter gave for a desktop (fixtures/guac-desktop.txt):
 // an RDP connection opens as a desktop drawn on a canvas, input reaches the
 // socket as Guacamole instructions, text from the desktop's clipboard and a
 // file from the desktop wait in the Clipboard And Files panel (the file
@@ -13,10 +14,10 @@ import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
-const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const here = path.dirname(fileURLToPath(import.meta.url));
+const web = path.join(here, "..");
 const dist = path.resolve(process.argv[2] || path.join(web, "dist"));
 if (!fs.existsSync(path.join(dist, "index.html")))
   throw new Error("Build the app first (npm run build), or pass its folder");
@@ -31,46 +32,6 @@ const types = {
   ".woff2": "font/woff2",
   ".png": "image/png",
 };
-
-// A solid-colour PNG, made here so the test needs no image file.
-function png(w, h, [r, g, b]) {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf) => {
-    let c = 0xffffffff;
-    for (const x of buf) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type), data]);
-    const c = Buffer.alloc(4);
-    c.writeUInt32BE(crc(td));
-    return Buffer.concat([len, td, c]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  const row = Buffer.concat([
-    Buffer.from([0]),
-    Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat()),
-  ]);
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", zlib.deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-const enc = (op, ...args) =>
-  [op, ...args.map(String)].map((v) => `${[...v].length}.${v}`).join(",") + ";";
 
 const conn = (over) => ({
   id: "server:e1",
@@ -110,8 +71,9 @@ const catalogue = (manage) => ({
 const gatewayView = {
   settings: {
     installation: "gw1",
-    relayAddress: "172.17.0.1",
-    sourceNetwork: "172.17.0.0/16",
+    relayAddress: "",
+    sourceAddress: "",
+    fingerprint: "",
     updatedBy: "pat",
   },
   gateways: [
@@ -119,7 +81,10 @@ const gatewayView = {
       installation: "gw1",
       name: "guacd",
       environment: "edge-01",
-      address: "10.0.0.5:4822",
+      address: "172.31.248.2:4822",
+      local: true,
+      source: "172.31.248.2",
+      relay: "172.31.248.1",
       status: "running",
       detail: "",
     },
@@ -134,6 +99,8 @@ const gatewayView = {
     },
   ],
   ready: true,
+  relayInUse: "172.31.248.1",
+  sourceInUse: "172.31.248.2",
 };
 
 const browser = await chromium.launch({
@@ -217,8 +184,8 @@ async function session(role, width = 1440, height = 900) {
       return json([]);
     return route.fulfill({ status: 404, body: "{}" });
   });
-  // The session's socket, as Core would serve it: Core's filter has
-  // already run, so this is what a browser may see.
+  // The session's socket, as Core serves it: the desktop's output after
+  // Core's own filter, recorded by a Go test from the real filter.
   await context.routeWebSocket(/\/api\/terminals\/t1\/attach$/, (ws) => {
     let started = false;
     ws.onMessage((m) => {
@@ -226,27 +193,9 @@ async function session(role, width = 1440, height = 900) {
       sent.push(text);
       if (started) return;
       started = true;
-      const img = png(1024, 640, [32, 96, 160]).toString("base64");
-      const file = Buffer.from("report line 1\n").toString("base64");
-      ws.send(
-        Buffer.from(
-          enc("size", 0, 1024, 640) +
-            enc("img", 1, 14, 0, "image/png", 0, 0) +
-            enc("blob", 1, img) +
-            enc("end", 1) +
-            enc("clipboard", 2, "text/plain") +
-            enc(
-              "blob",
-              2,
-              Buffer.from("hello from the desktop").toString("base64"),
-            ) +
-            enc("end", 2) +
-            enc("file", 3, "application/octet-stream", "report.txt") +
-            enc("blob", 3, file) +
-            enc("end", 3) +
-            enc("sync", 1000),
-        ),
-      );
+      // What Core's filter gave for a desktop's output: internal/guac's
+      // TestBrowserFixture writes and checks this file.
+      ws.send(fs.readFileSync(path.join(here, "fixtures", "guac-desktop.txt")));
     });
   });
   const page = await context.newPage();
@@ -361,14 +310,14 @@ async function fits(page) {
   );
   await shot(page, "graphical-gateway-1440.png");
   await dialog
-    .getByRole("textbox", { name: "Gateway Network", exact: true })
-    .fill("172.18.0.0/16");
+    .getByRole("textbox", { name: "guacd Address", exact: true })
+    .fill("172.31.248.3");
   await dialog.getByRole("button", { name: "Save Gateway" }).click();
   await dialog.getByText("Saved.").waitFor();
   const put = calls.find(
     (c) => c.path === "/remote/gateway" && c.method === "PUT",
   );
-  assert.equal(JSON.parse(put.body).sourceNetwork, "172.18.0.0/16");
+  assert.equal(JSON.parse(put.body).sourceAddress, "172.31.248.3");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
   await open(page, errors, "#Access%20policies", "Access Policies");
@@ -377,6 +326,7 @@ async function fits(page) {
   await page.getByLabel("Play The Desktop's Sound").check();
   await page.getByLabel("Allow File Transfer").check();
   await page.getByLabel("Map A Drive (RDP)").waitFor();
+  await page.getByLabel("Allow VNC Without A Credential").waitFor();
   await page.getByLabel("Play The Desktop's Sound").scrollIntoViewIfNeeded();
   await shot(page, "policy-graphical-rights-1440.png");
   await page.getByRole("button", { name: "Cancel" }).click();

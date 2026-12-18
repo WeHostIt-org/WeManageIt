@@ -468,12 +468,14 @@ function PolicyDialog({
           {p.fileTransfer && check("drive", "Map A Drive (RDP)")}
           {check("audio", "Play The Desktop's Sound")}
           {check("fixedSize", "Keep The Desktop Size Fixed")}
+          {check("vncWithoutCredential", "Allow VNC Without A Credential")}
           <p className="help-text">
             The clipboard, files, a mapped drive and sound apply to RDP and VNC
             desktops, which have each only when every policy that covers them
             allows it. Terminal sessions have no clipboard or file channel: text
             pasted into a terminal is typed input. Microphones are never passed
-            on.
+            on. A VNC desktop without a Credential is open to whoever reaches
+            it, so it opens only when every policy that covers it allows that.
           </p>
         </fieldset>
         <fieldset>

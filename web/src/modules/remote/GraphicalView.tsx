@@ -4,6 +4,7 @@ import type { ConnectionState } from "../terminals/TerminalView";
 import {
   Display,
   Parser,
+  StreamIndexes,
   chunks,
   encode,
   keysym,
@@ -39,7 +40,7 @@ export default function GraphicalView({
     [notice, setNotice] = useState(""),
     [scale, setScale] = useState(1),
     [panel, setPanel] = useState(false),
-    streamNo = useRef(1),
+    indexes = useRef(new StreamIndexes()),
     urls = useRef<string[]>([]);
   latest.current = onState;
   const send = (text: string) => {
@@ -66,10 +67,13 @@ export default function GraphicalView({
       onError: (text) => setNotice(text),
     });
     const parser = new Parser((ins) => {
-      // An answer to something this page sent: a refusal says why.
-      if (ins.opcode === "ack" && ins.args[2] && ins.args[2] !== "0")
-        setNotice(ins.args[1] || "Refused");
-      else display.handle(ins);
+      // An answer to a stream this page opened: an upload waits for it,
+      // and a refusal says why.
+      if (ins.opcode === "ack") {
+        const ok = !ins.args[2] || ins.args[2] === "0";
+        indexes.current.answer(ins.args[0], ok);
+        if (!ok) setNotice(ins.args[1] || "Refused");
+      } else display.handle(ins);
     });
     const fit = () => {
       if (!display.width || !display.height) return;
@@ -214,11 +218,16 @@ export default function GraphicalView({
   function sendClipboard() {
     const text = toSend.slice(0, 1 << 20);
     if (!text) return;
-    const s = String(streamNo.current++);
+    const s = indexes.current.take();
+    if (s === null) {
+      setNotice("Too many transfers at once; wait for one to finish.");
+      return;
+    }
     send(encode("clipboard", s, "text/plain"));
     for (const b of chunks(new TextEncoder().encode(text)))
       send(encode("blob", s, b));
     send(encode("end", s));
+    indexes.current.release(s);
     setNotice(
       "Sent to the desktop's clipboard, if the access policies allow it.",
     );
@@ -231,13 +240,27 @@ export default function GraphicalView({
       setNotice("That file is too large to send from the browser.");
       return;
     }
-    const s = "f" + String(streamNo.current++);
+    const s = indexes.current.take();
+    if (s === null) {
+      setNotice("Too many transfers at once; wait for one to finish.");
+      return;
+    }
     const safe = file.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 120);
-    send(encode("file", s, "application/octet-stream", safe));
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    for (const b of chunks(bytes)) send(encode("blob", s, b));
-    send(encode("end", s));
-    setNotice(`Sent ${safe}, if the access policies allow it.`);
+    // Each part waits for the desktop's answer to the one before, so a
+    // refusal or a limit stops the upload, and several run side by side.
+    try {
+      send(encode("file", s, "application/octet-stream", safe));
+      if (!(await indexes.current.wait(s))) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      for (const b of chunks(bytes)) {
+        send(encode("blob", s, b));
+        if (!(await indexes.current.wait(s))) return;
+      }
+      send(encode("end", s));
+      setNotice(`Sent ${safe}.`);
+    } finally {
+      indexes.current.release(s);
+    }
   }
 
   return (
