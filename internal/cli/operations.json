@@ -7223,6 +7223,104 @@
     "Status": 200
   },
   {
+    "Name": "readProxmoxClusterSMonitoringSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/monitor-settings",
+    "Title": "Read a Proxmox cluster's monitoring settings",
+    "Note": "Thresholds and switches for the node checks and metric alerts: storage, ZFS, disks, certificates, pending updates, backups and replication.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxMonitorSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxClusterSMonitoringSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/monitor-settings",
+    "Title": "Change a Proxmox cluster's monitoring settings",
+    "Note": "Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "ProxmoxMonitorSettings",
+    "Output": "ProxmoxMonitorSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSNodeChecks",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/node-facts",
+    "Title": "Read a Proxmox cluster's node checks",
+    "Note": "Per node, from the last check: ZFS pools, disk health, certificate dates and pending updates with how long they have waited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeFacts[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkProxmoxClusterSNodesNow",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/node-facts",
+    "Title": "Check a Proxmox cluster's nodes now",
+    "Note": "Reads every online node through the API and its Server agent, keeps the facts, raises or resolves alerts, and answers them. 502 when the cluster cannot be read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeFacts[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSCapacity",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/capacity",
+    "Title": "Read a Proxmox cluster's capacity",
+    "Note": "Per node and storage: use, commitment and a forecast of when each fills, from the kept samples; right-sizing suggestions for guests that use far less or more than they have.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxCapacity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkWhereGuestFits",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/fit",
+    "Title": "Check where a guest fits",
+    "Note": "cores, memory (MiB) and disk (GiB), or vmid for a guest to move: each node with whether it fits and why not, best first. Changes nothing.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxFit",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSCosts",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/costs",
+    "Title": "Read a Proxmox cluster's costs",
+    "Note": "month (2026-12) defaults to this month: each node's cost from Cost Tracking, shared to guests by their cores and memory, and totals per pool and tag.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxCosts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProxmoxHostConfigurationBackups",
     "Method": "GET",
     "Path": "/api/proxmox/{id}/host-backups",
@@ -7680,6 +7778,82 @@
     "Output": "FirewallCloudflareAction",
     "Params": [],
     "Status": 202
+  },
+  {
+    "Name": "readNetworkPaths",
+    "Method": "GET",
+    "Path": "/api/firewall/paths",
+    "Title": "Read Network Paths",
+    "Note": "For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound). Guests' outbound paths by bridge and uplink. format=csv or json downloads it. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallPaths",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkPathsSettings",
+    "Method": "GET",
+    "Path": "/api/firewall/paths/settings",
+    "Title": "Read Network Paths settings",
+    "Note": "Which findings raise alerts and at what level.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallPathSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkPathsSettings",
+    "Method": "PUT",
+    "Path": "/api/firewall/paths/settings",
+    "Title": "Change Network Paths settings",
+    "Note": "Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "FirewallPathSettings",
+    "Output": "FirewallPathSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "declareServiceSIntendedPath",
+    "Method": "POST",
+    "Path": "/api/firewall/paths/intents",
+    "Title": "Declare a service's intended path",
+    "Note": "Needs the Exposure Review right and execute access to the Server. scope is service (server/port) or server; intent is public, private, mesh or internal; a note of at most 200 characters. Audited.",
+    "Access": "user",
+    "Input": "FirewallPathIntent",
+    "Output": "FirewallPathIntent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeDeclaredIntent",
+    "Method": "DELETE",
+    "Path": "/api/firewall/paths/intents/{id}",
+    "Title": "Remove a declared intent",
+    "Note": "Needs the Exposure Review right and execute access to the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "acceptOrReopenNetworkPathsFinding",
+    "Method": "POST",
+    "Path": "/api/firewall/paths/findings/{id}",
+    "Title": "Accept or reopen a Network Paths finding",
+    "Note": "Needs the Exposure Review right. status accepted (with a reason of 5 to 500 characters) or open. Audited.",
+    "Access": "user",
+    "Input": "FirewallPathReview",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "readExposureMap",

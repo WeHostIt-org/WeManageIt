@@ -5109,6 +5109,71 @@ impl Client {
         self.call("GET", &crate::path("/api/proxmox/{id}/admin-settings/history", &[("id", id)]), query, None).await
     }
 
+    /// Read a Proxmox cluster's monitoring settings.
+    ///
+    /// Thresholds and switches for the node checks and metric alerts: storage, ZFS, disks, certificates, pending updates, backups and replication.
+    ///
+    /// `GET /api/proxmox/{id}/monitor-settings` · requires administrator.
+    pub async fn read_proxmox_cluster_s_monitoring_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/monitor-settings", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Proxmox cluster's monitoring settings.
+    ///
+    /// Current version required (409). Audited.
+    ///
+    /// `PUT /api/proxmox/{id}/monitor-settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxMonitorSettings` in the OpenAPI contract.
+    pub async fn change_proxmox_cluster_s_monitoring_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/monitor-settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's node checks.
+    ///
+    /// Per node, from the last check: ZFS pools, disk health, certificate dates and pending updates with how long they have waited.
+    ///
+    /// `GET /api/proxmox/{id}/node-facts` · requires administrator.
+    pub async fn read_proxmox_cluster_s_node_checks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/node-facts", &[("id", id)]), query, None).await
+    }
+
+    /// Check a Proxmox cluster's nodes now.
+    ///
+    /// Reads every online node through the API and its Server agent, keeps the facts, raises or resolves alerts, and answers them. 502 when the cluster cannot be read.
+    ///
+    /// `POST /api/proxmox/{id}/node-facts` · requires administrator.
+    pub async fn check_proxmox_cluster_s_nodes_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/node-facts", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Proxmox cluster's capacity.
+    ///
+    /// Per node and storage: use, commitment and a forecast of when each fills, from the kept samples; right-sizing suggestions for guests that use far less or more than they have.
+    ///
+    /// `GET /api/proxmox/{id}/capacity` · requires administrator.
+    pub async fn read_proxmox_cluster_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/capacity", &[("id", id)]), query, None).await
+    }
+
+    /// Check where a guest fits.
+    ///
+    /// cores, memory (MiB) and disk (GiB), or vmid for a guest to move: each node with whether it fits and why not, best first. Changes nothing.
+    ///
+    /// `GET /api/proxmox/{id}/fit` · requires administrator.
+    pub async fn check_where_guest_fits(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/fit", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox cluster's costs.
+    ///
+    /// month (2026-12) defaults to this month: each node's cost from Cost Tracking, shared to guests by their cores and memory, and totals per pool and tag.
+    ///
+    /// `GET /api/proxmox/{id}/costs` · requires administrator.
+    pub async fn read_proxmox_cluster_s_costs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/costs", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox host configuration backups.
     ///
     /// Encrypted captures per node, nodes not covered, drift against the live host and restore drills.
@@ -5441,6 +5506,66 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn make_cloudflare_change<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/firewall/cloudflare/changes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Network Paths.
+    ///
+    /// For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound). Guests' outbound paths by bridge and uplink. format=csv or json downloads it. Changes nothing.
+    ///
+    /// `GET /api/firewall/paths` · requires any role.
+    pub async fn read_network_paths(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/paths", query, None).await
+    }
+
+    /// Read Network Paths settings.
+    ///
+    /// Which findings raise alerts and at what level.
+    ///
+    /// `GET /api/firewall/paths/settings` · requires administrator.
+    pub async fn read_network_paths_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/paths/settings", query, None).await
+    }
+
+    /// Change Network Paths settings.
+    ///
+    /// Current version required (409). Audited.
+    ///
+    /// `PUT /api/firewall/paths/settings` · requires administrator.
+    ///
+    /// Body schema: `FirewallPathSettings` in the OpenAPI contract.
+    pub async fn change_network_paths_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/firewall/paths/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Declare a service's intended path.
+    ///
+    /// Needs the Exposure Review right and execute access to the Server. scope is service (server/port) or server; intent is public, private, mesh or internal; a note of at most 200 characters. Audited.
+    ///
+    /// `POST /api/firewall/paths/intents` · requires any role.
+    ///
+    /// Body schema: `FirewallPathIntent` in the OpenAPI contract.
+    pub async fn declare_service_s_intended_path<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/paths/intents", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a declared intent.
+    ///
+    /// Needs the Exposure Review right and execute access to the Server. Audited.
+    ///
+    /// `DELETE /api/firewall/paths/intents/{id}` · requires any role.
+    pub async fn remove_declared_intent(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/paths/intents/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Accept or reopen a Network Paths finding.
+    ///
+    /// Needs the Exposure Review right. status accepted (with a reason of 5 to 500 characters) or open. Audited.
+    ///
+    /// `POST /api/firewall/paths/findings/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallPathReview` in the OpenAPI contract.
+    pub async fn accept_or_reopen_network_paths_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/paths/findings/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read the exposure map.

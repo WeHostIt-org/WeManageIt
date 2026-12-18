@@ -4880,6 +4880,70 @@ class Operations:
         """
         return self.call("GET", self._path("/api/proxmox/{id}/admin-settings/history", {"id": id}), query, None)
 
+    def read_proxmox_cluster_s_monitoring_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's monitoring settings.
+
+        Thresholds and switches for the node checks and metric alerts: storage, ZFS, disks, certificates, pending updates, backups and replication.
+
+        ``GET /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), query, None)
+
+    def change_proxmox_cluster_s_monitoring_settings(self, id: str, body: Any) -> Any:
+        """Change a Proxmox cluster's monitoring settings.
+
+        Current version required (409). Audited.
+
+        ``PUT /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        Body schema: ``ProxmoxMonitorSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), None, body)
+
+    def read_proxmox_cluster_s_node_checks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's node checks.
+
+        Per node, from the last check: ZFS pools, disk health, certificate dates and pending updates with how long they have waited.
+
+        ``GET /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/node-facts", {"id": id}), query, None)
+
+    def check_proxmox_cluster_s_nodes_now(self, id: str) -> Any:
+        """Check a Proxmox cluster's nodes now.
+
+        Reads every online node through the API and its Server agent, keeps the facts, raises or resolves alerts, and answers them. 502 when the cluster cannot be read.
+
+        ``POST /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/node-facts", {"id": id}), None, None)
+
+    def read_proxmox_cluster_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's capacity.
+
+        Per node and storage: use, commitment and a forecast of when each fills, from the kept samples; right-sizing suggestions for guests that use far less or more than they have.
+
+        ``GET /api/proxmox/{id}/capacity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/capacity", {"id": id}), query, None)
+
+    def check_where_guest_fits(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check where a guest fits.
+
+        cores, memory (MiB) and disk (GiB), or vmid for a guest to move: each node with whether it fits and why not, best first. Changes nothing.
+
+        ``GET /api/proxmox/{id}/fit`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/fit", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's costs.
+
+        month (2026-12) defaults to this month: each node's cost from Cost Tracking, shared to guests by their cores and memory, and totals per pool and tag.
+
+        ``GET /api/proxmox/{id}/costs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/costs", {"id": id}), query, None)
+
     def list_proxmox_host_configuration_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox host configuration backups.
 
@@ -5201,6 +5265,63 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/firewall/cloudflare/changes", None, body)
+
+    def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths.
+
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound). Guests' outbound paths by bridge and uplink. format=csv or json downloads it. Changes nothing.
+
+        ``GET /api/firewall/paths`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/paths", query, None)
+
+    def read_network_paths_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths settings.
+
+        Which findings raise alerts and at what level.
+
+        ``GET /api/firewall/paths/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/paths/settings", query, None)
+
+    def change_network_paths_settings(self, body: Any) -> Any:
+        """Change Network Paths settings.
+
+        Current version required (409). Audited.
+
+        ``PUT /api/firewall/paths/settings`` · requires administrator.
+        Body schema: ``FirewallPathSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/firewall/paths/settings", None, body)
+
+    def declare_service_s_intended_path(self, body: Any) -> Any:
+        """Declare a service's intended path.
+
+        Needs the Exposure Review right and execute access to the Server. scope is service (server/port) or server; intent is public, private, mesh or internal; a note of at most 200 characters. Audited.
+
+        ``POST /api/firewall/paths/intents`` · requires any role.
+        Body schema: ``FirewallPathIntent`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/paths/intents", None, body)
+
+    def remove_declared_intent(self, id: str) -> Any:
+        """Remove a declared intent.
+
+        Needs the Exposure Review right and execute access to the Server. Audited.
+
+        ``DELETE /api/firewall/paths/intents/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/firewall/paths/intents/{id}", {"id": id}), None, None)
+
+    def accept_or_reopen_network_paths_finding(self, id: str, body: Any) -> Any:
+        """Accept or reopen a Network Paths finding.
+
+        Needs the Exposure Review right. status accepted (with a reason of 5 to 500 characters) or open. Audited.
+
+        ``POST /api/firewall/paths/findings/{id}`` · requires any role.
+        Body schema: ``FirewallPathReview`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/firewall/paths/findings/{id}", {"id": id}), None, body)
 
     def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the exposure map.
