@@ -182,6 +182,9 @@ type RemoteTarget struct {
 	TransferMB           int
 	Audio, Drive, Resize bool
 	Width, Height        int
+	// VNCWithoutCredential: the policies let a VNC desktop without a
+	// Credential open.
+	VNCWithoutCredential bool
 }
 
 // Graphical reports whether a protocol opens a graphical session (RDP or
@@ -1099,8 +1102,11 @@ func (m *Module) pump(s *session) {
 			s.mu.Unlock()
 			if rec != nil {
 				if f, ok := s.backend.(interface{ ForRecording([]byte) []byte }); ok {
-					// The drawing only: no clipboard text, files or sound.
-					rec.Output(f.ForRecording(chunk))
+					// The drawing only: no clipboard text, files or sound,
+					// as the filter decided for this very chunk.
+					if keep := f.ForRecording(chunk); len(keep) > 0 {
+						rec.Output(keep)
+					}
 				} else {
 					rec.Output(chunk)
 				}

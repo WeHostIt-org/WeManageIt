@@ -159,27 +159,28 @@ func TestFilterRights(t *testing.T) {
 	}
 	// Downloads, clipboard text and sound from the desktop without rights.
 	for _, ins := range []Instruction{New("clipboard", "7", "text/plain"), New("file", "8", "application/octet-stream", "../../etc/passwd"), New("audio", "9", "audio/L16"), New("required", "password")} {
-		out, _ := f.fromDesktop(ins, ins.Bytes())
+		out, _, _ := f.fromDesktop(ins, ins.Bytes())
 		if len(out) > 0 {
 			t.Errorf("%s from the desktop passed without the right", ins.Opcode)
 		}
 	}
 
 	// With the rights, within the limits.
+	f.finish()
 	f = newFilter(Rights{Clipboard: true, ClipboardBytes: 8, FileTransfer: true, TransferBytes: 1 << 20, Resize: true}, audit)
 	if out, _ := f.fromBrowser(New("clipboard", "1", "text/plain"), New("clipboard", "1", "text/plain").Bytes()); out == nil {
 		t.Fatal("clipboard refused with the right")
 	}
 	big := base64.StdEncoding.EncodeToString([]byte("more than eight bytes"))
 	out, reply := f.fromBrowser(New("blob", "1", big), nil)
-	if string(out) != New("end", "1").String() || !strings.Contains(string(reply), "781") {
+	if out != nil || !strings.Contains(string(reply), "781") {
 		t.Fatalf("over the clipboard limit: %q %q", out, reply)
 	}
 	if out, _ := f.fromBrowser(New("blob", "1", "YQ=="), nil); out != nil {
 		t.Fatal("a stopped stream went on")
 	}
 	ins := New("file", "8", "application/octet-stream", "../../etc/passwd\x00")
-	out, _ = f.fromDesktop(ins, ins.Bytes())
+	out, _, _ = f.fromDesktop(ins, ins.Bytes())
 	if !strings.HasSuffix(string(out), ",17..._.._etc_passwd_;") {
 		t.Fatalf("file name not cleaned: %q", out)
 	}
@@ -188,13 +189,13 @@ func TestFilterRights(t *testing.T) {
 	if !pass(New("size", "800", "600")) {
 		t.Fatal("resize refused with the right")
 	}
-	time.Sleep(50 * time.Millisecond)
+	f.finish()
 	mu.Lock()
 	defer mu.Unlock()
 	var sawRefused, sawLimit, sawDownload bool
 	for _, a := range audited {
 		sawRefused = sawRefused || a.Outcome == "failure" && a.Reason == "Clipboard is not allowed here"
-		sawLimit = sawLimit || a.Reason == "Over the size limit"
+		sawLimit = sawLimit || strings.HasPrefix(a.Reason, "Over the size limit")
 		sawDownload = sawDownload || a.Direction == "download" && a.Outcome == "success" && a.Bytes == 3 && !strings.Contains(a.Name, "/")
 	}
 	if !sawRefused || !sawLimit || !sawDownload {
@@ -206,25 +207,38 @@ func TestFilterRights(t *testing.T) {
 // fixed text.
 func TestErrorRewritten(t *testing.T) {
 	f := newFilter(Rights{}, nil)
-	out, _ := f.fromDesktop(New("error", "Authentication failure for admin:hunter2", "769"), nil)
+	out, _, _ := f.fromDesktop(New("error", "Authentication failure for admin:hunter2", "769"), nil)
 	if strings.Contains(string(out), "hunter2") || !strings.Contains(string(out), "769") {
 		t.Fatalf("error %q", out)
 	}
 }
 
-// TestRecordable: recordings keep the drawing, never clipboard text or
-// files.
+// TestRecordable: recordings keep the drawing, images included, never
+// clipboard text or files, decided as each chunk is filtered.
 func TestRecordable(t *testing.T) {
-	f := newFilter(Rights{Clipboard: true, ClipboardBytes: 1024}, nil)
-	f.fromDesktop(New("clipboard", "4", "text/plain"), nil)
-	chunk := New("img", "3", "14", "0", "image/png", "0", "0").String() + New("blob", "3", "iVBORw0K").String() + New("end", "3").String() +
-		New("clipboard", "4", "text/plain").String() + New("blob", "4", base64.StdEncoding.EncodeToString([]byte("secret text"))).String() + New("sync", "123").String()
-	kept := string(f.recordable([]byte(chunk)))
-	if !strings.Contains(kept, "3.img") || !strings.Contains(kept, "iVBORw0K") || !strings.Contains(kept, "4.sync") {
+	s, g := open(t, Rights{Clipboard: true, ClipboardBytes: 1024}, nil)
+	s.Write(New("nop").Bytes())
+	secret := base64.StdEncoding.EncodeToString([]byte("secret text"))
+	go g.conn.Write([]byte(New("img", "3", "14", "0", "image/png", "0", "0").String() + New("blob", "3", "iVBORw0K").String() + New("end", "3").String() +
+		New("clipboard", "4", "text/plain").String() + New("blob", "4", secret).String() + New("end", "4").String() + New("sync", "123").String()))
+	var shown, kept string
+	for !strings.Contains(shown, "4.sync") {
+		buf := make([]byte, 64<<10)
+		n, err := s.Read(buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown += string(buf[:n])
+		kept += string(s.ForRecording(buf[:n]))
+	}
+	if !strings.Contains(kept, "3.img") || !strings.Contains(kept, "iVBORw0K") || !strings.Contains(kept, "3.end,1.3;") || !strings.Contains(kept, "4.sync") {
 		t.Fatalf("drawing dropped: %q", kept)
 	}
-	if strings.Contains(kept, "clipboard") || strings.Contains(kept, base64.StdEncoding.EncodeToString([]byte("secret text"))) {
+	if strings.Contains(kept, "clipboard") || strings.Contains(kept, secret) {
 		t.Fatalf("clipboard recorded: %q", kept)
+	}
+	if !strings.Contains(shown, secret) {
+		t.Fatalf("the browser did not get the clipboard: %q", shown)
 	}
 }
 

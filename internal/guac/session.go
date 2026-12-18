@@ -71,26 +71,44 @@ type Session struct {
 	wmu      sync.Mutex // guards writes to guacd
 	attached chan struct{}
 	once     sync.Once
-	pending  bytes.Buffer // to the browser, from the filter's replies
-	pmu      sync.Mutex
-	inbuf    []byte // a partial instruction from the browser
-	closed   chan struct{}
-	cmu      sync.Mutex
-	err      string
-	within   time.Duration
+	// in carries guacd's instructions from the goroutine that reads them;
+	// wake tells Read the filter has answers for the browser.
+	in   chan fromGuacd
+	wake chan struct{}
+	// replies are the filter's answers to the browser, waiting for Read.
+	pmu     sync.Mutex
+	replies bytes.Buffer
+	// lastRec is what a recording may keep of the chunk Read returned last.
+	lastRec []byte
+	// inmu guards inbuf, a partial instruction from the browser, and
+	// serialises Write.
+	inmu   sync.Mutex
+	inbuf  []byte
+	closed chan struct{}
+	cmu    sync.Mutex
+	err    string
+	within time.Duration
 }
+
+// openTimeout bounds the handshake when the caller sets no deadline.
+var openTimeout = 20 * time.Second
 
 // Open does the Guacamole handshake on conn, already connected to guacd:
 // it selects the protocol, answers guacd's arguments from cfg.Params and
-// waits for ready. A value guacd asks for that Params does not hold is
-// sent empty.
+// waits for ready, within ctx's deadline or openTimeout. A value guacd
+// asks for that Params does not hold is sent empty.
 func Open(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 	if cfg.Protocol != "rdp" && cfg.Protocol != "vnc" {
 		return nil, errors.New("guac: only RDP and VNC")
 	}
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) > openTimeout {
+		deadline = time.Now().Add(openTimeout)
 	}
+	_ = conn.SetDeadline(deadline)
+	// Cancelling ctx ends the handshake at once.
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	defer stop()
 	rd := NewReader(conn)
 	send := func(i Instruction) error {
 		_, err := conn.Write(i.Bytes())
@@ -150,18 +168,54 @@ func Open(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 	if ready.Opcode != "ready" {
 		return nil, fmt.Errorf("guac: the gateway answered %q instead of ready", clean(ready.Opcode, 32))
 	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	_ = conn.SetDeadline(time.Time{})
 	within := cfg.AttachWithin
 	if within <= 0 {
 		within = time.Minute
 	}
-	s := &Session{conn: conn, rd: rd, f: newFilter(cfg.Rights, cfg.Audit), attached: make(chan struct{}), closed: make(chan struct{}), within: within}
+	s := &Session{conn: conn, rd: rd, f: newFilter(cfg.Rights, cfg.Audit), attached: make(chan struct{}), closed: make(chan struct{}), within: within,
+		in: make(chan fromGuacd, 64), wake: make(chan struct{}, 1)}
+	go s.readDesktop()
 	return s, nil
+}
+
+// fromGuacd is one instruction guacd sent, or why reading stopped.
+type fromGuacd struct {
+	ins Instruction
+	raw []byte
+	err error
+}
+
+// readDesktop reads guacd's instructions once the browser is attached,
+// so Read never waits on the connection itself: answers to the browser
+// go out while guacd is quiet.
+func (s *Session) readDesktop() {
+	select {
+	case <-s.attached:
+	case <-s.closed:
+		return
+	}
+	for {
+		ins, raw, err := s.rd.Read()
+		select {
+		case s.in <- fromGuacd{ins, raw, err}:
+		case <-s.closed:
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 // Read returns the next instructions the browser may see, whole. It waits
 // until the browser has sent its first instruction, so nothing of the
-// desktop is drawn for nobody.
+// desktop is drawn for nobody. What a recording may keep of them is
+// decided in the same pass (ForRecording). Read is called from one
+// goroutine; it never holds a lock while it waits on guacd.
 func (s *Session) Read(p []byte) (int, error) {
 	select {
 	case <-s.attached:
@@ -171,46 +225,67 @@ func (s *Session) Read(p []byte) (int, error) {
 		s.fail("Nobody opened the desktop in time")
 		return 0, io.EOF
 	}
+	if len(p) < MaxInstruction+256 {
+		return 0, io.ErrShortBuffer
+	}
 	for {
 		s.pmu.Lock()
-		if s.pending.Len() > 0 {
-			n, _ := s.pending.Read(p)
+		if s.replies.Len() > 0 {
+			// The filter's own answers are whole instructions, small and
+			// never recorded.
+			n := copy(p, s.replies.Bytes())
+			s.replies.Next(n)
+			s.lastRec = nil
 			s.pmu.Unlock()
 			return n, nil
 		}
 		s.pmu.Unlock()
-		ins, raw, err := s.rd.Read()
-		if err != nil {
-			if errors.Is(err, ErrTooLarge) {
+		var it fromGuacd
+		select {
+		case it = <-s.in:
+		case <-s.wake:
+			continue
+		case <-s.closed:
+			return 0, io.EOF
+		}
+		if it.err != nil {
+			if errors.Is(it.err, ErrTooLarge) {
 				s.fail("The desktop sent an instruction over the size limit")
 			}
 			return 0, io.EOF
 		}
-		out, reply := s.f.fromDesktop(ins, raw)
+		out, rec, reply := s.f.fromDesktop(it.ins, it.raw)
 		if reply != nil {
-			s.toDesktop(reply)
+			_ = s.toDesktop(reply)
 		}
 		if len(out) == 0 {
 			continue
 		}
-		s.pmu.Lock()
-		s.pending.Write(out)
-		// More whole instructions already here go in the same chunk, so
-		// the browser and the recording get them together.
-		for s.rd.r.Buffered() > 0 && s.pending.Len() < len(p)-MaxInstruction {
-			ins, raw, err := s.rd.Read()
-			if err != nil {
+		n := copy(p, out)
+		keep := append([]byte(nil), rec...)
+		// More instructions already read go in the same chunk, so the
+		// browser and the recording get them together.
+	more:
+		for n+MaxInstruction+256 <= len(p) {
+			select {
+			case it = <-s.in:
+			default:
+				break more
+			}
+			if it.err != nil {
+				// Seen again by the next Read.
+				s.in <- it
 				break
 			}
-			out, reply := s.f.fromDesktop(ins, raw)
+			out, rec, reply := s.f.fromDesktop(it.ins, it.raw)
 			if reply != nil {
-				s.pmu.Unlock()
-				s.toDesktop(reply)
-				s.pmu.Lock()
+				_ = s.toDesktop(reply)
 			}
-			s.pending.Write(out)
+			n += copy(p[n:], out)
+			keep = append(keep, rec...)
 		}
-		n, _ := s.pending.Read(p)
+		s.pmu.Lock()
+		s.lastRec = keep
 		s.pmu.Unlock()
 		return n, nil
 	}
@@ -219,6 +294,8 @@ func (s *Session) Read(p []byte) (int, error) {
 // Write takes instructions from the browser. They may arrive split across
 // writes; a partial one waits for the rest, within MaxInstruction.
 func (s *Session) Write(p []byte) (int, error) {
+	s.inmu.Lock()
+	defer s.inmu.Unlock()
 	s.once.Do(func() { close(s.attached) })
 	s.inbuf = append(s.inbuf, p...)
 	if len(s.inbuf) > 2*MaxInstruction {
@@ -243,8 +320,14 @@ func (s *Session) Write(p []byte) (int, error) {
 		out, reply := s.f.fromBrowser(ins, raws[n])
 		if reply != nil {
 			s.pmu.Lock()
-			s.pending.Write(reply)
+			if s.replies.Len() < 64<<10 {
+				s.replies.Write(reply)
+			}
 			s.pmu.Unlock()
+			select {
+			case s.wake <- struct{}{}:
+			default:
+			}
 		}
 		if len(out) > 0 {
 			if err := s.toDesktop(out); err != nil {
@@ -268,7 +351,8 @@ func (s *Session) toDesktop(p []byte) error {
 // instruction, which the rights allow or drop.
 func (s *Session) Resize(int, int) error { return nil }
 
-// Close ends the session: guacd is told to disconnect.
+// Close ends the session: guacd is told to disconnect, and every transfer
+// still open is audited as cut short before Close returns.
 func (s *Session) Close() error {
 	s.cmu.Lock()
 	select {
@@ -280,7 +364,9 @@ func (s *Session) Close() error {
 	}
 	s.cmu.Unlock()
 	_ = s.toDesktop(New("disconnect").Bytes())
-	return s.conn.Close()
+	err := s.conn.Close()
+	s.f.finish()
+	return err
 }
 
 // ExitCode is 0: a desktop has no exit status.
@@ -302,9 +388,14 @@ func (s *Session) fail(reason string) {
 	_ = s.conn.Close()
 }
 
-// ForRecording keeps of a chunk of output what a recording may hold: the
-// drawing, never clipboard text, files or sound.
-func (s *Session) ForRecording(p []byte) []byte { return s.f.recordable(p) }
+// ForRecording is what a recording may keep of the chunk Read returned
+// last: the drawing, never clipboard text, files or sound. It was decided
+// as the chunk was filtered, so it is never parsed again.
+func (s *Session) ForRecording([]byte) []byte {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	return s.lastRec
+}
 
 // statusText is a fixed text for a Guacamole status code: the gateway's
 // own message is not passed on, as it may name what the browser must not
