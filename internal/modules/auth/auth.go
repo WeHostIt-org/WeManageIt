@@ -419,8 +419,12 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	return token, life, true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
+	// The session is ended by the token it has now or by the one it had
+	// until a moment ago: authSession accepts a replaced token for a minute
+	// after a rotation (an access change or a step-up), so a sign-out sent
+	// with it, or racing the rotation's new cookie, must end the session too.
 	if token := cookieValue(r, platform.SessionCookie); token != "" {
-		_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", digest(token))
+		_, _ = m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash=$1 OR (previous_hash=$1 AND rotated_at>now()-interval '1 minute')`, digest(token))
 	}
 	m.setSession(w, "", -1)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
