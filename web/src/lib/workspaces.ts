@@ -129,6 +129,7 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  "Proxmox Backup Server": "Backup & recovery",
   // Recovery orchestration (docs/RECOVERY.md).
   Recovery: "Backup & recovery",
   "Recovery objectives": "Backup & recovery",
@@ -443,6 +444,12 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  "Proxmox Backup Server": [
+    "pbs",
+    "datastores",
+    "vzdump",
+    "garbage collection",
+  ],
   Recovery: ["disaster recovery", "readiness", "dr"],
   "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
   "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
@@ -850,8 +857,6 @@ function routeFromLocation(): Page | null {
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
-    // Proxmox Backup Server moved to a plugin; Backups says where it went.
-    if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Resources") return "Inventory";
     // Builders were renamed Build runners (Automation v2, open question A2).
     if (value === "Builders") return "Build runners";

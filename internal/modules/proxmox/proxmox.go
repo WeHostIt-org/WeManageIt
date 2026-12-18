@@ -25,6 +25,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/probe"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -55,6 +56,18 @@ type Module struct {
 	PollEvery    time.Duration
 	Tick         time.Duration
 	alerts       alertState
+	// Proxmox Backup Server (pbs*.go). Relay reaches a server through a
+	// Server's agent; Recent asks for a recent sign-in; ChangeGate asks
+	// the Change Calendar; EventAlert raises or resolves an event's alert
+	// and FireEvent starts the triggers and Flows listening for it, both
+	// under the retired plugin's names so they keep working.
+	Relay      func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
+	Recent     func(w http.ResponseWriter, r *http.Request) bool
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string) error
+	EventAlert func(ctx context.Context, key, kind, level, title, message string, raise bool) error
+	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
+	// PBSPollEvery is how often each backup server's health is read.
+	PBSPollEvery time.Duration
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -201,7 +214,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -231,6 +244,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 			m.Jobs.Handle(kind, m.runBackupOp)
 		}
 	}
+}
+
+// RegisterBackups adds the clusters' list and their vzdump backups alone,
+// for an edition with backups but not the Proxmox area (WeRecoverIt).
+func (m *Module) RegisterBackups(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/proxmox", m.list)
+	mux.HandleFunc("GET /api/proxmox/{id}/inventory", m.inventory)
+	mux.HandleFunc("GET /api/proxmox/{id}/backups", m.archives)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups", m.backupGuest)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
 }
 
 // normalizeFingerprint accepts a SHA-256 fingerprint with or without
@@ -371,7 +395,9 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 		}
 	}
 	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
-		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}}}, name, nil
+		// Every connection passes the outbound address guard: the address
+		// an administrator typed may be private, cloud metadata never.
+		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext}}}, name, nil
 }
 
 // Delete removes something through an API path, reading the answer's

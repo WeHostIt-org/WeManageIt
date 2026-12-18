@@ -279,6 +279,7 @@ export function GuestBackups({
           ))}
         </ul>
       )}
+      <Protection cluster={cluster} />
       {job && (
         <JobDialog
           id={job}
@@ -289,5 +290,73 @@ export function GuestBackups({
         />
       )}
     </section>
+  );
+}
+
+type Protected = {
+  vmid: number;
+  server: string;
+  store: string;
+  ns: string;
+  group: string;
+  snapshots: number;
+  last: string | null;
+};
+
+// Protection lists the backup groups the cluster's linked Proxmox Backup
+// Servers hold for its guests.
+function Protection({ cluster }: { cluster: string }) {
+  const [groups, setGroups] = useState<Protected[] | null>(null),
+    [problems, setProblems] = useState<string[]>([]);
+  useEffect(() => {
+    api<{ groups: Protected[]; problems: string[] }>(
+      `/proxmox/${cluster}/pbs-protection`,
+    )
+      .then((r) => {
+        setGroups(r.groups);
+        setProblems(r.problems);
+      })
+      .catch(() => setGroups(null));
+  }, [cluster]);
+  if (!groups) return null;
+  return (
+    <>
+      <h3>Proxmox Backup Server</h3>
+      <ErrorBox error={problems.join("; ")} />
+      {groups.length === 0 ? (
+        <p className="help-text">
+          No backup server linked to this cluster holds its guests. Link one in
+          its settings on Backup &amp; Recovery, Proxmox Backup Server.
+        </p>
+      ) : (
+        <TableWrap>
+          <table aria-label="Guests protected by Proxmox Backup Server">
+            <thead>
+              <tr>
+                <th>Guest</th>
+                <th>Backup Server</th>
+                <th>Datastore</th>
+                <th>Snapshots</th>
+                <th>Latest</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => (
+                <tr key={g.server + g.store + g.ns + g.group}>
+                  <td>{g.vmid}</td>
+                  <td>{g.server}</td>
+                  <td>
+                    {g.store}
+                    {g.ns ? ` / ${g.ns}` : ""}
+                  </td>
+                  <td>{g.snapshots}</td>
+                  <td>{g.last ? formatDateTime(g.last) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+    </>
   );
 }

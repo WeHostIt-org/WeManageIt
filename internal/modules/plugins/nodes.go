@@ -69,6 +69,15 @@ func (m *Module) NodePlugins(ctx context.Context) ([]NodePlugin, error) {
 	}
 	out := []NodePlugin{}
 	types := []connresources.Type{}
+	installed := map[string]bool{}
+	for _, p := range ps {
+		installed[p.ID] = true
+	}
+	for id, b := range m.Builtins {
+		if b != nil && !installed[id] {
+			out = append(out, NodePlugin{ID: id, Name: b.Manifest.Name, Version: "built-in", Tier: TierOfficial, Manifest: b.Manifest})
+		}
+	}
 	for _, p := range ps {
 		mf := p.Manifest
 		steps := mf.Contributes != nil && len(mf.Contributes.FlowSteps) > 0
@@ -518,7 +527,25 @@ func (m *Module) nodeConnections(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _, err := m.Plugin(r.Context(), r.PathValue("id"))
 	if err != nil {
-		platform.Error(w, 404, "Plugin not found")
+		b, ok := m.builtin(r.Context(), r.PathValue("id"))
+		if !ok {
+			platform.Error(w, 404, "Plugin not found")
+			return
+		}
+		// A built-in's connections are shared infrastructure: only
+		// administrators choose them.
+		out := []NodeConnectionChoice{}
+		if platform.CurrentUser(r).Role == "admin" && b.List != nil {
+			list, err := b.List(r.Context())
+			if err != nil {
+				platform.Error(w, 500, "Could not list connections")
+				return
+			}
+			for _, c := range list {
+				out = append(out, NodeConnectionChoice{ID: c[0], Name: c[1]})
+			}
+		}
+		platform.JSON(w, 200, out)
 		return
 	}
 	ws := r.URL.Query().Get("workspaceId")

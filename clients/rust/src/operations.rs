@@ -3841,6 +3841,120 @@ impl Client {
         self.call("PUT", "/api/proxmox-updates/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List Proxmox Backup Servers.
+    ///
+    /// Backup servers read with API tokens; the token's secret and the webhook's secret are never returned. clusterId links one to a Proxmox VE cluster; carriedFrom says whether it came from the retired PBS plugin (plugin) or the earlier built-in page (core).
+    ///
+    /// `GET /api/proxmox-pbs` · requires administrator.
+    pub async fn list_proxmox_backup_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs", query, None).await
+    }
+
+    /// Add a Proxmox Backup Server.
+    ///
+    /// url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent.
+    ///
+    /// `POST /api/proxmox-pbs` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSInput` in the OpenAPI contract.
+    pub async fn add_proxmox_backup_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-pbs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Proxmox Backup Server.
+    ///
+    /// Current version required. An empty tokenSecret keeps the saved one.
+    ///
+    /// `PUT /api/proxmox-pbs/{id}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSInput` in the OpenAPI contract.
+    pub async fn update_proxmox_backup_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-pbs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox Backup Server.
+    ///
+    /// Removes it and its recorded events from WeManageIt; nothing changes on the server.
+    ///
+    /// `DELETE /api/proxmox-pbs/{id}` · requires administrator.
+    pub async fn remove_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-pbs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a Proxmox Backup Server.
+    ///
+    /// Reads the version and the datastores the token may see. 502 with why when it cannot be read.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/test` · requires administrator.
+    pub async fn test_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a Proxmox Backup Server operation.
+    ///
+    /// handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm, the value of the handler's confirm input; access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/call/{handler}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSCall` in the OpenAPI contract.
+    pub async fn run_proxmox_backup_server_operation<B: Serialize + ?Sized>(&self, id: &str, handler: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox Backup Server's events.
+    ///
+    /// The 200 latest events from the health poll (every 5 minutes) and the notifications webhook, newest first, with what each did: alert raised or resolved, triggers started.
+    ///
+    /// `GET /api/proxmox-pbs/{id}/events` · requires administrator.
+    pub async fn list_proxmox_backup_server_s_events(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-pbs/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Make a Proxmox Backup Server webhook secret.
+    ///
+    /// Needs a recent sign-in. Shown once: give it to the server's webhook target as Authorization: Bearer <secret>, with the body template returned. Replaces the earlier secret.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/webhook-secret` · requires administrator.
+    pub async fn make_proxmox_backup_server_webhook_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/webhook-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// List Proxmox Backup Server operations.
+    ///
+    /// Each operation's name and label, whether it changes something, the input its confirmation repeats and whether it needs a recent sign-in.
+    ///
+    /// `GET /api/proxmox-pbs-handlers` · requires administrator.
+    pub async fn list_proxmox_backup_server_operations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs-handlers", query, None).await
+    }
+
+    /// Read the Proxmox Backup Server carry-over.
+    ///
+    /// Whether the retired PBS plugin is still installed, its connections and the earlier built-in servers, and how many wait to be carried over.
+    ///
+    /// `GET /api/proxmox-pbs-migration` · requires administrator.
+    pub async fn read_proxmox_backup_server_carry_over(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs-migration", query, None).await
+    }
+
+    /// Carry Proxmox Backup Servers over.
+    ///
+    /// Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are. Core also does this when it starts.
+    ///
+    /// `POST /api/proxmox-pbs-migration` · requires administrator.
+    pub async fn carry_proxmox_backup_servers_over(&self) -> Result<Value> {
+        self.call("POST", "/api/proxmox-pbs-migration", &[], None).await
+    }
+
+    /// Read which guests a backup server protects.
+    ///
+    /// The vm/<vmid> and ct/<vmid> backup groups on the backup servers linked to the cluster, with their snapshot count and latest backup; problems lists servers that could not be read.
+    ///
+    /// `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
+    pub async fn read_which_guests_backup_server_protects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/pbs-protection", &[("id", id)]), query, None).await
+    }
+
     /// Check pending package updates.
     ///
     /// Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.

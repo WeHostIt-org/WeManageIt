@@ -111,6 +111,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
@@ -379,6 +380,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(route("proxmox", private))
+	// Proxmox Backup Server is part of the Proxmox area and, with the
+	// vzdump backups, of the WeRecoverIt edition.
+	if has("proxmox") || has("recovery") {
+		proxmoxModule.RegisterPBS(private, public)
+		if !has("proxmox") {
+			proxmoxModule.RegisterBackups(private)
+		}
+	}
 	// Plugins add Integrations pages whose handlers run in Deno like Actions,
 	// and API 3 plugins extend Core: alerts, Procedure steps, Resource Sync
 	// tables, vulnerability ingress and containment, identity and hooks.
@@ -388,6 +397,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	proxmoxModule.Recent = a.Recent
+	proxmoxModule.Relay = func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error) {
+		return agentModule.Relay(ctx, environmentID, method, target, header, body)
+	}
 	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
@@ -694,7 +707,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
 	}
 	proxmoxModule.OpenAlerts = alertModule.OpenKeys
-	lead("proxmox", func(ctx context.Context) error { proxmoxModule.Start(ctx); return nil })
+	// Proxmox Backup Server events keep the retired plugin's alert names,
+	// so silences and incident rules made for them still match.
+	proxmoxModule.EventAlert = func(ctx context.Context, key, kind, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message})
+	}
+	// Backup servers poll with the cluster work, or with recovery in an
+	// edition without the Proxmox page.
+	lead("proxmox", func(ctx context.Context) error { proxmoxModule.Start(ctx); proxmoxModule.StartPBS(ctx); return nil })
+	if !has("proxmox") {
+		lead("recovery", func(ctx context.Context) error { proxmoxModule.StartPBS(ctx); return nil })
+	}
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
 	}
@@ -1922,6 +1948,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		n, err := triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
 		return n + flowModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload), err
 	}
+	// The built-in Proxmox Backup Server stands in for its retired plugin:
+	// its events start the plugin's triggers and Flows, and the plugin's
+	// Flow steps and webhook address keep working.
+	proxmoxModule.FireEvent = func(ctx context.Context, e proxmox.PBSFired) (int, error) {
+		return pluginModule.Host.Fire(ctx, plugins.FiredEvent{Plugin: proxmox.PBSPlugin, PluginName: "Proxmox Backup Server", Connection: e.Connection,
+			ConnectionName: e.ConnectionName, Source: e.Source, Event: e.Event, Label: e.Label, ID: e.ID, Key: e.Key, Title: e.Title, Message: e.Message,
+			Resolve: e.Resolve, Data: e.Data, At: e.At})
+	}
+	if has("proxmox") || has("recovery") {
+		var pbsManifest pluginkit.Manifest
+		if err := json.Unmarshal([]byte(proxmox.PBSManifest), &pbsManifest); err != nil {
+			return nil, err
+		}
+		pluginModule.Builtins = map[string]*plugins.Builtin{proxmox.PBSPlugin: {Manifest: pbsManifest, Connection: proxmoxModule.PBSConnection,
+			List: proxmoxModule.PBSConnections, Call: proxmoxModule.CallPBSStep, Webhook: proxmoxModule.PBSWebhook}}
+	}
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule
 	flowModule.UsePlugins(pluginModule)
@@ -2119,6 +2161,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				return errors.New(d.Reason)
 			}
 			return nil
+		}
+		proxmoxModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string) error {
+			return pluginModule.Host.ChangeGate(ctx, u, kind, label, nil)
 		}
 	}
 	a.PluginRights = func(ctx context.Context) []auth.Right {

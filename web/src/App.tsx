@@ -499,6 +499,7 @@ const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
 const Recovery = lazy(() => import("./modules/recovery/Recovery"));
 const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
@@ -2247,6 +2248,7 @@ export default function App() {
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
+          ["Proxmox Backup Server", DatabaseBackup],
           ["Identity & access", UserCog],
           ["Tenants", Building2],
           ["Import", ImportIcon],
@@ -3385,6 +3387,7 @@ export default function App() {
                     tab={backupTab}
                   />
                 )}
+                {page === "Proxmox Backup Server" && admin && <BackupServers />}
                 {page === "Recovery" && (admin || recoveryAccess) && (
                   <Recovery />
                 )}

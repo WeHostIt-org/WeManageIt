@@ -127,6 +127,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Trash: "workspaces",
   "Workspace settings": "workspaces",
   Backups: "backups",
+  "Proxmox Backup Server": "recovery",
   Recovery: "recovery",
   "Recovery objectives": "recovery",
   "Recovery plans": "recovery",

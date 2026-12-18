@@ -1227,6 +1227,16 @@ export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; lo
 export type ProxmoxMigrateInput = { target: string; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOverview = { busy: Record<string, string> | null; error: string; failures: number; polledAt: string | null; servers: Record<string, { id: string; name: string; }> | null; status: { capabilities: Record<string, { allowed: boolean; partial: boolean; privilege: string; }> | null; checkedAt: string; ha: { manager: string; quorum: string; resources: ({ node: string; sid: string; state: string; vmid: number; })[] | null; }; name: string; nodes: ({ cpu: number; ip: string; kernel: string; load: number; maxCpu: number; maxMem: number; mem: number; name: string; online: boolean; rootTotal: number; rootUsed: number; uptime: number; version: string; })[] | null; quorate: boolean; standalone: boolean; version: string; } | null; };
+export type ProxmoxPBSCall = { args?: Record<string, unknown> | null; confirm?: string; };
+export type ProxmoxPBSCallResult = { result: unknown; };
+export type ProxmoxPBSCarried = { carried: number; lines: string[] | null; };
+export type ProxmoxPBSEvent = { at: string; data: unknown; id: string; key: string; label: string; message: string; outcome: string; resolve: boolean; source: string; title: string; type: string; };
+export type ProxmoxPBSHandler = { confirm: string; dryRun: string; label: string; name: string; recent: boolean; write: boolean; };
+export type ProxmoxPBSInput = { allowChanges?: boolean; clusterId?: string; fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; viaServer?: string; };
+export type ProxmoxPBSMigration = { fromCore: number; fromPlugin: number; legacyServers: number; pluginConnections: number; pluginInstalled: boolean; servers: number; waiting: number; };
+export type ProxmoxPBSProtection = { groups: ({ group: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; problems: string[] | null; };
+export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
+export type ProxmoxPBSWebhookSecret = { body: string; path: string; secret: string; };
 export type ProxmoxPowerInput = { action: string; confirm?: string; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
 export type ProxmoxSnapshotChange = { confirm: string; start?: boolean; };
@@ -4084,6 +4094,78 @@ export interface Operations {
    * `PUT /api/proxmox-updates/settings` · requires administrator.
    */
   saveGuestUpdateRules(body: ProxmoxUpdateSettings): Promise<ProxmoxUpdateSettings>;
+  /**
+   * List Proxmox Backup Servers.
+   * Backup servers read with API tokens; the token's secret and the webhook's secret are never returned. clusterId links one to a Proxmox VE cluster; carriedFrom says whether it came from the retired PBS plugin (plugin) or the earlier built-in page (core).
+   * `GET /api/proxmox-pbs` · requires administrator.
+   */
+  listProxmoxBackupServers(query?: Query): Promise<ProxmoxPBSServer[]>;
+  /**
+   * Add a Proxmox Backup Server.
+   * url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent.
+   * `POST /api/proxmox-pbs` · requires administrator.
+   */
+  addProxmoxBackupServer(body: ProxmoxPBSInput): Promise<IDVersion>;
+  /**
+   * Update a Proxmox Backup Server.
+   * Current version required. An empty tokenSecret keeps the saved one.
+   * `PUT /api/proxmox-pbs/{id}` · requires administrator.
+   */
+  updateProxmoxBackupServer(id: string, body: ProxmoxPBSInput): Promise<IDVersion>;
+  /**
+   * Remove a Proxmox Backup Server.
+   * Removes it and its recorded events from WeManageIt; nothing changes on the server.
+   * `DELETE /api/proxmox-pbs/{id}` · requires administrator.
+   */
+  removeProxmoxBackupServer(id: string): Promise<OK>;
+  /**
+   * Test a Proxmox Backup Server.
+   * Reads the version and the datastores the token may see. 502 with why when it cannot be read.
+   * `POST /api/proxmox-pbs/{id}/test` · requires administrator.
+   */
+  testProxmoxBackupServer(id: string): Promise<Message>;
+  /**
+   * Run a Proxmox Backup Server operation.
+   * handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm, the value of the handler's confirm input; access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
+   * `POST /api/proxmox-pbs/{id}/call/{handler}` · requires administrator.
+   */
+  runProxmoxBackupServerOperation(id: string, handler: string, body: ProxmoxPBSCall): Promise<ProxmoxPBSCallResult>;
+  /**
+   * List a Proxmox Backup Server's events.
+   * The 200 latest events from the health poll (every 5 minutes) and the notifications webhook, newest first, with what each did: alert raised or resolved, triggers started.
+   * `GET /api/proxmox-pbs/{id}/events` · requires administrator.
+   */
+  listProxmoxBackupServerSEvents(id: string, query?: Query): Promise<ProxmoxPBSEvent[]>;
+  /**
+   * Make a Proxmox Backup Server webhook secret.
+   * Needs a recent sign-in. Shown once: give it to the server's webhook target as Authorization: Bearer <secret>, with the body template returned. Replaces the earlier secret.
+   * `POST /api/proxmox-pbs/{id}/webhook-secret` · requires administrator.
+   */
+  makeProxmoxBackupServerWebhookSecret(id: string): Promise<ProxmoxPBSWebhookSecret>;
+  /**
+   * List Proxmox Backup Server operations.
+   * Each operation's name and label, whether it changes something, the input its confirmation repeats and whether it needs a recent sign-in.
+   * `GET /api/proxmox-pbs-handlers` · requires administrator.
+   */
+  listProxmoxBackupServerOperations(query?: Query): Promise<ProxmoxPBSHandler[]>;
+  /**
+   * Read the Proxmox Backup Server carry-over.
+   * Whether the retired PBS plugin is still installed, its connections and the earlier built-in servers, and how many wait to be carried over.
+   * `GET /api/proxmox-pbs-migration` · requires administrator.
+   */
+  readProxmoxBackupServerCarryOver(query?: Query): Promise<ProxmoxPBSMigration>;
+  /**
+   * Carry Proxmox Backup Servers over.
+   * Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are. Core also does this when it starts.
+   * `POST /api/proxmox-pbs-migration` · requires administrator.
+   */
+  carryProxmoxBackupServersOver(): Promise<ProxmoxPBSCarried>;
+  /**
+   * Read which guests a backup server protects.
+   * The vm/<vmid> and ct/<vmid> backup groups on the backup servers linked to the cluster, with their snapshot count and latest backup; problems lists servers that could not be read.
+   * `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
+   */
+  readWhichGuestsBackupServerProtects(id: string, query?: Query): Promise<ProxmoxPBSProtection>;
   /**
    * Check pending package updates.
    * Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
@@ -14463,6 +14545,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProfileTarget: ["POST","/api/observe/profiles/targets",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProviderConnection: ["POST","/api/cloud/providers",[],true],
+  addProxmoxBackupServer: ["POST","/api/proxmox-pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteConnectionToYourFavourites: ["PUT","/api/remote/connections/{id}/favourite",["id"],false],
@@ -14568,6 +14651,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  carryProxmoxBackupServersOver: ["POST","/api/proxmox-pbs-migration",[],false],
   changeAIPermissionRules: ["PUT","/api/ai/permissions/rules",[],true],
   changeAIPolicy: ["PUT","/api/ai/policy",[],true],
   changeActionItem: ["PATCH","/api/incidents/{id}/action-items/{item}",["id","item"],true],
@@ -15324,6 +15408,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProtectedContainersAndMachines: ["GET","/api/backup-recovery/items",[],false],
   listProviderConnections: ["GET","/api/cloud/providers",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
+  listProxmoxBackupServerOperations: ["GET","/api/proxmox-pbs-handlers",[],false],
+  listProxmoxBackupServerSEvents: ["GET","/api/proxmox-pbs/{id}/events",["id"],false],
+  listProxmoxBackupServers: ["GET","/api/proxmox-pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
@@ -15472,6 +15559,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
+  makeProxmoxBackupServerWebhookSecret: ["POST","/api/proxmox-pbs/{id}/webhook-secret",["id"],false],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
@@ -15838,6 +15926,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProviderAccountNow: ["POST","/api/cloud/providers/{id}/refresh",["id"],false],
   readProviderSCatalog: ["GET","/api/cloud/providers/{id}/catalog",["id"],false],
+  readProxmoxBackupServerCarryOver: ["GET","/api/proxmox-pbs-migration",[],false],
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],
@@ -15979,6 +16068,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
   readWhetherPersonCanBePaged: ["GET","/api/users/{id}/contact-summary",["id"],false],
   readWhetherUpdatesFixFinding: ["GET","/api/vulnerabilities/findings/{id}/fixes",["id"],false],
+  readWhichGuestsBackupServerProtects: ["GET","/api/proxmox/{id}/pbs-protection",["id"],false],
   readWindmillScriptsForImporting: ["POST","/api/actions/import/windmill",[],true],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
@@ -16048,6 +16138,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
   removeProfileTarget: ["DELETE","/api/observe/profiles/targets/{id}",["id"],false],
+  removeProxmoxBackupServer: ["DELETE","/api/proxmox-pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeQuickAccessEntry: ["DELETE","/api/me/quick-access/items/{id}",["id"],false],
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
@@ -16196,6 +16287,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runObservabilityQueries: ["POST","/api/observe/query",[],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
+  runProxmoxBackupServerOperation: ["POST","/api/proxmox-pbs/{id}/call/{handler}",["id","handler"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runReportNow: ["POST","/api/observe/reports/{id}/run",["id"],false],
   runReportScheduleNow: ["POST","/api/firewall/reports/schedules/{id}/run",["id"],false],
@@ -16393,6 +16485,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
   testPolicy: ["POST","/api/compliance/policies/test",[],true],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
+  testProxmoxBackupServer: ["POST","/api/proxmox-pbs/{id}/test",["id"],false],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],
@@ -16477,6 +16570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProfileTarget: ["PUT","/api/observe/profiles/targets/{id}",["id"],true],
   updateProject: ["PUT","/api/inventory/projects/{id}",["id"],true],
+  updateProxmoxBackupServer: ["PUT","/api/proxmox-pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateRemoteConnection: ["PUT","/api/remote/connections/{id}",["id"],true],
   updateRemoteConnectionFolder: ["PUT","/api/remote/folders/{id}",["id"],true],
