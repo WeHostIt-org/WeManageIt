@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
@@ -54,10 +56,16 @@ func (m *Module) mayApply(ctx context.Context, userID string, p Project, e Envir
 
 // checkApplyPolicy lets only administrators weaken who approves applies:
 // fewer approvals, other approver groups, or marking an environment safe.
-func (m *Module) checkApplyPolicy(ctx context.Context, p Project, before Environment, in EnvironmentInput) error {
+// A Safe environment stays safe only as an administrator left it: when
+// someone else changes where or how it applies (its name, Credential,
+// runner, network, proxy, backend or workspace), it is no longer Safe.
+func (m *Module) checkApplyPolicy(ctx context.Context, p Project, before Environment, in *EnvironmentInput) error {
 	weaker := in.Approvals < before.Approvals || (in.Safe && !before.Safe) || !slices.Equal(before.ApproverGroups, in.ApproverGroups) && len(before.ApproverGroups) > 0
 	if weaker && !jobs.InstanceAdmin(ctx) {
 		return errors.New("Only an administrator lowers an environment's approvals, changes its approver groups or marks it safe")
+	}
+	if in.Safe && before.Safe && !jobs.InstanceAdmin(ctx) && safeTargetChanged(before, *in) {
+		in.Safe = false
 	}
 	if len(in.ApproverGroups) > 0 {
 		ws := p.WorkspaceID
@@ -71,8 +79,26 @@ func (m *Module) checkApplyPolicy(ctx context.Context, p Project, before Environ
 	return nil
 }
 
+// safeTargetChanged reports a change to where or how an environment
+// applies, which a Safe environment's administrator did not see.
+func safeTargetChanged(before Environment, in EnvironmentInput) bool {
+	return before.Name != in.Name || before.CredentialID != in.CredentialID || before.RunnerKind != in.RunnerKind || before.RunnerID != in.RunnerID ||
+		before.Network != in.Network || before.ProxyURL != in.ProxyURL || before.Backend != in.Backend || before.WorkspaceName != in.WorkspaceName
+}
+
+// clearSafe ends Safe on the environments a variable reaches (one, or the
+// whole project's), when someone other than an administrator changes a
+// variable that holds a secret.
+func (m *Module) clearSafe(ctx context.Context, project, environment string) {
+	if jobs.InstanceAdmin(ctx) {
+		return
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_environments SET safe=false,version=version+1,updated_at=now() WHERE project_id=$1 AND safe AND ($2='' OR id::text=$2)`, project, environment)
+}
+
 // fingerprint seals what a run got: every variable and Credential value,
-// the image, the backend and the folder. Keyed, so it says nothing about
+// the image, the backend and workspace, the repository, branch and folder,
+// the runner, network, proxy and limits. Keyed, so it says nothing about
 // the values.
 func (m *Module) fingerprint(env map[string]string, l loaded) string {
 	keys := make([]string, 0, len(env))
@@ -84,7 +110,11 @@ func (m *Module) fingerprint(env map[string]string, l loaded) string {
 	for _, k := range keys {
 		fmt.Fprintf(mac, "%d:%s=%d:%s\n", len(k), k, len(env[k]), env[k])
 	}
-	fmt.Fprintf(mac, "image=%s\nbackend=%s\nworkspace=%s\npath=%s\n", l.Image, l.Environment.Backend, l.Environment.WorkspaceName, l.Project.Path)
+	e, p := l.Environment, l.Project
+	fmt.Fprintf(mac, "image=%s\nbackend=%s\nworkspace=%s\npath=%s\n", l.Image, e.Backend, e.WorkspaceName, p.Path)
+	// Where and how it runs, and what it is run from.
+	fmt.Fprintf(mac, "repository=%s\nbranch=%s\nrunner=%s:%s\nnetwork=%s\nproxy=%d:%s\n", p.RepositoryID, p.Branch, e.RunnerKind, e.RunnerID, e.Network, len(e.ProxyURL), e.ProxyURL)
+	fmt.Fprintf(mac, "limits=%g/%d/%d/%d/%d/%t\ncredential=%s\n", e.CPUs, e.MemoryMB, e.DiskMB, e.Pids, e.TimeoutMinutes, e.DiskQuota, e.CredentialID)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -182,9 +212,9 @@ func (m *Module) openApply(ctx context.Context, u platform.User, plan Run, p Pro
 	}
 	id := platform.ID()
 	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,tenant_id,
- kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports)
- SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports
- FROM iac_runs WHERE id=$6`, id, kind, u.Username, u.ID, e.Approvals, plan.ID); err != nil {
+ kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports,approval_groups,approval_safe)
+ SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports,$7,$8
+ FROM iac_runs WHERE id=$6`, id, kind, u.Username, u.ID, e.Approvals, plan.ID, e.ApproverGroups, e.Safe); err != nil {
 		return Run{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -201,10 +231,58 @@ func (m *Module) openApply(ctx context.Context, u platform.User, plan Run, p Pro
 	return m.run(ctx, id)
 }
 
+// approvalPolicy is the approval rule an apply follows at each step: the
+// rule in force when it was asked for, unless the environment's became
+// stricter since, when the stricter wins. More approvals win; Safe holds
+// only while it still holds; approver groups narrow to those in both.
+type approvalPolicy struct {
+	needed int
+	safe   bool
+	groups []string
+}
+
+func (m *Module) policyOf(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, runID string, e Environment) (approvalPolicy, error) {
+	var asked approvalPolicy
+	if err := q.QueryRow(ctx, `SELECT approvals_needed,approval_groups,approval_safe FROM iac_runs WHERE id::text=$1`, runID).Scan(&asked.needed, &asked.groups, &asked.safe); err != nil {
+		return asked, err
+	}
+	return stricter(asked, approvalPolicy{needed: e.Approvals, safe: e.Safe, groups: e.ApproverGroups})
+}
+
+// stricter combines the rule an apply was asked under with today's.
+func stricter(asked, now approvalPolicy) (approvalPolicy, error) {
+	out := approvalPolicy{needed: max(asked.needed, now.needed), safe: asked.safe && now.safe}
+	switch {
+	case len(asked.groups) == 0:
+		out.groups = now.groups
+	case len(now.groups) == 0:
+		out.groups = asked.groups
+	default:
+		for _, g := range asked.groups {
+			if slices.Contains(now.groups, g) {
+				out.groups = append(out.groups, g)
+			}
+		}
+		if len(out.groups) == 0 {
+			return out, errors.New("the environment's approver groups changed since the apply was asked for, and no group is in both: ask for the apply again")
+		}
+	}
+	if out.groups == nil {
+		out.groups = []string{}
+	}
+	return out, nil
+}
+
 // openApplyApproval opens the step-th Approval of an apply. The person who
 // asked never approves it alone: only one approval on an environment an
 // administrator marked safe lets them.
 func (m *Module) openApplyApproval(ctx context.Context, run, plan Run, p Project, e Environment, starter platform.User, step int) error {
+	policy, err := m.policyOf(ctx, m.DB, run.ID, e)
+	if err != nil {
+		return err
+	}
 	ws := p.WorkspaceID
 	if ws == "" {
 		ws = workspaces.DefaultID
@@ -227,12 +305,12 @@ func (m *Module) openApplyApproval(ctx context.Context, run, plan Run, p Project
 		b.WriteString("**This plan destroys resources.** ")
 	}
 	b.WriteString("Approving runs exactly this plan file. If the commit, a variable, the Credential, the runner image or the state changes first, nothing is applied and a new plan is needed.")
-	if e.Approvals > 1 {
-		fmt.Fprintf(&b, "\n\nApproval %d of %d: each comes from a different person.", step, e.Approvals)
+	if policy.needed > 1 {
+		fmt.Fprintf(&b, "\n\nApproval %d of %d: each comes from a different person.", step, policy.needed)
 	}
 	return m.openApprovalRequest(ctx, approvals.Request{WorkspaceID: ws, Kind: ApprovalKind, RunID: run.ID, Key: fmt.Sprintf("apply-%d", step), SourceID: p.ID, SourceName: p.Name,
-		Title: clip("Apply "+p.Name+" in "+e.Name, 200), Description: b.String(), RequireAuth: true, DisallowSelf: !(e.Safe && e.Approvals == 1),
-		Groups: e.ApproverGroups, Timeout: timeout, StartedBy: starter})
+		Title: clip("Apply "+p.Name+" in "+e.Name, 200), Description: b.String(), RequireAuth: true, DisallowSelf: !(policy.safe && policy.needed == 1),
+		Groups: policy.groups, Timeout: timeout, StartedBy: starter})
 }
 
 func (m *Module) openApprovalRequest(ctx context.Context, q approvals.Request) error {
@@ -242,6 +320,20 @@ func (m *Module) openApprovalRequest(ctx context.Context, q approvals.Request) e
 	}
 	_, err = m.DB.Exec(ctx, `UPDATE iac_runs SET approval_id=$2 WHERE id=$1`, q.RunID, a.ID)
 	return err
+}
+
+// applyCancellable lets an apply's execution be cancelled only while its
+// run was cancelled before it started.
+func (m *Module) applyCancellable(ctx context.Context, j jobs.Job) error {
+	var state string
+	var applying bool
+	if err := m.DB.QueryRow(ctx, `SELECT state,applying FROM iac_runs WHERE job_id=$1 AND kind='apply'`, j.ID).Scan(&state, &applying); err != nil {
+		return errors.New("an apply's execution is stopped only by cancelling the apply before it starts")
+	}
+	if applying || state != "cancelled" {
+		return errors.New("an apply is cancelled on its run before it starts, never stopped once it may have changed anything")
+	}
+	return nil
 }
 
 // endApply ends an apply that never ran.
@@ -259,8 +351,8 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 		return false, errAIApply.Error()
 	}
 	var project string
-	var approvers []string
-	if m.DB.QueryRow(ctx, `SELECT project_id::text,approvers FROM iac_runs WHERE id::text=$1 AND kind='apply'`, a.RunID).Scan(&project, &approvers) != nil {
+	var approverIDs []string
+	if m.DB.QueryRow(ctx, `SELECT project_id::text,approver_ids FROM iac_runs WHERE id::text=$1 AND kind='apply'`, a.RunID).Scan(&project, &approverIDs) != nil {
 		return false, "The apply was removed"
 	}
 	p, err := scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+m.projectFrom(ctx)+` WHERE p.id=$1`, project))
@@ -274,7 +366,8 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 	if !m.holds(ctx, person, "iac.apply") || !m.visibleTo(ctx, person, p.Access) {
 		return false, "Approving an apply needs the Apply Infrastructure Changes right on this project"
 	}
-	if slices.Contains(approvers, person.Username) {
+	// People are told apart by account, never by name.
+	if slices.Contains(approverIDs, person.ID) {
 		return false, "You approved this apply already: another person gives the next approval"
 	}
 	return true, ""
@@ -304,17 +397,18 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	}
 	defer tx.Rollback(ctx)
 	var state, starterID, planID string
-	var needed int
-	var approvers []string
-	if tx.QueryRow(ctx, `SELECT state,started_by_id,approvals_needed,approvers,COALESCE(plan_run_id::text,'') FROM iac_runs WHERE id::text=$1 AND kind='apply' FOR UPDATE`, a.RunID).
-		Scan(&state, &starterID, &needed, &approvers, &planID) != nil || state != "waiting" {
+	var approvers, approverIDs []string
+	if tx.QueryRow(ctx, `SELECT state,started_by_id,approvers,approver_ids,COALESCE(plan_run_id::text,'') FROM iac_runs WHERE id::text=$1 AND kind='apply' FOR UPDATE`, a.RunID).
+		Scan(&state, &starterID, &approvers, &approverIDs, &planID) != nil || state != "waiting" {
 		return
 	}
-	if slices.Contains(approvers, a.Responder) {
+	// An approval counts once per account; one without an account (a
+	// resume link) never counts.
+	if a.ResponderID == "" || slices.Contains(approverIDs, a.ResponderID) {
 		return
 	}
-	approvers = append(approvers, a.Responder)
-	if _, err = tx.Exec(ctx, `UPDATE iac_runs SET approvers=$2,approved_by=$3 WHERE id::text=$1`, a.RunID, approvers, strings.Join(approvers, ", ")); err != nil {
+	approvers, approverIDs = append(approvers, a.Responder), append(approverIDs, a.ResponderID)
+	if _, err = tx.Exec(ctx, `UPDATE iac_runs SET approvers=$2,approved_by=$3,approver_ids=$4 WHERE id::text=$1`, a.RunID, approvers, strings.Join(approvers, ", "), approverIDs); err != nil {
 		return
 	}
 	run, err := m.run(ctx, a.RunID)
@@ -339,7 +433,18 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		m.endApply(ctx, a.RunID, "failed", err.Error())
 		return
 	}
-	if len(approvers) < needed {
+	// The rule in force when it was asked for, or a stricter one since.
+	policy, err := m.policyOf(ctx, tx, a.RunID, e)
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		m.endApply(ctx, a.RunID, "failed", "The approval rule: "+err.Error())
+		return
+	}
+	needed := policy.needed
+	if _, err = tx.Exec(ctx, `UPDATE iac_runs SET approvals_needed=$2 WHERE id::text=$1`, a.RunID, needed); err != nil {
+		return
+	}
+	if len(approverIDs) < needed {
 		if err = tx.Commit(ctx); err != nil {
 			return
 		}
@@ -452,7 +557,7 @@ func (m *Module) releaseRunLock(ctx context.Context, l loaded, runErr error) {
 	if state == "outcome_unknown" {
 		return
 	}
-	_, _ = m.DB.Exec(c, `DELETE FROM iac_state_locks WHERE environment_id=$1 AND lock_id=$2`, l.Environment.ID, "run:"+l.Run.ID)
+	_, _ = m.DB.Exec(c, `DELETE FROM iac_state_locks WHERE environment_id=$1 AND holder=$2`, l.Environment.ID, runHolder+l.Run.ID)
 }
 
 // finishApply records how an apply ended: applied with its outputs and new
@@ -463,21 +568,47 @@ func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult,
 		// A plan file applies once, whatever happened.
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM iac_plan_files WHERE run_id=$1`, l.Run.PlanRunID)
 	}
-	if runErr != nil && res.Started && (!res.Exited || (res.ExitCode != 3 && res.ExitCode != 10 && res.ExitCode != 11 && res.ExitCode != 14)) {
+	// Exit codes 3, 10 and 11 end the script before the apply starts.
+	before := res.Exited && (res.ExitCode == 3 || res.ExitCode == 10 || res.ExitCode == 11)
+	interrupted := runErr != nil && res.Started && !before && !(res.Exited && res.ExitCode == 14)
+	if l.Environment.Backend == "builtin" && res.Started && !before {
+		// Whatever happened, the state the apply left is kept: read back
+		// from the stopped container, marked when the apply was interrupted.
+		// Without it, what the apply did is unknown and the lock stays.
+		const stateFile = "/work/.wmi-state/terraform.tfstate"
+		source := "apply"
+		if interrupted {
+			source = "interrupted"
+		}
+		body, ok := res.Files[stateFile]
+		if !ok {
+			why := "The apply's state could not be read back"
+			if err := res.ReadErrors[stateFile]; err != nil {
+				why += ": " + maskText(err.Error(), secrets)
+			}
+			if runErr != nil {
+				why += " (the apply: " + maskText(runErr.Error(), secrets) + ")"
+			}
+			m.markUnknown(ctx, l.Run.ID, why+"."+unknownHelp)
+			fmt.Fprintln(out, why+"."+unknownHelp)
+			return errors.New(why)
+		}
+		if err := m.storeRunState(context.WithoutCancel(ctx), l.Environment.ID, l.Run.ID, l.Run.StartedBy, body, source); err != nil {
+			why := "The apply ended but its state could not be stored: " + err.Error() + "."
+			m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
+			return errors.New(why)
+		}
+		if interrupted {
+			fmt.Fprintln(out, "The state read back from the interrupted apply is kept as the newest version, marked as from an interrupted apply.")
+		} else {
+			fmt.Fprintln(out, "The new state is kept as the environment's newest version.")
+		}
+	}
+	if interrupted {
 		why := "The apply was interrupted: " + maskText(runErr.Error(), secrets) + "."
 		m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
 		fmt.Fprintln(out, why+unknownHelp)
 		return runErr
-	}
-	if res.Files != nil {
-		if state, ok := res.Files["/work/.wmi-state/terraform.tfstate"]; ok && l.Environment.Backend == "builtin" {
-			if _, err := m.putState(context.WithoutCancel(ctx), m.DB, l.Environment.ID, state, "apply", l.Run.ID, l.Run.StartedBy); err != nil {
-				why := "The apply ended but its state could not be stored: " + err.Error() + "."
-				m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
-				return errors.New(why)
-			}
-			fmt.Fprintln(out, "The new state is kept as the environment's newest version.")
-		}
 	}
 	if runErr != nil {
 		return runErr
@@ -516,7 +647,14 @@ func (m *Module) afterPlan(ctx context.Context, l loaded, actor platform.User, d
 			fmt.Fprintln(out, "This plan destroys resources, so no apply is asked for on merge: ask for it by hand and confirm the environment's name.")
 			return
 		}
-		if _, err := m.openApply(ctx, actor, run, l.Project, l.Environment, "merge"); err != nil {
+		// The person the plan ran as must hold the apply right before any
+		// approval is asked for.
+		applier, err := m.mayApply(ctx, actor.ID, l.Project, l.Environment)
+		if err != nil {
+			fmt.Fprintf(out, "No apply was asked for on merge: %s\n", err)
+			return
+		}
+		if _, err := m.openApply(ctx, applier, run, l.Project, l.Environment, "merge"); err != nil {
 			fmt.Fprintf(out, "Could not ask for an apply: %s\n", err)
 			return
 		}

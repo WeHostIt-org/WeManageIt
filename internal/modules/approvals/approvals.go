@@ -57,15 +57,17 @@ type Approval struct {
 	DisallowSelf bool     `json:"disallowSelf"`
 	Groups       []string `json:"groups"`
 	// Roles are the Core roles that may answer it (any when empty).
-	Roles      []string       `json:"roles"`
-	StartedBy  string         `json:"startedBy"`
-	State      string         `json:"state"`
-	Response   map[string]any `json:"response,omitempty"`
-	Message    string         `json:"message,omitempty"`
-	Responder  string         `json:"responder,omitempty"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	ExpiresAt  time.Time      `json:"expiresAt"`
-	ResolvedAt *time.Time     `json:"resolvedAt,omitempty"`
+	Roles     []string       `json:"roles"`
+	StartedBy string         `json:"startedBy"`
+	State     string         `json:"state"`
+	Response  map[string]any `json:"response,omitempty"`
+	Message   string         `json:"message,omitempty"`
+	Responder string         `json:"responder,omitempty"`
+	// ResponderID is the account that answered ("" for a resume link).
+	ResponderID string     `json:"-"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	ResolvedAt  *time.Time `json:"resolvedAt,omitempty"`
 	// CanRespond reports whether the caller may approve or reject it.
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
@@ -219,6 +221,10 @@ INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 			return nil, err
 		}
 	}
+	// Who answered is kept by account too, so kinds compare people by ID.
+	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS responder_id text NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -246,14 +252,14 @@ func separatedRight(a Approval) (string, string) {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}')`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
 		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
-		&a.snapshot, &a.approvers)
+		&a.snapshot, &a.approvers, &a.ResponderID)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -534,11 +540,15 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	if len(message) > 2000 {
 		return a, errors.New("Use a message of up to 2000 characters")
 	}
+	responderID := ""
+	if u := platform.ContextUser(ctx); responder != "" && u.Username == responder {
+		responderID = u.ID
+	}
 	if responder == "" {
 		responder = "resume link"
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
-		a.ID, state, resp, message, responder)
+	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
+		a.ID, state, resp, message, responder, responderID)
 	if err != nil {
 		return a, err
 	}

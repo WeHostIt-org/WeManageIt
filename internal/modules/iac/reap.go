@@ -3,10 +3,13 @@ package iac
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy/workload"
 )
 
@@ -42,16 +45,22 @@ func (m *Module) Reap(ctx context.Context) {
  WHERE a.kind='apply' AND a.state='waiting' AND NOT EXISTS(SELECT 1 FROM iac_plan_files f WHERE f.run_id=a.plan_run_id)`)
 	m.syncApprovals(ctx)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_deliveries WHERE received_at<now()-interval '7 days'`)
-	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container FROM iac_runs r
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container,r.environment_id::text,r.started_by,r.tenant_id,
+ r.kind='apply' AND r.applying AND NOT r.state_rescued AND e.backend='builtin'
+ FROM iac_runs r JOIN iac_environments e ON e.id=r.environment_id
  WHERE NOT r.cleaned AND r.container<>'' AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running')) LIMIT 50`)
 	if err != nil {
 		return
 	}
-	type left struct{ run, env, container string }
+	type left struct {
+		run, env, container, environment, by string
+		tenant                               int64
+		rescue                               bool
+	}
 	var list []left
 	for rows.Next() {
 		var l left
-		if rows.Scan(&l.run, &l.env, &l.container) == nil {
+		if rows.Scan(&l.run, &l.env, &l.container, &l.environment, &l.by, &l.tenant, &l.rescue) == nil {
 			list = append(list, l)
 		}
 	}
@@ -65,6 +74,14 @@ func (m *Module) Reap(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		// An apply that ended without Core reading its state (Core
+		// restarted while it ran): the state is read from its stopped
+		// container before the container goes. While it cannot be read,
+		// the container stays.
+		if l.rescue && !m.rescueState(tenant.With(ctx, tenant.ID(l.tenant)), e, l.run, l.environment, l.by, l.container) {
+			e.Close()
+			continue
+		}
 		_, err = e.Call(ctx, "DELETE", "/containers/"+l.container+"?force=true&v=true", nil)
 		e.Close()
 		if err == nil || isMissing(err) {
@@ -72,6 +89,36 @@ func (m *Module) Reap(ctx context.Context) {
 		}
 	}
 	m.reapByLabel(ctx)
+}
+
+// rescueState reads the state an interrupted apply left in its stopped
+// container and keeps it as a version marked as from an interrupted apply.
+// It reports whether the container may go: the state was kept, or the
+// container or the file is not there.
+func (m *Module) rescueState(ctx context.Context, e *containers.Engine, run, env, by, container string) bool {
+	stream := *e.HTTP
+	stream.Timeout = 0
+	const stateFile = "/work/.wmi-state/terraform.tfstate"
+	files, errs := readBack(e, &stream, container, []string{stateFile}, true)
+	body, ok := files[stateFile]
+	note := ""
+	switch {
+	case ok:
+		if err := m.storeRunState(ctx, env, run, by, body, "interrupted"); err != nil {
+			note = " Its state was read back but not stored: " + err.Error() + "."
+		} else {
+			note = " The state it left is kept as a version marked as from an interrupted apply."
+		}
+	case errors.Is(errs[stateFile], errNoFile):
+		if _, err := e.Call(ctx, "GET", "/containers/"+container+"/json", nil); err != nil && !isMissing(err) {
+			return false
+		}
+		note = " It left no state file, or its container was gone."
+	default:
+		return false
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state_rescued=true,error=left(error||$2,2000) WHERE id=$1`, run, note)
+	return true
 }
 
 // reapByLabel removes containers that carry a run's label on the runners
@@ -122,7 +169,7 @@ func (m *Module) reapByLabel(ctx context.Context) {
 				run := c.Labels[runLabel]
 				var going bool
 				if uuidPattern.MatchString(run) {
-					_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runs r WHERE r.id=$1 AND (r.state IN ('queued','running')
+					_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runs r WHERE r.id=$1 AND (r.state IN ('queued','running') OR (r.kind='apply' AND r.applying AND NOT r.state_rescued AND NOT r.cleaned)
  OR EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running'))))`, run).Scan(&going)
 				}
 				if going {

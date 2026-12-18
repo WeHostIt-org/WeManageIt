@@ -2659,8 +2659,9 @@ var catalog = []route{
 	{"POST", "/api/iac/environments/{id}/state", "Import a state", "IacStateUpload", "IacStateSerial", "admin", 201, "Stores a version 4 state file (at most 32 MB) as the newest version: a migration from another backend or a correction. Needs iac.state and a recent sign-in; 409 while the state is locked, or for another lineage or an older serial unless replace is set."},
 	{"POST", "/api/iac/environments/{id}/state/versions/{version}/rollback", "Roll back the state", "", "IacStateSerial", "admin", 201, "Stores an earlier version again as the newest, with the next serial. Needs iac.state and a recent sign-in; 409 while the state is locked."},
 	{"POST", "/api/iac/environments/{id}/state/unlock", "Unlock the state", "", "OK", "admin", 200, "Removes the lock a client or an apply holds. Needs iac.state and a recent sign-in; 409 while the apply holding it still runs. Unlock after an outcome_unknown apply once the provider's resources are checked."},
-	{"POST", "/api/iac/environments/{id}/state-tokens", "Make a state token", "IacStateTokenInput", "IacStateToken", "admin", 201, "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment."},
+	{"POST", "/api/iac/environments/{id}/state-tokens", "Make a state token", "IacStateTokenInput", "IacStateToken", "admin", 201, "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment."},
 	{"DELETE", "/api/iac/state-tokens/{id}", "Remove a state token", "", "OK", "admin", 200, "Needs iac.state."},
+	{"POST", "/api/iac/state-tokens/{id}/renew", "Renew a state token", "IacStateTokenRenew", "IacStateTokenRenewed", "admin", 200, "Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in."},
 	{"GET", "/api/iac/environments/{id}/outputs", "Read an environment's outputs", "", "IacOutputs", "admin", 200, "The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited."},
 	{"GET", "/api/iac/runner-images", "List runner images", "", "IacRunnerImage[]", "admin", 200, "Tool images pinned by digest, with their licence (OpenTofu MPL-2.0; Terraform BUSL-1.1, an image you supply)."},
 	{"POST", "/api/iac/runner-images", "Add a runner image", "IacRunnerImageInput", "ID", "admin", 201, "image must name its digest (…@sha256:<64 hex>). tool tofu or terraform."},
@@ -3413,8 +3414,10 @@ func schemas() schema {
 	s["IacStateOverview"] = typed(iac.StateOverview{})
 	s["IacStateUpload"] = required(fields("state:object replace:bool"), "state")
 	s["IacStateSerial"] = fields("ok:bool serial:int")
-	s["IacStateTokenInput"] = required(fields("name"), "name")
-	s["IacStateToken"] = fields("id token path")
+	s["IacStateTokenInput"] = required(fields("name days"), "name")
+	s["IacStateToken"] = fields("id token path expiresAt")
+	s["IacStateTokenRenew"] = fields("days")
+	s["IacStateTokenRenewed"] = fields("ok expiresAt")
 	s["IacOutputs"] = typed(iac.Outputs{})
 	s["IacVariableInput"] = required(typed(iac.VariableInput{}), "name", "kind", "source")
 	set("IacVariableInput", "kind", schema{"type": "string", "enum": []string{"terraform", "env"}})

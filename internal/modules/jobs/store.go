@@ -360,6 +360,9 @@ func (m *Module) Cancel(ctx context.Context, u platform.User, id string) (Job, e
 	if j.State != "pending" && j.State != "running" {
 		return j, ErrFinished
 	}
+	if err = cancelGuard(ctx, j); err != nil {
+		return j, err
+	}
 	if j.CancelRequested {
 		return j, tx.Commit(ctx)
 	}

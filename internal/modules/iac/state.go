@@ -53,7 +53,15 @@ type StateToken struct {
 	CreatedBy string     `json:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt"`
 	LastUsed  *time.Time `json:"lastUsed,omitempty"`
+	// ExpiresAt is when the token stops working unless it is renewed.
+	ExpiresAt time.Time `json:"expiresAt"`
 }
+
+// Lifetimes of state tokens, in days.
+const (
+	stateTokenDays    = 90
+	maxStateTokenDays = 365
+)
 
 // StateOverview is an environment's state: its versions (newest first, at
 // most 50), lock and tokens.
@@ -141,22 +149,75 @@ func (m *Module) putState(ctx context.Context, q execer, env string, body []byte
 	return id, err
 }
 
+// runHolder is the holder of the lock an apply takes; lock IDs and holders
+// starting with run: are Core's own, never a client's.
+const runHolder = "run:"
+
+// stateAdvisory takes an environment's state advisory lock for the rest of
+// tx: every write of its state and lock (uploads, rollbacks, applies,
+// clients) takes it, so a check and the write it guards are one step.
+func stateAdvisory(ctx context.Context, tx execer, env string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.iac.state:' || $1))`, env)
+	return err
+}
+
 // lockState takes an environment's state lock for holder; it reports who
-// holds it when someone else does.
+// holds it when someone else does. A client that already holds the lock
+// (the same ID and holder) holds it again; an apply's lock is never
+// taken twice, not even by the same run.
 func (m *Module) lockState(ctx context.Context, env, lockID, holder, info string) (StateLock, bool, error) {
-	tag, err := m.DB.Exec(ctx, `INSERT INTO iac_state_locks(environment_id,lock_id,holder,info,tenant_id) SELECT $1,$2,$3,$4,tenant_id FROM iac_environments WHERE id=$1
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return StateLock{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	if err = stateAdvisory(ctx, tx, env); err != nil {
+		return StateLock{}, false, err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO iac_state_locks(environment_id,lock_id,holder,info,tenant_id) SELECT $1,$2,$3,$4,tenant_id FROM iac_environments WHERE id=$1
  ON CONFLICT (environment_id) DO NOTHING`, env, lockID, holder, info)
 	if err != nil {
 		return StateLock{}, false, err
 	}
 	if tag.RowsAffected() == 1 {
-		return StateLock{}, true, nil
+		return StateLock{}, true, tx.Commit(ctx)
 	}
-	l, held := m.stateLock(ctx, env)
-	if held && l.lockID == lockID {
-		return l.StateLock, true, nil
+	var l heldLock
+	if err = tx.QueryRow(ctx, `SELECT lock_id,holder,info,created_at FROM iac_state_locks WHERE environment_id=$1`, env).Scan(&l.lockID, &l.Holder, &l.Info, &l.CreatedAt); err != nil {
+		return StateLock{}, false, err
 	}
-	return l.StateLock, false, nil
+	if l.lockID == lockID && l.Holder == holder && !strings.HasPrefix(holder, runHolder) {
+		return l.StateLock, true, tx.Commit(ctx)
+	}
+	return l.StateLock, false, tx.Commit(ctx)
+}
+
+// holderName is who holds a lock, as told to clients and people: never the
+// lock's ID.
+func holderName(holder string) string {
+	if strings.HasPrefix(holder, runHolder) {
+		return "a WeManageIt apply"
+	}
+	return holder
+}
+
+// recentPerson checks the caller is a person in a browser session who
+// signed in recently: never an AI client or an API key, and never without
+// the sign-in check (it fails closed).
+func (m *Module) recentPerson(w http.ResponseWriter, r *http.Request) bool {
+	if _, ai := platform.AIPrincipalFrom(r.Context()); ai {
+		platform.Error(w, 403, "AI clients cannot do this")
+		return false
+	}
+	if r.Header.Get("Authorization") != "" {
+		platform.Error(w, 403, "Use a browser session: API keys cannot do this")
+		return false
+	}
+	if m.StepUp == nil {
+		platform.Error(w, 403, "A recent sign-in is needed and cannot be checked")
+		return false
+	}
+	return m.StepUp(w, r)
 }
 
 type heldLock struct {
@@ -185,15 +246,22 @@ func (m *Module) unlockState(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
-	if run, ok := strings.CutPrefix(l.Holder, "run:"); ok {
+	if run, ok := strings.CutPrefix(l.Holder, runHolder); ok {
 		var state string
 		_ = m.DB.QueryRow(ctx, `SELECT state FROM iac_runs WHERE id::text=$1`, run).Scan(&state)
 		if state == "queued" || state == "running" {
 			platform.Error(w, 409, "An apply holds the lock and is still going")
 			return
 		}
+		// An apply's lock, kept after its outcome was unknown, is freed only
+		// by someone who may apply here, once they have checked.
+		person, err := m.person(ctx, caller(ctx).ID)
+		if err != nil || !m.holds(ctx, person, "iac.apply") {
+			platform.Error(w, 403, "Only someone who may apply in this environment frees an apply's lock")
+			return
+		}
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
+	if !m.recentPerson(w, r) {
 		return
 	}
 	if _, err = m.DB.Exec(ctx, `DELETE FROM iac_state_locks WHERE environment_id=$1 AND lock_id=$2`, e.ID, l.lockID); err != nil {
@@ -239,11 +307,11 @@ func (m *Module) stateOverview(w http.ResponseWriter, r *http.Request) {
 	if l, held := m.stateLock(ctx, e.ID); held {
 		out.Lock = &l.StateLock
 	}
-	rows, err = m.DB.Query(ctx, `SELECT id::text,name,created_by,created_at,last_used FROM iac_state_tokens WHERE environment_id=$1 ORDER BY created_at`, e.ID)
+	rows, err = m.DB.Query(ctx, `SELECT id::text,name,created_by,created_at,last_used,COALESCE(expires_at,created_at) FROM iac_state_tokens WHERE environment_id=$1 ORDER BY created_at`, e.ID)
 	if err == nil {
 		for rows.Next() {
 			var t StateToken
-			if rows.Scan(&t.ID, &t.Name, &t.CreatedBy, &t.CreatedAt, &t.LastUsed) == nil {
+			if rows.Scan(&t.ID, &t.Name, &t.CreatedBy, &t.CreatedAt, &t.LastUsed, &t.ExpiresAt) == nil {
 				out.Tokens = append(out.Tokens, t)
 			}
 		}
@@ -272,6 +340,12 @@ func (m *Module) downloadState(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.DB.QueryRow(ctx, q, e.ID, version).Scan(&id, &sealed) != nil {
 		platform.Error(w, 404, "The environment has no state")
+		return
+	}
+	// State holds secret values: a person, signed in recently.
+	if !m.recentPerson(w, r) {
+		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: platform.CurrentUser(r).Username, ActorID: platform.CurrentUser(r).ID, Action: "iac.state.download",
+			Resource: "iac-environment:" + e.ID, Outcome: "denied", Address: platform.ClientAddress(r), Details: map[string]any{"version": id}})
 		return
 	}
 	body, err := m.openState(id, sealed)
@@ -311,15 +385,16 @@ func (m *Module) uploadState(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	serial, lineage, err := stateHead(in.State)
+	serial, _, err := stateHead(in.State)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
+	if !m.recentPerson(w, r) {
 		return
 	}
-	if err = m.writeVersion(ctx, e.ID, in.State, serial, lineage, in.Replace, "upload", "", platform.CurrentUser(r).Username); err != nil {
+	keep := func(StateVersion, bool) ([]byte, error) { return in.State, nil }
+	if _, err = m.writeVersion(ctx, e.ID, keep, in.Replace, "upload", "", platform.CurrentUser(r).Username); err != nil {
 		platform.Error(w, stateStatus(err), err.Error())
 		return
 	}
@@ -331,44 +406,119 @@ var (
 	errStateLocked  = errors.New("The state is locked; wait for it, or unlock it on the environment's State")
 	errStateLineage = errors.New("This state belongs to another lineage than the environment's; choose Replace to keep it anyway")
 	errStateSerial  = errors.New("This state is older than the environment's newest version; choose Replace to keep it anyway")
+	errStateSame    = errors.New("This state has the serial of the environment's newest version but other content: a new state needs the next serial")
+	errStateNotHeld = errors.New("The run no longer holds the state lock, so its state was not stored")
 )
 
 func stateStatus(err error) int {
-	if errors.Is(err, errStateLocked) || errors.Is(err, errStateLineage) || errors.Is(err, errStateSerial) {
+	if errors.Is(err, errStateLocked) || errors.Is(err, errStateLineage) || errors.Is(err, errStateSerial) || errors.Is(err, errStateSame) {
 		return 409
 	}
 	return 500
 }
 
+// checkNext checks a state may follow the newest version: the same lineage
+// (once there is any version, an empty lineage too), never an older serial,
+// and the same serial only with the same content, which stores nothing new
+// (same reports it). replace lets a person keep another lineage or an older
+// serial; it never allows the same serial with other content.
+func checkNext(latest StateVersion, latestBody []byte, have bool, body []byte, replace bool) (same bool, err error) {
+	if !have {
+		return false, nil
+	}
+	serial, lineage, err := stateHead(body)
+	if err != nil {
+		return false, err
+	}
+	if serial == latest.Serial && lineage == latest.Lineage {
+		if string(body) == string(latestBody) {
+			return true, nil
+		}
+		return false, errStateSame
+	}
+	if replace {
+		if serial == latest.Serial {
+			return false, errStateSame
+		}
+		return false, nil
+	}
+	if lineage != latest.Lineage {
+		return false, errStateLineage
+	}
+	if serial < latest.Serial {
+		return false, errStateSerial
+	}
+	return false, nil
+}
+
 // writeVersion stores a version from a person (upload, rollback) while no
-// one holds the lock.
-func (m *Module) writeVersion(ctx context.Context, env string, body []byte, serial int64, lineage string, replace bool, source, run, by string) error {
+// one holds the lock. prepare makes the version from the newest one, under
+// the state's advisory lock. It returns the stored serial.
+func (m *Module) writeVersion(ctx context.Context, env string, prepare func(latest StateVersion, have bool) ([]byte, error), replace bool, source, run, by string) (int64, error) {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if err = stateAdvisory(ctx, tx, env); err != nil {
+		return 0, err
+	}
+	var locked bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_state_locks WHERE environment_id=$1)`, env).Scan(&locked); err != nil {
+		return 0, err
+	}
+	if locked {
+		return 0, errStateLocked
+	}
+	latest, latestBody, have, err := m.latestState(ctx, tx, env)
+	if err != nil {
+		return 0, err
+	}
+	body, err := prepare(latest, have)
+	if err != nil {
+		return 0, err
+	}
+	serial, _, err := stateHead(body)
+	if err != nil {
+		return 0, err
+	}
+	same, err := checkNext(latest, latestBody, have, body, replace)
+	if err != nil || same {
+		return serial, err
+	}
+	if _, err = m.putState(ctx, tx, env, body, source, run, by); err != nil {
+		return 0, err
+	}
+	return serial, tx.Commit(ctx)
+}
+
+// storeRunState stores the state an apply left, under the state's advisory
+// lock and only while the run still holds the state lock. source is apply,
+// or interrupted for the state read back after an apply that did not end
+// normally.
+func (m *Module) storeRunState(ctx context.Context, env, run, by string, body []byte, source string) error {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.iac.state:' || $1))`, env); err != nil {
+	if err = stateAdvisory(ctx, tx, env); err != nil {
 		return err
 	}
-	var locked bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_state_locks WHERE environment_id=$1)`, env).Scan(&locked); err != nil {
+	var held bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_state_locks WHERE environment_id=$1 AND holder=$2)`, env, runHolder+run).Scan(&held); err != nil {
 		return err
 	}
-	if locked {
-		return errStateLocked
+	if !held {
+		return errStateNotHeld
 	}
-	latest, _, have, err := m.latestState(ctx, tx, env)
+	latest, latestBody, have, err := m.latestState(ctx, tx, env)
 	if err != nil {
 		return err
 	}
-	if have && !replace {
-		if latest.Lineage != "" && lineage != latest.Lineage {
-			return errStateLineage
-		}
-		if serial < latest.Serial {
-			return errStateSerial
-		}
+	same, err := checkNext(latest, latestBody, have, body, false)
+	if err != nil || same {
+		return err
 	}
 	if _, err = m.putState(ctx, tx, env, body, source, run, by); err != nil {
 		return err
@@ -397,28 +547,21 @@ func (m *Module) rollbackState(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, err.Error())
 		return
 	}
-	latest, _, _, err := m.latestState(ctx, m.DB, e.ID)
-	if err != nil {
-		platform.Error(w, 500, "Could not load the state")
-		return
-	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(body, &doc) != nil {
 		platform.Error(w, 500, "The version could not be read")
 		return
 	}
-	serial := latest.Serial + 1
-	doc["serial"], _ = json.Marshal(serial)
-	body, _ = json.MarshalIndent(doc, "", "  ")
-	_, lineage, err := stateHead(body)
+	if !m.recentPerson(w, r) {
+		return
+	}
+	// The next serial is read under the state's advisory lock.
+	bump := func(latest StateVersion, _ bool) ([]byte, error) {
+		doc["serial"], _ = json.Marshal(latest.Serial + 1)
+		return json.MarshalIndent(doc, "", "  ")
+	}
+	serial, err := m.writeVersion(ctx, e.ID, bump, true, "rollback", "", platform.CurrentUser(r).Username)
 	if err != nil {
-		platform.Error(w, 500, err.Error())
-		return
-	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
-		return
-	}
-	if err = m.writeVersion(ctx, e.ID, body, serial, lineage, true, "rollback", "", platform.CurrentUser(r).Username); err != nil {
 		platform.Error(w, stateStatus(err), err.Error())
 		return
 	}
@@ -496,6 +639,7 @@ func (m *Module) createStateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Name string `json:"name"`
+		Days int    `json:"days"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -505,24 +649,81 @@ func (m *Module) createStateToken(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give the token a name of up to 60 characters")
 		return
 	}
+	days, err := tokenDays(in.Days)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	var n int
 	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM iac_state_tokens WHERE environment_id=$1`, e.ID).Scan(&n)
 	if n >= 10 {
 		platform.Error(w, 409, "An environment has at most 10 state tokens; remove one first")
 		return
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
+	if !m.recentPerson(w, r) {
 		return
 	}
 	token := "wmis_" + strings.ReplaceAll(platform.ID()+platform.ID(), "-", "")
 	id := platform.ID()
-	if _, err := m.DB.Exec(ctx, `INSERT INTO iac_state_tokens(id,environment_id,name,hash,created_by,tenant_id) SELECT $1,$2,$3,$4,$5,tenant_id FROM iac_environments WHERE id=$2`,
-		id, e.ID, name, tokenHash(token), platform.CurrentUser(r).Username); err != nil {
+	expires := time.Now().Add(time.Duration(days) * 24 * time.Hour)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO iac_state_tokens(id,environment_id,name,hash,created_by,created_by_id,expires_at,tenant_id) SELECT $1,$2,$3,$4,$5,$6,$7,tenant_id FROM iac_environments WHERE id=$2`,
+		id, e.ID, name, tokenHash(token), platform.CurrentUser(r).Username, platform.CurrentUser(r).ID, expires); err != nil {
 		platform.Error(w, 500, "Could not create the token")
 		return
 	}
 	platform.Audit(m.DB, r, "iac.state.token.create", "iac-environment:"+e.ID, "success")
-	platform.JSON(w, 201, map[string]string{"id": id, "token": token, "path": "/hooks/iac-state/" + e.ID})
+	platform.JSON(w, 201, map[string]any{"id": id, "token": token, "path": "/hooks/iac-state/" + e.ID, "expiresAt": expires})
+}
+
+// tokenDays is a token's lifetime in days: 90 unless given, at most 365.
+func tokenDays(days int) (int, error) {
+	if days == 0 {
+		return stateTokenDays, nil
+	}
+	if days < 1 || days > maxStateTokenDays {
+		return 0, fmt.Errorf("A state token lasts 1 to %d days", maxStateTokenDays)
+	}
+	return days, nil
+}
+
+// renewStateToken extends a token's life from now; the person renewing it
+// becomes the one it depends on.
+func (m *Module) renewStateToken(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	ctx := r.Context()
+	var env string
+	if !uuidPattern.MatchString(r.PathValue("id")) || m.DB.QueryRow(ctx, `SELECT environment_id::text FROM iac_state_tokens WHERE id=$1 AND tenant_id=$2`, r.PathValue("id"), tenantArg(ctx)).Scan(&env) != nil {
+		platform.Error(w, 404, "Token not found")
+		return
+	}
+	if _, _, err := m.environment(ctx, env); err != nil {
+		platform.Error(w, 404, "Token not found")
+		return
+	}
+	var in struct {
+		Days int `json:"days"`
+	}
+	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
+		return
+	}
+	days, err := tokenDays(in.Days)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if !m.recentPerson(w, r) {
+		return
+	}
+	expires := time.Now().Add(time.Duration(days) * 24 * time.Hour)
+	if _, err := m.DB.Exec(ctx, `UPDATE iac_state_tokens SET expires_at=$2,created_by=$3,created_by_id=$4 WHERE id=$1`, r.PathValue("id"), expires,
+		platform.CurrentUser(r).Username, platform.CurrentUser(r).ID); err != nil {
+		platform.Error(w, 500, "Could not renew the token")
+		return
+	}
+	platform.Audit(m.DB, r, "iac.state.token.renew", "iac-environment:"+env, "success")
+	platform.JSON(w, 200, map[string]any{"ok": true, "expiresAt": expires})
 }
 
 func (m *Module) removeStateToken(w http.ResponseWriter, r *http.Request) {
@@ -551,7 +752,8 @@ func (m *Module) removeStateToken(w http.ResponseWriter, r *http.Request) {
 // built-in state: GET reads the newest version, LOCK and UNLOCK take and
 // free the lock, POST stores a new version while its lock is held. State
 // is never deleted through it. A state token authenticates (any user
-// name, the token as password).
+// name, the token as password); it works until it expires, and only while
+// the person it depends on may still handle the state.
 func (m *Module) httpBackend(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, token, _ := r.BasicAuth()
@@ -561,15 +763,20 @@ func (m *Module) httpBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var envTenant tenant.ID
-	var tokenEnv, tokenName, tokenID, hash string
-	err := m.DB.QueryRow(r.Context(), `SELECT t.id::text,t.environment_id::text,t.name,t.hash,e.tenant_id FROM iac_state_tokens t JOIN iac_environments e ON e.id=t.environment_id
- WHERE t.hash=$1 AND e.backend='builtin'`, tokenHash(token)).Scan(&tokenID, &tokenEnv, &tokenName, &hash, &envTenant)
+	var tokenEnv, tokenName, tokenID, hash, creatorID, creator string
+	err := m.DB.QueryRow(r.Context(), `SELECT t.id::text,t.environment_id::text,t.name,t.hash,e.tenant_id,t.created_by_id,t.created_by FROM iac_state_tokens t JOIN iac_environments e ON e.id=t.environment_id
+ WHERE t.hash=$1 AND e.backend='builtin' AND t.expires_at>now()`, tokenHash(token)).Scan(&tokenID, &tokenEnv, &tokenName, &hash, &envTenant, &creatorID, &creator)
 	if err != nil || tokenEnv != id || subtle.ConstantTimeCompare([]byte(hash), []byte(tokenHash(token))) != 1 {
 		w.Header().Set("WWW-Authenticate", `Basic realm="WeManageIt state"`)
-		platform.Error(w, 401, "Invalid state token")
+		platform.Error(w, 401, "Invalid or expired state token")
 		return
 	}
 	ctx := tenant.With(r.Context(), envTenant)
+	if !m.tokenOwnerMay(ctx, id, creatorID, creator) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="WeManageIt state"`)
+		platform.Error(w, 401, "The person this state token depends on may no longer handle this state")
+		return
+	}
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_state_tokens SET last_used=now() WHERE id=$1`, tokenID)
 	holder := "token:" + tokenName
 	audit := func(action string, details map[string]any) {
@@ -602,9 +809,11 @@ func (m *Module) httpBackend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !got {
+			// Who holds it, by name; never the lock's ID.
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(423)
-			_ = json.NewEncoder(w).Encode(map[string]any{"ID": "", "Who": l.Holder, "Info": "Locked by " + l.Holder, "Created": l.CreatedAt})
+			who := holderName(l.Holder)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ID": "", "Who": who, "Info": "Locked by " + who, "Created": l.CreatedAt})
 			return
 		}
 		audit("iac.state.client.lock", nil)
@@ -614,42 +823,45 @@ func (m *Module) httpBackend(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		l, held := m.stateLock(ctx, id)
-		if held && l.lockID != lockID {
-			platform.Error(w, 423, "Another client holds the lock; an administrator unlocks it in WeManageIt")
+		tag, err := m.DB.Exec(ctx, `DELETE FROM iac_state_locks WHERE environment_id=$1 AND lock_id=$2 AND holder=$3`, id, lockID, holder)
+		if err != nil {
+			platform.Error(w, 500, "Could not unlock the state")
 			return
 		}
-		_, _ = m.DB.Exec(ctx, `DELETE FROM iac_state_locks WHERE environment_id=$1 AND lock_id=$2`, id, lockID)
+		if tag.RowsAffected() == 0 {
+			if _, held := m.stateLock(ctx, id); held {
+				platform.Error(w, 423, "Another client or an apply holds the lock; a person unlocks it in WeManageIt")
+				return
+			}
+		}
 		audit("iac.state.client.unlock", nil)
 		w.WriteHeader(200)
 	case http.MethodPost:
-		l, held := m.stateLock(ctx, id)
 		lockID := r.URL.Query().Get("ID")
-		if !held || l.lockID != lockID || lockID == "" {
+		if lockID == "" || strings.HasPrefix(lockID, runHolder) {
 			platform.Error(w, 409, "Lock the state before writing it (the backend needs lock_address and unlock_address)")
 			return
 		}
+		// Streamed up to the limit; a larger state is refused, never cut.
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStateFile))
 		if err != nil {
-			platform.Error(w, 413, "A state file is at most 32 MB")
+			platform.Error(w, 413, fmt.Sprintf("A state file is at most %d MB", maxStateFile>>20))
 			return
 		}
-		serial, lineage, err := stateHead(body)
+		serial, _, err := stateHead(body)
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return
 		}
-		latest, _, have, err := m.latestState(ctx, m.DB, id)
-		if err != nil {
-			platform.Error(w, 500, "Could not read the state")
-			return
-		}
-		if have && ((latest.Lineage != "" && lineage != latest.Lineage) || serial < latest.Serial) {
-			platform.Error(w, 409, "This state is of another lineage, or older than the newest version")
-			return
-		}
-		if _, err = m.putState(ctx, m.DB, id, body, "client", "", holder); err != nil {
-			platform.Error(w, 500, "Could not store the state")
+		if err = m.clientWrite(ctx, id, lockID, holder, body); err != nil {
+			switch {
+			case errors.Is(err, errStateNotHeld):
+				platform.Error(w, 409, "Lock the state before writing it (the backend needs lock_address and unlock_address)")
+			case stateStatus(err) == 409:
+				platform.Error(w, 409, err.Error())
+			default:
+				platform.Error(w, 500, "Could not store the state")
+			}
 			return
 		}
 		audit("iac.state.client.write", map[string]any{"serial": serial})
@@ -661,7 +873,60 @@ func (m *Module) httpBackend(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// readLockInfo reads the lock information a client sends.
+// clientWrite stores a client's state under the state's advisory lock,
+// while the client holds the lock with this ID.
+func (m *Module) clientWrite(ctx context.Context, env, lockID, holder string, body []byte) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = stateAdvisory(ctx, tx, env); err != nil {
+		return err
+	}
+	var held bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_state_locks WHERE environment_id=$1 AND lock_id=$2 AND holder=$3)`, env, lockID, holder).Scan(&held); err != nil {
+		return err
+	}
+	if !held {
+		return errStateNotHeld
+	}
+	latest, latestBody, have, err := m.latestState(ctx, tx, env)
+	if err != nil {
+		return err
+	}
+	same, err := checkNext(latest, latestBody, have, body, false)
+	if err != nil || same {
+		return err
+	}
+	if _, err = m.putState(ctx, tx, env, body, "client", "", holder); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// tokenOwnerMay reports whether the person a state token depends on is
+// still active, holds the state right and sees the environment's project.
+func (m *Module) tokenOwnerMay(ctx context.Context, env, userID, username string) bool {
+	if userID == "" {
+		// Tokens from before creators were kept by ID.
+		if m.DB.QueryRow(ctx, `SELECT id::text FROM users WHERE username=$1`, username).Scan(&userID) != nil {
+			return false
+		}
+	}
+	u, err := m.person(ctx, userID)
+	if err != nil || !m.holds(ctx, u, "iac.state") {
+		return false
+	}
+	var access []string
+	if m.DB.QueryRow(ctx, `SELECT p.access FROM iac_projects p JOIN iac_environments e ON e.project_id=p.id WHERE e.id=$1`, env).Scan(&access) != nil {
+		return false
+	}
+	return m.visibleTo(ctx, u, access)
+}
+
+// readLockInfo reads the lock information a client sends. Lock IDs that
+// start with run: are WeManageIt's own and refused.
 func readLockInfo(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
 	if err != nil {
@@ -673,6 +938,10 @@ func readLockInfo(w http.ResponseWriter, r *http.Request) (string, string, bool)
 	}
 	if json.Unmarshal(b, &info) != nil || info.ID == "" || len(info.ID) > 100 {
 		platform.Error(w, 400, "Send the lock information with its ID")
+		return "", "", false
+	}
+	if strings.HasPrefix(strings.ToLower(info.ID), runHolder) {
+		platform.Error(w, 400, "Lock IDs starting with run: are WeManageIt's own")
 		return "", "", false
 	}
 	return string(b), info.ID, true
