@@ -250,6 +250,7 @@ export const pageAreas = {
   "AI policy": "Artificial intelligence",
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
+  "AI local models": "Artificial intelligence",
   // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
   // or Terraform configuration, run on runners and never applied (IC1).
   "IaC overview": "Infrastructure as code",
@@ -312,6 +313,7 @@ const navNames: Partial<Record<Page, string>> = {
   "AI policy": "Policy",
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
+  "AI local models": "Local Models",
   "IaC overview": "Overview",
   "IaC projects": "Projects",
   "IaC runs": "Runs",
@@ -410,6 +412,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "AI local models": [
+    "ollama",
+    "vllm",
+    "lm studio",
+    "llama.cpp",
+    "gpu",
+    "model server",
+  ],
   "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
   "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
   "IaC runs": ["plans", "plan output", "resource changes", "drift"],

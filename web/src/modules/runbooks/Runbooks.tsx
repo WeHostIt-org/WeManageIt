@@ -62,6 +62,7 @@ import {
 import "./runbooks.css";
 import { poll } from "../../lib/poll";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 function go(hash: string) {
   history.pushState(null, "", hash);
@@ -461,6 +462,11 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
         }
         actions={
           <>
+            <AIHelperButton
+              helper="docs_from_runbook"
+              node="automation/runbooks"
+              item={{ kind: "runbook", id: b.id, name: b.name }}
+            />
             {b.can.includes("run") && b.published > 0 && !b.deletedAt && (
               <button className="primary" onClick={() => setStarting(true)}>
                 <Play size={16} aria-hidden="true" />

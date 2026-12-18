@@ -165,6 +165,7 @@ pages.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `cloud` only reads [Cloud](CLOUD.md): it never creates, resizes, stops or destroys a server. Names and messages read from a provider are printed without control characters.
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
+- `ai evals` lists the [assistant and helper evaluations](AI-EVALUATIONS.md); `ai evals run NAME` runs one as the key's person, waits up to ten minutes, prints each case and exits 1 when a case failed or the run stopped, for CI; `ai evals runs NAME` lists recent runs. `ai models` lists the [local model servers](AI-LOCAL-MODELS.md) and `ai models check NAME` checks one now, exiting 1 when it is down. The key's person needs Use AI and Manage AI.
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
 ## Terminals

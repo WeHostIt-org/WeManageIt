@@ -497,6 +497,7 @@ const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
+const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
 const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
 const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
 const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
@@ -2266,7 +2267,10 @@ export default function App() {
     ["AI providers", KeyRound],
     ["AI permissions", ShieldCheck],
     ...(admin
-      ? [["AI policy", SlidersHorizontal] as [Page, typeof Server]]
+      ? ([
+          ["AI policy", SlidersHorizontal],
+          ["AI local models", Cpu],
+        ] as [Page, typeof Server][])
       : []),
     ...(admin || automation.length > 0
       ? ([
@@ -2937,6 +2941,9 @@ export default function App() {
                 )}
                 {page === "AI providers" && <AIProviders admin={admin} />}
                 {page === "AI policy" && admin && <AIPolicy />}
+                {page === "AI local models" && admin && (
+                  <AILocalModels admin={admin} />
+                )}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}
                 {page === "AI usage" && (
                   <AIUsagePage workspace={workspace} admin={admin} />

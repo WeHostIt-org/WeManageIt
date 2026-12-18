@@ -175,3 +175,6 @@ func cleanTitle(s string) string {
 	}, s)
 	return clip(strings.Join(strings.Fields(s), " "), 160)
 }
+
+// StatusError is an error answered with an HTTP status.
+func StatusError(status int, msg string) error { return statusError{status, msg} }

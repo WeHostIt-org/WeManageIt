@@ -785,6 +785,15 @@
           "file": "AI-ASSISTANT.md",
           "label": "AI assistant",
           "pages": ["AI assistant"]
+        },
+        {
+          "file": "AI-LOCAL-MODELS.md",
+          "label": "AI local models",
+          "pages": ["AI local models"]
+        },
+        {
+          "file": "AI-EVALUATIONS.md",
+          "label": "Assistant and helper evaluations"
         }
       ]
     },

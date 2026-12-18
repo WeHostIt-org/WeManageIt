@@ -22,6 +22,7 @@ import { poll } from "../../lib/poll";
 import { serves, useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -339,6 +340,15 @@ export default function Approvals({ workspace }: { workspace?: string }) {
                     <Badge>view only</Badge>
                   ))}
               </button>
+              {open === a.id && a.state === "waiting" && (
+                <div className="ai-helpers">
+                  <AIHelperButton
+                    helper="plan_risk"
+                    node="automation/approvals"
+                    item={{ kind: "approval", id: a.id, name: a.title }}
+                  />
+                </div>
+              )}
               {open === a.id && (
                 <Prompt
                   id={a.id}
