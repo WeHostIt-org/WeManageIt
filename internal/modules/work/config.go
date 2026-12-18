@@ -21,10 +21,15 @@ type Settings struct {
 	// AbsenceVisibility says who sees the dates of a person's absences:
 	// team (the person, administrators and people sharing a team with
 	// them) or everyone. Notes stay private either way.
-	AbsenceVisibility string    `json:"absenceVisibility"`
-	Version           int       `json:"version"`
-	UpdatedBy         string    `json:"updatedBy"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	AbsenceVisibility string `json:"absenceVisibility"`
+	// ImportKeepDays is how long an import keeps its source data (1 to
+	// 365 days; 14 by default).
+	ImportKeepDays int `json:"importKeepDays"`
+	// PanelPlugins are the plugins granted a panel on Work issues.
+	PanelPlugins []string  `json:"panelPlugins"`
+	Version      int       `json:"version"`
+	UpdatedBy    string    `json:"updatedBy"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 	// What the caller may do.
 	CanCreateProjects bool `json:"canCreateProjects"`
 	CanAdminister     bool `json:"canAdminister"`
@@ -38,7 +43,11 @@ type SettingsInput struct {
 	MaxLevel        int      `json:"maxLevel"`
 	// AbsenceVisibility is team (the default) or everyone.
 	AbsenceVisibility string `json:"absenceVisibility"`
-	Version           int    `json:"version"`
+	// ImportKeepDays is 1 to 365; 0 keeps 14.
+	ImportKeepDays int `json:"importKeepDays"`
+	// PanelPlugins are plugin IDs granted a Work issue panel.
+	PanelPlugins []string `json:"panelPlugins"`
+	Version      int      `json:"version"`
 }
 
 // IssueType is a kind of issue at a level of the hierarchy: -1 for
@@ -197,8 +206,8 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,import_keep_days,panel_plugins,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.ImportKeepDays, &s.PanelPlugins, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	return s, err
 }
 
@@ -243,6 +252,28 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "absenceVisibility must be team or everyone")
 		return
 	}
+	if in.ImportKeepDays == 0 {
+		in.ImportKeepDays = 14
+	}
+	if in.ImportKeepDays < 1 || in.ImportKeepDays > 365 {
+		platform.Error(w, 400, "importKeepDays must be between 1 and 365")
+		return
+	}
+	plugins := []string{}
+	for _, id := range in.PanelPlugins {
+		if !pluginIDPattern.MatchString(id) {
+			platform.Error(w, 400, "panelPlugins holds a plugin ID that is not valid")
+			return
+		}
+		if !slices.Contains(plugins, id) {
+			plugins = append(plugins, id)
+		}
+	}
+	if len(plugins) > 50 {
+		platform.Error(w, 400, "At most 50 plugins have issue panels")
+		return
+	}
+	in.PanelPlugins = plugins
 	types := []string{}
 	for _, t := range in.AttachmentTypes {
 		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "."))
@@ -274,8 +305,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,import_keep_days=$9,panel_plugins=$10,version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.ImportKeepDays, in.PanelPlugins)
 		if err != nil {
 			return err
 		}

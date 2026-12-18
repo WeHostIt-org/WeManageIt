@@ -52,6 +52,8 @@ export type WorkSettings = {
   attachmentTypes: string[];
   maxLevel: number;
   absenceVisibility: "team" | "everyone";
+  importKeepDays: number;
+  panelPlugins: string[] | null;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -1678,6 +1680,12 @@ export type ImportCount = {
   email?: string;
   count: number;
   mappedTo: string;
+  suggested?: string;
+  suggestedName?: string;
+};
+export type PluginPanelsSetting = {
+  mode: "default" | "on" | "off";
+  effective: boolean;
 };
 export type ImportMapping = {
   users: Record<string, string> | null;
@@ -1751,13 +1759,34 @@ export const importApi = {
       "POST",
       file,
     ),
-  gitlab: (projectId: string, baseUrl: string, path: string, token: string) =>
+  gitlab: (
+    projectId: string,
+    baseUrl: string,
+    path: string,
+    token: string,
+    allowPrivate: boolean,
+  ) =>
     api<ImportJob>("/work/imports/gitlab", "POST", {
       projectId,
       baseUrl,
       path,
       token,
+      allowPrivate,
     }),
+  pluginPanels: (project: string) =>
+    api<PluginPanelsSetting>(
+      `/work/projects/${encodeURIComponent(project)}/plugin-panels`,
+    ),
+  setPluginPanels: (project: string, mode: PluginPanelsSetting["mode"]) =>
+    api<PluginPanelsSetting>(
+      `/work/projects/${encodeURIComponent(project)}/plugin-panels`,
+      "PUT",
+      { mode },
+    ),
+  issuePanels: (issue: string) =>
+    api<{ plugins: string[] }>(
+      `/work/issues/${encodeURIComponent(issue)}/plugin-panels`,
+    ),
   check: (id: string, m: ImportMapping) =>
     api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/check`, "POST", {
       users: m.users ?? {},

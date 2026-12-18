@@ -969,6 +969,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV14 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=14)`).Scan(&appliedV14); err != nil {
+		return nil, err
+	}
+	if !appliedV14 {
+		if _, err = tx.Exec(ctx, schemaV14); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1044,6 +1053,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV13 {
 		if _, err = tx.Exec(ctx, indexesV13); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV14 {
+		if _, err = tx.Exec(ctx, indexesV14); err != nil {
 			return nil, err
 		}
 	}
@@ -1177,6 +1191,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
+	mux.HandleFunc("GET /api/work/issues/{issue}/plugin-panels", m.issuePanelList)
+	mux.HandleFunc("GET /api/work/projects/{project}/plugin-panels", m.getPluginPanels)
+	mux.HandleFunc("PUT /api/work/projects/{project}/plugin-panels", m.putPluginPanels)
 	mux.HandleFunc("GET /api/work/ical-token", m.feedTokenStatus)
 	mux.HandleFunc("POST /api/work/ical-token", m.makeFeedToken)
 	mux.HandleFunc("POST /api/work/plans/{id}/risks", m.saveRisk)

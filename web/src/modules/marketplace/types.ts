@@ -336,7 +336,9 @@ export function contributionLabels(m: Manifest) {
   if (c.containerPanel)
     out.push(`Containers › ${c.containerPanel.label} on every container`);
   if (c.workIssuePanel)
-    out.push(`Work › ${c.workIssuePanel.label} on every issue`);
+    out.push(
+      `Work › ${c.workIssuePanel.label} on issues (reads issue keys, summaries, types, statuses and labels, once an administrator allows it)`,
+    );
   if (c.identityTab) out.push(`Identity & access › ${c.identityTab.label}`);
   for (const s of c.procedureSteps ?? [])
     out.push(`Procedures › step “${s.label}”`);

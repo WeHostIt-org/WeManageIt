@@ -19,7 +19,9 @@ import {
   templates,
   workApi,
   planApi,
+  importApi,
   type Component,
+  type PluginPanelsSetting,
   type Team,
   type IssueType,
   type Permission,
@@ -341,6 +343,7 @@ function ProjectDetail({
           <>
             <HooksPanel project={project} />
             <EmailInPanel project={project} types={types} />
+            <PluginPanelsSwitch project={project} />
           </>
         )}
       </Tabs>
@@ -1031,6 +1034,57 @@ function Versions({ project }: { project: Project }) {
         </div>
       </div>
       <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+/** PluginPanelsSwitch says whether the project's issues show the panels
+ * of plugins an administrator granted in Work Settings. */
+function PluginPanelsSwitch({ project }: { project: Project }) {
+  const [state, setState] = useState<PluginPanelsSetting | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    importApi
+      .pluginPanels(project.key)
+      .then(setState)
+      .catch((e) => setError(message(e)));
+  }, [project.key]);
+  return (
+    <Panel
+      title="Plugin Panels"
+      meta={state ? (state.effective ? "Shown" : "Hidden") : undefined}
+    >
+      <p className="help-text">
+        Plugins granted an issue panel in Work Settings read issue keys,
+        summaries, types, statuses and labels. By default they are shown when
+        everyone signed in may browse the project, and hidden in restricted
+        projects.
+      </p>
+      <ErrorBox error={error} />
+      {state && (
+        <Field label="Show Plugin Panels">
+          <select
+            value={state.mode}
+            onChange={async (e) => {
+              setError("");
+              try {
+                setState(
+                  await importApi.setPluginPanels(
+                    project.key,
+                    e.target.value as PluginPanelsSetting["mode"],
+                  ),
+                );
+              } catch (err) {
+                setError(message(err));
+              }
+            }}
+          >
+            <option value="default">Default (Only In Open Projects)</option>
+            <option value="on">Always</option>
+            <option value="off">Never</option>
+          </select>
+        </Field>
+      )}
     </Panel>
   );
 }

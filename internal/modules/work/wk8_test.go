@@ -1,6 +1,7 @@
 package work
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,7 @@ func TestImportReaders(t *testing.T) {
  {"number":10,"title":"A pull request","pull_request":{"url":"x"}}]`,
 	}
 	for source, body := range cases {
-		d, err := readExport(source, []byte(body))
+		d, err := readExport(context.Background(), source, []byte(body))
 		if err != nil {
 			t.Fatalf("%s: %v", source, err)
 		}
@@ -71,7 +72,7 @@ func TestImportReaders(t *testing.T) {
 		}
 	}
 	for source, body := range map[string]string{"jira_csv": "", "jira_json": "{}", "trello": "[]", "linear_csv": "a,b\n1,2\n", "github_json": "{}", "jira_xml": "not xml"} {
-		if _, err := readExport(source, []byte(body)); err == nil {
+		if _, err := readExport(context.Background(), source, []byte(body)); err == nil {
 			t.Errorf("%s read a bad file", source)
 		}
 	}
@@ -103,16 +104,21 @@ func TestImportFlow(t *testing.T) {
 	up := "/api/work/imports/upload?source=jira_csv&project=IMP&name=" + url.QueryEscape("export.csv")
 	h.call(lead, "POST", up, []byte(csv), 403)
 	h.call(admin, "POST", "/api/work/imports/upload?source=nope&project=IMP", []byte(csv), 400)
-	h.call(admin, "POST", "/api/work/imports/upload?source=jira_csv&project=IMP", []byte("Summary\n"), 400)
-	job := decode[ImportJob](t, h.call(admin, "POST", up, []byte(csv), 201))
+	// A file that is not an export is read in the background and fails
+	// there, keeping nothing.
+	if bad := h.uploaded(admin, "/api/work/imports/upload?source=jira_csv&project=IMP", "Summary\n"); bad.State != "failed" || bad.Message == "" {
+		t.Fatalf("a bad file: %+v", bad)
+	}
+	job := h.uploaded(admin, up, csv)
 	if job.State != "ready" || job.Total != 2 {
 		t.Fatalf("the new job: %+v", job)
 	}
 	h.call(lead, "GET", "/api/work/imports/"+job.ID, nil, 403)
 	h.call(admin, "POST", "/api/work/imports/"+job.ID+"/run", nil, 409)
 
-	// The dry run suggests people by username and keeps the numbers.
-	job = decode[ImportJob](t, h.call(admin, "POST", "/api/work/imports/"+job.ID+"/check", ImportMapping{KeepNumbers: true}, 200))
+	// The dry run maps only the people the administrator chose, and keeps
+	// the numbers.
+	job = decode[ImportJob](t, h.call(admin, "POST", "/api/work/imports/"+job.ID+"/check", ImportMapping{KeepNumbers: true, Users: map[string]string{"ann": ann.id}}, 200))
 	if !job.Checked || job.Report.Issues != 2 || job.Report.Comments != 1 || !job.Report.KeepNumbers || job.Mapping.Users["ann"] != ann.id || job.Mapping.Users["bob"] != "" {
 		t.Fatalf("the dry run: %+v", job)
 	}
@@ -142,7 +148,7 @@ func TestImportFlow(t *testing.T) {
 		t.Fatalf("the imported issue: %+v", child)
 	}
 	// Imported comments are internal, never shown to customers.
-	if cs := decode[[]Comment](t, h.call(ann, "GET", "/api/work/issues/IMP-2/comments", nil, 200)); len(cs) != 1 || cs[0].Visibility != "internal" || cs[0].AuthorName != "bob (imported)" {
+	if cs := decode[[]Comment](t, h.call(ann, "GET", "/api/work/issues/IMP-2/comments", nil, 200)); len(cs) != 1 || cs[0].Visibility != "internal" || cs[0].AuthorName != "bob (imported by ada)" {
 		t.Fatalf("an imported comment is public: %+v", cs)
 	}
 	h.call(admin, "POST", "/api/work/imports/"+job.ID+"/run", nil, 409)
@@ -165,12 +171,12 @@ func TestImportFlow(t *testing.T) {
 	h.call(admin, "GET", "/api/work/issues/IMP-1", nil, 200)
 
 	// A second import into a project with issues cannot keep numbers.
-	j2 := decode[ImportJob](t, h.call(admin, "POST", up, []byte(csv), 201))
+	j2 := h.uploaded(admin, up, csv)
 	j2 = decode[ImportJob](t, h.call(admin, "POST", "/api/work/imports/"+j2.ID+"/check", ImportMapping{KeepNumbers: true}, 200))
 	if j2.Mapping.KeepNumbers || len(j2.Report.Problems) == 0 {
 		t.Fatalf("numbers kept in a used project: %+v", j2.Report)
 	}
-	if list := decode[[]ImportJob](t, h.call(admin, "GET", "/api/work/imports", nil, 200)); len(list) != 2 {
+	if list := decode[[]ImportJob](t, h.call(admin, "GET", "/api/work/imports", nil, 200)); len(list) != 3 {
 		t.Fatalf("the list: %d", len(list))
 	}
 }
@@ -185,6 +191,8 @@ func TestImportGitLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.m.Vault = vault
+	importDialLoopback = true
+	defer func() { importDialLoopback = false }()
 	admin := h.person("ada", "admin", "")
 	h.call(admin, "POST", "/api/work/projects", ProjectInput{Key: "GLI", Name: "From GitLab", Template: "software"}, 201)
 	upload := "/uploads/0123456789abcdef0123456789abcdef/notes.txt"
@@ -291,6 +299,8 @@ func TestIssuePanel(t *testing.T) {
 	if got != nil {
 		t.Fatal("a panel ran for someone who may not browse the issue")
 	}
+	h.grantPanel(admin, "demo")
+	h.call(admin, "PUT", "/api/work/projects/PAN/plugin-panels", PluginPanelsSetting{Mode: "on"}, 200)
 	h.call(admin, "POST", "/api/work/issues/PAN-1/plugin-panels/demo", IssuePanelInput{}, 200)
 	if got["issueKey"] != "PAN-1" || got["projectKey"] != "PAN" || got["summary"] != "Visible" || got["description"] != nil {
 		t.Fatalf("the panel's arguments: %+v", got)
@@ -365,4 +375,28 @@ func TestConfigYAML(t *testing.T) {
 	if pw := decode[ProjectWorkflows](t, h.call(admin, "GET", "/api/work/projects/NEW2/workflows", nil, 200)); pw.Default == wf.ID || pw.Default == "" {
 		t.Fatalf("the new project's workflow: %+v", pw)
 	}
+}
+
+// uploaded sends an export and waits until it is read.
+func (h *harness) uploaded(p person, path, body string) ImportJob {
+	h.t.Helper()
+	job := decode[ImportJob](h.t, h.call(p, "POST", path, []byte(body), 202))
+	deadline := time.Now().Add(30 * time.Second)
+	for job.State == "fetching" {
+		if time.Now().After(deadline) {
+			h.t.Fatalf("the read did not finish: %+v", job)
+		}
+		time.Sleep(50 * time.Millisecond)
+		job = decode[ImportJob](h.t, h.call(p, "GET", "/api/work/imports/"+job.ID, nil, 200))
+	}
+	return job
+}
+
+// grantPanel lets a plugin show a panel on Work issues.
+func (h *harness) grantPanel(admin person, plugin string) {
+	h.t.Helper()
+	s := decode[Settings](h.t, h.call(admin, "GET", "/api/work/settings", nil, 200))
+	in := SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes, MaxLevel: s.MaxLevel,
+		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, PanelPlugins: append(s.PanelPlugins, plugin), Version: s.Version}
+	h.call(admin, "PUT", "/api/work/settings", in, 200)
 }

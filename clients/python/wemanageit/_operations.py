@@ -13884,7 +13884,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone. Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50). Current version required. Audited.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -14612,12 +14612,40 @@ class Operations:
     def draw_plugin_s_issue_panel(self, issue: str, plugin: str, body: Any) -> Any:
         """Draw a plugin's issue panel.
 
-        Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none. Limited per person.
+        Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none; 403 unless an administrator granted the plugin a panel in Work Settings and the project shows plugin panels. Limited per person and plugin.
 
         ``POST /api/work/issues/{issue}/plugin-panels/{plugin}`` · requires any role.
         Body schema: ``WorkIssuePanelInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/issues/{issue}/plugin-panels/{plugin}", {"issue": issue, "plugin": plugin}), None, body)
+
+    def list_issue_s_plugin_panels(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's plugin panels.
+
+        Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.
+
+        ``GET /api/work/issues/{issue}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/plugin-panels", {"issue": issue}), query, None)
+
+    def read_project_s_plugin_panel_switch(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's plugin panel switch.
+
+        Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.
+
+        ``GET /api/work/projects/{project}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), query, None)
+
+    def set_project_s_plugin_panel_switch(self, project: str, body: Any) -> Any:
+        """Set a project's plugin panel switch.
+
+        Project administrators. mode is default, on or off. Audited.
+
+        ``PUT /api/work/projects/{project}/plugin-panels`` · requires any role.
+        Body schema: ``WorkPluginPanels`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), None, body)
 
     def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a workflow as Markdown.
@@ -15493,17 +15521,18 @@ class Operations:
     def upload_export_to_import(self, body: Any) -> Any:
         """Upload an export to import.
 
-        Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The file is read at once into a ready job (400 when it cannot be read); nothing is imported yet. Limited per person. Audited as work.import.create.
+        Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.
 
         ``POST /api/work/imports/upload`` · requires any role.
         Body schema: ``WorkImportFile`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/work/imports/upload", None, body)
 
     def import_from_git_lab(self, body: Any) -> Any:
         """Import from GitLab.
 
-        Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed and cloud metadata addresses are refused. Audited.
+        Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed; loopback, link-local, cloud metadata and Core's own addresses are always refused, and private ranges unless allowPrivate is set (audited). The remote's replies are reported as classes, never echoed. Audited.
 
         ``POST /api/work/imports/gitlab`` · requires any role.
         Body schema: ``WorkImportGitLabInput`` in the OpenAPI contract.
@@ -15514,7 +15543,7 @@ class Operations:
     def find_where_imported_issue_went(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Find where an imported issue went.
 
-        from is an old issue address or key. Returns the Work key only when the caller may browse the issue (404 otherwise). With go=1 it redirects the browser to the issue.
+        from is an old issue address or key. Returns the Work key of the newest import of it the caller may browse (404 otherwise). With go=1 it redirects the browser to the issue. Limited per person.
 
         ``GET /api/work/imports/resolve`` · requires any role.
         """
@@ -15532,7 +15561,7 @@ class Operations:
     def check_import_dry_run(self, id: str, body: Any) -> Any:
         """Check an import (dry run).
 
-        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for what it leaves out, and reports counts, a sample of keys and problems. Creates nothing.
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
 
         ``POST /api/work/imports/{id}/check`` · requires any role.
         Body schema: ``WorkImportMapping`` in the OpenAPI contract.
@@ -15542,7 +15571,7 @@ class Operations:
     def run_import(self, id: str) -> Any:
         """Run an import.
 
-        Work administrators, after a check. Creates the issues in the background as the caller, one transaction each; running a stopped import again skips items already imported. Imported comments are internal. Audited as work.import.run and work.import.finish.
+        Work administrators, after a check. Creates the issues in the background as the caller, one transaction each, holding a lease and a heartbeat per item; running a stopped import again skips items already imported. Parents follow the hierarchy rules; skipped ones are reported. Attachments are copied afterwards, one at a time, under the Work Settings size limit. Imported comments are internal and written by the caller, marked with the source author. Audited as work.import.run and work.import.finish.
 
         ``POST /api/work/imports/{id}/run`` · requires any role.
         Returns the queued execution; see ``Client.wait_for_job``.
@@ -15552,7 +15581,7 @@ class Operations:
     def close_import(self, id: str) -> Any:
         """Close an import.
 
-        Work administrators. Cancels an import that has not run, or drops a finished one's stored data and token; issues it made stay. Not while running (409). Audited.
+        Work administrators. Cancels an import (a running one stops at its next item), or drops a finished one's stored data and token; issues it made stay. Audited.
 
         ``POST /api/work/imports/{id}/close`` · requires any role.
         """

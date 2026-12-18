@@ -161,6 +161,7 @@ function NewImport({
   const [base, setBase] = useState("");
   const [path, setPath] = useState("");
   const [token, setToken] = useState("");
+  const [allowPrivate, setAllowPrivate] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     workApi
@@ -232,6 +233,19 @@ function NewImport({
               onChange={(e) => setToken(e.target.value)}
             />
           </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={allowPrivate}
+              onChange={(e) => setAllowPrivate(e.target.checked)}
+            />
+            Allow A Private Address
+          </label>
+          <p className="help-text">
+            Tick this only for a GitLab on your own network (such as 10.x or
+            192.168.x). Core&apos;s own and loopback addresses are always
+            refused. The choice is recorded in the audit log.
+          </p>
         </div>
       ) : (
         <Field label="Export File" hint="At most 64 MB.">
@@ -255,7 +269,13 @@ function NewImport({
             try {
               onMade(
                 source === "gitlab"
-                  ? await importApi.gitlab(project, base, path, token)
+                  ? await importApi.gitlab(
+                      project,
+                      base,
+                      path,
+                      token,
+                      allowPrivate,
+                    )
                   : await importApi.upload(source, project, file as File),
               );
             } catch (e) {
@@ -369,7 +389,7 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
           <button type="button" onClick={onBack}>
             All Imports
           </button>
-          {job.state !== "running" && job.state !== "cancelled" && (
+          {job.state !== "cancelled" && (
             <Button
               onClick={async () => {
                 if (
@@ -378,8 +398,11 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                     body:
                       job.state === "done"
                         ? "Its stored copy of the source is dropped. The issues it made stay."
-                        : "It is cancelled and its stored copy of the source is dropped. Nothing is imported.",
-                    confirmLabel: "Close Import",
+                        : job.state === "running"
+                          ? "The import stops after the issue it is making. Issues already made stay; the stored copy of the source is dropped."
+                          : "It is cancelled and its stored copy of the source is dropped. Nothing is imported.",
+                    confirmLabel:
+                      job.state === "running" ? "Stop Import" : "Close Import",
                   }))
                 )
                   return;
@@ -390,7 +413,7 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                 }
               }}
             >
-              Close Import
+              {job.state === "running" ? "Stop Import" : "Close Import"}
             </Button>
           )}
         </div>
@@ -438,7 +461,8 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
           <p className="help-text">
             Choose what the source&apos;s people, statuses, types and fields
             become, then check. People left unmatched keep their name in the
-            issue&apos;s text. Imported comments are internal.
+            issue&apos;s text. Imported comments are internal and carry your
+            name with the source author&apos;s.
           </p>
           <fieldset className="work-fieldset work-form">
             <legend>Options</legend>
@@ -498,6 +522,27 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
               </label>
             )}
           </fieldset>
+          {(r.users ?? []).some(
+            (c) => c.suggested && !mapping.users?.[c.ref],
+          ) && (
+            <div className="work-actions">
+              <Button
+                onClick={() => {
+                  const users = { ...(mapping.users ?? {}) };
+                  for (const c of r.users ?? [])
+                    if (c.suggested && !users[c.ref])
+                      users[c.ref] = c.suggested;
+                  setMapping({ ...mapping, users });
+                }}
+              >
+                Use Suggestions
+              </Button>
+              <span className="work-note">
+                People here with the same email as in the source. Check each
+                before you run the import.
+              </span>
+            </div>
+          )}
           <MapTable
             title="People"
             rows={r.users}
@@ -653,6 +698,12 @@ function MapTable({
                 <td>
                   {c.name || c.ref}
                   {c.email && <span className="work-muted"> {c.email}</span>}
+                  {c.suggestedName && value(c) !== c.suggested && (
+                    <span className="work-muted">
+                      {" "}
+                      Suggested: {c.suggestedName}
+                    </span>
+                  )}
                 </td>
                 <td>{c.count}</td>
                 <td>

@@ -129,13 +129,29 @@ export function ContainerPanels({
 
 // IssuePanels draws every plugin's panel for a Work issue (plugin API 13),
 // once per connection. Core runs it for the person looking, who must be
-// able to browse the issue. Nothing shows when no plugin adds one.
+// able to browse the issue, and only for plugins an administrator granted
+// a panel in a project that shows them. Nothing shows otherwise.
 export function IssuePanels({ issueKey }: { issueKey: string }) {
   const { list } = useContributions("workIssuePanel");
-  if (!list || list.length === 0) return null;
+  const [allowed, setAllowed] = useState<string[] | null>(null);
+  const any = !!list && list.length > 0;
+  useEffect(() => {
+    if (!any) return;
+    let live = true;
+    api<{ plugins: string[] }>(
+      `/work/issues/${encodeURIComponent(issueKey)}/plugin-panels`,
+    )
+      .then((r) => live && setAllowed(r.plugins ?? []))
+      .catch(() => live && setAllowed([]));
+    return () => {
+      live = false;
+    };
+  }, [issueKey, any]);
+  const shown = (list ?? []).filter((c) => allowed?.includes(c.plugin));
+  if (shown.length === 0) return null;
   return (
     <div className="plugin-contributed">
-      {list.flatMap((c) =>
+      {shown.flatMap((c) =>
         (c.connections.length ? c.connections : [{ id: "", name: c.name }]).map(
           (conn) => (
             <ViewBlocks

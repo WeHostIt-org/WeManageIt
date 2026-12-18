@@ -86906,6 +86906,8 @@ pub type WorkImportFile = ::std::string::String;
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkImportGitLabInput {
+    #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_private: ::std::option::Option<bool>,
     #[serde(rename = "baseUrl")]
     pub base_url: ::std::string::String,
     #[serde(rename = "path")]
@@ -87025,6 +87027,10 @@ pub struct WorkImportJobReportFieldsItem {
     pub name: ::std::string::String,
     #[serde(rename = "ref")]
     pub r#ref: ::std::string::String,
+    #[serde(rename = "suggested")]
+    pub suggested: ::std::string::String,
+    #[serde(rename = "suggestedName")]
+    pub suggested_name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -87055,6 +87061,10 @@ pub struct WorkImportJobReportStatusesItem {
     pub name: ::std::string::String,
     #[serde(rename = "ref")]
     pub r#ref: ::std::string::String,
+    #[serde(rename = "suggested")]
+    pub suggested: ::std::string::String,
+    #[serde(rename = "suggestedName")]
+    pub suggested_name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -87070,6 +87080,10 @@ pub struct WorkImportJobReportTypesItem {
     pub name: ::std::string::String,
     #[serde(rename = "ref")]
     pub r#ref: ::std::string::String,
+    #[serde(rename = "suggested")]
+    pub suggested: ::std::string::String,
+    #[serde(rename = "suggestedName")]
+    pub suggested_name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -87085,6 +87099,10 @@ pub struct WorkImportJobReportUsersItem {
     pub name: ::std::string::String,
     #[serde(rename = "ref")]
     pub r#ref: ::std::string::String,
+    #[serde(rename = "suggested")]
+    pub suggested: ::std::string::String,
+    #[serde(rename = "suggestedName")]
+    pub suggested_name: ::std::string::String,
 }
 
 /// `WorkImportMapping` in the OpenAPI contract.
@@ -87494,6 +87512,14 @@ pub struct WorkIssuePageItemsItem {
 pub struct WorkIssuePanelInput {
     #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
     pub connection: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkIssuePanels` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkIssuePanels {
+    #[serde(rename = "plugins", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugins: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -88377,6 +88403,16 @@ pub struct WorkPlanViewTimelineReleasesItem {
     pub released: bool,
 }
 
+/// `WorkPluginPanels` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkPluginPanels {
+    #[serde(rename = "effective", skip_serializing_if = "::std::option::Option::is_none")]
+    pub effective: ::std::option::Option<bool>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+}
+
 /// `WorkPortalFileInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -89141,10 +89177,14 @@ pub struct WorkSettings {
     pub can_create_projects: bool,
     #[serde(rename = "createRole")]
     pub create_role: ::std::string::String,
+    #[serde(rename = "importKeepDays")]
+    pub import_keep_days: i64,
     #[serde(rename = "maxAttachmentMb")]
     pub max_attachment_mb: i64,
     #[serde(rename = "maxLevel")]
     pub max_level: i64,
+    #[serde(rename = "panelPlugins", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panel_plugins: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "updatedAt")]
     pub updated_at: ::std::string::String,
     #[serde(rename = "updatedBy")]
@@ -89163,10 +89203,14 @@ pub struct WorkSettingsInput {
     pub attachment_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "createRole")]
     pub create_role: ::std::string::String,
+    #[serde(rename = "importKeepDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub import_keep_days: ::std::option::Option<i64>,
     #[serde(rename = "maxAttachmentMb")]
     pub max_attachment_mb: i64,
     #[serde(rename = "maxLevel")]
     pub max_level: i64,
+    #[serde(rename = "panelPlugins", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panel_plugins: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "version")]
     pub version: i64,
 }
