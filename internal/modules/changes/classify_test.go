@@ -28,6 +28,9 @@ func TestClassify(t *testing.T) {
 	}
 	// Proxmox Backup Server changes keep the retired plugin's class, so
 	// freezes and overrides written for either kind hold both.
+	if !Classified("proxmox.provisioning.create") || !Classified("proxmox.provisioning.adopt") || !Classified("proxmox.provisioning.template") {
+		t.Fatal("provisioning kinds are not classified")
+	}
 	if Classify("proxmox.pbs.startGc") != Classify("plugin.wemanageit.pbs.startGc") || !Classified("proxmox.pbs.forgetSnapshot") || !Classified("plugin.wemanageit.pbs.forgetSnapshot") {
 		t.Fatal("Proxmox Backup Server kinds")
 	}

@@ -629,6 +629,9 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, guestName(g)+" has no WeManageIt Server with an agent yet; enrol its agent first, or run the bootstrap by hand")
 		return
 	}
+	if in.Apply && m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
 	if in.Apply && m.ChangeGate != nil {
 		if err := m.ChangeGate(ctx, platform.CurrentUser(r), "proxmox.provisioning.adopt", "Apply "+p.Name+" to "+guestName(g)); err != nil {
 			platform.Error(w, 409, err.Error())

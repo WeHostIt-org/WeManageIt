@@ -96,6 +96,8 @@ type CreateInput struct {
 	Overrides  []Variable `json:"overrides"`
 	Start      bool       `json:"start"`
 	DryRun     bool       `json:"dryRun"`
+	// Confirm repeats the guest's name, as the plan gives it.
+	Confirm string `json:"confirm"`
 }
 
 // CreatePlan is what the wizard will do, shown before anything is made.
@@ -309,12 +311,19 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, p)
 		return
 	}
+	if strings.TrimSpace(in.Confirm) != p.Name {
+		platform.Error(w, 400, "Type "+p.Name+" to confirm")
+		return
+	}
+	if m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
 	if m.Jobs == nil {
 		platform.Error(w, 503, "Executions are not available")
 		return
 	}
 	if m.ChangeGate != nil {
-		if err := m.ChangeGate(ctx, u, "proxmox.provision.create", "Create "+p.Name+" on "+in.Node); err != nil {
+		if err := m.ChangeGate(ctx, u, "proxmox.provisioning.create", "Create "+p.Name+" on "+in.Node); err != nil {
 			platform.Error(w, 409, err.Error())
 			return
 		}
@@ -362,7 +371,7 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	if err != nil && addressID != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
 	}
-	platform.Audit(m.DB, r, "proxmox.provision.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
+	platform.Audit(m.DB, r, "proxmox.provisioning.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
 }
 
@@ -771,13 +780,16 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "A guest ID is 100 or more")
 		return
 	}
+	if m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
 	if m.Jobs == nil {
 		platform.Error(w, 503, "Executions are not available")
 		return
 	}
 	ctx, cluster, user := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
 	if m.ChangeGate != nil {
-		if err := m.ChangeGate(ctx, user, "proxmox.provision.template", "Build template "+in.Name+" on "+in.Node); err != nil {
+		if err := m.ChangeGate(ctx, user, "proxmox.provisioning.template", "Build template "+in.Name+" on "+in.Node); err != nil {
 			platform.Error(w, 409, err.Error())
 			return
 		}
@@ -807,7 +819,7 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
-	platform.Audit(m.DB, r, "proxmox.provision.template", cluster+"/"+in.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
+	platform.Audit(m.DB, r, "proxmox.provisioning.template", cluster+"/"+in.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
 }
 
