@@ -135,7 +135,9 @@ export function CapacityPanel({ cluster }: { cluster: string }) {
                     {bytes(x.used)} of {bytes(x.total)}
                   </td>
                   <td>
-                    {bytes(x.allocated)} ({x.ratio}x)
+                    {x.allocated > 0
+                      ? `${bytes(x.allocated)} (${x.ratio}x)`
+                      : "No guest disks"}
                   </td>
                   <td>{days(x.forecastDays)}</td>
                   <td>

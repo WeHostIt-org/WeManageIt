@@ -191,7 +191,7 @@ export function PathsTab({ user }: { user: User }) {
                     {view.mayReview && (
                       <td>
                         <RowMenu
-                          label={`Actions for ${f.title}`}
+                          label={f.title}
                           actions={[
                             f.status === "accepted"
                               ? {
@@ -324,7 +324,7 @@ export function PathsTab({ user }: { user: User }) {
                     {view.mayReview && (
                       <td>
                         <RowMenu
-                          label={`Actions for ${p.server} port ${p.port}`}
+                          label={`${p.server} port ${p.port}`}
                           actions={[
                             {
                               label: "Declare Intent…",
@@ -378,7 +378,11 @@ export function PathsTab({ user }: { user: User }) {
                             ? "No way out"
                             : e.path === "unknown"
                               ? "Unknown"
-                              : e.path}
+                              : e.path === "mesh"
+                                ? "Over the mesh"
+                                : e.path === "private"
+                                  ? "From a private address"
+                                  : "Direct"}
                       </Status>
                     </td>
                     <td>{e.detail}</td>
@@ -389,7 +393,7 @@ export function PathsTab({ user }: { user: User }) {
           </div>
         )}
       </Panel>
-      <Panel title="Sources" flush>
+      <Panel title="Sources">
         <ul className="plain-list">
           {view.sources.map((s) => (
             <li key={s.name}>
@@ -432,7 +436,7 @@ export function PathsTab({ user }: { user: User }) {
                     {view.mayReview && (
                       <td>
                         <RowMenu
-                          label={`Actions for the intent on ${i.target}`}
+                          label={`the intent on ${i.target}`}
                           actions={[
                             {
                               label: "Remove",
