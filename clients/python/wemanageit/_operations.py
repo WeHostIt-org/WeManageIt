@@ -20687,7 +20687,7 @@ class Operations:
     def save_remote_connection(self, body: Any) -> Any:
         """Save a remote connection.
 
-        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
 
         ``POST /api/remote/connections`` · requires administrator.
         Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
@@ -20896,7 +20896,7 @@ class Operations:
     def create_access_policy(self, body: Any) -> Any:
         """Create an access policy.
 
-        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create.
+        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.
 
         ``POST /api/remote/policies`` · requires administrator.
         Body schema: ``RemotePolicy`` in the OpenAPI contract.
@@ -20940,6 +20940,25 @@ class Operations:
         Body schema: ``RemoteAccessSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/remote/access-settings", None, body)
+
+    def read_graphical_gateway_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the graphical gateway settings.
+
+        Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).
+
+        ``GET /api/remote/gateway`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/gateway", query, None)
+
+    def save_graphical_gateway_settings(self, body: Any) -> Any:
+        """Save the graphical gateway settings.
+
+        installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay, and sourceAddress the one loopback or private address guacd connects from; empty, both come from the add-on's internal network. fingerprint is the SHA-256 of guacd's TLS certificate: set, Core reaches guacd only over TLS with that certificate, and a gateway on another server than Core is refused without it. Audited.
+
+        ``PUT /api/remote/gateway`` · requires administrator.
+        Body schema: ``RemoteGatewaySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/remote/gateway", None, body)
 
     def list_access_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List access requests.

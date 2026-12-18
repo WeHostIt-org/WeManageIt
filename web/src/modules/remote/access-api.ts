@@ -22,6 +22,13 @@ export type AccessPolicy = {
   clipboardKb: number;
   fileTransfer: boolean;
   transferMb: number;
+  /** Graphical sessions: the desktop's sound, a mapped drive (RDP, with
+   * file transfer) and a size fixed at opening. */
+  audio: boolean;
+  drive: boolean;
+  fixedSize: boolean;
+  /** A VNC connection without a Credential may open. */
+  vncWithoutCredential: boolean;
   recordingRequired: boolean;
   stepUp: boolean;
   approvalRequired: boolean;
@@ -172,6 +179,10 @@ export function controlsText(p: AccessPolicy) {
   if (p.idleMinutes) out.push(`Idle ${p.idleMinutes} min`);
   if (p.clipboard) out.push(`Clipboard ${p.clipboardKb} KB`);
   if (p.fileTransfer) out.push(`Files ${p.transferMb} MB`);
+  if (p.drive && p.fileTransfer) out.push("Drive");
+  if (p.audio) out.push("Sound");
+  if (p.fixedSize) out.push("Fixed Size");
+  if (p.vncWithoutCredential) out.push("VNC Without Credential");
   return out;
 }
 
@@ -249,6 +260,10 @@ export const emptyPolicy = (): AccessPolicy => ({
   clipboardKb: 0,
   fileTransfer: false,
   transferMb: 0,
+  audio: false,
+  drive: false,
+  fixedSize: false,
+  vncWithoutCredential: false,
   recordingRequired: false,
   stepUp: false,
   approvalRequired: false,

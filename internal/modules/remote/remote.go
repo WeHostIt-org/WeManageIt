@@ -41,7 +41,9 @@ import (
 var protocols = map[string]int{"ssh": 22, "sftp": 22, "rdp": 3389, "vnc": 5900, "telnet": 23}
 
 // Launchable reports whether this version can launch a protocol.
-func Launchable(protocol string) bool { return protocol == "ssh" }
+func Launchable(protocol string) bool {
+	return protocol == "ssh" || protocol == "rdp" || protocol == "vnc"
+}
 
 // ServersFolder is the automatic folder of every agent-managed server's
 // SSH connection. Connect access granted on it covers all of them.
@@ -64,6 +66,9 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Gateways lists the installed guacd add-ons graphical sessions may use:
+	// addons.Module.Gateways.
+	Gateways func(ctx context.Context) ([]Gateway, error)
 	// Resources and Service read a connection's Credential as the person
 	// launching it, and record the use: the connresources module.
 	Resources credentials.Resources
@@ -132,7 +137,7 @@ func (m *Module) now() time.Time {
 // The module's tables, all tenant-owned.
 var tables = []string{"remote_connection_folders", "remote_connections", "remote_connection_access", "remote_favourites",
 	"remote_sessions", "remote_recordings", "remote_recording_chunks", "remote_recording_shares", "remote_recording_settings",
-	"remote_policies", "remote_access_settings", "remote_access_requests"}
+	"remote_policies", "remote_access_settings", "remote_access_requests", "remote_gateway_settings"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS remote_connection_folders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,
@@ -151,7 +156,7 @@ CREATE TABLE IF NOT EXISTS remote_connection_access(id uuid PRIMARY KEY DEFAULT 
  created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS remote_favourites(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  connection_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
-` + recordingSchema + accessSchema
+` + recordingSchema + accessSchema + gatewaySchema
 
 // accessSchema is RA3's: access policies, the access request settings,
 // requests (approved ones are time-boxed grants; break-glass uses are
@@ -192,6 +197,10 @@ ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS fingerprint text NOT
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approval_keys text[] NOT NULL DEFAULT '{}';
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approved_keys text[] NOT NULL DEFAULT '{}';
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timestamptz;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS audio boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS drive boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS vnc_without_credential boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS fixed_size boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
 `
 
@@ -201,6 +210,9 @@ CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_reques
 const recordingSchema = `
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'connect' CHECK(access IN ('connect','watch'));
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS recording text NOT NULL DEFAULT '' CHECK(recording IN ('','required'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS rdp_security text NOT NULL DEFAULT '' CHECK(rdp_security IN ('','nla','tls'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS certificate text NOT NULL DEFAULT '' CHECK(certificate IN ('','verify','pin','tofu','ignore'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS fingerprints text[] NOT NULL DEFAULT '{}';
 ALTER TABLE IF EXISTS remote_sessions ADD COLUMN IF NOT EXISTS replica text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS remote_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),terminal_id text NOT NULL,
  connection_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',environment_id text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',
@@ -250,6 +262,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS remote_favourites_key ON remote_favourites(ten
 CREATE UNIQUE INDEX IF NOT EXISTS remote_access_settings_tenant ON remote_access_settings(tenant_id);
 CREATE INDEX IF NOT EXISTS remote_policies_tenant ON remote_policies(tenant_id);
 CREATE INDEX IF NOT EXISTS remote_access_requests_tenant ON remote_access_requests(tenant_id,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS remote_gateway_settings_tenant ON remote_gateway_settings(tenant_id);
 `
 
 // New creates the tables on first start and makes them tenant-owned.
@@ -324,6 +337,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/remote/requests/{id}/review", m.reviewRequest)
 	mux.HandleFunc("GET /api/remote/reviews", m.listReviews)
 	mux.HandleFunc("POST /api/remote/access/{id}/review", m.confirmAccess)
+	mux.HandleFunc("GET /api/remote/gateway", m.readGateway)
+	mux.HandleFunc("PUT /api/remote/gateway", m.saveGateway)
 }
 
 var _ terminals.Recorder = (*Module)(nil)

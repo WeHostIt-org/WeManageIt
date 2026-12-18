@@ -138293,6 +138293,9 @@
                     "canRequest": {
                       "type": "boolean"
                     },
+                    "certificate": {
+                      "type": "string"
+                    },
                     "createdAt": {
                       "anyOf": [
                         {
@@ -138324,6 +138327,19 @@
                     },
                     "favourite": {
                       "type": "boolean"
+                    },
+                    "fingerprints": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "folderId": {
                       "type": "string"
@@ -138361,6 +138377,9 @@
                       "type": "integer"
                     },
                     "protocol": {
+                      "type": "string"
+                    },
+                    "rdpSecurity": {
                       "type": "string"
                     },
                     "reason": {
@@ -138461,6 +138480,9 @@
           "canRequest": {
             "type": "boolean"
           },
+          "certificate": {
+            "type": "string"
+          },
           "createdAt": {
             "anyOf": [
               {
@@ -138492,6 +138514,19 @@
           },
           "favourite": {
             "type": "boolean"
+          },
+          "fingerprints": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "folderId": {
             "type": "string"
@@ -138529,6 +138564,9 @@
             "type": "integer"
           },
           "protocol": {
+            "type": "string"
+          },
+          "rdpSecurity": {
             "type": "string"
           },
           "reason": {
@@ -138573,6 +138611,9 @@
       "RemoteConnectionInput": {
         "additionalProperties": false,
         "properties": {
+          "certificate": {
+            "type": "string"
+          },
           "credential": {
             "type": "string"
           },
@@ -138581,6 +138622,19 @@
           },
           "environmentId": {
             "type": "string"
+          },
+          "fingerprints": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "folderId": {
             "type": "string"
@@ -138605,6 +138659,9 @@
               "vnc",
               "telnet"
             ],
+            "type": "string"
+          },
+          "rdpSecurity": {
             "type": "string"
           },
           "recording": {
@@ -138673,6 +138730,131 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "RemoteGatewaySettings": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "installation": {
+            "type": "string"
+          },
+          "relayAddress": {
+            "type": "string"
+          },
+          "sourceAddress": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteGatewayView": {
+        "additionalProperties": false,
+        "properties": {
+          "gateways": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "environment": {
+                      "type": "string"
+                    },
+                    "installation": {
+                      "type": "string"
+                    },
+                    "local": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "relay": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "relayInUse": {
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "installation": {
+                "type": "string"
+              },
+              "relayAddress": {
+                "type": "string"
+              },
+              "sourceAddress": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "updatedBy": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "sourceInUse": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RemoteHoldInput": {
@@ -138753,6 +138935,9 @@
               }
             ]
           },
+          "audio": {
+            "type": "boolean"
+          },
           "breakGlass": {
             "type": "boolean"
           },
@@ -138791,6 +138976,9 @@
           "description": {
             "type": "string"
           },
+          "drive": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -138798,6 +138986,9 @@
             "type": "string"
           },
           "fileTransfer": {
+            "type": "boolean"
+          },
+          "fixedSize": {
             "type": "boolean"
           },
           "folders": {
@@ -138918,6 +139109,9 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "vncWithoutCredential": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -160122,6 +160316,9 @@
           "environmentId": {
             "type": "string"
           },
+          "height": {
+            "type": "integer"
+          },
           "login": {
             "type": "string"
           },
@@ -160146,6 +160343,9 @@
               "teleport"
             ],
             "type": "string"
+          },
+          "width": {
+            "type": "integer"
           }
         },
         "required": [
@@ -160210,6 +160410,9 @@
                 "type": "null"
               }
             ]
+          },
+          "graphical": {
+            "type": "string"
           },
           "id": {
             "type": "string"
@@ -431608,7 +431811,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.",
+        "description": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).",
         "operationId": "post_api_remote_connections",
         "parameters": [
           {
@@ -432888,6 +433091,269 @@
         "x-access": "admin"
       }
     },
+    "/api/remote/gateway": {
+      "get": {
+        "description": "Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).",
+        "operationId": "get_api_remote_gateway",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteGatewayView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the graphical gateway settings",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay, and sourceAddress the one loopback or private address guacd connects from; empty, both come from the add-on's internal network. fingerprint is the SHA-256 of guacd's TLS certificate: set, Core reaches guacd only over TLS with that certificate, and a gateway on another server than Core is refused without it. Audited.",
+        "operationId": "put_api_remote_gateway",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteGatewaySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteGatewayView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save the graphical gateway settings",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/remote/policies": {
       "get": {
         "description": "Administrators by their own role. Policies narrow who may open which connections, when (days, hours, time zone), how (protocols, clipboard, file transfer) and with which controls; they never give access on their own.",
@@ -433013,7 +433479,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "principals user:\u003cid\u003e or group:\u003cid\u003e; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create.",
+        "description": "principals user:\u003cid\u003e or group:\u003cid\u003e; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.",
         "operationId": "post_api_remote_policies",
         "parameters": [
           {

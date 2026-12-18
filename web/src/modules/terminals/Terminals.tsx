@@ -66,6 +66,8 @@ type Session = {
   createdAt: string;
   // recorded: Remote Access records this session (docs/REMOTE-ACCESS.md).
   recorded?: boolean;
+  // graphical: an RDP or VNC desktop, shown only in the tab that opened it.
+  graphical?: "rdp" | "vnc";
 };
 type TerminalSettings = {
   serverEnabled: boolean;
@@ -231,6 +233,11 @@ export default function Terminals({
                 {s.state === "exited" ? `exited ${s.exitCode ?? ""}` : s.state}
               </Badge>
               {s.recorded && <Badge tone="warn">Recorded</Badge>}
+              {s.graphical && (
+                <Badge tone="neutral">
+                  Desktop {s.graphical.toUpperCase()}
+                </Badge>
+              )}
             </button>
           ))}
         </aside>
@@ -289,21 +296,29 @@ export default function Terminals({
                 <ErrorBox error={connection.detail ?? ""} />
               </AgentServerProvider>
             )}
-            <Suspense
-              fallback={
-                <div className="terminal-host loading">Loading terminal…</div>
-              }
-            >
-              <TerminalView
-                key={current.id}
-                id={current.id}
-                attempt={attempt}
-                onState={(state, detail) => {
-                  setConnection({ state, detail });
-                  if (state === "connected" || state === "ended") void load();
-                }}
-              />
-            </Suspense>
+            {current.graphical ? (
+              <p className="help-text">
+                This is an {current.graphical.toUpperCase()} desktop opened from
+                Remote Connections. A desktop shows only in the tab that opened
+                it and cannot be attached here; Close Terminal ends its session.
+              </p>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="terminal-host loading">Loading terminal…</div>
+                }
+              >
+                <TerminalView
+                  key={current.id}
+                  id={current.id}
+                  attempt={attempt}
+                  onState={(state, detail) => {
+                    setConnection({ state, detail });
+                    if (state === "connected" || state === "ended") void load();
+                  }}
+                />
+              </Suspense>
+            )}
             <p className="muted terminal-hint">
               Closing this page detaches. The session ends after{" "}
               {settings ? settings.idleMinutes : "the configured"} idle minutes

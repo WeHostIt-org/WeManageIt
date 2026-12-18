@@ -281,3 +281,73 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--space-8);
 }
+
+/* Graphical sessions (RDP and VNC): the desktop scales down to fit. */
+.graphical {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.graphical-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.graphical-notice {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.graphical-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-8) var(--space-12);
+  align-items: end;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.graphical-panel label {
+  display: grid;
+  gap: var(--space-4);
+}
+.graphical-panel textarea {
+  width: 100%;
+  resize: vertical;
+}
+.graphical-panel .help-text {
+  grid-column: 1 / -1;
+}
+.graphical-upload input[type="file"] {
+  max-width: 100%;
+}
+.graphical-files {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.graphical-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.graphical-frame {
+  position: relative;
+  overflow: hidden;
+  min-height: 240px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+}
+.graphical-desktop {
+  outline-offset: -3px;
+  touch-action: none;
+}
+.graphical-desktop:focus-visible {
+  outline: 3px solid var(--cyan);
+}

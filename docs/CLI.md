@@ -195,7 +195,8 @@ wmi connect server:<id> --new       # always open another session
 ```
 
 - **`wmi connect`** opens a [Remote Access](REMOTE-ACCESS.md) connection as a terminal, with the same checks as the browser: Connect access, the Terminal permission on the connection's server, and the server's rules. It reattaches to a running terminal of the same connection unless `--new` is given; `--name` names the session.
-- Connections that cannot be opened yet, such as RDP entries, are listed with the reason and refused.
+- Connections that cannot be opened, such as Telnet entries, are listed with the reason and refused. RDP and VNC desktops open in the browser only: `wmi connect` says so and opens nothing.
+- Administrators read and set the [graphical gateway](REMOTE-ACCESS.md#graphical-sessions) with `wmi call readGraphicalGatewaySettings` and `wmi call saveGraphicalGatewaySettings`.
 
 ```sh
 wmi sessions --live                 # live Remote Access sessions you may see
