@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
 | Backup & recovery | 133 | 8 |
-| Security & access | 217 | 31 |
+| Security & access | 227 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1458** | **371** |
+| **Total** | **1468** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1630,7 +1630,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1511 — Edition mapping documented.
 - [x] WMI-2850 — Hub catalog per Server (collections, parsers, scenarios, postoverflows, contexts, AppSec configurations and rules) with installed and latest versions, local changes, filters and search.
 - [x] WMI-2851 — Install, upgrade and remove hub items as a reviewed plan showing dependencies cscli adds or removes, the effect on detection, locally changed items it overwrites and warnings.
-- [x] WMI-2852 — Plans bound to their own hash and to a hash of CrowdSec's state, expiring after 30 minutes; a changed state makes the plan stale; applying needs the Server's name, a recent browser sign-in and the Change Calendar, with an optional second administrator (off by default).
+- [x] WMI-2852 — Plans bound to their own hash and to a hash of CrowdSec's state, expiring after a set time; a changed state makes the plan stale; applying needs the Server's name, a recent browser sign-in and the Change Calendar, with an optional second administrator (off by default).
 - [x] WMI-2853 — Safe apply on the Server: backup first, state checked again, CrowdSec's configuration test before reload, health check after, and the previous files and items put back on any failure.
 - [x] WMI-2854 — Hold hub items out of upgrades and hub update alerts, audited.
 - [x] WMI-2855 — Read-only configuration view with secrets masked (credential files never read out), and acquisition templates for log files, the systemd journal and container logs written only to files WeManageIt owns.
@@ -1638,6 +1638,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2857 — Scheduled, on-demand and before-change backups of configuration, hub list, decisions, allowlists, registration names and the Local API database, sealed in the vault and bound to the Server and tenant, with restores as reviewed plans.
 - [x] WMI-2858 — Registrations seen in 90 days, with missing bouncers and machines registered again and their credentials shown once.
 - [x] WMI-2859 — Allowlist entries need a comment, and a range of /16 or wider (/32 for IPv6) needs an explicit acknowledgement.
+- [x] WMI-2860 — Plans reach the agent as a signed task artifact, so a Local API database restore of any size up to the limit arrives; Core streams backups into the vault without extra copies.
+- [x] WMI-2861 — Database restores replace the live database only after CrowdSec has stopped, keep the copy read after the stop, remove the old -wal and -shm files, and put back only what was actually written; database backups are copied with CrowdSec briefly stopped.
+- [x] WMI-2862 — A change cut short is put back with CrowdSec started again: at once when the task is cancelled, otherwise from a root-only journal by the next CrowdSec task, which reports it; the Server's one-plan lock holds until the agent reports that no change runs.
+- [x] WMI-2863 — Configuration view for administrators in a browser session only (no API keys, AI clients or delegated roles), with comments dropped, aliases resolved, addresses with credentials, paths or queries and connection strings masked whatever their key, notification files shown as keys only and credential fingerprints kept in Core.
+- [x] WMI-2864 — Plans and backups pinned to where CrowdSec runs (the host or its container by ID); a backup of another CrowdSec restores configuration files only, never credentials or the database.
+- [x] WMI-2865 — Plan expiry (1 to 72 hours, 4 by default), the Change Calendar and the plan's hash are checked again when a plan runs; a pending plan can be cancelled by its requester or an administrator and blocks other plans no longer than its expiry.
+- [x] WMI-2866 — Holds expire after a set number of days (30 by default) and can be renewed, block upgrades through collections that include the held item, raise an information alert while held items have updates, and leave only the held items out of Update Hub.
+- [x] WMI-2867 — Failed upgrades put back the previous hub files from a copy kept before the change; the health check waits for CrowdSec's log to confirm the reload; restored files keep their mode and owner and new notification files are private.
+- [x] WMI-2868 — Database restore plans name the bouncers and machines that would come back with their old keys and can remove them again in the same plan; locally changed dependencies are shown and only acknowledged items are forced.
+- [x] WMI-2869 — Scheduled backups run apart from polling, oldest attempt first, in the Server's tenant, retried after an hour, alert after repeated failures (3 by default) and report an outdated agent once; backups taken before changes are capped per Server (20 by default); hub upgrades alone are Updates in the Change Calendar.
 
 #### Firewall Management
 

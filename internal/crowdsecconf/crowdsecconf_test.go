@@ -149,12 +149,47 @@ func TestRenderTemplates(t *testing.T) {
 func TestStateHash(t *testing.T) {
 	hub := []HubState{{Kind: "collections", Name: "a/b", Version: "1.0"}}
 	files := map[string]string{"profiles.yaml": "x"}
-	h := StateHash(hub, files)
-	if h != StateHash(hub, map[string]string{"profiles.yaml": "x"}) {
+	h := StateHash("host", hub, files)
+	if h != StateHash("host", hub, map[string]string{"profiles.yaml": "x"}) {
 		t.Fatal("not stable")
 	}
-	if h == StateHash([]HubState{{Kind: "collections", Name: "a/b", Version: "1.1"}}, files) || h == StateHash(hub, map[string]string{"profiles.yaml": "y"}) ||
-		h == StateHash([]HubState{{Kind: "collections", Name: "a/b", Version: "1.0", Tainted: true}}, files) {
+	if h == StateHash("host", []HubState{{Kind: "collections", Name: "a/b", Version: "1.1"}}, files) || h == StateHash("host", hub, map[string]string{"profiles.yaml": "y"}) ||
+		h == StateHash("host", []HubState{{Kind: "collections", Name: "a/b", Version: "1.0", Tainted: true}}, files) ||
+		h == StateHash("container:0123abcd", hub, files) {
 		t.Fatal("hash ignores a change")
+	}
+}
+
+// TestMaskLeaks are the review's five leaks: a secret in a comment, a URL
+// behind an alias, a URL with credentials in a list, a DSN under another
+// key and a multi-line format carrying a bearer header. Notification
+// files show their keys only.
+func TestMaskLeaks(t *testing.T) {
+	cases := map[string]string{
+		"comment": "type: http # token: c0mment-secret\n# password: c0mment-two\nname: x\n",
+		"alias":   "base: &u https://user:al1as-pass@hooks.example/p\nurl: *u\nlist: [*u]\n",
+		"list":    "targets:\n  - https://li5t-user:li5t-pass@db.example:5432/x\n  - plain\n",
+		"dsn":     "db:\n  connection: \"app:d5n-pass@tcp(db.example:3306)/crowdsec\"\n  other: host=db.example user=a password=d5n-two\n",
+		"format":  "format: |\n  POST /hook\n  Authorization: Bearer f0rmat-token\n  {{ .Alert }}\n",
+	}
+	for name, in := range cases {
+		out, _, err := MaskYAML([]byte(in))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, leaked := range []string{"c0mment", "al1as", "li5t", "d5n", "f0rmat"} {
+			if strings.Contains(out, leaked) {
+				t.Fatalf("%s leaked %q:\n%s", name, leaked, out)
+			}
+		}
+	}
+	out, n, err := MaskFile(ClassNotification, []byte("type: slack\nname: team\nwebhook_channel: ops\nformat: hello\n"))
+	if err != nil || n != 4 || strings.Contains(out, "ops") || strings.Contains(out, "hello") || !strings.Contains(out, "webhook_channel:") {
+		t.Fatalf("notification keys only: %d %v\n%s", n, err, out)
+	}
+	// An alias bomb is refused, not expanded.
+	bomb := "a: &a [x, x, x, x, x, x, x, x, x, x]\nb: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]\nc: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]\nd: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]\ne: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]\nf: [*e, *e, *e, *e, *e, *e, *e, *e, *e, *e]\n"
+	if _, _, err := MaskYAML([]byte(bomb)); err == nil {
+		t.Fatal("expanded an alias bomb")
 	}
 }

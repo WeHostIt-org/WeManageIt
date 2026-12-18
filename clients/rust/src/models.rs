@@ -17425,6 +17425,8 @@ pub struct CrowdSecBackup {
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
     pub created_by: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
     #[serde(rename = "files")]
     pub files: i64,
     #[serde(rename = "id")]
@@ -17497,6 +17499,8 @@ pub struct CrowdSecConfigView {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecConfigViewConfig {
+    #[serde(rename = "applying")]
+    pub applying: bool,
     #[serde(rename = "appsec")]
     pub appsec: CrowdSecConfigViewConfigAppsec,
     #[serde(rename = "catalog", skip_serializing_if = "::std::option::Option::is_none")]
@@ -17505,6 +17509,8 @@ pub struct CrowdSecConfigViewConfig {
     pub checked_at: ::std::string::String,
     #[serde(rename = "dependencies", skip_serializing_if = "::std::option::Option::is_none")]
     pub dependencies: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
     #[serde(rename = "fileHashes", skip_serializing_if = "::std::option::Option::is_none")]
     pub file_hashes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "files", skip_serializing_if = "::std::option::Option::is_none")]
@@ -17515,6 +17521,8 @@ pub struct CrowdSecConfigViewConfig {
     pub message: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "recovered")]
+    pub recovered: ::std::string::String,
     #[serde(rename = "remediation")]
     pub remediation: CrowdSecConfigViewConfigRemediation,
     #[serde(rename = "state")]
@@ -17638,6 +17646,8 @@ pub struct CrowdSecConfigViewFindingsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecConfigViewHoldsItem {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
     #[serde(rename = "heldAt")]
     pub held_at: ::std::string::String,
     #[serde(rename = "heldBy")]
@@ -18007,6 +18017,8 @@ pub struct CrowdSecFleetServersItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecHold {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
     #[serde(rename = "heldAt")]
     pub held_at: ::std::string::String,
     #[serde(rename = "heldBy")]
@@ -18059,6 +18071,8 @@ pub struct CrowdSecNewMachine {
 pub struct CrowdSecPlan {
     #[serde(rename = "approval")]
     pub approval: bool,
+    #[serde(rename = "backupId")]
+    pub backup_id: ::std::string::String,
     #[serde(rename = "changeKind")]
     pub change_kind: ::std::string::String,
     #[serde(rename = "createdAt")]
@@ -18069,6 +18083,8 @@ pub struct CrowdSecPlan {
     pub database: bool,
     #[serde(rename = "effects", skip_serializing_if = "::std::option::Option::is_none")]
     pub effects: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
     #[serde(rename = "expiresAt")]
     pub expires_at: ::std::string::String,
     #[serde(rename = "files", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18085,8 +18101,12 @@ pub struct CrowdSecPlan {
     pub label: ::std::string::String,
     #[serde(rename = "reload")]
     pub reload: ::std::string::String,
+    #[serde(rename = "removeReturning")]
+    pub remove_returning: bool,
     #[serde(rename = "requestId")]
     pub request_id: ::std::string::String,
+    #[serde(rename = "returning", skip_serializing_if = "::std::option::Option::is_none")]
+    pub returning: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "serverId")]
     pub server_id: ::std::string::String,
     #[serde(rename = "serverName")]
@@ -18149,6 +18169,8 @@ pub struct CrowdSecPlanInput {
     pub hub_update: ::std::option::Option<bool>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "removeReturning", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remove_returning: ::std::option::Option<bool>,
     #[serde(rename = "template", skip_serializing_if = "::std::option::Option::is_none")]
     pub template: ::std::option::Option<CrowdSecPlanInputTemplate>,
 }
@@ -18533,6 +18555,8 @@ pub struct CrowdSecSettings {
     pub approval: ::std::option::Option<CrowdSecSettingsApproval>,
     #[serde(rename = "backupDatabase", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_database: ::std::option::Option<bool>,
+    #[serde(rename = "backupFailAlert", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_fail_alert: ::std::option::Option<i64>,
     #[serde(rename = "backupHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_hours: ::std::option::Option<i64>,
     #[serde(rename = "backupKeep", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18541,16 +18565,22 @@ pub struct CrowdSecSettings {
     pub backup_lists: ::std::option::Option<bool>,
     #[serde(rename = "backupSchedule", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_schedule: ::std::option::Option<bool>,
+    #[serde(rename = "beforeChangeKeep", skip_serializing_if = "::std::option::Option::is_none")]
+    pub before_change_keep: ::std::option::Option<i64>,
     #[serde(rename = "bouncerStaleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub bouncer_stale_minutes: ::std::option::Option<i64>,
     #[serde(rename = "configApproval", skip_serializing_if = "::std::option::Option::is_none")]
     pub config_approval: ::std::option::Option<bool>,
     #[serde(rename = "eventDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub event_days: ::std::option::Option<i64>,
+    #[serde(rename = "holdDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hold_days: ::std::option::Option<i64>,
     #[serde(rename = "hubAlerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub hub_alerts: ::std::option::Option<bool>,
     #[serde(rename = "machineStaleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub machine_stale_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "planHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_hours: ::std::option::Option<i64>,
     #[serde(rename = "pollMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub poll_minutes: ::std::option::Option<i64>,
     #[serde(rename = "reviewChanges", skip_serializing_if = "::std::option::Option::is_none")]

@@ -257,6 +257,8 @@ func (f *fixture) callAs(u platform.User, method, path string, body any) *httpte
 	}
 	r := httptest.NewRequest(method, path, bytes.NewReader(b))
 	r.RemoteAddr = "192.0.2.50:4000"
+	// A browser session, as people make the calls that need one.
+	r.AddCookie(&http.Cookie{Name: platform.SessionCookie, Value: "session"})
 	r = r.WithContext(platform.WithUser(r.Context(), u))
 	w := httptest.NewRecorder()
 	f.mux.ServeHTTP(w, r)

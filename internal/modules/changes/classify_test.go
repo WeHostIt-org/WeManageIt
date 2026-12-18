@@ -22,7 +22,7 @@ func TestClassify(t *testing.T) {
 		"checkout.anything":       Automation,
 		"iac.plan":                None,
 		"iac.apply":               Deploys,
-		"crowdsec.hub.change":     Updates,
+		"crowdsec.hub.change":     Other,
 		"crowdsec.hub.upgrade":    Updates,
 		"crowdsec.config.change":  Other,
 		"crowdsec.restore":        Restores,

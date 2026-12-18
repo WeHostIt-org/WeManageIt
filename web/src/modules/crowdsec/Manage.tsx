@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, FileCog, KeyRound, Package } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { formatDate } from "../../lib/datetime";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { tabKeys, Ago, Panel, Status } from "../../components/workspace";
@@ -89,6 +90,17 @@ export function CrowdSecManage({
   return (
     <div className="crowdsec-manage">
       <ErrorBox error={error} />
+      {data?.config.recovered && (
+        <p className="inline-error" role="status">
+          {data.config.recovered}
+        </p>
+      )}
+      {data?.config.applying && (
+        <p className="panel-note" role="status">
+          A change is still running on this Server. New plans wait until it
+          finishes.
+        </p>
+      )}
       <div
         className="host-tabs"
         role="tablist"
@@ -151,6 +163,7 @@ export function CrowdSecManage({
           plan={plan}
           serverName={serverName}
           onClose={() => setPlan(null)}
+          onReplan={(body) => void makePlan(body)}
           onDone={(r) => {
             setPlan(null);
             onRequest(r);
@@ -183,7 +196,7 @@ function HubView({
     [hubUpdate, setHubUpdate] = useState(false),
     [error, setError] = useState("");
   const held = useMemo(
-    () => new Set(data.holds.map((h) => h.kind + ":" + h.name)),
+    () => new Map(data.holds.map((h) => [h.kind + ":" + h.name, h])),
     [data.holds],
   );
   const list = useMemo(
@@ -286,7 +299,15 @@ function HubView({
                       )}
                     </td>
                     <td>{kindText(x.kind)}</td>
-                    <td>{hubState(x, isHeld)}</td>
+                    <td>
+                      {hubState(x, isHeld)}
+                      {isHeld && (
+                        <div className="muted">
+                          Held until{" "}
+                          {formatDate(held.get(key)?.expiresAt ?? "")}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       {x.installed && x.localVersion
                         ? x.localVersion +
@@ -319,6 +340,14 @@ function HubView({
                           onClick={() => void hold(x.kind, x.name, !isHeld)}
                         >
                           {isHeld ? "Let Go" : "Hold"}
+                        </button>
+                      )}
+                      {isHeld && (
+                        <button
+                          type="button"
+                          onClick={() => void hold(x.kind, x.name, true)}
+                        >
+                          Renew Hold
                         </button>
                       )}
                     </td>
@@ -359,8 +388,9 @@ function HubView({
         )}
       </div>
       <p className="help-text panel-note">
-        Choose Install, Upgrade or Remove on items, then review the plan. Held
-        items are left out of upgrades made from WeManageIt.
+        Choose Install, Upgrade or Remove on items, then review the plan. A held
+        item is left out of upgrades made from WeManageIt until its hold ends,
+        and so is a collection that includes it. Renew a hold to keep it.
       </p>
     </Panel>
   );
@@ -940,11 +970,13 @@ function PlanDialog({
   plan,
   serverName,
   onClose,
+  onReplan,
   onDone,
 }: {
   plan: Plan;
   serverName: string;
   onClose: () => void;
+  onReplan: (body: object) => void;
   onDone: (r: CrowdSecRequest) => void;
 }) {
   const [confirm, setConfirm] = useState(""),
@@ -968,8 +1000,16 @@ function PlanDialog({
       setBusy(false);
     }
   }
+  // Closing without applying cancels the plan, so it is not left open.
+  function cancel() {
+    void api(
+      `/environments/${plan.serverId}/crowdsec/plans/${plan.id}/cancel`,
+      "POST",
+    ).catch(() => undefined);
+    onClose();
+  }
   return (
-    <Modal title="Review Plan" onClose={onClose}>
+    <Modal title="Review Plan" onClose={cancel}>
       <ErrorBox error={error} />
       <div className="cs-plan">
         <h3>{plan.label}</h3>
@@ -984,6 +1024,38 @@ function PlanDialog({
               <li key={e}>{e}</li>
             ))}
           </ul>
+        )}
+        {plan.returning.length > 0 && (
+          <div>
+            <p>
+              {plan.removeReturning
+                ? "Removed again right after the restore:"
+                : "These come back with their old keys:"}
+            </p>
+            <ul className="cs-list">
+              {plan.returning.map((r) => (
+                <li key={r}>
+                  <code>{r}</code>
+                </li>
+              ))}
+            </ul>
+            {!plan.removeReturning && plan.kind === "restore" && (
+              <button
+                type="button"
+                onClick={() => {
+                  cancel();
+                  onReplan({
+                    kind: "restore",
+                    backupId: plan.backupId,
+                    database: true,
+                    removeReturning: true,
+                  });
+                }}
+              >
+                Remove Them Again
+              </button>
+            )}
+          </div>
         )}
         {plan.items.length > 0 && (
           <div className="table-scroll">
@@ -1060,7 +1132,7 @@ function PlanDialog({
           This plan expires <Ago at={plan.expiresAt} />.
         </p>
         <div className="form-actions">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={cancel}>
             Cancel
           </button>
           <button

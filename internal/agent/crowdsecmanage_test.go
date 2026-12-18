@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path"
 	"strings"
 	"sync"
@@ -17,7 +18,78 @@ import (
 type memFiles struct {
 	mu     sync.Mutex
 	files  map[string][]byte
+	metas  map[string]csMeta
 	writes []string
+}
+
+func (f *memFiles) stat(dir, name string) (csMeta, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.files[path.Join(dir, name)]; !ok {
+		return csMeta{}, errCSMissing
+	}
+	if m, ok := f.metas[path.Join(dir, name)]; ok {
+		return m, nil
+	}
+	return csMeta{Perm: 0o644}, nil
+}
+
+func (f *memFiles) get(p string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return string(f.files[p])
+}
+
+// memJournal is the journal in memory.
+type memJournal struct {
+	mu    sync.Mutex
+	rec   []byte
+	files map[string][]byte
+}
+
+func (j *memJournal) load() (*csRecord, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.rec == nil {
+		return nil, nil
+	}
+	var r csRecord
+	return &r, json.Unmarshal(j.rec, &r)
+}
+
+func (j *memJournal) save(r *csRecord) error {
+	b, err := json.Marshal(r)
+	j.mu.Lock()
+	j.rec = b
+	j.mu.Unlock()
+	return err
+}
+
+func (j *memJournal) clear() error {
+	j.mu.Lock()
+	j.rec, j.files = nil, nil
+	j.mu.Unlock()
+	return nil
+}
+
+func (j *memJournal) keep(name string, b []byte) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.files == nil {
+		j.files = map[string][]byte{}
+	}
+	j.files[name] = append([]byte(nil), b...)
+	return nil
+}
+
+func (j *memJournal) kept(name string) ([]byte, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	b, ok := j.files[name]
+	if !ok {
+		return nil, errCSMissing
+	}
+	return b, nil
 }
 
 func (f *memFiles) read(dir, name string, max int64) ([]byte, error) {
@@ -45,10 +117,14 @@ func (f *memFiles) list(dir string, max int) ([]string, error) {
 	return out, nil
 }
 
-func (f *memFiles) write(dir, name string, b []byte, perm uint32) error {
+func (f *memFiles) write(dir, name string, b []byte, meta csMeta) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.files[path.Join(dir, name)] = append([]byte(nil), b...)
+	if f.metas == nil {
+		f.metas = map[string]csMeta{}
+	}
+	f.metas[path.Join(dir, name)] = meta
 	f.writes = append(f.writes, path.Join(dir, name))
 	return nil
 }
@@ -69,6 +145,14 @@ type fakeCrowdSec struct {
 	unhealthy bool
 	reloads   int
 	refuse    string
+	stopped   bool
+	starts    int
+	stopFails bool
+	// files lets cscli upgrade a hub file and stop flush the database.
+	files *memFiles
+	// onStop runs when CrowdSec stops; onHub after a hub action.
+	onStop func()
+	onHub  func(args []string)
 }
 
 const hubJSON = `{"collections":[{"name":"crowdsecurity/sshd","status":"%s","version":"0.3","local_version":"%s","description":"ssh"},
@@ -96,7 +180,19 @@ func (c *fakeCrowdSec) cscli(_ context.Context, args ...string) (string, int, er
 		return "refused", 1, nil
 	case strings.HasPrefix(line, "collections install "):
 		c.installed[args[2]] = true
+		if c.onHub != nil {
+			c.onHub(args)
+		}
 		return "installed", 0, nil
+	case len(args) >= 3 && args[1] == "upgrade":
+		// An upgrade replaces the item's hub file.
+		if c.files != nil {
+			_ = c.files.write(csHubDir+"/"+args[0], args[2]+".yaml", []byte("version: new\n"), csMeta{Perm: 0o644, UID: -1, GID: -1})
+		}
+		if c.onHub != nil {
+			c.onHub(args)
+		}
+		return "upgraded", 0, nil
 	case strings.HasPrefix(line, "collections remove "):
 		delete(c.installed, args[2])
 		return "removed", 0, nil
@@ -106,7 +202,9 @@ func (c *fakeCrowdSec) cscli(_ context.Context, args ...string) (string, int, er
 		}
 		return "ok", 0, nil
 	case strings.HasPrefix(line, "collections inspect"):
-		return `{"parsers":["crowdsecurity/sshd-logs"],"scenarios":["crowdsecurity/ssh-bf"],"collections":[]}`, 0, nil
+		return `{"path":"collections/` + args[2] + `.yaml","local_version":"0.3","parsers":["crowdsecurity/sshd-logs"],"scenarios":["crowdsecurity/ssh-bf"],"collections":[]}`, 0, nil
+	case len(args) >= 3 && args[1] == "inspect":
+		return `{"path":"` + args[0] + `/` + args[2] + `.yaml","local_version":"0.1"}`, 0, nil
 	}
 	return "[]", 0, nil
 }
@@ -119,7 +217,9 @@ func replaceN(s string, vals ...string) string {
 }
 
 func (c *fakeCrowdSec) engine(files *memFiles) *csEngine {
-	return &csEngine{mode: "host", cscli: c.cscli, files: files, sleep: func(time.Duration) {},
+	c.files = files
+	return &csEngine{mode: "host", cscli: c.cscli, files: files, sleep: func(time.Duration) {}, journal: &memJournal{},
+		reloaded: func(context.Context, time.Time) bool { return true },
 		crowdsec: func(context.Context, ...string) (string, int, error) {
 			c.mu.Lock()
 			defer c.mu.Unlock()
@@ -129,10 +229,27 @@ func (c *fakeCrowdSec) engine(files *memFiles) *csEngine {
 			}
 			return "ok", 0, nil
 		},
-		reload:  func(context.Context) error { c.mu.Lock(); c.reloads++; c.mu.Unlock(); return nil },
-		stop:    func(context.Context) error { return nil },
-		start:   func(context.Context) error { return nil },
-		running: func(context.Context) bool { return true },
+		reload: func(context.Context) error { c.mu.Lock(); c.reloads++; c.mu.Unlock(); return nil },
+		stop: func(context.Context) error {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.stopFails {
+				return errors.New("stop failed")
+			}
+			c.stopped = true
+			if c.onStop != nil {
+				c.onStop()
+			}
+			return nil
+		},
+		start: func(context.Context) error {
+			c.mu.Lock()
+			c.stopped = false
+			c.starts++
+			c.mu.Unlock()
+			return nil
+		},
+		running: func(context.Context) bool { c.mu.Lock(); defer c.mu.Unlock(); return !c.stopped },
 	}
 }
 
@@ -143,7 +260,7 @@ func newMem() *memFiles {
 		"/etc/crowdsec/local_api_credentials.yaml": []byte("url: http://127.0.0.1:8080\nlogin: m\npassword: SECRETPASSWORD\n"),
 		"/etc/crowdsec/notifications/slack.yaml":   []byte("type: slack\nwebhook: https://hooks.example/T/B/SECRETTOKEN\n"),
 		"/etc/crowdsec/acquis.d/appsec.yaml":       []byte("source: appsec\nlisten_addr: 0.0.0.0:7422\nlabels:\n  type: appsec\n"),
-		"/var/lib/crowdsec/data/crowdsec.db":       []byte("SQLite format 3"),
+		"/var/lib/crowdsec/data/crowdsec.db":       []byte("SQLite format 3\x00old"),
 	}}
 }
 
@@ -154,7 +271,7 @@ func TestCrowdSecConfigMasked(t *testing.T) {
 	e := cs.engine(newMem())
 	cfg := e.config(context.Background(), agentprotocol.CrowdSecConfigRequest{Inspect: []agentprotocol.CrowdSecHubOp{{Kind: "collections", Name: "crowdsecurity/nginx"}}})
 	raw, _ := json.Marshal(cfg)
-	for _, leaked := range []string{"SECRETPASSWORD", "SECRETTOKEN", "SQLite"} {
+	for _, leaked := range []string{"SECRETPASSWORD", "SECRETTOKEN", "SQLite", "hooks.example"} {
 		if strings.Contains(string(raw), leaked) {
 			t.Fatalf("leaked %s", leaked)
 		}
@@ -233,7 +350,7 @@ func TestCrowdSecValidationBlocksReload(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	if cs.reloads != 0 || cs.installed["crowdsecurity/nginx"] {
-		t.Fatal("reloaded or kept the install")
+		t.Fatalf("reloaded or kept the install: %v %+v", cs.ran, res.Steps)
 	}
 	if _, ok := files.files["/etc/crowdsec/acquis.d/wmi-x.yaml"]; ok {
 		t.Fatal("kept the new file")
@@ -300,12 +417,23 @@ func TestCrowdSecBackupAndDatabase(t *testing.T) {
 	files := newMem()
 	e := cs.engine(files)
 	b := e.backup(context.Background(), agentprotocol.CrowdSecBackupRequest{Database: true, Lists: true})
-	if !b.OK || string(b.Database) != "SQLite format 3" || len(b.Files) != 5 || len(b.Hub) != 2 || b.Lists["allowlists"] == nil {
+	if !b.OK || string(b.Database) != "SQLite format 3\x00old" || len(b.Files) != 5 || len(b.Hub) != 2 || b.Lists["allowlists"] == nil || b.Engine != "host" {
 		t.Fatalf("%+v", b)
 	}
-	res := e.apply(context.Background(), agentprotocol.CrowdSecApply{ExpectState: stateOf(e), Database: []byte("SQLite format 3 restored")})
-	if !res.OK || string(files.files["/var/lib/crowdsec/data/crowdsec.db"]) != "SQLite format 3 restored" {
+	// The copy is taken with CrowdSec stopped, and CrowdSec started again.
+	if cs.starts != 1 || cs.stopped || !strings.Contains(b.DatabaseNote, "stopped") {
+		t.Fatalf("starts %d stopped %v note %q", cs.starts, cs.stopped, b.DatabaseNote)
+	}
+	files.files["/var/lib/crowdsec/data/crowdsec.db-wal"] = []byte("stale wal")
+	res := e.apply(context.Background(), agentprotocol.CrowdSecApply{ExpectState: stateOf(e), Database: []byte("SQLite format 3\x00restored")})
+	if !res.OK || string(files.files["/var/lib/crowdsec/data/crowdsec.db"]) != "SQLite format 3\x00restored" {
 		t.Fatalf("%+v", res)
+	}
+	if _, ok := files.files["/var/lib/crowdsec/data/crowdsec.db-wal"]; ok {
+		t.Fatal("kept the old -wal file next to the restored database")
+	}
+	if res := e.apply(context.Background(), agentprotocol.CrowdSecApply{ExpectState: stateOf(e), Database: []byte("not sqlite")}); res.OK {
+		t.Fatal("restored something that is not a SQLite database")
 	}
 	for cfg, ok := range map[string]bool{
 		"db_config:\n  db_path: /var/lib/crowdsec/data/crowdsec.db\n": true,

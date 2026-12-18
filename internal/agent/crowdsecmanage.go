@@ -8,9 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,36 +30,58 @@ import (
 // configuration test, systemctl or Docker's API to reload); every file it
 // reads or writes is a fixed name or a validated name in a fixed directory
 // of /etc/crowdsec (crowdsecconf.Class), reached on the host through an
-// idsDir (no symlink is ever followed) and in a container through Docker's
-// archive API. YAML it writes comes from Core's template renderer or from
-// a backup Core sealed; it checks that it parses before writing it.
+// idsDir (no symlink is ever followed) and in CrowdSec's container, pinned
+// by its ID, through Docker's archive API. YAML it writes comes from Core's
+// template renderer or from a backup Core sealed; it checks that it parses
+// before writing it. Before changing anything it keeps what it replaces in
+// a root-only journal in its own state directory, so a change cut short
+// (the task cancelled, the agent stopped) is put back.
 
 // Limits.
 const (
 	csFileMax      = 4 << 20
+	csFilesMax     = 64 << 20
 	csDirMax       = 200
 	csCatalogMax   = 6000
 	csInspectMax   = 20
+	csSnapshotMax  = 300
 	csDatabaseMax  = 48 << 20
+	csApplyMax     = 160 << 20
 	csHealthTries  = 6
 	csHealthPause  = 5 * time.Second
+	csReloadWait   = 30 * time.Second
+	csReloadPause  = 2 * time.Second
 	csDatabaseRoot = "/var/lib/crowdsec/"
+	csHubDir       = "/etc/crowdsec/hub"
+	// csUndoTime bounds putting a change back, starting and reloading,
+	// which run past a cancelled task's own deadline.
+	csUndoTime = 5 * time.Minute
 )
 
 var errCSMissing = errors.New("missing")
+
+// csMeta is a file's mode and owner, kept when a file is replaced.
+type csMeta struct {
+	Perm uint32 `json:"perm"`
+	UID  int    `json:"uid"`
+	GID  int    `json:"gid"`
+}
 
 // csFiles reads and writes CrowdSec's files. dir is an absolute path made
 // of constants and validated names; name a single validated component.
 type csFiles interface {
 	read(dir, name string, max int64) ([]byte, error)
+	stat(dir, name string) (csMeta, error)
 	list(dir string, max int) ([]string, error)
-	write(dir, name string, b []byte, perm uint32) error
+	write(dir, name string, b []byte, meta csMeta) error
 	remove(dir, name string) error
 }
 
 // csEngine is CrowdSec where it runs; tests replace it.
 type csEngine struct {
-	mode     string
+	mode string
+	// id is CrowdSec's container ID; empty on the host.
+	id       string
 	cscli    f2bRun
 	crowdsec f2bRun
 	files    csFiles
@@ -63,15 +89,91 @@ type csEngine struct {
 	stop     func(ctx context.Context) error
 	start    func(ctx context.Context) error
 	running  func(ctx context.Context) bool
+	// reloaded confirms from CrowdSec's own log that it finished a reload
+	// since a time.
+	reloaded func(ctx context.Context, since time.Time) bool
 	sleep    func(time.Duration)
+	journal  csJournal
+}
+
+// identity is where CrowdSec runs: host, or its container by full ID.
+func (e *csEngine) identity() string {
+	if e.id != "" {
+		return "container:" + e.id
+	}
+	return "host"
+}
+
+// crowdsecImage reports whether a container is CrowdSec itself: its image
+// is CrowdSec's own (crowdsecurity/crowdsec, from any registry, any tag) or
+// it carries the label wemanageit.crowdsec=true. Bouncer images, whose
+// names often contain "crowdsec", never match.
+func crowdsecImage(image string, labels map[string]string) bool {
+	if strings.EqualFold(labels["wemanageit.crowdsec"], "true") {
+		return true
+	}
+	img := strings.ToLower(image)
+	if i := strings.Index(img, "@"); i >= 0 {
+		img = img[:i]
+	}
+	if i := strings.LastIndex(img, ":"); i > strings.LastIndex(img, "/") {
+		img = img[:i]
+	}
+	parts := strings.Split(img, "/")
+	if len(parts) > 1 && (strings.ContainsAny(parts[0], ".:") || parts[0] == "localhost") {
+		parts = parts[1:]
+	}
+	repo := strings.Join(parts, "/")
+	return repo == "crowdsecurity/crowdsec" || repo == "library/crowdsec" || repo == "crowdsec"
+}
+
+// crowdsecContainer finds the running CrowdSec container (crowdsecImage).
+func (c *Client) crowdsecContainer(ctx context.Context) (id, name string, ok bool) {
+	if c.docker == nil {
+		return "", "", false
+	}
+	var list []struct {
+		ID     string `json:"Id"`
+		Image  string
+		Names  []string
+		Labels map[string]string
+	}
+	if err := c.dockerJSON(ctx, "GET", "/containers/json", nil, &list); err != nil {
+		return "", "", false
+	}
+	for _, ct := range list {
+		if !crowdsecImage(ct.Image, ct.Labels) || !fullContainerID(ct.ID) {
+			continue
+		}
+		id, name = ct.ID, ct.ID[:12]
+		if len(ct.Names) > 0 {
+			name = strings.TrimPrefix(ct.Names[0], "/")
+		}
+		return id, name, true
+	}
+	return "", "", false
+}
+
+// fullContainerID is a full Docker container ID.
+func fullContainerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for _, r := range id {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // crowdsecEngine finds CrowdSec for managing it: on the host (-host-root
-// with cscli) or in the first running container whose image is named
-// crowdsec.
+// with cscli) or in its container (crowdsecContainer), pinned by ID.
 func (c *Client) crowdsecEngine(ctx context.Context) (*csEngine, string) {
+	journal := fileJournal{dir: filepath.Join(filepath.Dir(c.config.StateFile), "crowdsec-apply")}
 	if root := c.config.HostRoot; root != "" && hostBinary(root, "cscli") {
-		e := &csEngine{mode: "host", cscli: c.hostTool(root, "cscli", crowdsecMaxOutput), files: hostCSFiles{root: root}, sleep: time.Sleep}
+		files := hostCSFiles{root: root}
+		e := &csEngine{mode: "host", cscli: c.hostTool(root, "cscli", crowdsecMaxOutput), files: files, sleep: time.Sleep, journal: journal}
 		if hostBinary(root, "crowdsec") {
 			e.crowdsec = c.hostTool(root, "crowdsec", 1<<20)
 		}
@@ -91,11 +193,15 @@ func (c *Client) crowdsecEngine(ctx context.Context) (*csEngine, string) {
 			out, err := c.hostCommand(ctx, "systemctl", "is-active", "crowdsec")
 			return err == nil && strings.TrimSpace(out) == "active"
 		}
+		e.reloaded = func(_ context.Context, since time.Time) bool {
+			b, err := files.tail("/var/log", "crowdsec.log", 256<<10)
+			return err == nil && reloadLogged(b, since)
+		}
 		return e, ""
 	}
-	if id, name, ok := c.toolContainer(ctx, "crowdsec"); ok {
-		e := &csEngine{mode: "container:" + name, cscli: c.containerTool(id, "cscli", crowdsecMaxOutput), crowdsec: c.containerTool(id, "crowdsec", 1<<20),
-			files: dockerCSFiles{c: c, id: id}, sleep: time.Sleep}
+	if id, name, ok := c.crowdsecContainer(ctx); ok {
+		e := &csEngine{mode: "container:" + name, id: id, cscli: c.containerTool(id, "cscli", crowdsecMaxOutput), crowdsec: c.containerTool(id, "crowdsec", 1<<20),
+			files: dockerCSFiles{c: c, id: id}, sleep: time.Sleep, journal: journal}
 		esc := url.PathEscape(id)
 		e.reload = func(ctx context.Context) error {
 			return c.dockerJSON(ctx, "POST", "/containers/"+esc+"/kill?signal=SIGHUP", nil, nil)
@@ -110,12 +216,40 @@ func (c *Client) crowdsecEngine(ctx context.Context) (*csEngine, string) {
 			ct, err := c.inspectContainer(ctx, id)
 			return err == nil && ct.State.Running
 		}
+		e.reloaded = func(ctx context.Context, since time.Time) bool {
+			rc, err := c.dockerStream(ctx, "GET", "/containers/"+esc+"/logs?stdout=1&stderr=1&tail=500&since="+strconv.FormatInt(since.Unix()-1, 10), nil, "")
+			if err != nil {
+				return false
+			}
+			defer rc.Close()
+			b, _ := io.ReadAll(io.LimitReader(rc, 1<<20))
+			return bytes.Contains(bytes.ToLower(b), []byte("reload is finished"))
+		}
 		return e, ""
 	}
 	if c.config.HostRoot == "" {
 		return nil, "Start the agent with -host-root to manage CrowdSec on the host"
 	}
 	return nil, "CrowdSec is not installed on this Server"
+}
+
+// reloadLogged reports whether CrowdSec's log (text format) says a reload
+// finished at or after since.
+func reloadLogged(b []byte, since time.Time) bool {
+	for _, line := range strings.Split(string(b), "\n") {
+		if !strings.Contains(strings.ToLower(line), "reload is finished") {
+			continue
+		}
+		at, ok := strings.CutPrefix(line, `time="`)
+		if !ok {
+			continue
+		}
+		at, _, _ = strings.Cut(at, `"`)
+		if t, err := time.Parse(time.RFC3339, at); err == nil && !t.Before(since.Truncate(time.Second)) {
+			return true
+		}
+	}
+	return false
 }
 
 // hostCSFiles reaches files below the host root without following links.
@@ -139,6 +273,48 @@ func (h hostCSFiles) read(dir, name string, max int64) ([]byte, error) {
 		return nil, errCSMissing
 	}
 	return b, err
+}
+
+// tail reads the last max bytes of a file.
+func (h hostCSFiles) tail(dir, name string, max int64) ([]byte, error) {
+	d, err := h.open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer d.close()
+	f, st, err := d.openFile(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if st.size > max {
+		if _, err := f.Seek(st.size-max, io.SeekStart); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(io.LimitReader(f, max))
+}
+
+func (h hostCSFiles) stat(dir, name string) (csMeta, error) {
+	d, err := h.open(dir)
+	if err != nil {
+		if idsMissing(err) {
+			return csMeta{}, errCSMissing
+		}
+		return csMeta{}, err
+	}
+	defer d.close()
+	st, err := d.lstat(name)
+	if err != nil {
+		if idsMissing(err) {
+			return csMeta{}, errCSMissing
+		}
+		return csMeta{}, err
+	}
+	if !d.fileOK(st) {
+		return csMeta{}, errIDSKind
+	}
+	return csMeta{Perm: st.perm & 0o777, UID: int(st.uid), GID: int(st.gid)}, nil
 }
 
 func (h hostCSFiles) list(dir string, max int) ([]string, error) {
@@ -170,13 +346,13 @@ func (h hostCSFiles) list(dir string, max int) ([]string, error) {
 	return out, nil
 }
 
-func (h hostCSFiles) write(dir, name string, b []byte, perm uint32) error {
+func (h hostCSFiles) write(dir, name string, b []byte, meta csMeta) error {
 	d, err := h.open(dir)
 	if err != nil {
 		return err
 	}
 	defer d.close()
-	return d.writeFile(name, b, perm)
+	return d.writeFileAs(name, b, meta.Perm, meta.UID, meta.GID)
 }
 
 func (h hostCSFiles) remove(dir, name string) error {
@@ -213,25 +389,47 @@ func (d dockerCSFiles) archive(ctx context.Context, p string) (*tar.Reader, io.C
 	return tar.NewReader(io.LimitReader(rc, 64<<20)), rc, nil
 }
 
+// header reads a file's tar header from the container.
+func (d dockerCSFiles) header(ctx context.Context, dir, name string) (*tar.Header, *tar.Reader, io.Closer, error) {
+	tr, closer, err := d.archive(ctx, path.Join(dir, name))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	h, err := tr.Next()
+	if err != nil {
+		closer.Close()
+		return nil, nil, nil, err
+	}
+	if h.Typeflag != tar.TypeReg || path.Base(h.Name) != name {
+		closer.Close()
+		return nil, nil, nil, errIDSKind
+	}
+	return h, tr, closer, nil
+}
+
 func (d dockerCSFiles) read(dir, name string, max int64) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	tr, closer, err := d.archive(ctx, path.Join(dir, name))
+	h, tr, closer, err := d.header(ctx, dir, name)
 	if err != nil {
 		return nil, err
 	}
 	defer closer.Close()
-	h, err := tr.Next()
-	if err != nil {
-		return nil, err
-	}
-	if h.Typeflag != tar.TypeReg || path.Base(h.Name) != name {
-		return nil, errIDSKind
-	}
 	if h.Size > max {
 		return nil, errIDSLarge
 	}
 	return io.ReadAll(io.LimitReader(tr, max))
+}
+
+func (d dockerCSFiles) stat(dir, name string) (csMeta, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	h, _, closer, err := d.header(ctx, dir, name)
+	if err != nil {
+		return csMeta{}, err
+	}
+	closer.Close()
+	return csMeta{Perm: uint32(h.Mode) & 0o777, UID: h.Uid, GID: h.Gid}, nil
 }
 
 func (d dockerCSFiles) list(dir string, max int) ([]string, error) {
@@ -265,10 +463,14 @@ func (d dockerCSFiles) list(dir string, max int) ([]string, error) {
 	return out, nil
 }
 
-func (d dockerCSFiles) write(dir, name string, b []byte, perm uint32) error {
+func (d dockerCSFiles) write(dir, name string, b []byte, meta csMeta) error {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: int64(perm), Size: int64(len(b)), Typeflag: tar.TypeReg, ModTime: time.Now()}); err != nil {
+	h := &tar.Header{Name: name, Mode: int64(meta.Perm), Size: int64(len(b)), Typeflag: tar.TypeReg, ModTime: time.Now()}
+	if meta.UID >= 0 && meta.GID >= 0 {
+		h.Uid, h.Gid = meta.UID, meta.GID
+	}
+	if err := tw.WriteHeader(h); err != nil {
 		return err
 	}
 	if _, err := tw.Write(b); err != nil {
@@ -277,7 +479,7 @@ func (d dockerCSFiles) write(dir, name string, b []byte, perm uint32) error {
 	if err := tw.Close(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	rc, err := d.c.dockerStream(ctx, "PUT", "/containers/"+url.PathEscape(d.id)+"/archive?path="+url.QueryEscape(dir), &buf, "application/x-tar")
 	if err != nil {
@@ -310,7 +512,7 @@ func csSplit(rel string) (dir, name string, err error) {
 	return path.Join(crowdsecconf.ConfigDir, d), n, nil
 }
 
-// csFileState is every managed file's content, by relative path.
+// readManaged reads every managed file's content, by relative path.
 func (e *csEngine) readManaged(ctx context.Context) (map[string][]byte, bool) {
 	out := map[string][]byte{}
 	cut := false
@@ -411,7 +613,8 @@ func installed(catalog []agentprotocol.CrowdSecHubEntry) []crowdsecconf.HubState
 	return out
 }
 
-// state reads the catalog and the managed files and hashes them.
+// state reads the catalog and the managed files and hashes them with the
+// engine's identity.
 func (e *csEngine) state(ctx context.Context) ([]agentprotocol.CrowdSecHubEntry, map[string][]byte, string, bool, error) {
 	out, code, err := e.cscli(ctx, "hub", "list", "-a", "-o", "json")
 	if err != nil || code != 0 {
@@ -426,10 +629,11 @@ func (e *csEngine) state(ctx context.Context) ([]agentprotocol.CrowdSecHubEntry,
 	for p, b := range files {
 		sums[p] = crowdsecconf.Sum(b)
 	}
-	return catalog, files, crowdsecconf.StateHash(installed(catalog), sums), cut || fcut, nil
+	return catalog, files, crowdsecconf.StateHash(e.identity(), installed(catalog), sums), cut || fcut, nil
 }
 
-// crowdsecConfig answers a CrowdSecConfigTask.
+// crowdsecConfig answers a CrowdSecConfigTask. A journal an interrupted
+// change left is put back first, unless a change is running now.
 func (c *Client) crowdsecConfig(ctx context.Context, task agentprotocol.Task) agentprotocol.CrowdSecConfig {
 	var in agentprotocol.CrowdSecConfigRequest
 	_ = json.Unmarshal(task.Body, &in)
@@ -437,11 +641,19 @@ func (c *Client) crowdsecConfig(ctx context.Context, task agentprotocol.Task) ag
 	if e == nil {
 		return agentprotocol.CrowdSecConfig{State: agentprotocol.CrowdSecNotInstalled, Message: msg, Catalog: []agentprotocol.CrowdSecHubEntry{}, Files: []agentprotocol.CrowdSecConfigFile{}, CheckedAt: time.Now().UTC()}
 	}
-	return e.config(ctx, in)
+	recovered, applying := "", true
+	if c.crowdsecBusy.TryLock() {
+		applying = false
+		recovered = e.recoverJournal(ctx)
+		c.crowdsecBusy.Unlock()
+	}
+	res := e.config(ctx, in)
+	res.Applying, res.Recovered = applying, recovered
+	return res
 }
 
 func (e *csEngine) config(ctx context.Context, in agentprotocol.CrowdSecConfigRequest) agentprotocol.CrowdSecConfig {
-	res := agentprotocol.CrowdSecConfig{State: agentprotocol.CrowdSecOK, Mode: e.mode, Catalog: []agentprotocol.CrowdSecHubEntry{}, Files: []agentprotocol.CrowdSecConfigFile{},
+	res := agentprotocol.CrowdSecConfig{State: agentprotocol.CrowdSecOK, Mode: e.mode, Engine: e.identity(), Catalog: []agentprotocol.CrowdSecHubEntry{}, Files: []agentprotocol.CrowdSecConfigFile{},
 		FileHashes: map[string]string{}, CheckedAt: time.Now().UTC()}
 	if out, code, err := e.cscli(ctx, "version"); err == nil && code == 0 {
 		res.Version = parseCrowdSecVersion(out)
@@ -465,7 +677,7 @@ func (e *csEngine) config(ctx context.Context, in agentprotocol.CrowdSecConfigRe
 			continue
 		}
 		f := agentprotocol.CrowdSecConfigFile{Path: p, Class: class, Own: crowdsecconf.OwnFile(p)}
-		if masked, n, err := crowdsecconf.MaskYAML(b); err != nil {
+		if masked, n, err := crowdsecconf.MaskFile(class, b); err != nil {
 			f.Error = err.Error()
 		} else {
 			f.Content, f.Masked = masked, n
@@ -705,42 +917,71 @@ func databasePath(config []byte) (dir, name string, err error) {
 	return strings.TrimSuffix(d, "/"), n, nil
 }
 
-// crowdsecApply answers a CrowdSecApplyTask.
+// crowdsecApply answers a CrowdSecApplyTask. The plan comes as the task's
+// artifact, checked against its signed SHA-256 (a database restore does
+// not fit in a task body); one change runs at a time.
 func (c *Client) crowdsecApply(ctx context.Context, task agentprotocol.Task) agentprotocol.CrowdSecApplyResult {
-	var in agentprotocol.CrowdSecApply
-	if err := json.Unmarshal(task.Body, &in); err != nil {
-		return agentprotocol.CrowdSecApplyResult{Message: "Invalid request", Steps: []agentprotocol.CrowdSecApplyStep{}}
+	in, err := c.readApply(ctx, task)
+	if err != nil {
+		return agentprotocol.CrowdSecApplyResult{Message: "The plan did not arrive whole; nothing was changed", Steps: []agentprotocol.CrowdSecApplyStep{}}
 	}
 	e, msg := c.crowdsecEngine(ctx)
 	if e == nil {
 		return agentprotocol.CrowdSecApplyResult{Message: msg, Steps: []agentprotocol.CrowdSecApplyStep{}}
 	}
+	if !c.crowdsecBusy.TryLock() {
+		return agentprotocol.CrowdSecApplyResult{Busy: true, Message: "Another CrowdSec change is running on this Server; nothing was changed", Steps: []agentprotocol.CrowdSecApplyStep{}}
+	}
+	defer c.crowdsecBusy.Unlock()
 	return e.apply(ctx, in)
 }
 
-// csChange is a file change with what it replaced.
+// readApply reads a plan from the task's artifact (or, from an older
+// Core, its body).
+func (c *Client) readApply(ctx context.Context, task agentprotocol.Task) (agentprotocol.CrowdSecApply, error) {
+	var in agentprotocol.CrowdSecApply
+	if !task.Artifact {
+		return in, json.Unmarshal(task.Body, &in)
+	}
+	rc, err := c.download(ctx, task.ID)
+	if err != nil {
+		return in, err
+	}
+	defer rc.Close()
+	return in, json.NewDecoder(io.LimitReader(rc, csApplyMax)).Decode(&in)
+}
+
+// csChange is a file change.
 type csChange struct {
 	dir, name, rel string
 	content        []byte
 	remove         bool
-	old            []byte
-	existed        bool
 }
 
-// filePerm is the mode a managed file is written with: credentials and the
-// main configuration private to root.
+// filePerm is the mode a new managed file is written with: credentials,
+// the main configuration and notification files (which carry webhook
+// URLs and tokens) private to root.
 func filePerm(rel string) uint32 {
-	if class, _ := crowdsecconf.Class(rel); crowdsecconf.Sensitive(class) {
+	if class, _ := crowdsecconf.Class(rel); crowdsecconf.Sensitive(class) || class == crowdsecconf.ClassNotification {
 		return 0o600
 	}
 	return 0o644
+}
+
+// sqliteHeader starts every SQLite database file.
+var sqliteHeader = []byte("SQLite format 3\x00")
+
+// detached gives putting back, starting and reloading their own time
+// limit: they run to the end even when the task is cancelled.
+func detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), csUndoTime)
 }
 
 // apply applies a reviewed plan. See CrowdSecApplyTask.
 func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (res agentprotocol.CrowdSecApplyResult) {
 	res.Steps = []agentprotocol.CrowdSecApplyStep{}
 	step := func(name string, ok bool, msg string) {
-		res.Steps = append(res.Steps, agentprotocol.CrowdSecApplyStep{Name: name, OK: ok, Message: csText(msg, 300)})
+		res.Steps = append(res.Steps, agentprotocol.CrowdSecApplyStep{Name: csText(name, 200), OK: ok, Message: csText(msg, 300)})
 	}
 	// Check everything before touching anything.
 	type hubStep struct {
@@ -748,12 +989,16 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		args []string
 	}
 	var hub []hubStep
-	if len(in.Hub) > 100 || len(in.Files) > 300 {
+	if len(in.Hub) > 100 || len(in.Files) > 300 || len(in.ForceItems) > 400 {
 		res.Message = "The plan is too large"
 		return res
 	}
+	forced := map[string]bool{}
+	for _, k := range in.ForceItems {
+		forced[k] = true
+	}
 	for _, op := range in.Hub {
-		args, err := crowdsecconf.HubArgs(op.Action, op.Kind, op.Name, in.Force)
+		args, err := crowdsecconf.HubArgs(op.Action, op.Kind, op.Name, forced[op.Kind+":"+op.Name])
 		if err != nil {
 			res.Message = err.Error()
 			return res
@@ -761,6 +1006,7 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		hub = append(hub, hubStep{op, args})
 	}
 	var changes []*csChange
+	total := 0
 	for _, f := range in.Files {
 		dir, name, err := csSplit(f.Path)
 		if err != nil {
@@ -768,7 +1014,8 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			return res
 		}
 		if !f.Remove {
-			if len(f.Content) > csFileMax {
+			total += len(f.Content)
+			if len(f.Content) > csFileMax || total > csFilesMax {
 				res.Message = f.Path + " is too large"
 				return res
 			}
@@ -786,17 +1033,38 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		}
 		changes = append(changes, &csChange{dir: dir, name: name, rel: f.Path, content: f.Content, remove: f.Remove})
 	}
-	if len(in.Database) > csDatabaseMax {
-		res.Message = "The database is too large to restore here"
+	if len(in.DeleteBouncers) > 200 || len(in.DeleteMachines) > 200 || (in.Database == nil && len(in.DeleteBouncers)+len(in.DeleteMachines) > 0) {
+		res.Message = "Bouncers and machines are removed again only after a database restore, at most 200 of each"
+		return res
+	}
+	for _, n := range append(append([]string(nil), in.DeleteBouncers...), in.DeleteMachines...) {
+		if !crowdsecName.MatchString(n) {
+			res.Message = "Invalid bouncer or machine name"
+			return res
+		}
+	}
+	if in.Database != nil && (len(in.Database) > csDatabaseMax || len(in.DatabaseWAL) > csDatabaseMax || !bytes.HasPrefix(in.Database, sqliteHeader)) {
+		res.Message = "The database in the backup is not a SQLite database WeManageIt can restore here"
 		return res
 	}
 	if e.crowdsec == nil && (len(hub) > 0 || len(changes) > 0 || in.Database != nil) {
 		res.Message = "CrowdSec's own configuration test (crowdsec -t) is not available here, so WeManageIt will not change its configuration"
 		return res
 	}
+	if e.journal == nil {
+		res.Message = "The agent has no state directory to keep a journal in, so it will not change CrowdSec"
+		return res
+	}
+	if msg := e.recoverJournal(ctx); msg != "" {
+		step("Put back a change that was interrupted", true, msg)
+	}
 	catalog, files, hash, _, err := e.state(ctx)
 	if err != nil {
 		res.Message = err.Error()
+		return res
+	}
+	if in.ExpectEngine != "" && in.ExpectEngine != e.identity() {
+		res.Stale, res.Message = true, "CrowdSec runs in a different place (another container, or on the host) than when this plan was made; nothing was changed. Make a new plan."
 		return res
 	}
 	if hash != in.ExpectState {
@@ -808,7 +1076,8 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		byKey[x.Kind+":"+x.Name] = x
 	}
 	for _, h := range hub {
-		x, known := byKey[h.op.Kind+":"+h.op.Name]
+		key := h.op.Kind + ":" + h.op.Name
+		x, known := byKey[key]
 		switch {
 		case !known && !in.HubUpdate:
 			res.Message = h.op.Name + " is not in the hub"
@@ -816,7 +1085,7 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		case x.Local:
 			res.Message = h.op.Name + " is a local item; WeManageIt does not change local items"
 			return res
-		case x.Tainted && !in.Force && h.op.Action != crowdsecconf.Install:
+		case x.Tainted && !forced[key] && h.op.Action != crowdsecconf.Install:
 			res.Message = h.op.Name + " was changed locally; confirm overwriting it"
 			return res
 		}
@@ -828,10 +1097,18 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			return res
 		}
 	}
+	rec := &csRecord{Started: time.Now().UTC(), Engine: e.identity(), Before: installedKeys(catalog), Files: []csFileRec{}, Snaps: []csSnap{}}
 	for _, ch := range changes {
+		fr := csFileRec{Rel: ch.rel, Meta: csMeta{Perm: filePerm(ch.rel), UID: -1, GID: -1}}
 		if b, ok := files[ch.rel]; ok {
-			ch.old, ch.existed = b, true
+			meta, err := e.files.stat(ch.dir, ch.name)
+			if err != nil {
+				res.Message = "Could not read the mode and owner of " + ch.rel + "; nothing was changed"
+				return res
+			}
+			fr.Old, fr.Existed, fr.Meta = b, true, meta
 		}
+		rec.Files = append(rec.Files, fr)
 	}
 	if in.DryRun {
 		step("State matches the plan", true, "")
@@ -848,60 +1125,57 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		res.OK, res.StateHash, res.Message = true, hash, "Dry run: the plan applies to CrowdSec as it is"
 		return res
 	}
-	var oldDB []byte
-	if in.Database != nil {
-		if oldDB, err = e.files.read(dbDir, dbName, csDatabaseMax); err != nil && !errors.Is(err, errCSMissing) {
-			res.Message = "Could not keep the current database: " + err.Error()
-			return res
+	// Keep a copy of every hub item an upgrade or removal replaces, so
+	// putting back restores the version that was there.
+	budget := csSnapshotMax
+	for _, h := range hub {
+		if h.op.Action == crowdsecconf.Install {
+			continue
+		}
+		snaps, missing := e.snapshot(ctx, h.op, &budget)
+		rec.Snaps = append(rec.Snaps, snaps...)
+		for _, m := range missing {
+			step("Keep a copy of "+m, false, "No copy could be kept: putting back would leave it at the new version")
 		}
 	}
+	if in.Database != nil {
+		rec.DB = &csDBRec{Dir: dbDir, Name: dbName, Kept: map[string]csMeta{}}
+	}
+	if err := e.journal.save(rec); err != nil {
+		res.Message = "Could not keep a journal of the change, so nothing was changed: " + err.Error()
+		return res
+	}
+	save := func() { _ = e.journal.save(rec) }
 	// Apply.
-	var done []hubStep
 	rollback := func(reason string) {
 		res.RolledBack = true
-		for i := len(done) - 1; i >= 0; i-- {
-			h := done[i]
-			var args []string
-			switch h.op.Action {
-			case crowdsecconf.Install:
-				args, _ = crowdsecconf.HubArgs(crowdsecconf.Remove, h.op.Kind, h.op.Name, false)
-			case crowdsecconf.Remove:
-				args, _ = crowdsecconf.HubArgs(crowdsecconf.Install, h.op.Kind, h.op.Name, false)
-			case crowdsecconf.Upgrade:
-				// An earlier version cannot be installed again: the item is
-				// removed so a restart cannot fail on it.
-				args, _ = crowdsecconf.HubArgs(crowdsecconf.Remove, h.op.Kind, h.op.Name, true)
-			}
-			out, code, err := e.cscli(ctx, args...)
-			step("Undo "+h.op.Action+" "+h.op.Name, err == nil && code == 0, firstLine(out))
+		uctx, cancel := detached(ctx)
+		defer cancel()
+		if !e.undo(uctx, rec, step) {
+			reason += ". Some steps could not be put back: check CrowdSec on this Server"
 		}
-		for _, ch := range changes {
-			var err error
-			if ch.existed {
-				err = e.files.write(ch.dir, ch.name, ch.old, filePerm(ch.rel))
-			} else {
-				err = e.files.remove(ch.dir, ch.name)
-			}
-			step("Put back "+ch.rel, err == nil, errText(err))
-		}
-		if in.Database != nil && oldDB != nil {
-			_ = e.stop(ctx)
-			err := e.files.write(dbDir, dbName, oldDB, 0o600)
-			step("Put back the database", err == nil, errText(err))
-			_ = e.start(ctx)
-		}
+		_ = e.journal.clear()
+		res.Health, _ = e.healthy(uctx)
 		res.Message = reason
 	}
+	const cancelled = "The change was cancelled before it finished, so everything was put back"
 	if in.HubUpdate {
 		out, code, err := e.cscli(ctx, "hub", "update")
 		ok := err == nil && code == 0
 		step("Refresh the hub index", ok, firstLine(out))
 		if !ok {
+			_ = e.journal.clear()
 			res.Message = "cscli hub update failed; nothing was changed"
 			return res
 		}
 	}
 	for _, h := range hub {
+		if ctx.Err() != nil {
+			rollback(cancelled)
+			return res
+		}
+		rec.Hub, rec.Changed = append(rec.Hub, h.op), true
+		save()
 		out, code, err := e.cscli(ctx, h.args...)
 		ok := err == nil && code == 0
 		step(fmt.Sprintf("%s %s", h.op.Action, h.op.Name), ok, firstLine(out))
@@ -909,14 +1183,19 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			rollback("cscli refused " + h.op.Action + " " + h.op.Name + "; everything was put back")
 			return res
 		}
-		done = append(done, h)
 	}
-	for _, ch := range changes {
+	for i, ch := range changes {
+		if ctx.Err() != nil {
+			rollback(cancelled)
+			return res
+		}
+		rec.Files[i].Written, rec.Changed = true, true
+		save()
 		var err error
 		if ch.remove {
 			err = e.files.remove(ch.dir, ch.name)
 		} else {
-			err = e.files.write(ch.dir, ch.name, ch.content, filePerm(ch.rel))
+			err = e.files.write(ch.dir, ch.name, ch.content, rec.Files[i].Meta)
 		}
 		step("Write "+ch.rel, err == nil, errText(err))
 		if err != nil {
@@ -924,41 +1203,529 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			return res
 		}
 	}
+	if ctx.Err() != nil {
+		rollback(cancelled)
+		return res
+	}
 	out, code, err := e.crowdsec(ctx, "-t")
 	res.Validated = err == nil && code == 0
 	step("CrowdSec configuration test", res.Validated, firstLine(out))
 	if !res.Validated {
+		if ctx.Err() != nil {
+			rollback(cancelled)
+			return res
+		}
 		rollback("CrowdSec's configuration test failed, so CrowdSec was not reloaded and everything was put back: " + firstLine(out))
-		res.Health = e.health(ctx)
 		return res
 	}
+	// From here on the change is made: reloading, restarting and checking
+	// run to the end with their own time limit.
+	uctx, cancel := detached(ctx)
+	defer cancel()
 	if in.Database != nil {
-		err = e.stop(ctx)
-		if err == nil {
-			err = e.files.write(dbDir, dbName, in.Database, 0o600)
-		}
-		if serr := e.start(ctx); err == nil {
-			err = serr
-		}
+		err = e.replaceDatabase(uctx, rec, in.Database, in.DatabaseWAL, save)
 		step("Restore the database", err == nil, errText(err))
 	} else {
-		err = e.reload(ctx)
+		rec.Reloading = true
+		save()
+		since := time.Now()
+		err = e.reload(uctx)
 		step("Reload CrowdSec", err == nil, errText(err))
+		if err == nil {
+			if e.waitReload(uctx, since) {
+				step("CrowdSec confirmed the reload in its log", true, "")
+			} else {
+				step("Confirm the reload in CrowdSec's log", false, "The log did not show the reload within 30 seconds; its health was checked after that wait")
+			}
+		}
 	}
 	res.Reloaded = err == nil
-	h, ok := e.healthy(ctx)
+	h, ok := e.healthy(uctx)
 	res.Health = h
 	if err != nil || !ok {
 		rollback("CrowdSec did not come back after the change, so it was put back")
-		_ = e.reload(ctx)
-		res.Health, _ = e.healthy(ctx)
 		return res
 	}
-	if _, _, hash, _, err := e.state(ctx); err == nil {
+	// Registrations removed since the backup, which the restore brought
+	// back with their old keys, are removed again.
+	for _, d := range []struct {
+		kind  string
+		names []string
+	}{{"bouncers", in.DeleteBouncers}, {"machines", in.DeleteMachines}} {
+		for _, n := range d.names {
+			out, code, err := e.cscli(uctx, d.kind, "delete", n)
+			ok := err == nil && code == 0
+			step("Remove "+strings.TrimSuffix(d.kind, "s")+" "+n+" again", ok, firstLine(out))
+			if !ok {
+				rollback("Could not remove " + strings.TrimSuffix(d.kind, "s") + " " + n + " again after the restore, so the database was put back")
+				return res
+			}
+		}
+	}
+	_ = e.journal.clear()
+	if _, _, hash, _, err := e.state(uctx); err == nil {
 		res.StateHash = hash
 	}
 	res.OK, res.Message = true, "Applied, tested and reloaded"
 	return res
+}
+
+// replaceDatabase stops CrowdSec, keeps the current database (and its
+// -wal and -shm files) in the journal, read only once CrowdSec has
+// stopped, removes the -wal and -shm files that belong to it, writes the
+// new database and starts CrowdSec again.
+func (e *csEngine) replaceDatabase(ctx context.Context, rec *csRecord, db, wal []byte, save func()) error {
+	rec.DB.Stopped = true
+	save()
+	err := e.stop(ctx)
+	if err == nil {
+		err = e.keepDatabase(rec)
+	}
+	if err == nil {
+		save()
+		rec.DB.Written = true
+		save()
+		meta := csMeta{Perm: 0o600, UID: -1, GID: -1}
+		if m, ok := rec.DB.Kept[rec.DB.Name]; ok {
+			meta = m
+		}
+		for _, n := range []string{rec.DB.Name + "-wal", rec.DB.Name + "-shm"} {
+			if err == nil {
+				err = e.files.remove(rec.DB.Dir, n)
+			}
+		}
+		if err == nil {
+			err = e.files.write(rec.DB.Dir, rec.DB.Name, db, meta)
+		}
+		if err == nil && len(wal) > 0 {
+			err = e.files.write(rec.DB.Dir, rec.DB.Name+"-wal", wal, meta)
+		}
+	}
+	if serr := e.start(ctx); err == nil {
+		err = serr
+	}
+	return err
+}
+
+// keepDatabase copies the database and its -wal and -shm files into the
+// journal.
+func (e *csEngine) keepDatabase(rec *csRecord) error {
+	for _, n := range []string{rec.DB.Name, rec.DB.Name + "-wal", rec.DB.Name + "-shm"} {
+		b, err := e.files.read(rec.DB.Dir, n, csDatabaseMax)
+		if errors.Is(err, errCSMissing) {
+			continue
+		}
+		if err != nil {
+			return errors.New("Could not keep the current database: " + err.Error())
+		}
+		meta, err := e.files.stat(rec.DB.Dir, n)
+		if err != nil {
+			return errors.New("Could not keep the current database: " + err.Error())
+		}
+		if err := e.journal.keep(n, b); err != nil {
+			return errors.New("Could not keep the current database: " + err.Error())
+		}
+		rec.DB.Kept[n] = meta
+	}
+	return nil
+}
+
+// waitReload waits for CrowdSec's log to show a reload since a time.
+func (e *csEngine) waitReload(ctx context.Context, since time.Time) bool {
+	if e.reloaded == nil {
+		return false
+	}
+	for i := 0; i <= int(csReloadWait/csReloadPause); i++ {
+		if ctx.Err() != nil {
+			return false
+		}
+		if e.reloaded(ctx, since) {
+			return true
+		}
+		if e.sleep != nil {
+			e.sleep(csReloadPause)
+		}
+	}
+	return false
+}
+
+// installedKeys are the installed hub items from the hub, as kind:name.
+func installedKeys(catalog []agentprotocol.CrowdSecHubEntry) []string {
+	out := []string{}
+	for _, x := range catalog {
+		if x.Installed && !x.Local {
+			out = append(out, x.Kind+":"+x.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// hubFile is a hub item's file in the hub directory, from the relative
+// path cscli inspect reports: only a plain YAML path below the item's kind.
+func hubFile(kind, rel string) (dir, name string, ok bool) {
+	if rel == "" || path.IsAbs(rel) || path.Clean(rel) != rel || !strings.HasPrefix(rel, kind+"/") || !(strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
+		return "", "", false
+	}
+	d, n := path.Split(rel)
+	if _, err := idsSegments(d); err != nil || !idsNameOK(n) {
+		return "", "", false
+	}
+	return path.Join(csHubDir, d), n, true
+}
+
+// snapshot keeps the hub files of an item (and of every item a collection
+// brings, nested collections too) before an upgrade or removal. It reports
+// the items no copy could be kept of.
+func (e *csEngine) snapshot(ctx context.Context, op agentprotocol.CrowdSecHubOp, budget *int) ([]csSnap, []string) {
+	items := []string{op.Kind + ":" + op.Name}
+	if op.Kind == "collections" {
+		for _, deps := range e.inspect(ctx, []agentprotocol.CrowdSecHubOp{op}) {
+			items = append(items, deps...)
+		}
+	}
+	var out []csSnap
+	var missing []string
+	seen := map[string]bool{}
+	for _, key := range items {
+		kind, name, _ := strings.Cut(key, ":")
+		if seen[key] || !crowdsecconf.ValidKind(kind) || !crowdsecconf.ValidItem(name) {
+			continue
+		}
+		seen[key] = true
+		if *budget <= 0 {
+			missing = append(missing, name)
+			continue
+		}
+		*budget--
+		raw, code, err := e.cscli(ctx, kind, "inspect", name, "-o", "json")
+		var it struct {
+			Path         string `json:"path"`
+			LocalVersion string `json:"local_version"`
+		}
+		if err != nil || code != 0 || json.Unmarshal([]byte(raw), &it) != nil {
+			missing = append(missing, name)
+			continue
+		}
+		dir, file, ok := hubFile(kind, it.Path)
+		if !ok {
+			missing = append(missing, name)
+			continue
+		}
+		b, err := e.files.read(dir, file, csFileMax)
+		if err != nil {
+			missing = append(missing, name)
+			continue
+		}
+		meta, err := e.files.stat(dir, file)
+		if err != nil {
+			meta = csMeta{Perm: 0o644, UID: -1, GID: -1}
+		}
+		out = append(out, csSnap{Item: key, Version: csText(it.LocalVersion, 40), Dir: dir, Name: file, Data: b, Meta: meta})
+	}
+	return out, missing
+}
+
+// undo puts a journalled change back: hub items to the set installed
+// before (removing what the change brought, installing what it removed),
+// the kept copies of upgraded or removed items written back, files
+// restored, the database put back, and CrowdSec started or reloaded.
+// Each step says exactly what was put back. It reports whether every step
+// worked.
+func (e *csEngine) undo(ctx context.Context, rec *csRecord, step func(name string, ok bool, msg string)) bool {
+	ok := true
+	note := func(name string, err error) {
+		if err != nil {
+			ok = false
+		}
+		step(name, err == nil, errText(err))
+	}
+	cscli := func(args ...string) error {
+		out, code, err := e.cscli(ctx, args...)
+		if err == nil && code != 0 {
+			err = errors.New(firstLine(out))
+		}
+		return err
+	}
+	if len(rec.Hub) > 0 {
+		before := map[string]bool{}
+		for _, k := range rec.Before {
+			before[k] = true
+		}
+		now := func() map[string]bool {
+			out, code, err := e.cscli(ctx, "hub", "list", "-a", "-o", "json")
+			m := map[string]bool{}
+			if err != nil || code != 0 {
+				return nil
+			}
+			catalog, _, err := parseCatalog([]byte(out))
+			if err != nil {
+				return nil
+			}
+			for _, k := range installedKeys(catalog) {
+				m[k] = true
+			}
+			return m
+		}
+		current := now()
+		if current == nil {
+			note("Read the installed hub items", errors.New("cscli hub list failed"))
+		} else {
+			var extra []string
+			for k := range current {
+				if !before[k] {
+					extra = append(extra, k)
+				}
+			}
+			sort.Strings(extra)
+			for _, k := range extra {
+				kind, name, _ := strings.Cut(k, ":")
+				if args, err := crowdsecconf.HubArgs(crowdsecconf.Remove, kind, name, false); err == nil {
+					note("Removed "+name+", which the change installed", cscli(args...))
+				}
+			}
+			if current = now(); current != nil {
+				for _, k := range rec.Before {
+					if current[k] {
+						continue
+					}
+					kind, name, _ := strings.Cut(k, ":")
+					if args, err := crowdsecconf.HubArgs(crowdsecconf.Install, kind, name, false); err == nil {
+						note("Installed "+name+" again, which the change removed", cscli(args...))
+					}
+				}
+			}
+		}
+		for _, s := range rec.Snaps {
+			_, name, _ := strings.Cut(s.Item, ":")
+			label := "Put back " + name
+			if s.Version != "" {
+				label += " version " + s.Version
+			}
+			note(label+" from the copy kept before the change", e.files.write(s.Dir, s.Name, s.Data, s.Meta))
+		}
+	}
+	for _, f := range rec.Files {
+		if !f.Written {
+			continue
+		}
+		dir, name, err := csSplit(f.Rel)
+		if err != nil {
+			note("Put back "+f.Rel, err)
+			continue
+		}
+		if f.Existed {
+			note("Put back "+f.Rel+" as it was", e.files.write(dir, name, f.Old, f.Meta))
+		} else {
+			note("Removed "+f.Rel+", which the change added", e.files.remove(dir, name))
+		}
+	}
+	switch {
+	case rec.DB != nil && rec.DB.Stopped:
+		if rec.DB.Written {
+			_ = e.stop(ctx)
+			var err error
+			for _, n := range []string{rec.DB.Name, rec.DB.Name + "-wal", rec.DB.Name + "-shm"} {
+				meta, kept := rec.DB.Kept[n]
+				if !kept {
+					if rerr := e.files.remove(rec.DB.Dir, n); err == nil {
+						err = rerr
+					}
+					continue
+				}
+				b, rerr := e.journal.kept(n)
+				if rerr == nil {
+					rerr = e.files.write(rec.DB.Dir, n, b, meta)
+				}
+				if err == nil {
+					err = rerr
+				}
+			}
+			note("Put back the Local API database as it was before the restore", err)
+		}
+		if e.running == nil || !e.running(ctx) {
+			note("Started CrowdSec", e.start(ctx))
+		}
+	case rec.Changed && rec.Reloading:
+		note("Reloaded CrowdSec with what was put back", e.reload(ctx))
+		if e.running != nil && !e.running(ctx) {
+			note("Started CrowdSec", e.start(ctx))
+		}
+	}
+	return ok
+}
+
+// recoverJournal puts back a change an earlier task left unfinished (the
+// agent stopped, or the task was cut short) and says what it did.
+func (e *csEngine) recoverJournal(ctx context.Context) string {
+	if e.journal == nil {
+		return ""
+	}
+	rec, err := e.journal.load()
+	if err != nil {
+		_ = e.journal.clear()
+		return "The journal of an interrupted CrowdSec change could not be read and was removed: check CrowdSec on this Server"
+	}
+	if rec == nil {
+		return ""
+	}
+	at := rec.Started.UTC().Format(time.RFC3339)
+	if rec.Engine != e.identity() {
+		_ = e.journal.clear()
+		return "A CrowdSec change interrupted at " + at + " was not put back: CrowdSec now runs somewhere else"
+	}
+	uctx, cancel := detached(ctx)
+	defer cancel()
+	var done, failed []string
+	ok := e.undo(uctx, rec, func(name string, ok bool, _ string) {
+		if ok {
+			done = append(done, name)
+		} else {
+			failed = append(failed, name)
+		}
+	})
+	_ = e.journal.clear()
+	msg := "A CrowdSec change interrupted at " + at + " was put back"
+	if len(done) > 0 {
+		msg += ": " + strings.Join(done, "; ")
+	}
+	if !ok {
+		msg += ". These steps failed, check CrowdSec: " + strings.Join(failed, "; ")
+	}
+	return csText(msg, 2000)
+}
+
+// csRecord is the journal of a change in progress: what to put back
+// should it not finish.
+type csRecord struct {
+	Started time.Time `json:"started"`
+	Engine  string    `json:"engine"`
+	// Before are the hub items installed before (kind:name).
+	Before []string `json:"before"`
+	// Hub are the hub actions started, in order.
+	Hub   []agentprotocol.CrowdSecHubOp `json:"hub"`
+	Snaps []csSnap                      `json:"snaps"`
+	Files []csFileRec                   `json:"files"`
+	DB    *csDBRec                      `json:"db,omitempty"`
+	// Changed says hub items or files changed; Reloading that CrowdSec
+	// was asked to load them, so putting back reloads it. A change put
+	// back before that never reached the running CrowdSec.
+	Changed   bool `json:"changed"`
+	Reloading bool `json:"reloading,omitempty"`
+}
+
+// csSnap is a hub item's file as it was before an upgrade or removal.
+type csSnap struct {
+	Item    string `json:"item"`
+	Version string `json:"version"`
+	Dir     string `json:"dir"`
+	Name    string `json:"name"`
+	Data    []byte `json:"data"`
+	Meta    csMeta `json:"meta"`
+}
+
+// csFileRec is a managed file a change writes or removes.
+type csFileRec struct {
+	Rel     string `json:"rel"`
+	Existed bool   `json:"existed"`
+	Old     []byte `json:"old,omitempty"`
+	Meta    csMeta `json:"meta"`
+	Written bool   `json:"written"`
+}
+
+// csDBRec is a database restore or copy: Stopped once CrowdSec is being
+// stopped, Kept the files kept (in the journal) with their mode and owner,
+// Written once the new database is being written.
+type csDBRec struct {
+	Dir     string            `json:"dir"`
+	Name    string            `json:"name"`
+	Stopped bool              `json:"stopped"`
+	Kept    map[string]csMeta `json:"kept"`
+	Written bool              `json:"written"`
+}
+
+// csJournal keeps a change's journal.
+type csJournal interface {
+	load() (*csRecord, error)
+	save(*csRecord) error
+	clear() error
+	keep(name string, b []byte) error
+	kept(name string) ([]byte, error)
+}
+
+// fileJournal keeps the journal in a directory of the agent's own state
+// directory, private to root: it holds copies of credentials files and
+// the database while a change runs, and is removed when it ends.
+type fileJournal struct{ dir string }
+
+func (j fileJournal) file(name string) string { return filepath.Join(j.dir, name) }
+
+func (j fileJournal) write(name string, b []byte) error {
+	if err := os.MkdirAll(j.dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(j.dir, 0o700); err != nil {
+		return err
+	}
+	tmp := j.file(name + ".tmp")
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, j.file(name))
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
+}
+
+func (j fileJournal) load() (*csRecord, error) {
+	b, err := os.ReadFile(j.file("journal.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rec csRecord
+	if err := json.Unmarshal(b, &rec); err != nil {
+		return nil, err
+	}
+	return &rec, nil
+}
+
+func (j fileJournal) save(rec *csRecord) error {
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	return j.write("journal.json", b)
+}
+
+func (j fileJournal) clear() error { return os.RemoveAll(j.dir) }
+
+func (j fileJournal) keep(name string, b []byte) error {
+	if !idsNameOK(name) {
+		return errIDSName
+	}
+	return j.write("db-"+name, b)
+}
+
+func (j fileJournal) kept(name string) ([]byte, error) {
+	if !idsNameOK(name) {
+		return nil, errIDSName
+	}
+	return os.ReadFile(j.file("db-" + name))
 }
 
 func errText(err error) string {
@@ -976,11 +1743,21 @@ func (c *Client) crowdsecBackup(ctx context.Context, task agentprotocol.Task) ag
 	if e == nil {
 		return agentprotocol.CrowdSecBackup{Message: msg, Files: []agentprotocol.CrowdSecBackupFile{}, Hub: []string{}}
 	}
+	if in.Database {
+		// Copying the database stops CrowdSec briefly: not while a change runs.
+		if !c.crowdsecBusy.TryLock() {
+			return agentprotocol.CrowdSecBackup{Message: "Another CrowdSec change is running on this Server; back up again when it ends", Files: []agentprotocol.CrowdSecBackupFile{}, Hub: []string{}}
+		}
+		defer c.crowdsecBusy.Unlock()
+		if msg := e.recoverJournal(ctx); msg != "" {
+			slog.WarnContext(ctx, "CrowdSec: put back an interrupted change", "message", msg)
+		}
+	}
 	return e.backup(ctx, in)
 }
 
 func (e *csEngine) backup(ctx context.Context, in agentprotocol.CrowdSecBackupRequest) agentprotocol.CrowdSecBackup {
-	res := agentprotocol.CrowdSecBackup{Files: []agentprotocol.CrowdSecBackupFile{}, Hub: []string{}}
+	res := agentprotocol.CrowdSecBackup{Engine: e.identity(), Files: []agentprotocol.CrowdSecBackupFile{}, Hub: []string{}}
 	catalog, files, _, _, err := e.state(ctx)
 	if err != nil {
 		res.Message = err.Error()
@@ -1022,24 +1799,57 @@ func (e *csEngine) backup(ctx context.Context, in agentprotocol.CrowdSecBackupRe
 		}
 	}
 	if in.Database {
-		dir, name, err := databasePath(files["config.yaml"])
-		switch {
-		case err != nil:
+		if dir, name, err := databasePath(files["config.yaml"]); err != nil {
 			res.DatabaseNote = err.Error()
-		default:
-			b, err := e.files.read(dir, name, csDatabaseMax)
-			switch {
-			case errors.Is(err, errIDSLarge):
-				res.DatabaseNote = "The Local API database is larger than 48 MiB and was left out"
-			case errors.Is(err, errCSMissing):
-				res.DatabaseNote = "No Local API database here"
-			case err != nil:
-				res.DatabaseNote = "Could not read the Local API database: " + err.Error()
-			default:
-				res.Database = b
-			}
+		} else {
+			res.Database, res.DatabaseWAL, res.DatabaseNote = e.copyDatabase(ctx, dir, name)
 		}
 	}
 	res.OK = true
 	return res
+}
+
+// copyDatabase copies the Local API's database consistently: CrowdSec is
+// stopped for the copy (journalled, so an agent that stops meanwhile
+// starts it again on its next task) and started again whatever happens.
+func (e *csEngine) copyDatabase(ctx context.Context, dir, name string) (db, wal []byte, note string) {
+	if e.journal == nil {
+		return nil, nil, "The agent has no state directory, so the Local API database was left out"
+	}
+	if _, err := e.files.stat(dir, name); errors.Is(err, errCSMissing) {
+		return nil, nil, "No Local API database here"
+	}
+	rec := &csRecord{Started: time.Now().UTC(), Engine: e.identity(), Files: []csFileRec{}, Snaps: []csSnap{}, DB: &csDBRec{Dir: dir, Name: name, Stopped: true, Kept: map[string]csMeta{}}}
+	if err := e.journal.save(rec); err != nil {
+		return nil, nil, "Could not keep a journal, so the Local API database was left out: " + err.Error()
+	}
+	uctx, cancel := detached(ctx)
+	defer cancel()
+	defer func() { _ = e.journal.clear() }()
+	started := time.Now()
+	if err := e.stop(uctx); err != nil {
+		_ = e.start(uctx)
+		return nil, nil, "Could not stop CrowdSec to copy its database: " + err.Error()
+	}
+	db, err := e.files.read(dir, name, csDatabaseMax)
+	if err == nil {
+		wal, err = e.files.read(dir, name+"-wal", csDatabaseMax)
+		if errors.Is(err, errCSMissing) {
+			wal, err = nil, nil
+		}
+	}
+	serr := e.start(uctx)
+	switch {
+	case errors.Is(err, errIDSLarge):
+		return nil, nil, "The Local API database is larger than 48 MiB and was left out"
+	case errors.Is(err, errCSMissing):
+		return nil, nil, "No Local API database here"
+	case err != nil:
+		return nil, nil, "Could not read the Local API database: " + err.Error()
+	case !bytes.HasPrefix(db, sqliteHeader):
+		return nil, nil, "The Local API database is not a SQLite database and was left out"
+	case serr != nil:
+		return db, wal, "CrowdSec did not start again after the copy: " + serr.Error()
+	}
+	return db, wal, fmt.Sprintf("CrowdSec was stopped for %d seconds while its database was copied", int(time.Since(started).Seconds()+0.5))
 }

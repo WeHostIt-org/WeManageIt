@@ -44,10 +44,11 @@ var kinds = map[string]string{
 	"image.pull":             Updates,
 	"image.prune":            Updates,
 	"plugin.install":         Updates,
-	// CrowdSec hub items (install, upgrade, remove) change detections like an
-	// update; configuration plans are other changes.
-	"crowdsec.hub.":    Updates,
-	"crowdsec.config.": Other,
+	// CrowdSec: plain hub upgrades are updates; plans that install, remove
+	// or disable items or change configuration are other changes.
+	"crowdsec.hub.upgrade": Updates,
+	"crowdsec.hub.":        Other,
+	"crowdsec.config.":     Other,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,

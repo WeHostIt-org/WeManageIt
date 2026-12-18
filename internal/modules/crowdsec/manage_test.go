@@ -25,17 +25,24 @@ type csFake struct {
 	applied  []agentprotocol.CrowdSecApply
 	applyErr string
 	backups  int
+	// engine is where CrowdSec runs; backupEngine overrides it for backups.
+	engine       string
+	backupEngine string
+	applyFail    error
+	applying     bool
+	backupErr    error
+	database     []byte
 }
 
 const fakeSecret = "SUPERSECRETPASSWORD0123456789"
 
 func (c *csFake) config() agentprotocol.CrowdSecConfig {
-	cfg := agentprotocol.CrowdSecConfig{State: "ok", StateHash: c.state, Catalog: c.catalog, FileHashes: map[string]string{}, Files: []agentprotocol.CrowdSecConfigFile{},
+	cfg := agentprotocol.CrowdSecConfig{State: "ok", StateHash: c.state, Engine: c.engine, Applying: c.applying, Catalog: c.catalog, FileHashes: map[string]string{}, Files: []agentprotocol.CrowdSecConfigFile{},
 		Dependencies: map[string][]string{"collections:crowdsecurity/nginx": {"parsers:crowdsecurity/nginx-logs", "scenarios:crowdsecurity/http-probing"}}}
 	for p, b := range c.files {
 		cfg.FileHashes[p] = crowdsecconf.Sum(b)
 		if class, _ := crowdsecconf.Class(p); crowdsecconf.Viewable(class) {
-			masked, _, _ := crowdsecconf.MaskYAML(b)
+			masked, _, _ := crowdsecconf.MaskFile(class, b)
 			cfg.Files = append(cfg.Files, agentprotocol.CrowdSecConfigFile{Path: p, Class: class, Content: masked})
 		}
 	}
@@ -46,7 +53,7 @@ func newCS4(t *testing.T) (*fixture, *csFake) {
 	f := newFixture(t)
 	f.setStatus("agent-1", okStatus())
 	f.m.pollDue(f.ctx)
-	c := &csFake{state: "state-1", catalog: []agentprotocol.CrowdSecHubEntry{
+	c := &csFake{state: "state-1", engine: "host", catalog: []agentprotocol.CrowdSecHubEntry{
 		{Kind: "collections", Name: "crowdsecurity/sshd", Installed: true, LocalVersion: "0.2", LatestVersion: "0.3"},
 		{Kind: "collections", Name: "crowdsecurity/nginx", LatestVersion: "0.2", Description: "nginx"},
 		{Kind: "parsers", Name: "crowdsecurity/nginx-logs"},
@@ -67,6 +74,9 @@ func newCS4(t *testing.T) (*fixture, *csFake) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		c.applied = append(c.applied, in)
+		if c.applyFail != nil {
+			return agentprotocol.CrowdSecApplyResult{}, c.applyFail
+		}
 		if c.applyErr != "" {
 			return agentprotocol.CrowdSecApplyResult{Message: c.applyErr, RolledBack: true, Steps: []agentprotocol.CrowdSecApplyStep{}}, nil
 		}
@@ -80,12 +90,18 @@ func newCS4(t *testing.T) (*fixture, *csFake) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		c.backups++
-		res := agentprotocol.CrowdSecBackup{OK: true, Hub: []string{"collections:crowdsecurity/sshd"}, Lists: map[string][]byte{"bouncers": []byte(`[{"name":"fw"}]`)}}
+		if c.backupErr != nil {
+			return agentprotocol.CrowdSecBackup{}, c.backupErr
+		}
+		res := agentprotocol.CrowdSecBackup{OK: true, Engine: firstNonEmpty(c.backupEngine, c.engine), Hub: []string{"collections:crowdsecurity/sshd"}, Lists: map[string][]byte{"bouncers": []byte(`[{"name":"fw"}]`)}}
 		for p, b := range c.files {
 			res.Files = append(res.Files, agentprotocol.CrowdSecBackupFile{Path: p, Data: b})
 		}
 		if in.Database {
 			res.Database = []byte("SQLite " + fakeSecret)
+			if c.database != nil {
+				res.Database = c.database
+			}
 		}
 		return res, nil
 	}
@@ -169,8 +185,18 @@ func TestPlanStaleAndRefusals(t *testing.T) {
 	if _, code, _ := f.plan(PlanInput{Kind: "hub", Hub: []agentprotocol.CrowdSecHubOp{{Action: "upgrade", Kind: "collections", Name: "crowdsecurity/sshd"}}}); code != 409 {
 		t.Fatalf("upgraded a held item %d", code)
 	}
-	if w := f.call("admin", "POST", "/api/environments/"+f.env+"/crowdsec/changes", map[string]any{"op": "hub-upgrade", "confirm": "web-1"}); w.Code != 409 {
-		t.Fatalf("bulk upgrade with holds %d", w.Code)
+	// The hub update leaves the held item out, and only that one.
+	w := f.call("admin", "POST", "/api/environments/"+f.env+"/crowdsec/changes", map[string]any{"op": "hub-upgrade", "confirm": "web-1"})
+	var hubReq Request
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &hubReq) != nil {
+		t.Fatalf("bulk upgrade with holds %d %s", w.Code, w.Body)
+	}
+	if hubReq.State == "approval" {
+		f.m.ApprovalResolved(f.ctx, approvals.Approval{ID: "approval-1", RunID: hubReq.ID, State: "approved"})
+	}
+	f.run()
+	if n := len(f.acted); n == 0 || f.acted[n-1].Op != "hub-upgrade" || strings.Join(f.acted[n-1].Except, ",") != "collections:crowdsecurity/sshd" {
+		t.Fatalf("hub upgrade %+v", f.acted)
 	}
 	// Tainted items need explicit confirmation.
 	p, code, _ := f.plan(PlanInput{Kind: "hub", Hub: []agentprotocol.CrowdSecHubOp{{Action: "upgrade", Kind: "scenarios", Name: "crowdsecurity/ssh-bf"}}})
@@ -370,6 +396,7 @@ func (f *fixture) request(role, method, path string, body any) *http.Request {
 	b, _ := json.Marshal(body)
 	r := httptest.NewRequest(method, path, bytes.NewReader(b))
 	r.RemoteAddr = "192.0.2.50:4000"
+	r.AddCookie(&http.Cookie{Name: platform.SessionCookie, Value: "session"})
 	return r.WithContext(platform.WithUser(r.Context(), platform.User{ID: "user-" + role, Username: "kim", Role: role}))
 }
 
