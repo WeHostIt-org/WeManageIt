@@ -68,6 +68,26 @@ const (
 	// node down (critical), storage nearly full (warning, critical at 95%)
 	// or an HA resource in error (warning), open until it clears.
 	ProxmoxHealth = "proxmox_health"
+	// The Proxmox monitoring alerts (docs/PROXMOX.md#monitoring), each
+	// open until its condition clears: a guest that starts on boot or is
+	// under HA stopped unexpectedly, a guest without a recent backup,
+	// updates pending on a node, a failing disk or ZFS pool, a node
+	// certificate near expiry, an old template, capacity (overcommit, a
+	// forecast to run out, right-sizing), old snapshots and onboarding
+	// drift.
+	ProxmoxGuestStopped = "proxmox_guest_stopped"
+	ProxmoxBackup       = "proxmox_backup_missing"
+	ProxmoxUpdates      = "proxmox_node_updates"
+	ProxmoxDisk         = "proxmox_disk_health"
+	ProxmoxCertificate  = "proxmox_certificate"
+	ProxmoxTemplate     = "proxmox_template_age"
+	ProxmoxCapacity     = "proxmox_capacity"
+	ProxmoxSnapshots    = "proxmox_snapshots"
+	ProxmoxDrift        = "proxmox_drift"
+	// NetworkPath is a Network Paths finding (docs/NETWORK-PATHS.md): a
+	// declared intent that differs from what is configured or observed,
+	// open until it clears or someone accepts it with a reason.
+	NetworkPath = "network_path"
 	// UptimeMonitor is an uptime monitor down (critical), open until it is
 	// up again; reminders while it stays down are info events.
 	UptimeMonitor = "uptime_monitor"
@@ -227,7 +247,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -845,9 +865,11 @@ func asPlatform(ctx context.Context) context.Context {
 func Origin(ctx context.Context) tenant.ID { return originOf(ctx) }
 
 // Reachable says whether reach allows an alert, as the alert list scopes
-// it: the Server it names and the stack, swarm or monitor it is about.
-func Reachable(reach platform.Reach, environmentID, resourceKind, resourceID string) bool {
-	list := scoped([]Alert{{EnvironmentID: environmentID, ResourceKind: resourceKind, ResourceID: resourceID}}, reach)
+// it: the Server it names and the stack, swarm or monitor it is about,
+// and for an administrator only the kinds only administrators see
+// (AdminOnlyKinds).
+func Reachable(reach platform.Reach, admin bool, environmentID, resourceKind, resourceID string) bool {
+	list := scoped([]Alert{{EnvironmentID: environmentID, ResourceKind: resourceKind, ResourceID: resourceID}}, reach, admin)
 	return len(list) == 1
 }
 
@@ -923,16 +945,31 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			out = kept
 		}
 	}
-	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read")))
+	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read"), platform.CurrentUser(r).Role == "admin"))
 }
 
 // permissionKinds maps alert resource kinds to permission kinds.
 var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "swarm": "swarm", "monitor": "uptime-monitor"}
 
+// AdminOnlyKinds are resource kinds of alerts about no Server that only
+// administrators see: Proxmox clusters and backup servers, and Network
+// Paths findings without a Server (a guest with no outbound path).
+var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true}
+
 // scoped keeps the alerts about resources reach allows: the server an
 // alert names, and the stack, swarm or monitor it is about. Alerts about
-// no resource (Core itself) stay.
-func scoped(list []Alert, reach platform.Reach) []Alert {
+// no resource (Core itself) stay; those of AdminOnlyKinds stay only for
+// administrators.
+func scoped(list []Alert, reach platform.Reach, admin bool) []Alert {
+	if !admin {
+		kept := []Alert{}
+		for _, a := range list {
+			if !AdminOnlyKinds[a.ResourceKind] {
+				kept = append(kept, a)
+			}
+		}
+		list = kept
+	}
 	if platform.Everything(reach) {
 		return list
 	}

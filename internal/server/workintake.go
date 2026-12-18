@@ -33,7 +33,7 @@ func wireWorkIntake(db *pgxpool.Pool, w *work.Module, a *auth.Module, alertModul
 		reach := func(kind, id string) bool {
 			return kind != "" && id != "" && a.CanRead(ctx, userID, kind, id)
 		}
-		return alerts.Reachable(reach, ref.EnvironmentID, ref.ResourceKind, ref.ResourceID)
+		return alerts.Reachable(reach, u.Role == "admin", ref.EnvironmentID, ref.ResourceKind, ref.ResourceID)
 	}
 	if alertModule != nil {
 		previous := alertModule.OnChange

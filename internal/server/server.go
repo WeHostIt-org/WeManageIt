@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -713,7 +715,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if !raise {
 			return alertModule.Resolve(ctx, key, message)
 		}
-		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: proxmox.AlertType(key), Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
 	}
 	proxmoxModule.OpenAlerts = alertModule.OpenKeys
 	// Proxmox Backup Server events keep the retired plugin's alert names,
@@ -722,7 +724,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if !raise {
 			return alertModule.Resolve(ctx, key, message)
 		}
-		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message})
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message, ResourceKind: "proxmox-backup-server"})
 	}
 	// Backup servers poll with the cluster work, or with recovery in an
 	// edition without the Proxmox page.
@@ -1183,6 +1185,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return agent, nil
 	}
 	proxmoxModule.BackupGate = updateModule.BackupGate
+	// A node's configuration copy goes to the Git repository an
+	// administrator picked; the directory it owns is replaced each time.
+	proxmoxModule.GitCopy = func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error) {
+		r, c, err := gitModule.Credentials(ctx, repositoryID)
+		if err != nil {
+			return "", err
+		}
+		sha, _, err := gitmodule.Commit(ctx, r, c, []string{dir}, files, message, "WeManageIt", "proxmox@wemanageit")
+		return sha, err
+	}
 	proxmoxModule.PackageCheck = func(ctx context.Context, id string) (string, []string, bool, error) {
 		agent, err := agentOf(ctx, id)
 		if err != nil {
@@ -1220,22 +1232,31 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if err != nil {
 			return -1, "", err
 		}
+		// Output up to the agent's limit is kept whole; past it the answer
+		// is an explicit refusal (proxmox.ErrOutputTruncated) with the tail,
+		// never a silently shortened capture.
 		var out []byte
-		exit := -1
+		exit, truncated := -1, false
 		err = agentModule.HostScript(ctx, agent, agentprotocol.HostScript{Interpreter: "sh", Script: script, SHA256: agentprotocol.HostScriptSHA256(script),
-			RunAs: "root", TimeoutSeconds: timeout, MaxOutput: 256 << 10}, func(e agentprotocol.HostScriptEvent) {
+			RunAs: "root", TimeoutSeconds: timeout, MaxOutput: agentprotocol.HostScriptMaxOutput}, func(e agentprotocol.HostScriptEvent) {
 			switch e.Event {
 			case "output":
-				if len(out) < 256<<10 {
+				if len(out) < agentprotocol.HostScriptMaxOutput {
 					out = append(out, e.Output...)
 				}
+			case "truncated":
+				truncated = true
 			case "exit":
 				exit = e.ExitCode
-				if len(e.Tail) > 0 {
+				if e.Truncated {
+					truncated = true
 					out = e.Tail
 				}
 			}
 		})
+		if err == nil && truncated {
+			err = proxmox.ErrOutputTruncated
+		}
 		return exit, string(out), err
 	}
 	// Guest consoles open as terminal sessions; the fallback runs pct enter
@@ -1889,6 +1910,27 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
+	// Proxmox sign-ins become security events of the "proxmox" source.
+	// Core's own addresses (its interfaces, which it listens and connects
+	// from) never make Proxmox sign-in events; the module adds the address
+	// Provisioning settings give for Core and the proxies Core is behind.
+	proxmoxModule.CoreAddresses = func(context.Context) []netip.Addr { return interfaceAddresses() }
+	proxmoxModule.SignIns = func(ctx context.Context, cluster string, in []proxmox.SignInEvent) error {
+		events := make([]firewall.Event, 0, len(in))
+		for _, e := range in {
+			action := "auth_failure"
+			if e.OK {
+				action = "auth_success"
+			}
+			events = append(events, firewall.Event{At: e.At, Source: "proxmox", Action: action, SrcIP: e.Address, Proto: "tcp", Port: 8006,
+				Rule: "proxmox:" + e.User, Server: e.Server, Ref: "proxmox:" + cluster + ":" + e.Node + ":" + e.At.UTC().Format(time.RFC3339Nano) + ":" + e.Address + ":" + e.User})
+		}
+		_, err := firewallModule.Ingest(ctx, "proxmox", events)
+		if errors.Is(err, firewall.ErrSourceOff) {
+			return nil
+		}
+		return err
+	}
 	// FW4, Exposure: listening ports and interface addresses through the
 	// agents, the address each agent connects from (ownership proof),
 	// containers' Traefik labels, Pangolin routes from plugins, and the
@@ -2818,6 +2860,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Proxmox writes its metrics to Observe and reads node costs for its
+	// cost view (docs/PROXMOX.md#metrics, #costs).
+	proxmoxModule.History = func(ctx context.Context, b ingest.Batch) error { return obsModule.WriteOn(ctx, "proxmox", "", b) }
+	proxmoxModule.NodeCosts = costModule.ProxmoxNodeCosts
+	firewallModule.GuestEgress = func(ctx context.Context) ([]firewall.GuestEgress, error) {
+		list, err := proxmoxModule.GuestPaths(ctx)
+		out := make([]firewall.GuestEgress, 0, len(list))
+		for _, g := range list {
+			out = append(out, firewall.GuestEgress{Cluster: g.Cluster, Name: g.Name, Node: g.Node, EnvironmentID: g.EnvironmentID, VMID: g.VMID, Bridges: g.Bridges, Egress: g.Egress, Firewall: g.Firewall})
+		}
+		return out, err
+	}
 	costModule.Sources = func(ctx context.Context) ([]costs.PluginSource, error) {
 		list, err := pluginModule.CostSources(ctx)
 		out := make([]costs.PluginSource, 0, len(list))
@@ -3447,4 +3501,19 @@ func aiStopped(on bool, m *ai.Module) func(ctx context.Context) error {
 		return nil
 	}
 	return m.Stopped
+}
+
+// interfaceAddresses lists the addresses of this host's interfaces.
+func interfaceAddresses() []netip.Addr {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	out := []netip.Addr{}
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Addr().Unmap())
+		}
+	}
+	return out
 }

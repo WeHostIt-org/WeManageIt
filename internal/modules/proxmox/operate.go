@@ -239,6 +239,8 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	m.registerStorage(mux)
 	m.registerNetwork(mux)
 	m.registerFirewall(mux)
+	m.registerAdmin(mux)
+	m.registerMonitor(mux)
 }
 
 // guestChanges are the operations guests.go runs.
@@ -266,6 +268,21 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.PollDue(ctx)
 			m.SweepSnapshots(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	// Administration tasks (captures, drills, sign-ins, reminders) run on
+	// their own loop, so a slow node never holds up the health poll.
+	go func() {
+		t := time.NewTicker(max(tick, 30*time.Second))
+		defer t.Stop()
+		for {
+			m.AdminDue(ctx)
+			m.MonitorDue(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -333,9 +350,10 @@ func (m *Module) PollCluster(ctx context.Context, id string, full bool) (Invento
 	}
 	full = full || configsAt == nil || now.Sub(*configsAt) >= configEvery
 	var prev *Inventory
+	before, beforeErr := m.Inventory(ctx, id)
 	if !full {
-		if p, err := m.Inventory(ctx, id); err == nil {
-			prev = &p
+		if beforeErr == nil {
+			prev = &before
 		} else {
 			full = true
 		}
@@ -368,6 +386,14 @@ func (m *Module) PollCluster(ctx context.Context, id string, full bool) (Invento
 	}
 	_ = live.Publish(ctx, m.DB, "/proxmox/"+id)
 	m.evaluate(ctx, id, name, inv, st)
+	ms := m.monitorSettings(ctx, id)
+	if ms.Metrics {
+		m.writeMetrics(id, name, inv, st, now)
+	}
+	if beforeErr == nil {
+		m.stoppedAlerts(ctx, id, name, ms, before, inv)
+	}
+	m.sampleCapacity(ctx, id, inv, st, now)
 	if full {
 		m.firewallAlerts(ctx, c, id, name, inv)
 	}
@@ -389,7 +415,8 @@ func (c *Client) discover(ctx context.Context, prev *Inventory) (Inventory, erro
 		if !ok || !p.ConfigOK {
 			return false
 		}
-		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs, g.OnBoot, g.Startup = true, p.Volumes, p.SMBIOSUUID, p.MACs, p.OnBoot, p.Startup
+		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs, g.OnBoot, g.Startup, g.Created = true, p.Volumes, p.SMBIOSUUID, p.MACs, p.OnBoot, p.Startup, p.Created
+		g.Bridges, g.NICFirewall = p.Bridges, p.NICFirewall
 		return true
 	})
 }
@@ -580,18 +607,26 @@ func (m *Module) evaluate(ctx context.Context, id, name string, inv Inventory, s
 // apply raises each condition whose level changed and, unless only is
 // set, resolves the cluster's other open alerts.
 func (m *Module) apply(ctx context.Context, id, name string, conds map[string]condition, only bool) {
+	m.applyAt(ctx, "proxmox:"+id+":", id, name, conds, only)
+}
+
+// applyAt is apply for the alerts whose keys start with prefix; each
+// prefix (an alert type, monitor.go) resolves only its own alerts.
+// keep names keys (under prefix) a failed or skipped check could not
+// judge: they stay as they are. A keep entry matches the key itself and
+// keys below it ("pve1" keeps "pve1" and "pve1:...").
+func (m *Module) applyAt(ctx context.Context, prefix, id, name string, conds map[string]condition, only bool, keep ...string) {
 	if m.Alert == nil {
 		return
 	}
-	prefix := "proxmox:" + id + ":"
 	m.alerts.mu.Lock()
 	if m.alerts.known == nil {
 		m.alerts.known, m.alerts.seen = map[string]string{}, map[string]bool{}
 	}
-	if !m.alerts.seen[id] && m.OpenAlerts != nil {
+	if !m.alerts.seen[prefix] && m.OpenAlerts != nil {
 		// After a restart, alerts this process did not raise may be open.
 		if keys, err := m.OpenAlerts(ctx, prefix); err == nil {
-			m.alerts.seen[id] = true
+			m.alerts.seen[prefix] = true
 			for _, k := range keys {
 				m.alerts.known[k] = "?"
 			}
@@ -611,7 +646,8 @@ func (m *Module) apply(ctx context.Context, id, name string, conds map[string]co
 	if !only {
 		for k, level := range m.alerts.known {
 			if level != "" && strings.HasPrefix(k, prefix) {
-				if _, ok := conds[strings.TrimPrefix(k, prefix)]; !ok {
+				rest := strings.TrimPrefix(k, prefix)
+				if _, ok := conds[rest]; !ok && !kept(rest, keep) {
 					changes = append(changes, change{key: k})
 				}
 			}
@@ -631,6 +667,15 @@ func (m *Module) apply(ctx context.Context, id, name string, conds map[string]co
 			m.alerts.mu.Unlock()
 		}
 	}
+}
+
+func kept(key string, keep []string) bool {
+	for _, k := range keep {
+		if key == k || strings.HasPrefix(key, k+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
@@ -1204,6 +1249,22 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 		return m.runReboot(ctx, c, integration, j.Operation, o.Node, options, poll, note, out)
 	}
 	if guestChanges[o.Action] {
+		// Clones and creates take their guest ID under the cluster's lock,
+		// and only when it is still free in the live list.
+		if o.Action == "clone" || o.Action == "create" {
+			release, err := m.vmidLock(ctx, integration)
+			if err != nil {
+				return err
+			}
+			defer release()
+			want := g.VMID
+			if o.Action == "clone" {
+				want, _ = strconv.Atoi(o.Target)
+			}
+			if err := vmidFree(ctx, c, want); err != nil {
+				return err
+			}
+		}
 		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
 		if err != nil || done {
 			return err

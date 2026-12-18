@@ -32,6 +32,8 @@ import {
 import { GuestUpdates } from "./GuestUpdates";
 import { FirewallPanel, NetworkPanel, StoragePanel } from "./Infrastructure";
 import { GuestBackups } from "./GuestBackups";
+import { AdminPanel } from "./Admin";
+import { CapacityPanel, CostsPanel, MonitoringPanel } from "./Capacity";
 import { Provisioning } from "./provisioning/Provisioning";
 import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
 import {
@@ -318,6 +320,10 @@ export default function Proxmox({
             { id: "orphans", label: "Orphans" },
             { id: "operations", label: "Operations" },
             { id: "guest-settings", label: "Guest Settings" },
+            { id: "monitoring", label: "Monitoring" },
+            { id: "capacity", label: "Capacity" },
+            { id: "costs", label: "Costs" },
+            { id: "admin", label: "Administration" },
           ]}
           active={tab}
           onChange={setTab}
@@ -668,6 +674,16 @@ export default function Proxmox({
             <OrphansPanel cluster={selected} clusterName={current.name} />
           )}
           {tab === "guest-settings" && <GuestSettingsPanel />}
+          {tab === "monitoring" && <MonitoringPanel cluster={selected} />}
+          {tab === "capacity" && <CapacityPanel cluster={selected} />}
+          {tab === "costs" && <CostsPanel cluster={selected} />}
+          {tab === "admin" && (
+            <AdminPanel
+              cluster={selected}
+              clusterName={current.name}
+              inventory={inventory}
+            />
+          )}
         </Tabs>
       )}
       {ops.dialogs}

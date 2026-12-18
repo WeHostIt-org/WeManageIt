@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { FitCheck } from "./Capacity";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
@@ -559,6 +560,14 @@ export function CloneDialog({
         <Field label="Storage" hint="Empty keeps the source's storage.">
           <input value={storage} onChange={(e) => setStorage(e.target.value)} />
         </Field>
+        <FitCheck
+          cluster={cluster}
+          node={target}
+          cores={guest.maxCpu}
+          memoryMiB={Math.round(guest.maxMem / 1048576)}
+          diskGiB={full ? Math.round(guest.maxDisk / 1073741824) : 0}
+          storage={storage.trim()}
+        />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

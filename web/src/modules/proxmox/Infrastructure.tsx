@@ -25,7 +25,7 @@ import {
 import "./proxmox.css";
 
 // TypedConfirm asks to type a name before a destructive change.
-function TypedConfirm({
+export function TypedConfirm({
   title,
   name,
   children,
@@ -80,7 +80,7 @@ function TypedConfirm({
   );
 }
 
-function NodePicker({
+export function NodePicker({
   nodes,
   node,
   onChange,

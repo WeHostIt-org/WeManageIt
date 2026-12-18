@@ -129,6 +129,7 @@ export function Provisioning({
         {tab === "unmanaged" && <Unmanaged cluster={cluster} />}
         {tab === "settings" && settings && (
           <SettingsForm
+            cluster={cluster}
             settings={settings}
             nodes={inventory.nodes.map((n) => n.name)}
             onChange={load}
@@ -2212,10 +2213,12 @@ function Unmanaged({ cluster }: { cluster: string }) {
 }
 
 function SettingsForm({
+  cluster,
   settings,
   nodes,
   onChange,
 }: {
+  cluster: string;
   settings: Settings;
   nodes: string[];
   onChange: () => Promise<void>;
@@ -2287,20 +2290,24 @@ function SettingsForm({
       <fieldset>
         <legend>Node Agents</legend>
         <p className="help-text">
-          The Server whose WeManageIt agent runs on each node, for cloud-init
-          snippets and pct exec.
+          The Server whose WeManageIt agent runs on each node of this cluster,
+          for cloud-init snippets and pct exec.
+        </p>
+        <p>
+          Before running anything as root, WeManageIt checks that the agent runs
+          on that node: its host name and the node certificate must match.
         </p>
         <div className="form-grid">
           {nodes.map((n) => (
             <Field key={n} label={n}>
               <select
-                value={s.nodeServers?.[n] ?? ""}
+                value={s.nodeServers?.[`${cluster}/${n}`] ?? ""}
                 onChange={(e) =>
                   setS({
                     ...s,
                     nodeServers: {
                       ...(s.nodeServers ?? {}),
-                      [n]: e.target.value,
+                      [`${cluster}/${n}`]: e.target.value,
                     },
                   })
                 }

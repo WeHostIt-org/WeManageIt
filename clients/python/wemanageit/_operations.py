@@ -4523,6 +4523,503 @@ class Operations:
         """
         return self.call("POST", self._path("/api/proxmox/{id}/firewall/change", {"id": id}), None, body)
 
+    def list_proxmox_backup_jobs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox backup jobs.
+
+        The cluster's scheduled vzdump jobs: schedule, selection, mode, storage, retention and notes template.
+
+        ``GET /api/proxmox/{id}/backup-jobs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/backup-jobs", {"id": id}), query, None)
+
+    def create_proxmox_backup_job(self, id: str, body: Any) -> Any:
+        """Create a Proxmox backup job.
+
+        Change Calendar checked; audited as proxmox.backupjob.save.
+
+        ``POST /api/proxmox/{id}/backup-jobs`` · requires administrator.
+        Body schema: ``ProxmoxBackupJob`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backup-jobs", {"id": id}), None, body)
+
+    def change_proxmox_backup_job(self, id: str, job: str, body: Any) -> Any:
+        """Change a Proxmox backup job.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/backup-jobs/{job}`` · requires administrator.
+        Body schema: ``ProxmoxBackupJob`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/backup-jobs/{job}", {"id": id, "job": job}), None, body)
+
+    def remove_proxmox_backup_job(self, id: str, job: str, body: Any) -> Any:
+        """Remove a Proxmox backup job.
+
+        Type the job's ID; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/backup-jobs/{job}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/backup-jobs/{job}", {"id": id, "job": job}), None, body)
+
+    def run_proxmox_backup_job_now(self, id: str, job: str) -> Any:
+        """Run a Proxmox backup job now.
+
+        Runs vzdump on each node with the job's selection, as an execution with Proxmox's task logs.
+
+        ``POST /api/proxmox/{id}/backup-jobs/{job}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backup-jobs/{job}/run", {"id": id, "job": job}), None, None)
+
+    def read_proxmox_node_s_updates(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's updates.
+
+        Packages with updates, whether a reboot is needed after them, and when the list was refreshed.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/apt`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/apt", {"id": id, "node": node}), query, None)
+
+    def refresh_proxmox_node_s_package_lists(self, id: str, node: str) -> Any:
+        """Refresh a Proxmox node's package lists.
+
+        Starts apt update on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/apt/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/apt/refresh", {"id": id, "node": node}), None, None)
+
+    def upgrade_proxmox_node(self, id: str, node: str, body: Any) -> Any:
+        """Upgrade a Proxmox node.
+
+        Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/apt/upgrade`` · requires administrator.
+        Body schema: ``ProxmoxUpgradeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/apt/upgrade", {"id": id, "node": node}), None, body)
+
+    def list_proxmox_node_s_services(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's services.
+
+        The node's Proxmox services and their state.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/services`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/services", {"id": id, "node": node}), query, None)
+
+    def start_stop_or_restart_proxmox_node_service(self, id: str, node: str, service: str, action: str, body: Any) -> Any:
+        """Start, stop or restart a Proxmox node service.
+
+        Stopping or restarting a service the cluster needs (pve-cluster, corosync, pveproxy, pvedaemon, SSH, networking) needs the service typed and a recent sign-in.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/services/{service}/{action}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/services/{service}/{action}", {"id": id, "node": node, "service": service, "action": action}), None, body)
+
+    def read_proxmox_node_s_system_log(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's system log.
+
+        ?start, ?limit (up to 500) and ?since.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/syslog`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/syslog", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_node_s_disks(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's disks.
+
+        Disks with health and wear, ZFS pools and LVM volume groups.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/disks`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/disks", {"id": id, "node": node}), query, None)
+
+    def read_proxmox_disk_s_s_m_a_r_t_data(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox disk's SMART data.
+
+        ?disk=/dev/sda.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/disks/smart`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/disks/smart", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_node_s_certificates(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's certificates.
+
+        Subject, issuer, expiry, fingerprint and names.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/certificates`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/certificates", {"id": id, "node": node}), query, None)
+
+    def upload_proxmox_node_certificate(self, id: str, node: str, body: Any) -> Any:
+        """Upload a Proxmox node certificate.
+
+        The key goes to Proxmox and is not kept; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/certificates/custom`` · requires administrator.
+        Body schema: ``ProxmoxCertificateUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/certificates/custom", {"id": id, "node": node}), None, body)
+
+    def order_proxmox_node_certificate_with_a_c_m_e(self, id: str, node: str) -> Any:
+        """Order a Proxmox node certificate with ACME.
+
+        Uses the ACME account and domains set on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/certificates/acme`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/certificates/acme", {"id": id, "node": node}), None, None)
+
+    def read_proxmox_node_s_d_n_s_and_time(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's DNS and time.
+
+        Search domain, DNS servers and time zone.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/system`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/system", {"id": id, "node": node}), query, None)
+
+    def change_proxmox_node_s_d_n_s_and_time(self, id: str, node: str, body: Any) -> Any:
+        """Change a Proxmox node's DNS and time.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/nodes/{node}/system`` · requires administrator.
+        Body schema: ``ProxmoxNodeSystem`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/nodes/{node}/system", {"id": id, "node": node}), None, body)
+
+    def reboot_or_shut_down_proxmox_node(self, id: str, node: str, body: Any) -> Any:
+        """Reboot or shut down a Proxmox node.
+
+        Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/power`` · requires administrator.
+        Body schema: ``ProxmoxNodePowerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/power", {"id": id, "node": node}), None, body)
+
+    def forget_proxmox_node_s_pinned_identity(self, id: str, node: str, body: Any) -> Any:
+        """Forget a Proxmox node's pinned identity.
+
+        After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/identity`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/identity", {"id": id, "node": node}), None, body)
+
+    def read_proxmox_cluster_s_administration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's administration.
+
+        HA groups and resources, replication jobs, pools, resource mappings, datacenter options and join information.
+
+        ``GET /api/proxmox/{id}/cluster-admin`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/cluster-admin", {"id": id}), query, None)
+
+    def add_proxmox_h_a_group_h_a_resource_replication_job_or_pool(self, id: str, kind: str, body: Any) -> Any:
+        """Add a Proxmox HA group, HA resource, replication job or pool.
+
+        kind is ha-group, ha-resource, replication or pool. Change Calendar checked.
+
+        ``POST /api/proxmox/{id}/cluster-admin/{kind}`` · requires administrator.
+        Body schema: ``ProxmoxClusterItem`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/cluster-admin/{kind}", {"id": id, "kind": kind}), None, body)
+
+    def remove_proxmox_h_a_group_h_a_resource_replication_job_or_pool(self, id: str, kind: str, name: str, body: Any) -> Any:
+        """Remove a Proxmox HA group, HA resource, replication job or pool.
+
+        Type the name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/cluster-admin/{kind}/{name}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/cluster-admin/{kind}/{name}", {"id": id, "kind": kind, "name": name}), None, body)
+
+    def change_proxmox_datacenter_options(self, id: str, body: Any) -> Any:
+        """Change Proxmox datacenter options.
+
+        Only the options listed in the documentation; needs a recent sign-in.
+
+        ``PUT /api/proxmox/{id}/cluster-admin/options`` · requires administrator.
+        Body schema: ``ProxmoxClusterOptions`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/cluster-admin/options", {"id": id}), None, body)
+
+    def read_proxmox_users_groups_roles_a_c_ls_realms_and_tokens(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox users, groups, roles, ACLs, realms and tokens.
+
+        Tokens are flagged when they never expire, have expired, belong to root, carry the user's full rights or hold a wide role.
+
+        ``GET /api/proxmox/{id}/access`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/access", {"id": id}), query, None)
+
+    def add_proxmox_user(self, id: str, body: Any) -> Any:
+        """Add a Proxmox user.
+
+        No password is set here; the user signs in through their realm.
+
+        ``POST /api/proxmox/{id}/access/users`` · requires administrator.
+        Body schema: ``ProxmoxUserInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/users", {"id": id}), None, body)
+
+    def change_proxmox_user(self, id: str, user: str, body: Any) -> Any:
+        """Change a Proxmox user.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/access/users/{user}`` · requires administrator.
+        Body schema: ``ProxmoxUserInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/access/users/{user}", {"id": id, "user": user}), None, body)
+
+    def remove_proxmox_user(self, id: str, user: str, body: Any) -> Any:
+        """Remove a Proxmox user.
+
+        Type the user's ID; needs a recent sign-in. WeManageIt's own user is refused.
+
+        ``DELETE /api/proxmox/{id}/access/users/{user}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/users/{user}", {"id": id, "user": user}), None, body)
+
+    def add_proxmox_group(self, id: str, body: Any) -> Any:
+        """Add a Proxmox group.
+
+        Change Calendar checked.
+
+        ``POST /api/proxmox/{id}/access/groups`` · requires administrator.
+        Body schema: ``ProxmoxGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/groups", {"id": id}), None, body)
+
+    def remove_proxmox_group(self, id: str, group: str, body: Any) -> Any:
+        """Remove a Proxmox group.
+
+        Type the group's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/access/groups/{group}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/groups/{group}", {"id": id, "group": group}), None, body)
+
+    def grant_or_remove_proxmox_permission(self, id: str, body: Any) -> Any:
+        """Grant or remove a Proxmox permission.
+
+        A role on a path for a user, group or token; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/access/acl`` · requires administrator.
+        Body schema: ``ProxmoxACLChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/acl", {"id": id}), None, body)
+
+    def create_proxmox_a_p_i_token(self, id: str, user: str, body: Any) -> Any:
+        """Create a Proxmox API token.
+
+        The secret is shown once and never kept; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/access/users/{user}/tokens`` · requires administrator.
+        Body schema: ``ProxmoxTokenInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/users/{user}/tokens", {"id": id, "user": user}), None, body)
+
+    def revoke_proxmox_a_p_i_token(self, id: str, user: str, token: str, body: Any) -> Any:
+        """Revoke a Proxmox API token.
+
+        Type the token's ID; needs a recent sign-in. WeManageIt's own token is refused.
+
+        ``DELETE /api/proxmox/{id}/access/users/{user}/tokens/{token}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/users/{user}/tokens/{token}", {"id": id, "user": user, "token": token}), None, body)
+
+    def rotate_we_manage_it_s_proxmox_token(self, id: str, body: Any) -> Any:
+        """Rotate WeManageIt's Proxmox token.
+
+        Creates a new token with the old one's permissions, tests it, swaps the sealed secret and revokes the old token. Type the current token's ID; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/rotate-token`` · requires administrator.
+        Body schema: ``ProxmoxRotateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/rotate-token", {"id": id}), None, body)
+
+    def read_proxmox_cluster_s_administration_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's administration settings.
+
+        Host configuration capture, Git copy, restore drills, token rotation reminders and sign-in events.
+
+        ``GET /api/proxmox/{id}/admin-settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/admin-settings", {"id": id}), query, None)
+
+    def change_proxmox_cluster_s_administration_settings(self, id: str, body: Any) -> Any:
+        """Change a Proxmox cluster's administration settings.
+
+        Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
+
+        ``PUT /api/proxmox/{id}/admin-settings`` · requires administrator.
+        Body schema: ``ProxmoxAdminSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/admin-settings", {"id": id}), None, body)
+
+    def list_proxmox_cluster_s_settings_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox cluster's settings history.
+
+        The last 100 versions of the administration settings, newest first.
+
+        ``GET /api/proxmox/{id}/admin-settings/history`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/admin-settings/history", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_monitoring_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's monitoring settings.
+
+        Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.
+
+        ``GET /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), query, None)
+
+    def change_proxmox_cluster_s_monitoring_settings(self, id: str, body: Any) -> Any:
+        """Change a Proxmox cluster's monitoring settings.
+
+        Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.
+
+        ``PUT /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        Body schema: ``ProxmoxMonitorSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), None, body)
+
+    def read_proxmox_cluster_s_node_checks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's node checks.
+
+        Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.
+
+        ``GET /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/node-facts", {"id": id}), query, None)
+
+    def check_proxmox_cluster_s_nodes_now(self, id: str) -> Any:
+        """Check a Proxmox cluster's nodes now.
+
+        Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.
+
+        ``POST /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/node-facts", {"id": id}), None, None)
+
+    def read_proxmox_cluster_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's capacity.
+
+        Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
+
+        ``GET /api/proxmox/{id}/capacity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/capacity", {"id": id}), query, None)
+
+    def check_whether_guest_fits_on_node(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check whether a guest fits on a node.
+
+        node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.
+
+        ``GET /api/proxmox/{id}/fit`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/fit", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's costs.
+
+        month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.
+
+        ``GET /api/proxmox/{id}/costs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/costs", {"id": id}), query, None)
+
+    def list_proxmox_host_configuration_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox host configuration backups.
+
+        Encrypted captures per node, nodes not covered, drift against the live host and restore drills.
+
+        ``GET /api/proxmox/{id}/host-backups`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/host-backups", {"id": id}), query, None)
+
+    def capture_proxmox_node_s_configuration_now(self, id: str, node: str) -> Any:
+        """Capture a Proxmox node's configuration now.
+
+        Through the node's Server agent; kept encrypted, with a secret-free Git copy when a repository is set.
+
+        ``POST /api/proxmox/{id}/host-backups/{node}`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{node}", {"id": id, "node": node}), None, None)
+
+    def read_file_of_proxmox_host_configuration_backup(self, id: str, backup: str, body: Any) -> Any:
+        """Read a file of a Proxmox host configuration backup.
+
+        Administrator, recent sign-in and a written reason of at least 10 characters; audited. Without file, lists the files.
+
+        ``POST /api/proxmox/{id}/host-backups/{backup}/reveal`` · requires administrator.
+        Body schema: ``ProxmoxRevealInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{backup}/reveal", {"id": id, "backup": backup}), None, body)
+
+    def run_restore_drill_now(self, id: str, backup: str) -> Any:
+        """Run a restore drill now.
+
+        Restores a guest backup to a temporary guest, checks it and removes it.
+
+        ``POST /api/proxmox/{id}/host-backups/{backup}/drill`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{backup}/drill", {"id": id, "backup": backup}), None, None)
+
+    def draft_proxmox_node_rebuild_runbook(self, id: str, backup: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Draft a Proxmox node rebuild runbook.
+
+        Steps to reinstall and restore the node from the backup, for POST /api/runbooks.
+
+        ``GET /api/proxmox/{id}/host-backups/{backup}/runbook`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/host-backups/{backup}/runbook", {"id": id, "backup": backup}), query, None)
+
+    def read_proxmox_notification_webhook(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Proxmox notification webhook.
+
+        Whether the webhook is installed, the types it sends, deliveries, rejected requests and recent notifications.
+
+        ``GET /api/proxmox/{id}/notifications`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/notifications", {"id": id}), query, None)
+
+    def install_proxmox_notification_webhook(self, id: str, body: Any) -> Any:
+        """Install the Proxmox notification webhook.
+
+        Creates a webhook target and a matcher on the cluster that post to Core with a secret WeManageIt keeps sealed. Needs Core's address under Provisioning settings and a recent sign-in.
+
+        ``POST /api/proxmox/{id}/notifications`` · requires administrator.
+        Body schema: ``ProxmoxNotificationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/notifications", {"id": id}), None, body)
+
+    def remove_proxmox_notification_webhook(self, id: str, body: Any) -> Any:
+        """Remove the Proxmox notification webhook.
+
+        Type the cluster's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/notifications`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/notifications", {"id": id}), None, body)
+
     def list_unmanaged_proxmox_guests(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List unmanaged Proxmox guests.
 
@@ -4768,6 +5265,63 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/firewall/cloudflare/changes", None, body)
+
+    def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths.
+
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+
+        ``GET /api/firewall/paths`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/paths", query, None)
+
+    def read_network_paths_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths settings.
+
+        Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).
+
+        ``GET /api/firewall/paths/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/paths/settings", query, None)
+
+    def change_network_paths_settings(self, body: Any) -> Any:
+        """Change Network Paths settings.
+
+        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
+
+        ``PUT /api/firewall/paths/settings`` · requires administrator.
+        Body schema: ``FirewallPathSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/firewall/paths/settings", None, body)
+
+    def declare_service_s_intended_path(self, body: Any) -> Any:
+        """Declare a service's intended path.
+
+        Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.
+
+        ``POST /api/firewall/paths/intents`` · requires any role.
+        Body schema: ``FirewallPathIntent`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/paths/intents", None, body)
+
+    def remove_declared_intent(self, id: str) -> Any:
+        """Remove a declared intent.
+
+        Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.
+
+        ``DELETE /api/firewall/paths/intents/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/firewall/paths/intents/{id}", {"id": id}), None, None)
+
+    def accept_or_reopen_network_paths_finding(self, id: str, body: Any) -> Any:
+        """Accept or reopen a Network Paths finding.
+
+        Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.
+
+        ``POST /api/firewall/paths/findings/{id}`` · requires any role.
+        Body schema: ``FirewallPathReview`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/firewall/paths/findings/{id}", {"id": id}), None, body)
 
     def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the exposure map.

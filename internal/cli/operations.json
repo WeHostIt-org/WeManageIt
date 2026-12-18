@@ -6676,6 +6676,767 @@
     "Status": 202
   },
   {
+    "Name": "listProxmoxBackupJobs",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/backup-jobs",
+    "Title": "List Proxmox backup jobs",
+    "Note": "The cluster's scheduled vzdump jobs: schedule, selection, mode, storage, retention and notes template.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxBackupJob[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxBackupJob",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/backup-jobs",
+    "Title": "Create a Proxmox backup job",
+    "Note": "Change Calendar checked; audited as proxmox.backupjob.save.",
+    "Access": "admin",
+    "Input": "ProxmoxBackupJob",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxBackupJob",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/backup-jobs/{job}",
+    "Title": "Change a Proxmox backup job",
+    "Note": "Change Calendar checked.",
+    "Access": "admin",
+    "Input": "ProxmoxBackupJob",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "job"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxBackupJob",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/backup-jobs/{job}",
+    "Title": "Remove a Proxmox backup job",
+    "Note": "Type the job's ID; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "job"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runProxmoxBackupJobNow",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/backup-jobs/{job}/run",
+    "Title": "Run a Proxmox backup job now",
+    "Note": "Runs vzdump on each node with the job's selection, as an execution with Proxmox's task logs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "job"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readProxmoxNodeSUpdates",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/apt",
+    "Title": "Read a Proxmox node's updates",
+    "Note": "Packages with updates, whether a reboot is needed after them, and when the list was refreshed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeUpdates",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "refreshProxmoxNodeSPackageLists",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/apt/refresh",
+    "Title": "Refresh a Proxmox node's package lists",
+    "Note": "Starts apt update on the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTaskRef",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "upgradeProxmoxNode",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/apt/upgrade",
+    "Title": "Upgrade a Proxmox node",
+    "Note": "Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.",
+    "Access": "admin",
+    "Input": "ProxmoxUpgradeInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listProxmoxNodeSServices",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/services",
+    "Title": "List a Proxmox node's services",
+    "Note": "The node's Proxmox services and their state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeService[]",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startStopOrRestartProxmoxNodeService",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/services/{service}/{action}",
+    "Title": "Start, stop or restart a Proxmox node service",
+    "Note": "Stopping or restarting a service the cluster needs (pve-cluster, corosync, pveproxy, pvedaemon, SSH, networking) needs the service typed and a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "ProxmoxTaskRef",
+    "Params": [
+      "id",
+      "node",
+      "service",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxNodeSSystemLog",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/syslog",
+    "Title": "Read a Proxmox node's system log",
+    "Note": "?start, ?limit (up to 500) and ?since.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxSyslogLine[]",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxNodeSDisks",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/disks",
+    "Title": "List a Proxmox node's disks",
+    "Note": "Disks with health and wear, ZFS pools and LVM volume groups.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeDisks",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxDiskSSMARTData",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/disks/smart",
+    "Title": "Read a Proxmox disk's SMART data",
+    "Note": "?disk=/dev/sda.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxSmart",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxNodeSCertificates",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/certificates",
+    "Title": "List a Proxmox node's certificates",
+    "Note": "Subject, issuer, expiry, fingerprint and names.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeCertificate[]",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadProxmoxNodeCertificate",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/certificates/custom",
+    "Title": "Upload a Proxmox node certificate",
+    "Note": "The key goes to Proxmox and is not kept; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxCertificateUpload",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "orderProxmoxNodeCertificateWithACME",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/certificates/acme",
+    "Title": "Order a Proxmox node certificate with ACME",
+    "Note": "Uses the ACME account and domains set on the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTaskRef",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxNodeSDNSAndTime",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/system",
+    "Title": "Read a Proxmox node's DNS and time",
+    "Note": "Search domain, DNS servers and time zone.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeSystem",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxNodeSDNSAndTime",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/nodes/{node}/system",
+    "Title": "Change a Proxmox node's DNS and time",
+    "Note": "Change Calendar checked.",
+    "Access": "admin",
+    "Input": "ProxmoxNodeSystem",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rebootOrShutDownProxmoxNode",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/power",
+    "Title": "Reboot or shut down a Proxmox node",
+    "Note": "Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.",
+    "Access": "admin",
+    "Input": "ProxmoxNodePowerInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "forgetProxmoxNodeSPinnedIdentity",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/identity",
+    "Title": "Forget a Proxmox node's pinned identity",
+    "Note": "After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSAdministration",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/cluster-admin",
+    "Title": "Read a Proxmox cluster's administration",
+    "Note": "HA groups and resources, replication jobs, pools, resource mappings, datacenter options and join information.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxClusterAdmin",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxHAGroupHAResourceReplicationJobOrPool",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/cluster-admin/{kind}",
+    "Title": "Add a Proxmox HA group, HA resource, replication job or pool",
+    "Note": "kind is ha-group, ha-resource, replication or pool. Change Calendar checked.",
+    "Access": "admin",
+    "Input": "ProxmoxClusterItem",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxHAGroupHAResourceReplicationJobOrPool",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/cluster-admin/{kind}/{name}",
+    "Title": "Remove a Proxmox HA group, HA resource, replication job or pool",
+    "Note": "Type the name; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxDatacenterOptions",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/cluster-admin/options",
+    "Title": "Change Proxmox datacenter options",
+    "Note": "Only the options listed in the documentation; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxClusterOptions",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxUsersGroupsRolesACLsRealmsAndTokens",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/access",
+    "Title": "Read Proxmox users, groups, roles, ACLs, realms and tokens",
+    "Note": "Tokens are flagged when they never expire, have expired, belong to root, carry the user's full rights or hold a wide role.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxUser",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/access/users",
+    "Title": "Add a Proxmox user",
+    "Note": "No password is set here; the user signs in through their realm.",
+    "Access": "admin",
+    "Input": "ProxmoxUserInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxUser",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/access/users/{user}",
+    "Title": "Change a Proxmox user",
+    "Note": "Change Calendar checked.",
+    "Access": "admin",
+    "Input": "ProxmoxUserInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxUser",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/access/users/{user}",
+    "Title": "Remove a Proxmox user",
+    "Note": "Type the user's ID; needs a recent sign-in. WeManageIt's own user is refused.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxGroup",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/access/groups",
+    "Title": "Add a Proxmox group",
+    "Note": "Change Calendar checked.",
+    "Access": "admin",
+    "Input": "ProxmoxGroupInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxGroup",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/access/groups/{group}",
+    "Title": "Remove a Proxmox group",
+    "Note": "Type the group's name; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "group"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "grantOrRemoveProxmoxPermission",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/access/acl",
+    "Title": "Grant or remove a Proxmox permission",
+    "Note": "A role on a path for a user, group or token; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxACLChange",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxAPIToken",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/access/users/{user}/tokens",
+    "Title": "Create a Proxmox API token",
+    "Note": "The secret is shown once and never kept; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxTokenInput",
+    "Output": "ProxmoxTokenSecret",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revokeProxmoxAPIToken",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/access/users/{user}/tokens/{token}",
+    "Title": "Revoke a Proxmox API token",
+    "Note": "Type the token's ID; needs a recent sign-in. WeManageIt's own token is refused.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "user",
+      "token"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWeManageItSProxmoxToken",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/rotate-token",
+    "Title": "Rotate WeManageIt's Proxmox token",
+    "Note": "Creates a new token with the old one's permissions, tests it, swaps the sealed secret and revokes the old token. Type the current token's ID; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxRotateInput",
+    "Output": "ProxmoxRotateResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSAdministrationSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/admin-settings",
+    "Title": "Read a Proxmox cluster's administration settings",
+    "Note": "Host configuration capture, Git copy, restore drills, token rotation reminders and sign-in events.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAdminSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxClusterSAdministrationSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/admin-settings",
+    "Title": "Change a Proxmox cluster's administration settings",
+    "Note": "Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.",
+    "Access": "admin",
+    "Input": "ProxmoxAdminSettings",
+    "Output": "ProxmoxAdminSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxClusterSSettingsHistory",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/admin-settings/history",
+    "Title": "List a Proxmox cluster's settings history",
+    "Note": "The last 100 versions of the administration settings, newest first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAdminSettingsHistory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSMonitoringSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/monitor-settings",
+    "Title": "Read a Proxmox cluster's monitoring settings",
+    "Note": "Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxMonitorSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxClusterSMonitoringSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/monitor-settings",
+    "Title": "Change a Proxmox cluster's monitoring settings",
+    "Note": "Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.",
+    "Access": "admin",
+    "Input": "ProxmoxMonitorSettings",
+    "Output": "ProxmoxMonitorSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSNodeChecks",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/node-facts",
+    "Title": "Read a Proxmox cluster's node checks",
+    "Note": "Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeFacts[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkProxmoxClusterSNodesNow",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/node-facts",
+    "Title": "Check a Proxmox cluster's nodes now",
+    "Note": "Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeFacts[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSCapacity",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/capacity",
+    "Title": "Read a Proxmox cluster's capacity",
+    "Note": "Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxCapacity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkWhetherGuestFitsOnNode",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/fit",
+    "Title": "Check whether a guest fits on a node",
+    "Note": "node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxFit",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxClusterSCosts",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/costs",
+    "Title": "Read a Proxmox cluster's costs",
+    "Note": "month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxCosts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxHostConfigurationBackups",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/host-backups",
+    "Title": "List Proxmox host configuration backups",
+    "Note": "Encrypted captures per node, nodes not covered, drift against the live host and restore drills.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxHostBackups",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "captureProxmoxNodeSConfigurationNow",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/host-backups/{node}",
+    "Title": "Capture a Proxmox node's configuration now",
+    "Note": "Through the node's Server agent; kept encrypted, with a secret-free Git copy when a repository is set.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readFileOfProxmoxHostConfigurationBackup",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/host-backups/{backup}/reveal",
+    "Title": "Read a file of a Proxmox host configuration backup",
+    "Note": "Administrator, recent sign-in and a written reason of at least 10 characters; audited. Without file, lists the files.",
+    "Access": "admin",
+    "Input": "ProxmoxRevealInput",
+    "Output": "ProxmoxRevealed",
+    "Params": [
+      "id",
+      "backup"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runRestoreDrillNow",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/host-backups/{backup}/drill",
+    "Title": "Run a restore drill now",
+    "Note": "Restores a guest backup to a temporary guest, checks it and removes it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxDrillResult",
+    "Params": [
+      "id",
+      "backup"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "draftProxmoxNodeRebuildRunbook",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/host-backups/{backup}/runbook",
+    "Title": "Draft a Proxmox node rebuild runbook",
+    "Note": "Steps to reinstall and restore the node from the backup, for POST /api/runbooks.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxRunbookDraft",
+    "Params": [
+      "id",
+      "backup"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxNotificationWebhook",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/notifications",
+    "Title": "Read the Proxmox notification webhook",
+    "Note": "Whether the webhook is installed, the types it sends, deliveries, rejected requests and recent notifications.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNotificationStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installProxmoxNotificationWebhook",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/notifications",
+    "Title": "Install the Proxmox notification webhook",
+    "Note": "Creates a webhook target and a matcher on the cluster that post to Core with a secret WeManageIt keeps sealed. Needs Core's address under Provisioning settings and a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxNotificationInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxNotificationWebhook",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/notifications",
+    "Title": "Remove the Proxmox notification webhook",
+    "Note": "Type the cluster's name; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listUnmanagedProxmoxGuests",
     "Method": "GET",
     "Path": "/api/proxmox/{id}/unmanaged",
@@ -7017,6 +7778,82 @@
     "Output": "FirewallCloudflareAction",
     "Params": [],
     "Status": 202
+  },
+  {
+    "Name": "readNetworkPaths",
+    "Method": "GET",
+    "Path": "/api/firewall/paths",
+    "Title": "Read Network Paths",
+    "Note": "For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallPaths",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkPathsSettings",
+    "Method": "GET",
+    "Path": "/api/firewall/paths/settings",
+    "Title": "Read Network Paths settings",
+    "Note": "Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallPathSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkPathsSettings",
+    "Method": "PUT",
+    "Path": "/api/firewall/paths/settings",
+    "Title": "Change Network Paths settings",
+    "Note": "Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.",
+    "Access": "admin",
+    "Input": "FirewallPathSettings",
+    "Output": "FirewallPathSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "declareServiceSIntendedPath",
+    "Method": "POST",
+    "Path": "/api/firewall/paths/intents",
+    "Title": "Declare a service's intended path",
+    "Note": "Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.",
+    "Access": "user",
+    "Input": "FirewallPathIntent",
+    "Output": "FirewallPathIntent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeDeclaredIntent",
+    "Method": "DELETE",
+    "Path": "/api/firewall/paths/intents/{id}",
+    "Title": "Remove a declared intent",
+    "Note": "Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "acceptOrReopenNetworkPathsFinding",
+    "Method": "POST",
+    "Path": "/api/firewall/paths/findings/{id}",
+    "Title": "Accept or reopen a Network Paths finding",
+    "Note": "Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.",
+    "Access": "user",
+    "Input": "FirewallPathReview",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "readExposureMap",

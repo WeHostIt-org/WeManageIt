@@ -220,6 +220,7 @@ func (m *Module) RegisterProvisioning(mux, public *http.ServeMux) {
 		m.Hooks["breakglass"] = m.BreakGlassHook()
 	}
 	m.registerProvision(mux, public)
+	m.registerNotifications(mux, public)
 }
 
 func (m *Module) registerProvision(mux *http.ServeMux, public *http.ServeMux) {
@@ -265,6 +266,10 @@ func (m *Module) provisionSettings(ctx context.Context) (ProvisionSettings, erro
 	}
 	if s.NodeServers == nil {
 		s.NodeServers = map[string]string{}
+	}
+	// Node agents keyed by node name alone move to "<cluster>/<node>".
+	if m.migrateNodeServers(ctx, &s) {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provision_settings SET node_servers=$2 WHERE tenant_id=$1`, tenantOf(ctx), s.NodeServers)
 	}
 	return s, nil
 }
@@ -378,14 +383,22 @@ func (m *Module) putProvisionSettings(w http.ResponseWriter, r *http.Request) {
 	if in.NodeServers == nil {
 		in.NodeServers = map[string]string{}
 	}
-	for node, server := range in.NodeServers {
-		if !nodeName.MatchString(node) || (server != "" && !uuidLike.MatchString(server)) {
-			platform.Error(w, 400, "Map each node to a Server")
+	mapped := map[string]bool{}
+	for key, server := range in.NodeServers {
+		cluster, node, ok := strings.Cut(key, "/")
+		if !ok || !uuidLike.MatchString(cluster) || !nodeName.MatchString(node) || (server != "" && !uuidLike.MatchString(server)) {
+			platform.Error(w, 400, "Map each cluster node to a Server")
 			return
 		}
 		if server == "" {
-			delete(in.NodeServers, node)
+			delete(in.NodeServers, key)
+			continue
 		}
+		if mapped[server] {
+			platform.Error(w, 400, "Map each node to its own Server")
+			return
+		}
+		mapped[server] = true
 	}
 	vars, err := m.sealVars(in.Variables, old.Variables, "Instance defaults")
 	if err != nil {

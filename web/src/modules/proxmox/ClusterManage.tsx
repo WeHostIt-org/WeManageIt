@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FitCheck } from "./Capacity";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, Modal } from "../../components/ui";
@@ -1064,6 +1065,14 @@ export function NewGuestDialog({
             ))}
           </select>
         </Field>
+        <FitCheck
+          cluster={cluster}
+          node={v.node}
+          cores={Number(v.cores) || 0}
+          memoryMiB={Number(v.memory) || 0}
+          diskGiB={Number(v.disk) || 0}
+          storage={v.storage}
+        />
         <Field label="Bridge">
           <input
             value={v.bridge}

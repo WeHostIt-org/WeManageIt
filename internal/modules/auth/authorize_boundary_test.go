@@ -110,6 +110,27 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 	if raisedNeverChange.MatchString("/api/proxmox/c1/nodes/pve1/storage") {
 		t.Error("the storage list is never raised")
 	}
+	// The cluster's administration (PX5) is never raised, reads included.
+	for _, p := range []string{"/api/proxmox/c1/access", "/api/proxmox/c1/access/users/root@pam/tokens/x", "/api/proxmox/c1/rotate-token", "/api/proxmox/c1/backup-jobs/backup-1/run",
+		"/api/proxmox/c1/cluster-admin/ha-group", "/api/proxmox/c1/host-backups/x/reveal", "/api/proxmox/c1/notifications", "/api/proxmox/c1/admin-settings",
+		"/api/proxmox/c1/nodes/pve1/apt/upgrade", "/api/proxmox/c1/nodes/pve1/power", "/api/proxmox/c1/nodes/pve1/certificates/custom", "/api/proxmox/c1/nodes/{node}/services/{service}/{action}"} {
+		if !neverRaised(p) {
+			t.Errorf("%s can be raised", p)
+		}
+	}
+	// Monitoring settings, the node checks and costs (PX6 review) too;
+	// capacity and fit stay raisable.
+	for _, p := range []string{"/api/proxmox/c1/monitor-settings", "/api/proxmox/c1/node-facts", "/api/proxmox/c1/costs"} {
+		if !neverRaised(p) {
+			t.Errorf("%s can be raised", p)
+		}
+	}
+	if neverRaised("/api/proxmox/c1/capacity") || neverRaised("/api/proxmox/c1/fit") {
+		t.Error("capacity and fit are raisable reads")
+	}
+	if neverRaised("/api/proxmox/c1/nodes/pve1/storage") || neverRaised("/api/proxmox/c1/guests") {
+		t.Error("reads outside administration are never raised")
+	}
 	if !raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100") || raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100/config") {
 		t.Error("guest deletion pattern")
 	}

@@ -701,3 +701,375 @@ export const bytes = (n: number) =>
     : n >= 1 << 20
       ? `${(n / (1 << 20)).toFixed(1)} MiB`
       : `${Math.round(n / 1024)} KiB`;
+
+// Administration (Phase 5).
+export type BackupJob = {
+  id: string;
+  enabled: boolean;
+  schedule: string;
+  storage: string;
+  mode: string;
+  all: boolean;
+  vmids: number[];
+  exclude: number[];
+  pool: string;
+  node: string;
+  compress: string;
+  retention: string;
+  notesTemplate: string;
+  comment: string;
+  nextRun?: number;
+  other?: Record<string, string>;
+  script?: string;
+};
+
+export type NodeUpdates = {
+  packages: { package: string; old: string; new: string; origin: string }[];
+  rebootRequired: boolean | null;
+  rebootPackages: string[];
+};
+
+export type NodeService = {
+  name: string;
+  description: string;
+  state: string;
+  active: string;
+  unitState: string;
+};
+
+export type NodeDisk = {
+  path: string;
+  model: string;
+  serial: string;
+  size: number;
+  type: string;
+  health: string;
+  wear: string;
+  used: string;
+};
+
+export type NodeDisks = {
+  disks: NodeDisk[];
+  zfs: Record<string, unknown>[];
+  lvm: Record<string, unknown>[];
+  lvmThin: Record<string, unknown>[];
+};
+
+export type NodeCertificate = {
+  file: string;
+  subject: string;
+  issuer: string;
+  notAfter: number;
+  fingerprint: string;
+  names: string[];
+};
+
+export type NodeSystem = {
+  search: string;
+  dns: string[];
+  timezone: string;
+  time: number;
+};
+
+export type ClusterAdmin = {
+  haGroups: Record<string, unknown>[];
+  haResources: Record<string, unknown>[];
+  replication: Record<string, unknown>[];
+  pools: Record<string, unknown>[];
+  mappings: Record<string, unknown>[];
+  options: Record<string, unknown>;
+  join: Record<string, unknown>;
+};
+
+export type AccessToken = {
+  id: string;
+  user: string;
+  name: string;
+  expire: number;
+  privsep: boolean;
+  comment: string;
+  flags: string[];
+  own: boolean;
+};
+
+export type Access = {
+  users: {
+    id: string;
+    enabled: boolean;
+    expire: number;
+    email: string;
+    comment: string;
+    groups: string[];
+    realm: string;
+    tfa: string[];
+  }[];
+  groups: { id: string; comment: string; users: string[] }[];
+  roles: { id: string; builtin: boolean; privileges: string[] }[];
+  acl: {
+    path: string;
+    type: string;
+    ugid: string;
+    role: string;
+    propagate: boolean;
+  }[];
+  realms: { id: string; type: string; comment: string; tfa: string }[];
+  tokens: AccessToken[];
+  own: string;
+  rotatedAt?: string;
+  rotateDays: number;
+};
+
+export const tokenFlagLabels: Record<string, string> = {
+  "no-expiry": "Never expires",
+  expired: "Expired",
+  root: "Root user",
+  "full-user-rights": "Full user rights",
+  "wide-role": "Wide role on /",
+};
+
+export type HostBackup = {
+  id: string;
+  node: string;
+  takenAt: string;
+  reason: string;
+  files: number;
+  size: number;
+  changed: number;
+  gitSha: string;
+  gitError: string;
+  drillAt: string | null;
+  drillOk: boolean | null;
+  drillMessage: string;
+};
+
+export type HostBackups = {
+  backups: HostBackup[];
+  notCovered: string[];
+  drift: {
+    node: string;
+    added: string[];
+    removed: string[];
+    changed: string[];
+  }[];
+};
+
+export type NotificationEvent = {
+  id: number;
+  receivedAt: string;
+  at: string | null;
+  severity: string;
+  kind: string;
+  subject: string;
+  title: string;
+  message: string;
+  known: boolean;
+};
+
+export type NotificationStatus = {
+  installed: boolean;
+  installedAt: string | null;
+  kinds: string[];
+  deliveredAt: string | null;
+  delivered: number;
+  rejected: number;
+  available: string[];
+  recent: NotificationEvent[];
+  unknown: number;
+  error: string;
+};
+
+export const notificationKindLabels: Record<string, string> = {
+  vzdump: "Backups",
+  replication: "Replication",
+  fencing: "Fencing",
+  "package-updates": "Package Updates",
+  "system-mail": "System Mail",
+};
+
+export type AdminSettings = {
+  hostBackupHours: number;
+  gitRepository: string;
+  gitPath: string;
+  units: string[];
+  drillDays: number;
+  drillAlertDays: number;
+  drillStorage: string;
+  drillVmidStart: number;
+  drillVmidEnd: number;
+  captureSecrets: boolean;
+  rotateDays: number;
+  signIns: boolean;
+  expectedHours: string;
+  frontProxies: string[];
+  version: number;
+};
+
+export type MonitorSettings = {
+  metrics: boolean;
+  monitorMinutes: number;
+  stoppedAlert: boolean;
+  backupDays: number;
+  backupSkipTag: string;
+  updateDays: number;
+  diskAlert: boolean;
+  certDays: number;
+  templateDays: number;
+  cpuOvercommit: number;
+  memoryOvercommit: number;
+  diskOvercommit: number;
+  forecastDays: number;
+  rightSizing: boolean;
+  rightSizePercent: number;
+  costRule: string;
+  costGroupBy: string;
+  fixedShares: Record<string, number>;
+  version: number;
+};
+
+export type NodeFacts = {
+  node: string;
+  updates: number;
+  updatesSince: string | null;
+  disks: { path: string; model: string; health: string; wear: string }[];
+  zfs: {
+    name: string;
+    health: string;
+    size: number;
+    alloc: number;
+    free: number;
+    frag: number;
+  }[];
+  certificates: { file: string; subject: string; notAfter: number }[];
+  errors: string[];
+  checkedAt: string;
+};
+
+export type NodeCapacity = {
+  node: string;
+  online: boolean;
+  cpus: number;
+  vcpus: number;
+  cpuRatio: number;
+  cpuUsed: number;
+  memoryTotal: number;
+  memoryAllocated: number;
+  memoryUsed: number;
+  memoryRatio: number;
+  guests: number;
+  forecastDays: number | null;
+  over: string[];
+};
+
+export type StorageCapacity = {
+  key: string;
+  name: string;
+  node: string;
+  shared: boolean;
+  total: number;
+  used: number;
+  allocated: number;
+  ratio: number;
+  forecastDays: number | null;
+  over: boolean;
+};
+
+export type Capacity = {
+  nodes: NodeCapacity[];
+  storage: StorageCapacity[];
+  rightSizing: {
+    vmid: number;
+    name: string;
+    node: string;
+    cpus: number;
+    memory: number;
+    cpuAverage: number;
+    memoryAverage: number;
+    suggestCpus: number;
+    suggestMemory: number;
+    samples: number;
+  }[];
+  settings: MonitorSettings;
+};
+
+export type Fit = {
+  fits: boolean;
+  warnings: string[];
+  node: NodeCapacity;
+  storage: StorageCapacity | null;
+};
+
+export type Costs = {
+  month: string;
+  currency: string;
+  rule: string;
+  groupBy: string;
+  nodes: {
+    node: string;
+    cost: number;
+    allocated: number;
+    unallocated: number;
+  }[];
+  guests: {
+    vmid: number;
+    name: string;
+    node: string;
+    group: string;
+    share: number;
+    cost: number;
+    idle: boolean;
+    oversized: boolean;
+  }[];
+  groups: { group: string; cost: number; guests: number }[];
+  total: number;
+  unallocated: number;
+  missing: string[];
+  note: string;
+};
+
+/** Chart is a guest metrics chart: PromQL per legend. */
+export type Chart = {
+  id: string;
+  title: string;
+  unit: string;
+  exprs: [string, string][];
+};
+
+export function guestCharts(cluster: string, vmid: number): Chart[] {
+  const m = (n: string) =>
+    `wmi_proxmox_guest_${n}{cluster_id="${cluster}",vmid="${vmid}"}`;
+  return [
+    {
+      id: "cpu",
+      title: "CPU",
+      unit: "percentunit",
+      exprs: [["CPU", m("cpu_ratio")]],
+    },
+    {
+      id: "memory",
+      title: "Memory",
+      unit: "bytes",
+      exprs: [
+        ["Used", m("memory_used_bytes")],
+        ["Total", m("memory_total_bytes")],
+      ],
+    },
+    {
+      id: "network",
+      title: "Network",
+      unit: "Bps",
+      exprs: [
+        ["In", m("net_in_bytes_per_second")],
+        ["Out", m("net_out_bytes_per_second")],
+      ],
+    },
+    {
+      id: "disk",
+      title: "Disk Throughput",
+      unit: "Bps",
+      exprs: [
+        ["Read", m("disk_read_bytes_per_second")],
+        ["Write", m("disk_write_bytes_per_second")],
+      ],
+    },
+  ];
+}

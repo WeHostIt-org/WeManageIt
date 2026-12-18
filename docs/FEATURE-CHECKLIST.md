@@ -11,11 +11,11 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 417 | 23 |
+| Infrastructure | 427 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
-| Backup & recovery | 133 | 8 |
-| Security & access | 208 | 31 |
+| Backup & recovery | 134 | 8 |
+| Security & access | 211 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 145 | 84 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1501** | **342** |
+| **Total** | **1515** | **342** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -614,6 +614,16 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2628 — Proxmox storage per node with free space and content (ISO images, container templates, backups, snippets, import files); download from an https address with the publisher's checksum, upload streamed through Core, delete with a typed name (guest disks and protected backups refused), and storage definitions (directory, NFS, CIFS, LVM-thin, ZFS, Proxmox Backup Server) added and removed.
 - [x] WMI-2629 — Proxmox node network (bridges, bonds, VLANs) staged in Proxmox's pending changes with apply and revert, the management path marked and guarded, hand-made bridges adopted unchanged, an outbound NAT check through the node's agent, and SDN with a Simple zone (SNAT and DHCP) for internal-only guests.
 - [x] WMI-2630 — Proxmox VE firewall managed at the datacenter, node and guest levels (options, rules, security groups, IP sets, aliases) with a lockout guard that requires chosen allow rules before a firewall goes on, a dead-man switch run by the node's agent that restores the files unless Core confirms, and alerts for a firewall turned off, an accept policy, outside changes, logging off, guests without a firewall and network cards that bypass it.
+- [x] WMI-2632 — Proxmox scheduled backup jobs listed, created, changed, run now and removed from WeManageIt: schedule, guests (chosen, a pool, or all but some), node, mode, a storage that holds backups, compression, retention, notes template and comment, with the job's ID typed to remove it.
+- [x] WMI-2633 — Proxmox node administration: package updates with refresh and an agent-run upgrade after a configuration capture, services with typed confirmation for the ones the cluster needs, the system log, disks with health, wear, ZFS, LVM and SMART, certificates with upload and ACME ordering, DNS and time zone, and reboot or shutdown refused while guests run unless forced with a written reason.
+- [x] WMI-2634 — Proxmox cluster administration: HA groups and resources, replication jobs and pools added and removed with typed names, PCI and USB resource mappings, join information, and datacenter options limited to a safe list.
+- [x] WMI-2635 — Proxmox host configuration backups captured through each node's agent on a schedule, before changes and on demand, encrypted by default and kept 30 per node, with drift between captures, nodes not covered, an optional Git copy without secrets once an administrator picks a repository, file reads that need a recent sign-in and an audited written reason, restore drills, and a rebuild runbook drafted from a capture.
+- [x] WMI-2636 — Proxmox notifications received through a webhook target and matcher WeManageIt installs with a sealed secret: backups, replication, fencing, package updates and system mail become alerts that resolve on success, unknown types are kept and marked, and delivery, refusals and recent notifications are shown.
+- [x] WMI-2640 — Proxmox metrics recorded in Observe with each poll (nodes, guests, storage and ZFS pools, with cluster, node and guest labels), and a guest Metrics tab charting CPU, memory, network and disk throughput that opens in Explore.
+- [x] WMI-2641 — Proxmox monitoring: node checks of pending updates, disk health, ZFS pools and certificate dates, and separate alert types for stopped guests, missing backups, waiting updates, disk health, certificates, template age and capacity, each with its threshold under Monitoring.
+- [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and right-sizing suggestions for review.
+- [x] WMI-2643 — A will-it-fit check in the Proxmox create, clone and migrate dialogs: the node afterwards, the limits it would pass, and whether the guest fits.
+- [x] WMI-2644 — Proxmox costs per guest: each node's monthly cost from Cost Tracking shared by allocated cores and memory, average use, equal or fixed shares, grouped by tag, pool or node, with idle and oversized guests marked and a CSV export.
 
 ### Automation
 
@@ -1425,6 +1435,7 @@ Lives in the plugins repository.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
 - [x] WMI-2606 — Every connection to Proxmox VE and Proxmox Backup Server passes the outbound address guard: private addresses an administrator typed are allowed, cloud metadata never.
 - [x] WMI-2607 — Proxmox Backup Server safety: typed confirmations name the datastore and namespace, API Console changes are confirmed as method and path and never touch WeManageIt's own token, downloads are recorded without their contents, moving a server or cluster needs its secret again, and a removed server is never carried over again.
+- [x] WMI-2639 — Proxmox guest restore drills in rotation: every few days one guest's newest backup is restored to a temporary guest on a chosen drill storage, checked and removed, guests never drilled first, with alerts when a drill fails or none passed within the days set.
 
 #### Recovery orchestration
 
@@ -1685,6 +1696,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
 - [x] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
 - [x] WMI-2631 — Proxmox VE firewall as a read-only engine: pve-firewall or the nftables-based proxmox-firewall detected with its version, datacenter, node and guest levels as scopes with groups expanded, IP sets and aliases, its log read with a cursor, logging off shown, and UFW on a Proxmox host flagged as a conflict.
+- [x] WMI-2637 — Proxmox users, groups, permissions, realms and API tokens managed from WeManageIt, with tokens flagged for no expiry, expiry, root, full user rights and wide roles, a token secret shown once and never stored or audited, WeManageIt's own token protected from revocation, and a guarded rotation that copies its permissions, checks the new token and removes the old one, with a reminder to rotate.
+- [x] WMI-2638 — Proxmox sign-in events read from each node's authentication log through its agent as a Firewall Management event source for detection rules and Active Response, with alerts for failed sign-ins from new addresses and sign-ins outside expected hours.
+- [x] WMI-2645 — Network Paths: each listening service classed as proxy, proxy with sign-in, mesh, direct, local only or internal from agent, proxy, scan and Proxmox evidence, declared intents per service, Server or tag, findings with alerts and acceptance, outbound paths of agents and Proxmox guests, and CSV and JSON export.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 
 #### Security analytics
