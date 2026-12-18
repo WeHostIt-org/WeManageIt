@@ -84790,6 +84790,16 @@ pub struct WorkAlertIntake {
     pub types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `WorkArticleDraft` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkArticleDraft {
+    #[serde(rename = "draft")]
+    pub draft: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+}
+
 /// `WorkAttachment` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -85576,6 +85586,8 @@ pub struct WorkComment {
     pub can_edit: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "customer")]
+    pub customer: bool,
     #[serde(rename = "editedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub edited_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
@@ -85838,14 +85850,22 @@ pub struct WorkDesk {
     pub all_customers: ::std::option::Option<bool>,
     #[serde(rename = "csat", skip_serializing_if = "::std::option::Option::is_none")]
     pub csat: ::std::option::Option<bool>,
+    #[serde(rename = "customerQuotaMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub customer_quota_mb: ::std::option::Option<i64>,
+    #[serde(rename = "deskQuotaMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub desk_quota_mb: ::std::option::Option<i64>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "hideAgentNames", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide_agent_names: ::std::option::Option<bool>,
     #[serde(rename = "intro", skip_serializing_if = "::std::option::Option::is_none")]
     pub intro: ::std::option::Option<::std::string::String>,
     #[serde(rename = "knowledgeSpace", skip_serializing_if = "::std::option::Option::is_none")]
     pub knowledge_space: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "requestsPerMinute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests_per_minute: ::std::option::Option<i64>,
 }
 
 /// `WorkDeskAccess` in the OpenAPI contract.
@@ -86805,6 +86825,8 @@ pub struct WorkIssue {
     pub rank: ::std::string::String,
     #[serde(rename = "remainingEstimate", skip_serializing_if = "::std::option::Option::is_none")]
     pub remaining_estimate: ::std::option::Option<i64>,
+    #[serde(rename = "reporterCustomer")]
+    pub reporter_customer: bool,
     #[serde(rename = "reporterId")]
     pub reporter_id: ::std::string::String,
     #[serde(rename = "reporterName")]

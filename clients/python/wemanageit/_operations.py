@@ -14274,7 +14274,7 @@ class Operations:
     def edit_comment(self, id: str, body: Any) -> Any:
         """Edit a comment.
 
-        The author with comment permission, or a project administrator. Audited.
+        The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.
 
         ``PUT /api/work/comments/{id}`` · requires any role.
         Body schema: ``WorkCommentInput`` in the OpenAPI contract.
@@ -14935,7 +14935,7 @@ class Operations:
     def change_project_s_service_desk(self, project: str, body: Any) -> Any:
         """Change a project's service desk.
 
-        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. Audited as work.desk.update.
+        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
 
         ``PUT /api/work/projects/{project}/desk`` · requires any role.
         Body schema: ``WorkDesk`` in the OpenAPI contract.
@@ -15120,10 +15120,10 @@ class Operations:
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/customer", {"issue": issue}), query, None)
 
-    def start_article_from_request(self, issue: str) -> Any:
-        """Start an article from a request.
+    def draft_article_from_request(self, issue: str) -> Any:
+        """Draft an article from a request.
 
-        Edit permission, a resolved request and a desk with a knowledge base. Creates a Docs page in the knowledge base space through Docs, as the caller (Docs decides whether they may), from the summary, the description and the public comments, never internal ones.
+        Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.
 
         ``POST /api/work/issues/{issue}/article`` · requires any role.
         """
@@ -15209,7 +15209,7 @@ class Operations:
     def list_customers_organisations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List customers' organisations.
 
-        Instance administrators and administrators of a desk.
+        Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.
 
         ``GET /api/work/orgs`` · requires any role.
         """
@@ -15246,11 +15246,20 @@ class Operations:
     def list_customer_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List customer accounts.
 
-        Instance administrators and administrators of a desk; addresses are masked except for instance administrators. q narrows by name. At most 200.
+        Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.
 
         ``GET /api/work/customers`` · requires any role.
         """
         return self.call("GET", "/api/work/customers", query, None)
+
+    def send_customer_new_set_up_link(self, id: str) -> Any:
+        """Send a customer a new set-up link.
+
+        Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.
+
+        ``POST /api/work/customers/{id}/setup`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/customers/{id}/setup", {"id": id}), None, None)
 
     def create_customer_account(self, body: Any) -> Any:
         """Create a customer account.

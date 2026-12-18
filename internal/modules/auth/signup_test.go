@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,22 @@ func TestProviderSignupMatrix(t *testing.T) {
 		} {
 			if open, _ := providerSignup(mode, p); open {
 				t.Errorf("mode %s: %+v allows sign-up", mode, p)
+			}
+		}
+	}
+	// A Customers provider follows the same matrix, and its new customers
+	// wait for approval unless the provider turned approval off.
+	for mode, row := range want {
+		for provisioning, open := range row {
+			p := oidc(provisioning)
+			p.Policy.Customers = true
+			got, reason := providerSignup(mode, p)
+			if got != open || !strings.Contains(reason, map[bool]string{true: "approves", false: "Only existing customers"}[open]) {
+				t.Errorf("customers, mode %s, provisioning %q: open %v (%s), want %v", mode, provisioning, got, reason, open)
+			}
+			p.Policy.Approval = "none"
+			if got, reason := providerSignup(mode, p); open && (!got || !strings.Contains(reason, "without approval")) {
+				t.Errorf("customers without approval, mode %s: %v %s", mode, got, reason)
 			}
 		}
 	}

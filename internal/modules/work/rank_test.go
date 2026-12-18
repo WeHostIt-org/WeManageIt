@@ -238,13 +238,26 @@ func TestRankReview(t *testing.T) {
 	if !strings.Contains(rep.Note, "newest") {
 		t.Fatalf("no note on a cut report: %q", rep.Note)
 	}
+	// The limit, independent of the clock and of how fast the machine is:
+	// the person's count for this minute is already at the limit, so the
+	// next report is refused. A minute that turns between the two steps
+	// resets the count, so it is tried again (it cannot turn three times).
 	limited := h.person("lim", "admin", "")
-	codes := map[int]int{}
-	for i := 0; i < reportsPerMinute+1; i++ {
-		codes[h.resp(limited, "GET", "/api/work/boards/"+board.ID+"/reports/workload", nil).Code]++
+	ctxR := tenant.With(context.Background(), tenant.Platform)
+	var limitedID string
+	if err := h.m.DB.QueryRow(ctxR, `SELECT id::text FROM users WHERE username='lim'`).Scan(&limitedID); err != nil {
+		t.Fatal(err)
 	}
-	if codes[http.StatusTooManyRequests] == 0 {
-		t.Fatalf("reports are not limited: %v", codes)
+	refused := false
+	for try := 0; try < 3 && !refused; try++ {
+		if _, err := h.m.DB.Exec(ctxR, `INSERT INTO work_rate(tenant_id,user_id,kind,window_start,count) VALUES($3,$1,'report',date_trunc('minute',now()),$2)
+ ON CONFLICT(tenant_id,user_id,kind) DO UPDATE SET window_start=date_trunc('minute',now()),count=$2`, limitedID, reportsPerMinute, int64(tenant.Platform)); err != nil {
+			t.Fatal(err)
+		}
+		refused = h.resp(limited, "GET", "/api/work/boards/"+board.ID+"/reports/workload", nil).Code == http.StatusTooManyRequests
+	}
+	if !refused {
+		t.Fatal("reports are not limited")
 	}
 	inOrder("at the end")
 }

@@ -110,6 +110,10 @@ func (m *Module) setProfile(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Your directory sets your name; change it there")
 		return
 	}
+	if in.DisplayName != "" && m.isCustomer(r.Context(), u.ID) && staffNameTaken(r.Context(), m.DB, in.DisplayName) {
+		platform.Error(w, 409, "Choose another name: a member of staff goes by this one")
+		return
+	}
 	if _, err := m.DB.Exec(r.Context(), `UPDATE users SET display_name=$2 WHERE id::text=$1`, u.ID, in.DisplayName); err != nil {
 		platform.Error(w, 500, "Could not save your name")
 		return

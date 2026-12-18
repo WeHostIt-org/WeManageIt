@@ -62,10 +62,12 @@ type Issue struct {
 	RequestTypeID string `json:"requestTypeId"`
 	// StartDate is when work on the issue is planned to start (the
 	// timeline); empty when not planned.
-	StartDate          string                     `json:"startDate"`
-	Description        string                     `json:"description"`
-	ReporterID         string                     `json:"reporterId"`
-	ReporterName       string                     `json:"reporterName"`
+	StartDate    string `json:"startDate"`
+	Description  string `json:"description"`
+	ReporterID   string `json:"reporterId"`
+	ReporterName string `json:"reporterName"`
+	// ReporterCustomer marks a reporter who is a customer.
+	ReporterCustomer   bool                       `json:"reporterCustomer"`
 	ComponentIDs       []string                   `json:"componentIds"`
 	FixVersionIDs      []string                   `json:"fixVersionIds"`
 	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
@@ -367,12 +369,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	var is Issue
 	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
- COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),'')`+
+ COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
 		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.ReporterCustomer)
 	if err != nil {
 		return is, err
 	}
@@ -450,6 +453,8 @@ type checked struct {
 	dueDate                                   *string
 	originalEstimate, remainingEstimate       *int
 	parentID                                  *string
+	// portal says the request came from the portal: its text mentions no one.
+	portal bool
 }
 
 func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (IssueType, error) {
@@ -758,7 +763,9 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
 		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
 	}
-	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	if !c.portal {
+		notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	}
 	m.send(ctx, p, notices)
 	m.activity(ctx, p, id, "created", v.UserID, v.Name)
 	return id, key, nil

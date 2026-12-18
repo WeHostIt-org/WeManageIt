@@ -188,6 +188,14 @@ function DeskSettings({
           />
           Ask Customers to Rate Resolved Requests
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={d.hideAgentNames}
+            onChange={(e) => set({ hideAgentNames: e.target.checked })}
+          />
+          Show Staff Replies as From Support
+        </label>
       </fieldset>
       <div className="work-filters">
         <Field label="Portal Name" hint="Empty uses the project's name.">
@@ -207,6 +215,47 @@ function DeskSettings({
             maxLength={40}
             disabled={!admin}
             onChange={(e) => set({ knowledgeSpace: e.target.value.trim() })}
+          />
+        </Field>
+      </div>
+      <div className="work-filters">
+        <Field
+          label="Files per Customer (MB)"
+          hint="What each customer may upload through the portal, across desks."
+        >
+          <input
+            type="number"
+            min={1}
+            max={102400}
+            value={d.customerQuotaMb}
+            disabled={!admin}
+            onChange={(e) => set({ customerQuotaMb: Number(e.target.value) })}
+          />
+        </Field>
+        <Field
+          label="Files for This Desk (MB)"
+          hint="What all customers together may upload to this desk."
+        >
+          <input
+            type="number"
+            min={1}
+            max={1048576}
+            value={d.deskQuotaMb}
+            disabled={!admin}
+            onChange={(e) => set({ deskQuotaMb: Number(e.target.value) })}
+          />
+        </Field>
+        <Field
+          label="New Requests per Minute"
+          hint="For the whole desk; each customer also has their own limit."
+        >
+          <input
+            type="number"
+            min={1}
+            max={10000}
+            value={d.requestsPerMinute}
+            disabled={!admin}
+            onChange={(e) => set({ requestsPerMinute: Number(e.target.value) })}
           />
         </Field>
       </div>
@@ -1258,12 +1307,18 @@ export function RequestPanel({ issue }: { issue: Issue }) {
       )}
       {issue.resolvedAt && can(issue, "edit") && (
         <div>
-          <Button onClick={article}>Create Article</Button>
+          <p className="help-text">
+            Saves a draft in the knowledge base from the description and the
+            public replies. Customers and public readers do not see it until a
+            space administrator reviews it and moves it out of Article Drafts
+            From Requests.
+          </p>
+          <Button onClick={article}>Draft Article</Button>
         </div>
       )}
       {said && (
         <p role="status">
-          Started an article in the knowledge base.{" "}
+          Saved a draft for review in the knowledge base.{" "}
           <a href={"#Docs?page=" + enc(said)}>Open It</a>
         </p>
       )}
@@ -1829,8 +1884,10 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
       >
         <p className="help-text">
           Customer accounts reach only the support portal and their own account.
-          Addresses are masked unless you are an instance administrator.
+          Desk administrators see the customers on their own desks' access
+          lists, with addresses masked; instance administrators see everyone.
         </p>
+
         {customers.length === 0 ? (
           <p className="help-text">No customers yet.</p>
         ) : (
@@ -1844,6 +1901,18 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
                     {c.orgs.length > 0 && " · " + c.orgs.join(", ")}
                   </span>
                 </span>
+                {admin && (
+                  <Button
+                    onClick={() =>
+                      run(
+                        () => deskApi.resendSetup(c.id),
+                        `Sent ${c.name} a new set-up link; earlier links stop working.`,
+                      )
+                    }
+                  >
+                    Send Set-Up Link
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

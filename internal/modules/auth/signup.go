@@ -73,6 +73,15 @@ func legacyMode(mode string, registration bool) string {
 // through a provider, and says why in words. Provisioning "" is kept for
 // API clients written before modes: it follows direct sign-up, as it
 // followed the registration switch.
+// customerSignupOpen says whether a Customers provider may make new
+// customers: exactly when it could make new accounts at all, under the
+// instance's sign-up mode and its own provisioning.
+func customerSignupOpen(mode string, p Provider) bool {
+	p.Policy.Customers, p.Policy.Guests, p.Policy.ShareUsers = false, false, false
+	open, _ := providerSignup(mode, p)
+	return open
+}
+
 func providerSignup(mode string, p Provider) (bool, string) {
 	switch {
 	case p.Kind == "ldap" || p.Kind == "ad":
@@ -83,7 +92,13 @@ func providerSignup(mode string, p Provider) (bool, string) {
 	case p.Policy.Guests:
 		return false, "New sign-ins become guests of the apps that admit them"
 	case p.Policy.Customers:
-		return false, "New sign-ins become customers of the support portal"
+		if !customerSignupOpen(mode, p) {
+			return false, "Only existing customers can sign in: the instance's sign-up mode or the provider's provisioning keeps new people out"
+		}
+		if p.Policy.Approval == "none" {
+			return true, "New sign-ins become customers of the support portal at once, without approval"
+		}
+		return true, "New sign-ins become customers of the support portal after an administrator approves them"
 	case p.Policy.ShareUsers:
 		return false, "New sign-ins become Share Users of the shares granted to them"
 	case p.Policy.Provisioning == "off":

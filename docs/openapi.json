@@ -168281,6 +168281,18 @@
         },
         "type": "object"
       },
+      "WorkArticleDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "WorkAttachment": {
         "additionalProperties": false,
         "properties": {
@@ -169878,6 +169890,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "customer": {
+            "type": "boolean"
+          },
           "editedAt": {
             "anyOf": [
               {
@@ -170305,7 +170320,16 @@
           "csat": {
             "type": "boolean"
           },
+          "customerQuotaMb": {
+            "type": "integer"
+          },
+          "deskQuotaMb": {
+            "type": "integer"
+          },
           "enabled": {
+            "type": "boolean"
+          },
+          "hideAgentNames": {
             "type": "boolean"
           },
           "intro": {
@@ -170316,6 +170340,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "requestsPerMinute": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -172629,6 +172656,9 @@
                 "type": "null"
               }
             ]
+          },
+          "reporterCustomer": {
+            "type": "boolean"
           },
           "reporterId": {
             "type": "string"
@@ -518401,7 +518431,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "The author with comment permission, or a project administrator. Audited.",
+        "description": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.",
         "operationId": "put_api_work_comments_id_",
         "parameters": [
           {
@@ -518857,7 +518887,7 @@
     },
     "/api/work/customers": {
       "get": {
-        "description": "Instance administrators and administrators of a desk; addresses are masked except for instance administrators. q narrows by name. At most 200.",
+        "description": "Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.",
         "operationId": "get_api_work_customers",
         "parameters": [],
         "responses": {
@@ -519115,6 +519145,141 @@
           }
         ],
         "summary": "Create a customer account",
+        "tags": [
+          "work"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/work/customers/{id}/setup": {
+      "post": {
+        "description": "Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.",
+        "operationId": "post_api_work_customers_id_setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Accepted; no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Send a customer a new set-up link",
         "tags": [
           "work"
         ],
@@ -522577,7 +522742,7 @@
     },
     "/api/work/issues/{issue}/article": {
       "post": {
-        "description": "Edit permission, a resolved request and a desk with a knowledge base. Creates a Docs page in the knowledge base space through Docs, as the caller (Docs decides whether they may), from the summary, the description and the public comments, never internal ones.",
+        "description": "Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.",
         "operationId": "post_api_work_issues_issue_article",
         "parameters": [
           {
@@ -522605,7 +522770,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocsPage"
+                  "$ref": "#/components/schemas/WorkArticleDraft"
                 }
               }
             },
@@ -522710,7 +522875,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Start an article from a request",
+        "summary": "Draft an article from a request",
         "tags": [
           "work"
         ],
@@ -526773,7 +526938,7 @@
     },
     "/api/work/orgs": {
       "get": {
-        "description": "Instance administrators and administrators of a desk.",
+        "description": "Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.",
         "operationId": "get_api_work_orgs",
         "parameters": [],
         "responses": {
@@ -528969,7 +529134,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. Audited as work.desk.update.",
+        "description": "Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.",
         "operationId": "put_api_work_projects_project_desk",
         "parameters": [
           {

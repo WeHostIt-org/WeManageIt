@@ -447,6 +447,8 @@ func (m *Module) saveSLA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.ID, in.ProjectID = id, p.ID
+	// Open requests the goal now applies to start counting from now.
+	m.syncOpenRequests(ctx, p.ID)
 	platform.JSON(w, code, in)
 }
 
@@ -498,7 +500,12 @@ func (s SLA) matches(x slaIssue) bool {
 
 // slaSync brings a request's timers up to date after a change: starts the
 // goals that apply, pauses and resumes them with the status, and stops them
-// at the first response or resolution (a reopened request runs again).
+// at the first response or resolution (a reopened request runs again). A
+// goal that starts to apply (a new SLA, or a change of priority or request
+// type) starts counting now, never from when the request was raised, and
+// a goal whose moment already passed is not started at all, so no breach
+// is ever backdated. Each timer keeps when it is next due (its warning or
+// breach), which the sweep reads.
 func (m *Module) slaSync(ctx context.Context, issueID string) {
 	var x slaIssue
 	var rt *string
@@ -517,16 +524,26 @@ func (m *Module) slaSync(ctx context.Context, issueID string) {
 		if !s.matches(x) {
 			continue
 		}
-		_, _ = m.DB.Exec(ctx, `INSERT INTO work_sla_timers(tenant_id,issue_id,sla_id,started_at,running_since) VALUES($1,$2,$3,$4,$4) ON CONFLICT DO NOTHING`, t, issueID, s.ID, x.created)
-		var running, stopped, breached *time.Time
-		var elapsed int64
-		if m.DB.QueryRow(ctx, `SELECT running_since,elapsed_seconds,stopped_at,breached_at FROM work_sla_timers WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
-			t, issueID, s.ID).Scan(&running, &elapsed, &stopped, &breached) != nil {
-			continue
-		}
 		stopAt := x.firstResponse
 		if s.Metric == "resolution" {
 			stopAt = x.resolved
+		}
+		var running, stopped, breached, warned *time.Time
+		var elapsed int64
+		err := m.DB.QueryRow(ctx, `SELECT running_since,elapsed_seconds,stopped_at,breached_at,warned_at FROM work_sla_timers WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
+			t, issueID, s.ID).Scan(&running, &elapsed, &stopped, &breached, &warned)
+		if err != nil {
+			if stopAt != nil {
+				// The moment this goal measures has passed: nothing to time.
+				continue
+			}
+			if _, err := m.DB.Exec(ctx, `INSERT INTO work_sla_timers(tenant_id,issue_id,sla_id,started_at,running_since) VALUES($1,$2,$3,$4,$4) ON CONFLICT DO NOTHING`, t, issueID, s.ID, now); err != nil {
+				continue
+			}
+			if m.DB.QueryRow(ctx, `SELECT running_since,elapsed_seconds,stopped_at,breached_at,warned_at FROM work_sla_timers WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
+				t, issueID, s.ID).Scan(&running, &elapsed, &stopped, &breached, &warned) != nil {
+				continue
+			}
 		}
 		cal := m.calendarOf(ctx, s.CalendarID)
 		if stopped != nil {
@@ -534,7 +551,8 @@ func (m *Module) slaSync(ctx context.Context, issueID string) {
 				continue
 			}
 			// Reopened: the resolution clock runs again from now.
-			_, _ = m.DB.Exec(ctx, `UPDATE work_sla_timers SET stopped_at=NULL,running_since=$4 WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`, t, issueID, s.ID, now)
+			_, _ = m.DB.Exec(ctx, `UPDATE work_sla_timers SET stopped_at=NULL,running_since=$4,due_at=$5 WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
+				t, issueID, s.ID, now, dueAt(cal, &now, elapsed, s.TargetMinutes, s.WarnPercent, warned != nil, breached != nil))
 			continue
 		}
 		until := now
@@ -555,17 +573,104 @@ func (m *Module) slaSync(ctx context.Context, issueID string) {
 		if stop != nil && breached == nil && elapsed >= int64(s.TargetMinutes)*60 {
 			breached = stop
 		}
-		_, _ = m.DB.Exec(ctx, `UPDATE work_sla_timers SET running_since=$4,elapsed_seconds=$5,stopped_at=$6,breached_at=$7 WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
-			t, issueID, s.ID, nextRunning, elapsed, stop, breached)
+		var due *time.Time
+		if stop == nil {
+			due = dueAt(cal, nextRunning, elapsed, s.TargetMinutes, s.WarnPercent, warned != nil, breached != nil)
+		}
+		_, _ = m.DB.Exec(ctx, `UPDATE work_sla_timers SET running_since=$4,elapsed_seconds=$5,stopped_at=$6,breached_at=$7,due_at=$8 WHERE tenant_id=$1 AND issue_id::text=$2 AND sla_id::text=$3`,
+			t, issueID, s.ID, nextRunning, elapsed, stop, breached, due)
 	}
 }
 
-// SweepSLA warns and breaches running timers across tenants: the assignee
-// (or the lead) hears of it, and a breach emits work.issue.sla_breached.
+// dueAt is when a running timer next needs the sweep: its warning, or its
+// breach once warned. A paused or breached timer is never due.
+func dueAt(cal *calendar, running *time.Time, elapsed int64, targetMinutes, warnPercent int, warned, breached bool) *time.Time {
+	if running == nil || breached {
+		return nil
+	}
+	target := int64(targetMinutes) * 60
+	next := target
+	if !warned && warnPercent > 0 && warnPercent < 100 {
+		next = target * int64(warnPercent) / 100
+	}
+	left := next - elapsed
+	if left < 0 {
+		left = 0
+	}
+	at := cal.after(*running, left)
+	return &at
+}
+
+// after is the moment the calendar has counted secs from from: from plus
+// secs without a calendar.
+func (c *calendar) after(from time.Time, secs int64) time.Time {
+	if secs <= 0 {
+		return from
+	}
+	if c == nil {
+		return from.Add(time.Duration(secs) * time.Second)
+	}
+	left := time.Duration(secs) * time.Second
+	f := from.In(c.loc)
+	y, mo, d := f.Date()
+	for i := 0; i < 1500; i++ {
+		day := time.Date(y, mo, d+i, 0, 0, 0, 0, c.loc)
+		if c.holidays[day.Format("2006-01-02")] {
+			continue
+		}
+		for _, w := range c.hours[day.Weekday()] {
+			s := time.Date(y, mo, d+i, w[0]/60, w[0]%60, 0, 0, c.loc)
+			e := time.Date(y, mo, d+i, w[1]/60, w[1]%60, 0, 0, c.loc)
+			if s.Before(from) {
+				s = from
+			}
+			if !e.After(s) {
+				continue
+			}
+			if span := e.Sub(s); span >= left {
+				return s.Add(left)
+			} else {
+				left -= span
+			}
+		}
+	}
+	// A calendar with no working time never reaches the goal.
+	return from.AddDate(10, 0, 0)
+}
+
+// Sweep limits: timers handled each sweep, and at most per tenant, so one
+// busy tenant never holds back the others.
+const (
+	slaSweepBatch     = 1000
+	slaSweepPerTenant = 200
+)
+
+// syncOpenRequests brings the timers of a project's open requests up to
+// date after its goals changed, a bounded number at a time.
+func (m *Module) syncOpenRequests(ctx context.Context, projectID string) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND request_type_id IS NOT NULL AND resolved_at IS NULL AND deleted_at IS NULL
+ ORDER BY created_at DESC LIMIT 5000`, tenantOf(ctx), projectID)
+	if err != nil {
+		return
+	}
+	ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, id := range ids {
+		m.slaSync(ctx, id)
+	}
+}
+
+// SweepSLA warns and breaches the timers that are due, oldest first and
+// fairly across tenants: the assignee (or the lead) hears of it, and a
+// breach emits work.issue.sla_breached. Calendars are read once a sweep.
 func (m *Module) SweepSLA(ctx context.Context) {
-	rows, err := m.DB.Query(ctx, `SELECT x.tenant_id,x.id,x.issue_id::text,x.running_since,x.elapsed_seconds,x.warned_at IS NOT NULL,s.name,s.target_minutes,s.warn_percent,COALESCE(s.calendar_id::text,''),i.project_id::text
+	now := m.now()
+	rows, err := m.DB.Query(ctx, `SELECT tenant_id,id,issue_id,running_since,elapsed_seconds,warned,name,target_minutes,warn_percent,cal,project_id FROM (
+ SELECT x.tenant_id,x.id,x.issue_id::text AS issue_id,x.running_since,x.elapsed_seconds,x.warned_at IS NOT NULL AS warned,s.name,s.target_minutes,s.warn_percent,
+  COALESCE(s.calendar_id::text,'') AS cal,i.project_id::text AS project_id,x.due_at,
+  row_number() OVER (PARTITION BY x.tenant_id ORDER BY x.due_at,x.id) AS n
  FROM work_sla_timers x JOIN work_slas s ON s.id=x.sla_id AND s.tenant_id=x.tenant_id JOIN work_issues i ON i.id=x.issue_id AND i.tenant_id=x.tenant_id
- WHERE x.stopped_at IS NULL AND x.breached_at IS NULL AND x.running_since IS NOT NULL AND i.deleted_at IS NULL ORDER BY x.id LIMIT 1000`)
+ WHERE x.due_at<=$1 AND x.stopped_at IS NULL AND x.breached_at IS NULL AND x.running_since IS NOT NULL AND i.deleted_at IS NULL) d
+ WHERE n<=$2 ORDER BY due_at,id LIMIT $3`, now, slaSweepPerTenant, slaSweepBatch)
 	if err != nil {
 		return
 	}
@@ -586,27 +691,39 @@ func (m *Module) SweepSLA(ctx context.Context) {
 		}
 	}
 	rows.Close()
-	now := m.now()
+	cals := map[string]*calendar{}
 	for _, d := range list {
 		c := tenant.With(ctx, tenant.ID(d.t))
-		spent := d.elapsed + m.calendarOf(c, d.cal).seconds(d.running, now)
+		ck := strconv.FormatInt(d.t, 10) + "/" + d.cal
+		cal, ok := cals[ck]
+		if !ok {
+			cal = m.calendarOf(c, d.cal)
+			cals[ck] = cal
+		}
+		spent := d.elapsed + cal.seconds(d.running, now)
 		target := int64(d.target) * 60
+		running := d.running
 		switch {
 		case spent >= target:
-			tag, err := m.DB.Exec(c, `UPDATE work_sla_timers SET breached_at=$3 WHERE tenant_id=$1 AND id=$2 AND breached_at IS NULL`, d.t, d.id, now)
+			tag, err := m.DB.Exec(c, `UPDATE work_sla_timers SET breached_at=$3,due_at=NULL WHERE tenant_id=$1 AND id=$2 AND breached_at IS NULL`, d.t, d.id, now)
 			if err == nil && tag.RowsAffected() == 1 {
 				m.slaNotice(c, d.pid, d.issue, "SLA Breached", d.name)
 				m.emitIssue(c, d.issue, "sla_breached", "")
 			}
 		case !d.warned && spent*100 >= target*int64(d.warn):
-			tag, err := m.DB.Exec(c, `UPDATE work_sla_timers SET warned_at=$3 WHERE tenant_id=$1 AND id=$2 AND warned_at IS NULL`, d.t, d.id, now)
+			next := dueAt(cal, &running, d.elapsed, d.target, d.warn, true, false)
+			tag, err := m.DB.Exec(c, `UPDATE work_sla_timers SET warned_at=$3,due_at=$4 WHERE tenant_id=$1 AND id=$2 AND warned_at IS NULL`, d.t, d.id, now, next)
 			if err == nil && tag.RowsAffected() == 1 {
 				m.slaNotice(c, d.pid, d.issue, "SLA At Risk", d.name)
 			}
+		default:
+			// Not due yet after all (a timer from before due_at existed):
+			// keep it for its real moment.
+			next := dueAt(cal, &running, d.elapsed, d.target, d.warn, d.warned, false)
+			_, _ = m.DB.Exec(c, `UPDATE work_sla_timers SET due_at=$3 WHERE tenant_id=$1 AND id=$2`, d.t, d.id, next)
 		}
 	}
 }
-
 func (m *Module) slaNotice(ctx context.Context, projectID, issueID, what, name string) {
 	var key, summary, assignee, lead string
 	if m.DB.QueryRow(ctx, `SELECT i.key,i.summary,i.assignee_id,p.lead_id FROM work_issues i JOIN work_projects p ON p.id=i.project_id AND p.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2`,

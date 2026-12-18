@@ -19,10 +19,10 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// schemaV10 adds planning: a start date on issues, teams and their
+// schemaV11 adds planning: a start date on issues, teams and their
 // members, absences, plans with scenarios and risks, goals, and a team on
 // components.
-const schemaV10 = `
+const schemaV11 = `
 ALTER TABLE work_issues ADD COLUMN start_date date;
 ALTER TABLE work_components ADD COLUMN team_id uuid;
 CREATE TABLE work_teams(
@@ -99,14 +99,14 @@ CREATE TABLE work_goal_issues(
  issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
  PRIMARY KEY(goal_id,issue_id));`
 
-const indexesV10 = `
+const indexesV11 = `
 CREATE INDEX work_issues_dates ON work_issues(tenant_id,project_id,due_date) WHERE deleted_at IS NULL;
 CREATE INDEX work_team_members_user ON work_team_members(tenant_id,user_id);
 CREATE INDEX work_absences_user ON work_absences(tenant_id,user_id,from_date) WHERE removed_at IS NULL;
 CREATE INDEX work_plan_scenarios_plan ON work_plan_scenarios(tenant_id,plan_id);
 CREATE INDEX work_plan_risks_plan ON work_plan_risks(tenant_id,plan_id);
 CREATE INDEX work_goal_issues_issue ON work_goal_issues(tenant_id,issue_id);
-INSERT INTO module_migrations VALUES('work',10);`
+INSERT INTO module_migrations VALUES('work',11);`
 
 // Planning limits.
 const (

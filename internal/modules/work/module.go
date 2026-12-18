@@ -685,6 +685,17 @@ CREATE INDEX work_issues_reporter ON work_issues(tenant_id,reporter_id) WHERE re
 CREATE INDEX work_issues_org ON work_issues(tenant_id,org_id) WHERE org_id IS NOT NULL;
 INSERT INTO module_migrations VALUES('work',9);`
 
+// schemaV10 hardens WK6 (review): each SLA timer keeps when it is next
+// due, so the sweep reads only those; running timers from before are due
+// at once and settle on their real moment.
+const schemaV10 = `
+ALTER TABLE work_sla_timers ADD COLUMN due_at timestamptz;
+UPDATE work_sla_timers SET due_at=now() WHERE stopped_at IS NULL AND breached_at IS NULL AND running_since IS NOT NULL;`
+
+const indexesV10 = `
+CREATE INDEX work_sla_timers_due ON work_sla_timers(due_at) WHERE due_at IS NOT NULL AND stopped_at IS NULL AND breached_at IS NULL;
+INSERT INTO module_migrations VALUES('work',10);`
+
 // schemaV8 hardens WK5 (review): an alert link is claimed before its
 // issue exists, so one Core opens it; email threads remember who wrote;
 // queued actions retry with back-off; signed webhook deliveries are
@@ -921,6 +932,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV11 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=11)`).Scan(&appliedV11); err != nil {
+		return nil, err
+	}
+	if !appliedV11 {
+		if _, err = tx.Exec(ctx, schemaV11); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -981,6 +1001,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV10 {
 		if _, err = tx.Exec(ctx, indexesV10); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV11 {
+		if _, err = tx.Exec(ctx, indexesV11); err != nil {
 			return nil, err
 		}
 	}
@@ -1110,6 +1135,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/goals/{id}", m.saveGoal)
 	mux.HandleFunc("GET /api/work/calendar", m.getCalendar)
 	mux.HandleFunc("POST /api/work/customers", m.createCustomer)
+	mux.HandleFunc("POST /api/work/customers/{id}/setup", m.resendSetup)
 	mux.HandleFunc("POST /api/work/issues/{issue}/attachments", m.upload)
 	mux.HandleFunc("GET /api/work/attachments/{id}", m.download)
 	mux.HandleFunc("DELETE /api/work/attachments/{id}", m.deleteAttachment)

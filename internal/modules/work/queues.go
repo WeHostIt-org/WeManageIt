@@ -360,10 +360,11 @@ func (m *Module) issueCustomer(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, c)
 }
 
-// issueArticle starts a knowledge base page from a resolved request, as
-// the agent through Docs (so Docs decides whether they may write there):
-// the summary, the description and the public comments, never internal
-// notes.
+// issueArticle drafts a knowledge base page from a resolved request, as
+// the agent (Docs decides whether they may add pages to the space): the
+// summary, the description and the public comments, never internal notes.
+// The draft is kept from customers and public readers until a space
+// administrator reviews and publishes it.
 func (m *Module) issueArticle(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -405,14 +406,12 @@ func (m *Module) issueArticle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	code, body, err := m.callJSON(ctx, r, "POST", "/api/docs/pages", map[string]any{"spaceId": spaceID, "title": Cut(summary, 200), "body": Cut(b.String(), 200000)})
-	if err != nil || code >= 300 {
-		platform.Error(w, 409, "The article was not created: "+apiMessage(body))
+	id, err := m.Knowledge.Draft(ctx, r, spaceID, Cut(summary, 200), Cut(b.String(), 200000))
+	if err != nil {
+		platform.Error(w, 409, "The draft was not saved: "+err.Error())
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, _ = w.Write(body)
+	platform.JSON(w, 201, map[string]any{"id": id, "draft": true})
 }
 
 // tellCustomer lets a request's reporter know of a public reply or a status
