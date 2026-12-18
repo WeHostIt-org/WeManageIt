@@ -523941,7 +523941,7 @@
     },
     "/api/work/sprints/{id}/issues": {
       "post": {
-        "description": "Edit Issues on each issue. In an active sprint each change counts as scope change in its report. At most 500 issues at once.",
+        "description": "Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.",
         "operationId": "post_api_work_sprints_id_issues",
         "parameters": [
           {

@@ -46,7 +46,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
-	"work_boards", "work_sprints", "work_sprint_events", "work_status_log"}
+	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -452,6 +452,20 @@ CREATE INDEX work_issues_rank ON work_issues(tenant_id,project_id,rank COLLATE "
 CREATE INDEX work_issues_sprint ON work_issues(tenant_id,sprint_id) WHERE sprint_id IS NOT NULL;
 INSERT INTO module_migrations VALUES('work',4);`
 
+// schemaV5 keeps per-person rate limits (WK3 review): a count per person,
+// kind and minute.
+const schemaV5 = `
+CREATE TABLE work_rate(
+ id bigserial PRIMARY KEY,
+ user_id text NOT NULL,
+ kind text NOT NULL,
+ window_start timestamptz NOT NULL,
+ count integer NOT NULL DEFAULT 0);`
+
+const indexesV5 = `
+CREATE UNIQUE INDEX work_rate_one ON work_rate(tenant_id,user_id,kind);
+INSERT INTO module_migrations VALUES('work',5);`
+
 // schemaV3 binds a waiting transition to what was asked for (workflow
 // version, transition, statuses and issue revision), allows one open
 // change per issue, and queues transition webhooks and Flows (WK2 review).
@@ -573,6 +587,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV5 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=5)`).Scan(&appliedV5); err != nil {
+		return nil, err
+	}
+	if !appliedV5 {
+		if _, err = tx.Exec(ctx, schemaV5); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -603,6 +626,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV4 {
 		if _, err = tx.Exec(ctx, indexesV4); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV5 {
+		if _, err = tx.Exec(ctx, indexesV5); err != nil {
 			return nil, err
 		}
 	}
@@ -742,6 +770,24 @@ type httpError struct {
 func (e httpError) Error() string { return e.message }
 
 func refuse(status int, message string) error { return httpError{status, message} }
+
+// reportsPerMinute is how many reports a person may ask for a minute.
+const reportsPerMinute = 30
+
+// allow counts a person's request of a kind in the database (so every
+// Core shares the count) and refuses past perMinute in a minute.
+func (m *Module) allow(ctx context.Context, userID, kind string, perMinute int) error {
+	var n int
+	if err := m.DB.QueryRow(ctx, `INSERT INTO work_rate(tenant_id,user_id,kind,window_start,count) VALUES($1,$2,$3,date_trunc('minute',now()),1)
+ ON CONFLICT(tenant_id,user_id,kind) DO UPDATE SET count=CASE WHEN work_rate.window_start=date_trunc('minute',now()) THEN work_rate.count+1 ELSE 1 END,window_start=date_trunc('minute',now())
+ RETURNING count`, tenantOf(ctx), userID, kind).Scan(&n); err != nil {
+		return err
+	}
+	if n > perMinute {
+		return refuse(429, "Too many requests; wait a minute and try again")
+	}
+	return nil
+}
 
 // fail answers an error from the helpers.
 func fail(w http.ResponseWriter, err error, what string) {

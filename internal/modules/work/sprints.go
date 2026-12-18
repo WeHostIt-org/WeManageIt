@@ -326,8 +326,32 @@ func (m *Module) sprints(ctx context.Context, b Board, state string) ([]Sprint, 
 	if err != nil {
 		return nil, err
 	}
-	for i := range list {
-		if err := m.totals(ctx, &list[i], b.Config.Estimation); err != nil {
+	// Every sprint's totals come from one query.
+	ids := make([]string, len(list))
+	at := map[string]int{}
+	for i, s := range list {
+		ids[i], at[s.ID] = s.ID, i
+	}
+	if len(ids) > 0 {
+		trows, err := m.DB.Query(ctx, `SELECT i.sprint_id::text,count(*),COALESCE(sum(`+estimateSQL(b.Config.Estimation)+`),0),COALESCE(sum(`+estimateSQL(b.Config.Estimation)+`) FILTER (WHERE st.category='done'),0)
+ FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.sprint_id::text=ANY($2) AND i.deleted_at IS NULL GROUP BY i.sprint_id`, tenantOf(ctx), ids)
+		if err != nil {
+			return nil, err
+		}
+		for trows.Next() {
+			var id string
+			var n int
+			var est, done float64
+			if err := trows.Scan(&id, &n, &est, &done); err != nil {
+				trows.Close()
+				return nil, err
+			}
+			if i, ok := at[id]; ok {
+				list[i].Issues, list[i].Estimate, list[i].Done = n, est, done
+			}
+		}
+		trows.Close()
+		if err := trows.Err(); err != nil {
 			return nil, err
 		}
 	}
@@ -822,11 +846,11 @@ func (m *Module) sprintIssues(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Name 1 to 500 issues to add or remove")
 		return
 	}
-	if err := m.moveSprint(ctx, r, v, p, in.Add, s.ID); err != nil {
+	if err := m.moveSprint(ctx, r, v, p, can, in.Add, s.ID, ""); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
-	if err := m.moveSprint(ctx, r, v, p, in.Remove, ""); err != nil {
+	if err := m.moveSprint(ctx, r, v, p, can, in.Remove, "", s.ID); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
@@ -835,7 +859,10 @@ func (m *Module) sprintIssues(w http.ResponseWriter, r *http.Request) {
 
 // moveSprint puts issues of a project into a sprint ("" is the backlog),
 // recording scope changes of started sprints and the history of each.
-func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p projectRow, refs []string, to string) error {
+// Edit Issues is enough for future sprints and the backlog; changing an
+// active sprint's scope needs Manage Sprints. With from set, only issues
+// in that sprint may be named (removing through a sprint's route).
+func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p projectRow, can Can, refs []string, to, from string) error {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -846,7 +873,7 @@ func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p pr
 	}
 	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT i.id::text,i.key,COALESCE(i.sprint_id::text,''),COALESCE(s.state,''),COALESCE(s.name,'') FROM work_issues i LEFT JOIN work_sprints s ON s.id=i.sprint_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND (upper(i.key)=ANY($3) OR i.id::text=ANY($3)) FOR UPDATE OF i`, t, p.ID, keys)
+ WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND (upper(i.key)=ANY($3) OR upper(i.id::text)=ANY($3)) FOR UPDATE OF i`, t, p.ID, keys)
 		if err != nil {
 			return err
 		}
@@ -877,8 +904,14 @@ func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p pr
 			}
 		}
 		for _, it := range items {
+			if from != "" && it.from != from {
+				return refuse(409, it.key+" is not in this sprint")
+			}
 			if it.from == to {
 				continue
+			}
+			if (it.state == "active" || toState == "active") && !can["sprints"] {
+				return refuse(403, "Changing an active sprint's issues needs Manage Sprints")
 			}
 			if it.state == "closed" && to == "" {
 				// Leaving a closed sprint's history as it is.

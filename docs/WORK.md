@@ -46,7 +46,7 @@ Projects are private by default. The project's lead and WeManageIt administrator
 | Comment | Comment and react to comments |
 | Delete Issues | Move issues to the trash and restore them |
 | Manage Watchers | Add and remove other people as watchers |
-| Manage Sprints | Create, start, complete and plan sprints, and write retrospectives |
+| Manage Sprints | Create, start and complete sprints, change an active sprint's issues, and write retrospectives |
 | Administer | Everything above, plus the project's details, rights, components and versions |
 
 A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
@@ -164,13 +164,13 @@ A new board has a column per status of the project's workflows. **Board Settings
 
 **Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). Each card's **Move To** menu does the same. Moving to another column uses the workflow transition that leads there and needs **Change Status**; a transition that needs fields, a comment or an approval answers that the issue must be opened to use it. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
 
-Select cards with their check boxes to move them together or take them out of the sprint. **Create Issue** under the first column adds an issue there (and to the active sprint).
+Select cards with their check boxes to move them together or take them out of the sprint. **Create Issue** under the first column adds an issue there (and, for people with **Manage Sprints**, to the active sprint).
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
 ## Backlog and Sprints
 
-**Backlog** belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog.
+**Backlog** belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
 
 People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
 
@@ -180,7 +180,7 @@ The **Epics** panel lists the project's open epics with how many of their issues
 
 ## Estimation
 
-Every issue has **Story Points** (0 to 1,000), a **Size** (XS, S, M, L, XL or XXL) and the **Estimate** in time, all under **Edit**. A board counts the one its **Estimation** names. T-shirt sizes count as 1, 2, 3, 5, 8 and 13 in totals; issue count counts each issue as 1.
+Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or XXL) and the **Estimate** in time, all under **Edit**. A board counts the one its **Estimation** names. T-shirt sizes count as 1, 2, 3, 5, 8 and 13 in totals; issue count counts each issue as 1.
 
 ## Reports
 
@@ -200,7 +200,7 @@ Every issue has **Story Points** (0 to 1,000), a **Size** (XS, S, M, L, XL or XX
 | Workload by Assignee | Open work by assignee |
 | Release Burndown | Work left in a release (a version), day by day |
 
-Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default).
+Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default) and read the newest 50,000 issues open in that period; a report cut short says so. Each person may ask for 30 reports a minute.
 
 ## Settings
 

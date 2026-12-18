@@ -129,6 +129,10 @@ export default function WorkBacklog() {
 
   const unit = data?.unit ?? "points";
   const open = data?.sprints ?? [];
+  // Changing an active sprint's scope needs Manage Sprints.
+  const activeLocked = (sprintId: string) =>
+    !board?.canPlan &&
+    open.some((s) => s.id === sprintId && s.state === "active");
   const list = (items: IssueRow[], sprintId: string) => (
     <ol className="work-backlog-list">
       {items.map((i, n) => (
@@ -157,6 +161,7 @@ export default function WorkBacklog() {
               Down
             </button>
             <select
+              hidden={activeLocked(sprintId)}
               aria-label={`Move ${i.key} To`}
               value=""
               onChange={(e) =>
@@ -171,7 +176,11 @@ export default function WorkBacklog() {
               <option value="">Move To</option>
               {sprintId && <option value="-">Backlog</option>}
               {open
-                .filter((s) => s.id !== sprintId)
+                .filter(
+                  (s) =>
+                    s.id !== sprintId &&
+                    (s.state !== "active" || board?.canPlan),
+                )
                 .map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}

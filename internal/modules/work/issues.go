@@ -1283,6 +1283,26 @@ func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
 		if err != nil {
 			return err
 		}
+		// A trashed issue leaves its started sprint's scope; restored, it
+		// comes back (sprint reports and burndown follow).
+		if sid := activeSprintOf(ctx, tx, x.id); sid != "" {
+			e, err := readMeasures(ctx, tx, x.id)
+			if err != nil {
+				return err
+			}
+			if err := sprintEventTx(ctx, tx, sid, x.id, map[bool]string{true: "removed", false: "added"}[del], e); err != nil {
+				return err
+			}
+			var done bool
+			if err := tx.QueryRow(ctx, `SELECT st.category='done' FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2`, tenantOf(ctx), x.id).Scan(&done); err != nil {
+				return err
+			}
+			if !del && done {
+				if err := sprintEventTx(ctx, tx, sid, x.id, "done", e); err != nil {
+					return err
+				}
+			}
+		}
 		action := map[bool]string{true: "work.issue.delete", false: "work.issue.restore"}[del]
 		if err := historyTx(ctx, tx, x.id, v, map[bool]string{true: "trash", false: "restored"}[del], "", ""); err != nil {
 			return err

@@ -702,7 +702,7 @@ function InlineCreate({
         typeId: type.id,
         summary: summary.trim(),
       });
-      if (view.sprint)
+      if (view.sprint && view.board.canPlan)
         await boardApi.sprintIssues(view.sprint.id, { add: [is.key] });
       setSummary("");
       input.current?.focus();

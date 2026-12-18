@@ -11267,7 +11267,7 @@ export interface Operations {
   completeSprint(id: string, body: WorkSprintComplete): Promise<WorkSprint>;
   /**
    * Add issues to a sprint or take them out.
-   * Edit Issues on each issue. In an active sprint each change counts as scope change in its report. At most 500 issues at once.
+   * Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
    * `POST /api/work/sprints/{id}/issues` · requires any role.
    */
   addIssuesToSprintOrTakeThemOut(id: string, body: WorkSprintIssues): Promise<WorkSprint>;

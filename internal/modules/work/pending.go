@@ -516,12 +516,14 @@ func moveBatchTx(ctx context.Context, tx pgx.Tx, t int64, v Viewer, ids []string
 	for start := 0; start < len(ids); start += moveBatch {
 		batch := ids[start:min(start+moveBatch, len(ids))]
 		if _, err := tx.Exec(ctx, `WITH moved AS (
- SELECT i.id,i.project_id,i.status_id,COALESCE(f.name,'') from_name FROM work_issues i LEFT JOIN work_statuses f ON f.tenant_id=i.tenant_id AND f.id=i.status_id
+ SELECT i.id,i.project_id,i.status_id,COALESCE(f.name,'') from_name,COALESCE(f.category,'') from_category,i.sprint_id,COALESCE(i.story_points,0) points,COALESCE(i.original_estimate,0) minutes,CASE i.size WHEN 'xs' THEN 1 WHEN 's' THEN 2 WHEN 'm' THEN 3 WHEN 'l' THEN 5 WHEN 'xl' THEN 8 WHEN 'xxl' THEN 13 ELSE 0 END tshirt FROM work_issues i LEFT JOIN work_statuses f ON f.tenant_id=i.tenant_id AND f.id=i.status_id
  WHERE i.tenant_id=$1 AND i.id::text=ANY($2) FOR UPDATE OF i),
  changed AS (UPDATE work_issues SET status_id=$3::uuid,resolution=CASE WHEN $4='done' THEN CASE WHEN resolution='' THEN 'done' ELSE resolution END ELSE '' END,
  resolved_at=CASE WHEN $4='done' THEN COALESCE(resolved_at,now()) ELSE NULL END,revision=revision+1,updated_at=now()
  WHERE tenant_id=$1 AND id IN (SELECT id FROM moved) RETURNING id),
- logged AS (INSERT INTO work_status_log(tenant_id,issue_id,project_id,from_status,to_status) SELECT $1,m.id,m.project_id,m.status_id,$3::uuid FROM moved m)
+ logged AS (INSERT INTO work_status_log(tenant_id,issue_id,project_id,from_status,to_status) SELECT $1,m.id,m.project_id,m.status_id,$3::uuid FROM moved m),
+ sprinted AS (INSERT INTO work_sprint_events(tenant_id,sprint_id,issue_id,kind,points,minutes,tshirt) SELECT $1,m.sprint_id,m.id,CASE WHEN $4='done' THEN 'done' ELSE 'reopened' END,m.points,m.minutes,m.tshirt
+ FROM moved m JOIN work_sprints sp ON sp.tenant_id=$1 AND sp.id=m.sprint_id AND sp.state='active' WHERE (m.from_category='done')<>($4='done'))
 INSERT INTO work_history(tenant_id,issue_id,field,from_value,to_value,actor_id,actor_name) SELECT $1,m.id,'status',m.from_name,$5,$6,$7 FROM moved m`,
 			t, batch, to, toCategory, toName, v.UserID, v.Name); err != nil {
 			return err

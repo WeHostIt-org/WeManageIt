@@ -619,8 +619,8 @@ function EditIssue({
       (issue.storyPoints == null ? "" : String(issue.storyPoints))
     ) {
       const n = form.points.trim() === "" ? -1 : Number(form.points);
-      if (!Number.isFinite(n) || (n < 0 && n !== -1) || n > 1000) {
-        setError("Story points are a number from 0 to 1000.");
+      if (!Number.isFinite(n) || (n < 0 && n !== -1) || n > 10000) {
+        setError("Story points are a number from 0 to 10,000.");
         return;
       }
       body.storyPoints = n;

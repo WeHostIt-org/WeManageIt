@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -48,8 +49,8 @@ type ReportBars struct {
 // ReportKinds are the reports a board offers.
 var ReportKinds = []string{"burndown", "burnup", "velocity", "sprint", "cumulative-flow", "control", "created-resolved", "age", "time-in-status", "workload", "release-burndown"}
 
-// Limits of what a report reads.
-const (
+// Limits of what a report reads (variables for tests).
+var (
 	reportIssues = 50000
 	reportLog    = 200000
 )
@@ -67,6 +68,10 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
 	if !slices.Contains(ReportKinds, kind) {
 		platform.Error(w, 404, "Report not found")
+		return
+	}
+	if err := m.allow(ctx, m.viewer(r).UserID, "report", reportsPerMinute); err != nil {
+		fail(w, err, "Report")
 		return
 	}
 	q := r.URL.Query()
@@ -420,53 +425,84 @@ func (f flowIssue) statusAt(at time.Time) string {
 	return f.log[i-1].to
 }
 
-// flowIssues reads a board's issues and the statuses they entered.
-func (m *Module) flowIssues(ctx context.Context, b Board, p projectRow) (map[string]*flowIssue, error) {
+// flowIssues reads the board's issues open at some time in the period
+// from start (newest first, at most reportIssues) and, for each, the last
+// status it entered before start and those it entered since (at most
+// reportLog rows in all). truncated says a limit was reached.
+func (m *Module) flowIssues(ctx context.Context, b Board, p projectRow, start time.Time) (map[string]*flowIssue, bool, error) {
 	where, args := boardScope(b, p)
 	all := append([]any{tenantOf(ctx)}, args...)
-	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.created_at,i.resolved_at,i.status_id::text FROM work_issues i WHERE `+where+` LIMIT `+strconv.Itoa(reportIssues), all...)
+	all = append(all, start)
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.created_at,i.resolved_at,i.status_id::text FROM work_issues i WHERE `+where+
+		fmt.Sprintf(` AND (i.resolved_at IS NULL OR i.resolved_at>=$%d) ORDER BY i.created_at DESC LIMIT %d`, len(all), reportIssues+1), all...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := map[string]*flowIssue{}
+	var ids []string
+	truncated := false
 	for rows.Next() {
 		var id string
 		x := &flowIssue{}
 		if err := rows.Scan(&id, &x.created, &x.resolved, &x.current); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, false, err
+		}
+		if len(ids) == reportIssues {
+			truncated = true
+			continue
 		}
 		out[id] = x
+		ids = append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	lrows, err := m.DB.Query(ctx, `SELECT l.issue_id::text,l.at,COALESCE(l.from_status::text,''),l.to_status::text FROM work_status_log l
- WHERE l.tenant_id=$1 AND l.project_id::text=$2 ORDER BY l.at,l.id LIMIT `+strconv.Itoa(reportLog), tenantOf(ctx), p.ID)
+	lrows, err := m.DB.Query(ctx, `SELECT issue_id,at,from_status,to_status FROM (
+ (SELECT DISTINCT ON (l.issue_id) l.issue_id::text issue_id,l.at,COALESCE(l.from_status::text,'') from_status,l.to_status::text to_status,l.id FROM work_status_log l
+  WHERE l.tenant_id=$1 AND l.project_id::text=$2 AND l.issue_id::text=ANY($3) AND l.at<$4 ORDER BY l.issue_id,l.at DESC,l.id DESC)
+ UNION ALL
+ (SELECT l.issue_id::text,l.at,COALESCE(l.from_status::text,''),l.to_status::text,l.id FROM work_status_log l
+  WHERE l.tenant_id=$1 AND l.project_id::text=$2 AND l.issue_id::text=ANY($3) AND l.at>=$4 ORDER BY l.at,l.id LIMIT `+strconv.Itoa(reportLog+1)+`)) x ORDER BY at,id`,
+		tenantOf(ctx), p.ID, ids, start)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer lrows.Close()
+	n := 0
 	for lrows.Next() {
 		var id string
 		var s flowStep
 		if err := lrows.Scan(&id, &s.at, &s.from, &s.to); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if !s.at.Before(start) {
+			if n++; n > reportLog {
+				truncated = true
+				break
+			}
 		}
 		if x := out[id]; x != nil {
 			x.log = append(x.log, s)
 		}
 	}
-	return out, lrows.Err()
+	return out, truncated, lrows.Err()
 }
 
 // flowReport draws cumulative flow, the control chart, average age and
 // time in status from the status log.
 func (m *Module) flowReport(ctx context.Context, b Board, p projectRow, kind string, days int, out *Report) error {
-	issues, err := m.flowIssues(ctx, b, p)
+	end := m.Now()
+	ends := dayEnds(dayOf(end).AddDate(0, 0, 1-days), end)
+	issues, truncated, err := m.flowIssues(ctx, b, p, ends[0].Add(-24*time.Hour))
 	if err != nil {
 		return err
+	}
+	if truncated {
+		defer func() {
+			out.Note = "This report counts the newest " + strconv.Itoa(reportIssues) + " issues and " + strconv.Itoa(reportLog) + " status changes; narrow the board or the period for all of them."
+		}()
 	}
 	statuses, err := m.statuses(ctx)
 	if err != nil {
@@ -476,9 +512,8 @@ func (m *Module) flowReport(ctx context.Context, b Board, p projectRow, kind str
 	for _, s := range statuses {
 		category[s.ID], name[s.ID] = s.Category, s.Name
 	}
-	end := m.Now()
-	ends := dayEnds(dayOf(end).AddDate(0, 0, 1-days), end)
 	out.Unit = "count"
+
 	switch kind {
 	case "cumulative-flow":
 		// One band per column, done last at the bottom of the stack.
