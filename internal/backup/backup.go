@@ -85,6 +85,15 @@ func quotaObject(kind, name string) bool {
 	return (kind == "function" || kind == "trigger") && strings.HasPrefix(name, "wmi_quota_")
 }
 
+// TenancyPolicies are the row-level security policies internal/tenancy
+// puts on the tables it registers (tenancy_tables), again on every start.
+// A snapshot leaves policies out; Core puts these back when it starts after
+// a restore. Any other policy would be lost, so the schema may not hold
+// one (unsupported). internal/tenancy's tests keep this list in step.
+var TenancyPolicies = map[string]bool{
+	"tenant_audit": true, "tenant_enforce": true, "tenant_shared_audit": true, "tenant_shared_enforce": true,
+}
+
 // derived are tables Core rebuilds from the others (the search index):
 // snapshots leave them out, with their sequences and indexes, and Core
 // recreates them empty on start and rebuilds them.
@@ -135,6 +144,41 @@ func unsupported(ctx context.Context, tx pgx.Tx) error {
 		}
 		if !recreated[kind+" "+name] && !quotaObject(kind, name) {
 			return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	return policies(ctx, tx)
+}
+
+// policies reports a row-level security policy that internal/tenancy would
+// not put back after a restore: one it does not name, or one on a table it
+// has not registered.
+func policies(ctx context.Context, tx pgx.Tx) error {
+	var registry bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('tenancy_tables') IS NOT NULL`).Scan(&registry); err != nil {
+		return err
+	}
+	registered := `true`
+	if registry {
+		registered = `EXISTS(SELECT 1 FROM tenancy_tables r WHERE r.name=c.relname)`
+	}
+	rows, err := tx.Query(ctx, `SELECT c.relname::text,p.polname::text,`+registered+` FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+ WHERE c.relnamespace=current_schema()::regnamespace ORDER BY 1,2`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var table, name string
+		var ok bool
+		if err = rows.Scan(&table, &name, &ok); err != nil {
+			return err
+		}
+		if !TenancyPolicies[name] || !ok {
+			return fmt.Errorf("the schema contains a policy (%s on %s), which snapshots do not cover", name, table)
 		}
 	}
 	return rows.Err()

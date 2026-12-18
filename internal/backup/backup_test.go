@@ -202,6 +202,43 @@ func TestRefusesUncoveredObjects(t *testing.T) {
 	}
 }
 
+// TestRefusesUnmanagedPolicies: a snapshot leaves row-level security
+// policies out, and Core puts back only the tenant policies of the tables
+// internal/tenancy registers; any other policy fails the snapshot by name
+// instead of being lost on restore.
+func TestRefusesUnmanagedPolicies(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	conn := connect(t, ctx)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	dump := func() error {
+		_, err := Dump(ctx, conn, io.Discard, "x")
+		return err
+	}
+	exec(`CREATE TABLE a(id int, tenant_id bigint); ALTER TABLE a ENABLE ROW LEVEL SECURITY`)
+	exec(`CREATE POLICY own_rows ON a USING (id>0)`)
+	if err := dump(); err == nil || !strings.Contains(err.Error(), "policy (own_rows on a)") {
+		t.Fatalf("a module's own policy: %v", err)
+	}
+	exec(`DROP POLICY own_rows ON a; CREATE POLICY tenant_audit ON a USING (true)`)
+	if err := dump(); err != nil {
+		t.Fatalf("a tenant policy without the tenancy registry: %v", err)
+	}
+	exec(`CREATE TABLE tenancy_tables(name text PRIMARY KEY)`)
+	if err := dump(); err == nil || !strings.Contains(err.Error(), "policy (tenant_audit on a)") {
+		t.Fatalf("a tenant policy on a table tenancy does not register: %v", err)
+	}
+	exec(`INSERT INTO tenancy_tables VALUES('a')`)
+	if err := dump(); err != nil {
+		t.Fatalf("a registered table's tenant policy: %v", err)
+	}
+}
+
 // TestQuotaTriggers: the tenant quota functions and triggers Core installs
 // on every start (internal/tenancy) neither stop a snapshot nor make a
 // restore count rows against a limit: the snapshot leaves them out, the
