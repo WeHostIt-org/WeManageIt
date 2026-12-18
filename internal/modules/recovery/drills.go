@@ -203,6 +203,8 @@ func (d *DrillResult) judge() {
 // drillStepRefusal says why a step cannot be part of a drill, or "".
 func drillStepRefusal(s Step, executors map[string]Executor) string {
 	switch {
+	case s.Cutover():
+		return s.Title + ": it switches production traffic (DNS records, routes or a maintenance page), so it cannot be part of a drill"
 	case !drillTypes[s.Type]:
 		return s.Title + ": " + s.Type + " steps act on what their own definition names, which may be production, so they cannot be part of a drill"
 	case s.IsDestructive():
@@ -340,6 +342,11 @@ func (m *Module) drillStepProblem(ctx context.Context, t int64, run runRow, s St
 func (m *Module) executorFor(run runRow, typ string) Executor {
 	if run.Kind == kindDrill {
 		return m.DrillExecutors[typ]
+	}
+	// Cutover and maintenance steps run through Recovery's own executor,
+	// on live runs only: a drill never changes production traffic.
+	if (typ == StepCutover || typ == StepMaintenance) && m.Cutover != nil {
+		return cutoverExec{m}
 	}
 	return m.Executors[typ]
 }

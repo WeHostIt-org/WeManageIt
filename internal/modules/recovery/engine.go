@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,6 +98,10 @@ type Work struct {
 	// target's Server, and the work must stay on it and change nothing it
 	// does not remove again.
 	Drill bool
+	// tenant and approval are the run's tenant and the Approval it started
+	// with, for Recovery's own executors (cutover).
+	tenant   int64
+	approval string
 }
 
 // stContinue is what Poll answers when a Continuer's next effect is due.
@@ -217,6 +222,9 @@ type stepRow struct {
 	SnapLabel  string
 	LooseRef   string
 	Evidence   []Evidence
+	// Cutover is a cutover or maintenance step's saved records (cutover
+	// column), as stored.
+	Cutover []byte
 }
 
 // plannedSkip is a pending step a pass skips, why, and whether the cause
@@ -431,7 +439,7 @@ func definitionHash(d Definition) string {
 }
 
 const stepColumns = `step_id,stage_index,step_index,type,rollback,state,attempt,not_before,lease_until,fence,ref_kind,ref,link,started_at,finished_at,deadline,message,done_by,
- skip_by,snapshot,snapshot_label,loose_ref,evidence`
+ skip_by,snapshot,snapshot_label,loose_ref,evidence,cutover`
 
 func loadSteps(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -447,7 +455,7 @@ func loadSteps(ctx context.Context, q interface {
 		r := &stepRow{}
 		var ev []byte
 		if err := rows.Scan(&r.StepID, &r.Stage, &r.Index, &r.Type, &r.Rollback, &r.State, &r.Attempt, &r.NotBefore, &r.LeaseUntil, &r.Fence, &r.RefKind, &r.Ref,
-			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev); err != nil {
+			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev, &r.Cutover); err != nil {
 			return nil, nil, err
 		}
 		_ = json.Unmarshal(ev, &r.Evidence)
@@ -980,7 +988,7 @@ func (m *Module) mayStill(ctx context.Context, t int64, run runRow, u platform.U
 
 // work is what an executor needs for one step.
 func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platform.User, attempt int) Work {
-	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName}
+	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName, tenant: t, approval: run.ApprovalID}
 	if run.Kind == kindDrill {
 		// A drill acts on its isolated target only, never on the Servers the
 		// plan names.
@@ -1021,6 +1029,13 @@ func fill(s Step, values map[string]string) Step {
 		s.Arguments = args
 	}
 	s.Instructions = sub(s.Instructions)
+	if len(s.Records) > 0 {
+		recs := slices.Clone(s.Records)
+		for i := range recs {
+			recs[i].To = sub(recs[i].To)
+		}
+		s.Records = recs
+	}
 	return s
 }
 
