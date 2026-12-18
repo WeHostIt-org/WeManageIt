@@ -1342,9 +1342,15 @@ function ConnectionDialog({
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<Settings | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [repos, setRepos] = useState<
+      { id: string; name: string; bucket: string }[]
+    >([]);
   useEffect(() => {
     api<Settings>("/crowdsec/settings").then(setS, (e) => setError(message(e)));
+    api<{ id: string; name: string; bucket: string }[]>(
+      "/crowdsec/backup-repositories",
+    ).then(setRepos, () => setRepos([]));
   }, []);
   async function save() {
     if (!s) return;
@@ -1526,6 +1532,32 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             />
             Include Decisions, Allowlists and Registration Names
           </label>
+          <div className="form-grid">
+            <Field
+              label="Copy Backups To"
+              hint="An S3 Backup Repository. Copies stay sealed: only this WeManageIt opens them, for the Server they came from."
+            >
+              <select
+                value={s.backupRepository}
+                onChange={(e) =>
+                  setS({ ...s, backupRepository: e.target.value })
+                }
+              >
+                <option value="">Nowhere</option>
+                {repos.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ({r.bucket})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {num(
+              "externalKeep",
+              "Copies Kept per Server Past Keep Backups",
+              1,
+              1000,
+            )}
+          </div>
           <div className="form-actions">
             <button onClick={onClose}>Cancel</button>
             <button

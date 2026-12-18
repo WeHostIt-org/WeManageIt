@@ -233,6 +233,9 @@ export type Settings = {
   backupLists: boolean;
   backupFailAlert: number;
   beforeChangeKeep: number;
+  /** backupRepository is an S3 Backup Repository copies go to ("" none). */
+  backupRepository: string;
+  externalKeep: number;
   holdDays: number;
   planHours: number;
   version: number;

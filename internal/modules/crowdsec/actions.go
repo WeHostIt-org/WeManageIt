@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // requestTimeout bounds a request's run.
@@ -652,10 +653,55 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 202, req)
 }
 
-// NewBouncer is a bouncer just created, with its key shown this once.
+// NewBouncer is a bouncer just created, with its key shown this once, or
+// handed to a secret Shared Value (SharedValue, Stored) and not shown.
 type NewBouncer struct {
-	Name string `json:"name"`
-	Key  string `json:"key"`
+	Name        string `json:"name"`
+	Key         string `json:"key,omitempty"`
+	SharedValue string `json:"sharedValue,omitempty"`
+	Stored      bool   `json:"stored"`
+	Note        string `json:"note,omitempty"`
+}
+
+// Handoff asks for a new credential to go into a secret Shared Value
+// instead of being shown: SharedValue names it, Replace replaces an
+// existing secret of that name.
+type Handoff struct {
+	SharedValue string `json:"sharedValue"`
+	Replace     bool   `json:"replaceSharedValue"`
+}
+
+// checkHandoff checks a hand-off before anything is created: an
+// administrator in their own right, in a browser, and a name that can be
+// used. It reports false after answering.
+func (m *Module) checkHandoff(w http.ResponseWriter, r *http.Request, h Handoff) bool {
+	if h.SharedValue == "" {
+		return true
+	}
+	if !strictAdmin(w, r) || !browserOnly(w, r) {
+		return false
+	}
+	switch err := sharedvalues.CheckSecretName(r.Context(), m.DB, h.SharedValue, h.Replace); {
+	case errors.Is(err, sharedvalues.ErrExists):
+		platform.Error(w, 409, "Shared Value "+h.SharedValue+" exists; choose Replace It to overwrite it")
+		return false
+	case err != nil:
+		platform.Error(w, 400, err.Error())
+		return false
+	}
+	return true
+}
+
+// handOff saves a new credential into its Shared Value. When that fails
+// the credential is shown once instead, so it is never lost.
+func (m *Module) handOff(r *http.Request, h Handoff, secret string) (stored bool, note string) {
+	if h.SharedValue == "" {
+		return false, ""
+	}
+	if err := sharedvalues.StoreSecret(r.Context(), m.DB, m.Vault, h.SharedValue, secret, platform.CurrentUser(r).Username, h.Replace); err != nil {
+		return false, "It could not be saved to Shared Value " + h.SharedValue + " (" + err.Error() + "), so it is shown here once instead"
+	}
+	return true, "Saved to Shared Value " + h.SharedValue + ": bind it in the stack or deployment that uses it and redeploy, then check its Last Seen here"
 }
 
 // addBouncer creates a bouncer on a Server where the Local API runs and
@@ -667,12 +713,16 @@ func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Name string `json:"name"`
+		Handoff
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || !objectName.MatchString(strings.TrimSpace(in.Name)) {
 		platform.Error(w, 400, "Name the bouncer in letters, digits, dots, dashes and underscores")
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
+	if !m.checkHandoff(w, r, in.Handoff) {
+		return
+	}
 	ctx, env := r.Context(), r.PathValue("id")
 	var hasLAPI bool
 	if err := m.DB.QueryRow(ctx, `SELECT lapi FROM crowdsec_servers WHERE environment_id::text=$1 AND state='ok'`, env).Scan(&hasLAPI); err != nil || !hasLAPI {
@@ -695,11 +745,17 @@ func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
 	case !res.OK:
 		outcome, msg = "failed", res.Message
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.bouncer.create", in.Name, outcome, map[string]any{"server": env, "message": msg}))
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.bouncer.create", in.Name, outcome, map[string]any{"server": env, "message": msg, "sharedValue": in.SharedValue}))
 	if outcome != "success" {
 		platform.Error(w, 502, firstNonEmpty(msg, "CrowdSec did not add the bouncer"))
 		return
 	}
+	out := NewBouncer{Name: in.Name, SharedValue: in.SharedValue}
+	out.Stored, out.Note = m.handOff(r, in.Handoff, res.Secret)
+	if !out.Stored {
+		out.Key = res.Secret
+	}
+	res = agentprotocol.CrowdSecActionResult{}
 	if t, err := m.target(ctx, env); err == nil && m.Status != nil {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
@@ -708,7 +764,7 @@ func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	platform.JSON(w, 201, NewBouncer{Name: in.Name, Key: res.Secret})
+	platform.JSON(w, 201, out)
 }
 
 // ApprovalPermit decides who may answer a CrowdSec approval beyond what

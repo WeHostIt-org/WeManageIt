@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
 | Backup & recovery | 133 | 8 |
-| Security & access | 234 | 31 |
+| Security & access | 238 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1475** | **371** |
+| **Total** | **1479** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1648,6 +1648,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2867 — Failed upgrades put back the previous hub files from a copy kept before the change; the health check waits for CrowdSec's log to confirm the reload; restored files keep their mode and owner and new notification files are private.
 - [x] WMI-2868 — Database restore plans name the bouncers and machines that would come back with their old keys and can remove them again in the same plan; locally changed dependencies are shown and only acknowledged items are forced.
 - [x] WMI-2869 — Scheduled backups run apart from polling, oldest attempt first, in the Server's tenant, retried after an hour, alert after repeated failures (3 by default) and report an outdated agent once; backups taken before changes are capped per Server (20 by default); hub upgrades alone are Updates in the Change Calendar.
+- [x] WMI-2877 — Notification templates (HTTP and Slack webhooks) written only to files WeManageIt owns, as reviewed plans, with the webhook address and header read from secret Shared Values when the plan runs and never part of the plan.
+- [x] WMI-2878 — Registering a bouncer or machine again can save its new credentials straight into a secret Shared Value for the stack or deployment that binds it, without showing them.
+- [x] WMI-2879 — Copies of CrowdSec backups, still sealed, in an S3 Backup Repository; backups past the local count keep only the copy, and restores read it back for their own Server only.
+- [x] WMI-2880 — Backup and restore of a Local API database kept in PostgreSQL with pg_dump and pg_restore, the password never on a command line, the current database kept first and put back on failure.
 
 #### Firewall Management
 

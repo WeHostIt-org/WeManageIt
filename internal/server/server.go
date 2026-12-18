@@ -2309,6 +2309,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
 	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
 	crowdsecModule.PublicURL = actionModule.PublicURL
+	// Copies of CrowdSec backups go to the S3 Backup Repositories.
+	if policyModule != nil {
+		crowdsecModule.ExternalClient = policyModule.BinaryS3Client
+		crowdsecModule.ExternalRepositories = func(ctx context.Context) ([]crowdsec.ExternalRepository, error) {
+			list, err := policyModule.BinaryS3Repositories(ctx)
+			out := make([]crowdsec.ExternalRepository, 0, len(list))
+			for _, r := range list {
+				out = append(out, crowdsec.ExternalRepository{ID: r.ID, Name: r.Name, Provider: r.Provider, Bucket: r.Bucket})
+			}
+			return out, err
+		}
+	}
 	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan
 	crowdsecModule.Fail2ban, crowdsecModule.HostManagement = has("fail2ban"), has("hosts")
 	if has("changes") {

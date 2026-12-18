@@ -72,6 +72,10 @@ type Backup struct {
 	CreatedAt time.Time       `json:"createdAt"`
 	// Engine is where CrowdSec ran: host, or its container (by ID).
 	Engine string `json:"engine"`
+	// External is its copy in a Backup Repository: "copied", "only" (the
+	// local copy was pruned), "failed" (ExternalError says why) or "".
+	External      string `json:"external,omitempty"`
+	ExternalError string `json:"externalError,omitempty"`
 }
 
 // backupBinding binds a sealed backup to its ID, Server, tenant and the
@@ -205,7 +209,11 @@ func (m *Module) sealBackup(ctx context.Context, env, server, agent, reason, act
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor, Action: "crowdsec.backup", Resource: b.ID, Outcome: "success", Category: "execution",
 		Details: map[string]any{"server": env, "serverName": server, "reason": reason, "files": b.Files, "database": hasDB}})
-	m.pruneBackups(ctx, env, s.BackupKeep, s.BeforeChangeKeep)
+	if reason != "before-change" && s.BackupRepository != "" {
+		m.copyExternal(ctx, s.BackupRepository, externalCopy{Version: 1, ID: b.ID, Environment: env, Tenant: tid, Engine: a.Engine, Digest: digest, Reason: reason, CreatedAt: b.CreatedAt, Manifest: manifest, Sealed: sealed})
+		_ = m.DB.QueryRow(ctx, `SELECT CASE WHEN external_key<>'' THEN 'copied' WHEN external_error<>'' THEN 'failed' ELSE '' END,external_error FROM crowdsec_backups WHERE id::text=$1`, b.ID).Scan(&b.External, &b.ExternalError)
+	}
+	m.pruneBackups(ctx, env, s.BackupKeep, s.BeforeChangeKeep, s.ExternalKeep)
 	return b, nil
 }
 
@@ -213,13 +221,21 @@ func (m *Module) sealBackup(ctx context.Context, env, server, agent, reason, act
 // CrowdSec it was sealed for.
 func (m *Module) openBackup(ctx context.Context, env, id string) (backupArchive, error) {
 	var a backupArchive
-	var sealed, tid, digest, engine string
-	err := m.DB.QueryRow(ctx, `SELECT sealed,sealed_tenant,digest,engine FROM crowdsec_backups WHERE id::text=$1 AND environment_id::text=$2`, id, env).Scan(&sealed, &tid, &digest, &engine)
+	var sealed, tid, digest, engine, repo, key string
+	err := m.DB.QueryRow(ctx, `SELECT sealed,sealed_tenant,digest,engine,external_repository,external_key FROM crowdsec_backups WHERE id::text=$1 AND environment_id::text=$2`, id, env).Scan(&sealed, &tid, &digest, &engine, &repo, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, refuse(404, "No such backup for this Server")
 	}
 	if err != nil {
 		return a, err
+	}
+	if sealed == "" {
+		if tid != tenantString(ctx) {
+			return a, refuse(409, "This backup cannot be opened for this Server")
+		}
+		if sealed, err = m.fetchExternal(ctx, env, id, repo, key, tid, digest, engine); err != nil {
+			return a, err
+		}
 	}
 	zipped, err := m.Vault.OpenBytesFor(backupPurpose, backupBinding(id, env, tid, engine), sealed)
 	if err != nil {
@@ -450,7 +466,8 @@ func (m *Module) listBackups(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text,reason,files,size,includes,manifest,note,created_by,created_at FROM crowdsec_backups
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,reason,files,size,includes,manifest,note,created_by,created_at,
+ CASE WHEN external_key<>'' AND sealed='' THEN 'only' WHEN external_key<>'' THEN 'copied' WHEN external_error<>'' THEN 'failed' ELSE '' END,external_error FROM crowdsec_backups
  WHERE environment_id::text=$1 AND sealed_tenant=$2 ORDER BY created_at DESC LIMIT 200`, r.PathValue("id"), tenant.Of(r.Context()).String())
 	if err != nil {
 		platform.Error(w, 500, "Could not read the backups")
@@ -461,7 +478,7 @@ func (m *Module) listBackups(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var b Backup
 		var inc, man []byte
-		if rows.Scan(&b.ID, &b.Reason, &b.Files, &b.Size, &inc, &man, &b.Note, &b.CreatedBy, &b.CreatedAt) != nil {
+		if rows.Scan(&b.ID, &b.Reason, &b.Files, &b.Size, &inc, &man, &b.Note, &b.CreatedBy, &b.CreatedAt, &b.External, &b.ExternalError) != nil {
 			continue
 		}
 		_ = json.Unmarshal(inc, &b.Includes)
@@ -598,10 +615,16 @@ func (m *Module) backupOutcome(ctx context.Context, t target, err error, s Setti
 // pruneBackups keeps the newest keep scheduled and manual backups of a
 // Server, and backups taken before changes for 30 days, at most
 // beforeKeep of them (and at least the newest 10, or beforeKeep when
-// fewer).
-func (m *Module) pruneBackups(ctx context.Context, env string, keep, beforeKeep int) {
+// fewer). Past keep, a backup with a copy in a Backup Repository keeps
+// only that copy, up to externalKeep backups; the bucket's objects are
+// left to the repository's own lifecycle rules.
+func (m *Module) pruneBackups(ctx context.Context, env string, keep, beforeKeep, externalKeep int) {
+	_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_backups SET sealed='' WHERE id IN (
+ SELECT id FROM (SELECT id,row_number() OVER (ORDER BY created_at DESC) n
+  FROM crowdsec_backups WHERE environment_id::text=$1 AND reason<>'before-change') x WHERE n>$2)
+ AND external_key<>'' AND sealed<>''`, env, keep)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM crowdsec_backups WHERE id IN (
- SELECT id FROM (SELECT id,reason,created_at,row_number() OVER (PARTITION BY reason='before-change' ORDER BY created_at DESC) n
+ SELECT id FROM (SELECT id,reason,created_at,external_key,row_number() OVER (PARTITION BY reason='before-change' ORDER BY created_at DESC) n
   FROM crowdsec_backups WHERE environment_id::text=$1) x
- WHERE (reason<>'before-change' AND n>$2) OR (reason='before-change' AND (n>$4 OR (n>LEAST(10,$4) AND created_at < $3))))`, env, keep, m.now().Add(-30*24*time.Hour), beforeKeep)
+ WHERE (reason<>'before-change' AND n>$2 AND (external_key='' OR n>$2+$5)) OR (reason='before-change' AND (n>$4 OR (n>LEAST(10,$4) AND created_at < $3))))`, env, keep, m.now().Add(-30*24*time.Hour), beforeKeep, externalKeep)
 }

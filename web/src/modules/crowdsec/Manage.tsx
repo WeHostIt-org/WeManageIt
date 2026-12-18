@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, FileCog, KeyRound, Package } from "lucide-react";
+import { Archive, Bell, FileCog, KeyRound, Package } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { formatDate } from "../../lib/datetime";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -10,11 +10,15 @@ import "./crowdsec.css";
 import type { CrowdSecRequest } from "./model";
 import {
   changeText,
+  externalText,
   filterCatalog,
   hubActions,
   hubState,
+  isNotification,
   kindText,
+  notificationName,
   reasonText,
+  sharedName,
   sizeText,
   templateValid,
   type Backup,
@@ -406,7 +410,7 @@ function ConfigPanel({
   onTemplate: (t: Template) => void;
 }) {
   const c = data.config;
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"" | "source" | "notification">("");
   const tone = (s: string) =>
     s === "ok" ? "good" : s === "failed" ? "bad" : "unknown";
   return (
@@ -509,14 +513,19 @@ function ConfigPanel({
         title="Configuration Files"
         meta="Secrets masked"
         action={
-          <button type="button" onClick={() => setAdding(true)}>
-            <FileCog size={16} aria-hidden="true" /> Add Log Source
-          </button>
+          <div className="row-actions">
+            <button type="button" onClick={() => setAdding("source")}>
+              <FileCog size={16} aria-hidden="true" /> Add Log Source
+            </button>
+            <button type="button" onClick={() => setAdding("notification")}>
+              <Bell size={16} aria-hidden="true" /> Add Notification
+            </button>
+          </div>
         }
       >
-        <p className="help-text">
-          Shown read-only. WeManageIt writes only its own log sources (files
-          named wmi-…) through templates.
+        <p className="muted">
+          Shown read-only. WeManageIt writes only its own log sources and
+          notifications (files named wmi-…) through templates.
         </p>
         {c.files.length === 0 ? (
           <p className="panel-note">No configuration files were read.</p>
@@ -535,7 +544,21 @@ function ConfigPanel({
               ) : (
                 <pre className="cs-code">{f.content}</pre>
               )}
-              {f.own && (
+              {f.own && notificationName(f.path) && (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() =>
+                    onTemplate({
+                      kind: "notification-remove",
+                      name: notificationName(f.path),
+                    })
+                  }
+                >
+                  Remove Notification
+                </button>
+              )}
+              {f.own && !notificationName(f.path) && (
                 <button
                   type="button"
                   className="danger"
@@ -557,9 +580,10 @@ function ConfigPanel({
       </Panel>
       {adding && (
         <TemplateDialog
-          onClose={() => setAdding(false)}
+          notification={adding === "notification"}
+          onClose={() => setAdding("")}
           onSubmit={(t) => {
-            setAdding(false);
+            setAdding("");
             onTemplate(t);
           }}
         />
@@ -568,18 +592,118 @@ function ConfigPanel({
   );
 }
 
-/** TemplateDialog fills in an acquisition template. */
+/** NotificationFields fills in a notification template: the webhook and
+ * header come from secret Shared Values, named here and read only when the
+ * plan runs. */
+function NotificationFields({
+  kind,
+  secretValue,
+  headerValue,
+  onSecret,
+  onHeader,
+}: {
+  kind: Template["kind"];
+  secretValue: string;
+  headerValue: string;
+  onSecret: (v: string) => void;
+  onHeader: (v: string) => void;
+}) {
+  return (
+    <>
+      <Field
+        label="Webhook Shared Value"
+        hint="The name of a secret Shared Value holding the https webhook address."
+      >
+        <input value={secretValue} onChange={(e) => onSecret(e.target.value)} />
+      </Field>
+      {kind === "notification-http" && (
+        <Field
+          label="Authorization Shared Value"
+          hint="Optional: a secret Shared Value holding the Authorization header."
+        >
+          <input
+            value={headerValue}
+            onChange={(e) => onHeader(e.target.value)}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** TemplateDialog fills in an acquisition or notification template. */
 function TemplateDialog({
+  notification,
   onClose,
   onSubmit,
 }: {
+  notification: boolean;
   onClose: () => void;
   onSubmit: (t: Template) => void;
 }) {
-  const [kind, setKind] = useState<Template["kind"]>("acquisition-file"),
+  const [kind, setKind] = useState<Template["kind"]>(
+      notification ? "notification-http" : "acquisition-file",
+    ),
     [name, setName] = useState(""),
     [type, setType] = useState("syslog"),
-    [values, setValues] = useState("");
+    [values, setValues] = useState(""),
+    [secretValue, setSecretValue] = useState(""),
+    [headerValue, setHeaderValue] = useState("");
+  if (isNotification(kind)) {
+    const n: Template = {
+      kind,
+      name: name.trim(),
+      secretValue: secretValue.trim(),
+      ...(kind === "notification-http" && headerValue.trim()
+        ? { headerValue: headerValue.trim() }
+        : {}),
+    };
+    return (
+      <Modal title="Add Notification" onClose={onClose}>
+        <div className="form-grid">
+          <Field label="Sends To">
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as Template["kind"])}
+            >
+              <option value="notification-http">HTTP Webhook</option>
+              <option value="notification-slack">Slack Webhook</option>
+            </select>
+          </Field>
+          <Field
+            label="Name"
+            hint="Lower-case letters, digits and dashes. The file is notifications/wmi-<name>.yaml."
+          >
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <NotificationFields
+            kind={kind}
+            secretValue={secretValue}
+            headerValue={headerValue}
+            onSecret={setSecretValue}
+            onHeader={setHeaderValue}
+          />
+        </div>
+        <p className="muted">
+          CrowdSec sends alerts through it once a profile in profiles.yaml names
+          wmi-{name.trim() || "<name>"} under notifications.
+        </p>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={!templateValid(n)}
+            onClick={() => onSubmit(n)}
+          >
+            Review Plan
+          </button>
+        </div>
+      </Modal>
+    );
+  }
   const list = values
     .split(/[\n,]/)
     .map((s) => s.trim())
@@ -748,6 +872,12 @@ function BackupsView({
                     {b.includes.databaseNote && (
                       <div className="muted">{b.includes.databaseNote}</div>
                     )}
+                    {b.external && (
+                      <div className="muted">
+                        {externalText(b)}
+                        {b.externalError ? `: ${b.externalError}` : ""}
+                      </div>
+                    )}
                   </td>
                   <td>{sizeText(b.size)}</td>
                   <td className="row-actions">
@@ -826,7 +956,11 @@ function RegistrationsView({
       value: string;
       kind: string;
     } | null>(null),
-    [busy, setBusy] = useState("");
+    [busy, setBusy] = useState(""),
+    [pending, setPending] = useState<Registration | null>(null),
+    [shared, setShared] = useState(""),
+    [replace, setReplace] = useState(false),
+    [stored, setStored] = useState("");
   const load = useCallback(async () => {
     try {
       setList(
@@ -845,21 +979,28 @@ function RegistrationsView({
   async function register(r: Registration) {
     setBusy(r.kind + r.name);
     setError("");
+    setPending(null);
+    const handoff = shared.trim()
+      ? { sharedValue: shared.trim(), replaceSharedValue: replace }
+      : {};
     try {
-      if (r.kind === "machine") {
-        const m = await api<{ name: string; credentials: string }>(
-          `/environments/${environment}/crowdsec/machines`,
-          "POST",
-          { name: r.name },
-        );
-        setSecret({ name: m.name, value: m.credentials, kind: "machine" });
-      } else {
-        const b = await api<{ name: string; key: string }>(
-          `/environments/${environment}/crowdsec/bouncers`,
-          "POST",
-          { name: r.name },
-        );
-        setSecret({ name: b.name, value: b.key, kind: "bouncer" });
+      type Answer = {
+        name: string;
+        credentials?: string;
+        key?: string;
+        stored: boolean;
+        note?: string;
+      };
+      const a = await api<Answer>(
+        `/environments/${environment}/crowdsec/${r.kind === "machine" ? "machines" : "bouncers"}`,
+        "POST",
+        { name: r.name, ...handoff },
+      );
+      const value = a.credentials ?? a.key ?? "";
+      if (a.stored) setStored(a.note ?? "");
+      else {
+        setSecret({ name: a.name, value, kind: r.kind });
+        if (a.note) setError(a.note);
       }
       await load();
     } catch (e) {
@@ -913,7 +1054,11 @@ function RegistrationsView({
                       <button
                         type="button"
                         disabled={!!busy}
-                        onClick={() => void register(r)}
+                        onClick={() => {
+                          setShared("");
+                          setReplace(false);
+                          setPending(r);
+                        }}
                       >
                         <KeyRound size={16} aria-hidden="true" /> Register Again
                       </button>
@@ -927,8 +1072,74 @@ function RegistrationsView({
       )}
       <p className="help-text panel-note">
         After a Local API loses its database, register what is missing again and
-        give each its new credentials. They are shown once.
+        give each its new credentials: shown once, or saved straight into a
+        secret Shared Value that a stack or deployment binds.
       </p>
+      {pending && (
+        <Modal
+          title={
+            pending.kind === "machine"
+              ? "Register Machine Again"
+              : "Register Bouncer Again"
+          }
+          onClose={() => setPending(null)}
+        >
+          <div className="form-grid">
+            <Field
+              label="Save To Shared Value"
+              hint="Optional. Leave empty to see the credentials once instead."
+            >
+              <input
+                value={shared}
+                placeholder="CROWDSEC_BOUNCER_KEY"
+                onChange={(e) => setShared(e.target.value)}
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={replace}
+                disabled={!shared.trim()}
+                onChange={(e) => setReplace(e.target.checked)}
+              />
+              Replace It If It Exists
+            </label>
+          </div>
+          <p className="muted">
+            After saving, redeploy what binds the Shared Value, then check its
+            Last Seen here.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                !!busy || (!!shared.trim() && !sharedName.test(shared.trim()))
+              }
+              onClick={() => void register(pending)}
+            >
+              Register
+            </button>
+          </div>
+        </Modal>
+      )}
+      {stored && (
+        <Modal title="Saved To Shared Value" onClose={() => setStored("")}>
+          <p>{stored}</p>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setStored("")}
+            >
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
       {secret && (
         <Modal
           title={

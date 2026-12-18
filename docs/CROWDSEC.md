@@ -141,6 +141,16 @@ The **Configuration** view reads CrowdSec live and keeps nothing:
 below `/var/log`, a systemd journal unit, or container logs, with the log type parsers pick them by. **Remove Log
 Source** removes one. Other acquisition files are never touched. Each is a plan with the file's diff.
 
+**Add Notification** writes a notification WeManageIt owns, `notifications/wmi-<name>.yaml`: an **HTTP Webhook** (a JSON
+`POST` of the alerts) or a **Slack Webhook**. The webhook address, and for HTTP an optional Authorization header, come
+from secret [Shared Values](SHARED-CONFIGURATION.md) you name; a visible variable is refused. The plan shows the file with
+those values masked, and they are read only when the plan runs, straight into the file on the Server (readable by
+root only): they are never part of the plan, its request, the audit trail or a job log. The address must be an
+`https` URL with no user name or password in it. CrowdSec sends alerts through the notification once a profile in
+`profiles.yaml` names `wmi-<name>` under `notifications`; WeManageIt does not change profiles. **Remove Notification**
+removes one of WeManageIt's notifications; take it out of `profiles.yaml` first, or CrowdSec's configuration test
+fails and nothing changes. Editing other files by hand is not part of WeManageIt.
+
 ### Applying a plan
 
 A plan is bound to what you reviewed: its own hash and a hash of CrowdSec's state (hub items and managed files) when it
@@ -182,7 +192,10 @@ agent has said so, no new plan runs on that Server.
 demand with **Back Up Now**, and before every plan. By default a backup holds the configuration files, the installed
 hub items, the decisions, allowlists and the names of bouncers and machines, and the Local API database (SQLite, up to
 48 MiB). To copy the database consistently, CrowdSec is stopped for a few seconds and started again; the backup says
-for how long. It is encrypted in WeManageIt's vault, bound to the Server, the tenant and the CrowdSec it was taken from
+for how long. A Local API that keeps its data in PostgreSQL is dumped with `pg_dump` (custom format, up to 48 MiB)
+while CrowdSec keeps running, when CrowdSec runs on the host and the host has `pg_dump`; otherwise the backup says the
+database was left out. The connection comes from CrowdSec's `config.yaml`, each value checked, and the password is
+passed to `pg_dump` in its environment, never on its command line, in a log or in the backup's notes. It is encrypted in WeManageIt's vault, bound to the Server, the tenant and the CrowdSec it was taken from
 (the host, or its container): it can only be restored there, and its contents, the database and credentials are never
 shown, logged or returned. Backups taken before changes are kept for 30 days, at most 20 per Server by default.
 
@@ -194,18 +207,37 @@ left out until its agent is upgraded.
 **Restore** makes a plan comparing the backup with CrowdSec now: each file added, changed or kept (credential files
 named only), and hub items the backup had that are missing. **Also Restore the Local API Database** stops CrowdSec
 while the database is replaced (its old `-wal` and `-shm` files removed with it); decisions and registrations made since
-the backup are lost. Bouncers and machines removed since the backup would come back with their old keys: the plan
+the backup are lost. A PostgreSQL dump is restored with `pg_restore` in one transaction, with CrowdSec stopped, after
+a dump of the database as it is now is kept in the change's journal; when the restore fails, or CrowdSec does not come
+back, that dump is put back. It needs `pg_dump` and `pg_restore` on the host, and is refused on a Local API that keeps
+its data in SQLite (and the reverse). Bouncers and machines removed since the backup would come back with their old keys: the plan
 names them, and **Remove Them Again** makes the plan remove them right after the restore. Decisions and allowlists in
 the backup are kept for reference and not restored one by one.
 
 A backup of another CrowdSec (another container, or the host when CrowdSec now runs in a container) restores the
 configuration files only: credentials, the main configuration and the database are not restored.
 
+**Copy Backups To** in the settings copies every scheduled and on-demand backup to an S3
+[Backup Repository](BACKUPS.md), with the repository's own keys, under `crowdsec-backups/<tenant>/<server>/` below its
+prefix. The copy is the backup as WeManageIt keeps it, still sealed: the bucket alone cannot open it, and WeManageIt
+opens it only for the Server, tenant and CrowdSec it came from. Each backup shows whether it was copied, or why not; a
+failed copy leaves the backup in WeManageIt as it is. Backups past **Keep Backups per Server** that have a copy keep
+only the copy, up to **Copies Kept per Server Past Keep Backups** (90 by default), and **Restore** reads it back from
+the repository. WeManageIt does not delete objects from the bucket: set the repository's own lifecycle rules for that.
+Backups taken before changes are not copied.
+
 ### Registrations
 
 **Registrations** lists the bouncers and machines the Server's Local API had in the last 90 days, those it no longer
 has first. After the Local API loses its database, **Register Again** registers a missing machine or bouncer and shows
 its new credentials once; give them to the bouncer or machine. WeManageIt keeps no copy.
+
+To hand the credentials over without anyone seeing them, fill in **Save To Shared Value**: the new key (or the
+machine's credentials file) goes straight into that secret [Shared Value](SHARED-CONFIGURATION.md), sealed, and is not shown.
+An existing Shared Value is replaced only with **Replace It If It Exists**. Then redeploy the stack or deployment that
+binds it (for a bouncer in a container, its API key variable; for an agent, its credentials file) and check its
+**Last Seen** here. This needs a recent sign-in in the browser; API keys and AI assistants cannot do it. If saving
+fails, the credentials are shown once instead, so they are never lost. Only the Shared Value's name is audited.
 
 ## Intrusion Protection
 
@@ -248,7 +280,9 @@ Under **Hub and Configuration**: whether a second administrator approves every p
 applied (4 hours, 1 to 72), how long a hold lasts (30 days, 1 to 365), whether to back up on a schedule (on), how often
 (24 hours, 1 to 168), how many backups to keep per Server (14, 1 to 100), how many backups taken before changes to keep
 (20, 1 to 200), after how many failed backups in a row to alert (3, 1 to 50), and whether backups include the Local API
-database and the decisions, allowlists and registration names (both on).
+database and the decisions, allowlists and registration names (both on). **Copy Backups To** picks an S3 Backup
+Repository for copies of backups (none by default), and **Copies Kept per Server Past Keep Backups** how many backups
+keep only their copy (90, 1 to 1000).
 
 ## Observe and inventory
 
@@ -293,6 +327,7 @@ Other parts of WeManageIt list, add and remove CrowdSec decisions through `crowd
 | `PUT /api/environments/{id}/crowdsec/hub/holds` | Hold, renew or let go of a hub item (browser session) |
 | `GET /api/environments/{id}/crowdsec/registrations` | Bouncers and machines seen in 90 days |
 | `GET`, `POST /api/environments/{id}/crowdsec/backups` | List backups, or back up now |
+| `GET /api/crowdsec/backup-repositories` | The S3 Backup Repositories backups can be copied to |
 | `GET /api/crowdsec` | The fleet |
 | `GET /api/crowdsec/decisions`, `/api/crowdsec/alerts` | Active decisions and alerts, searchable |
 | `GET /api/crowdsec/requests` | Requests |

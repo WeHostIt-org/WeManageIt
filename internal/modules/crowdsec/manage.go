@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Hub and configuration management (CS4). Every change is a plan: Core
@@ -55,6 +56,13 @@ CREATE TABLE crowdsec_seen(
 ALTER TABLE crowdsec_servers ADD COLUMN backup_attempt_at timestamptz, ADD COLUMN backup_failures integer NOT NULL DEFAULT 0,
  ADD COLUMN backup_error text NOT NULL DEFAULT '', ADD COLUMN backup_old_agent boolean NOT NULL DEFAULT false;
 INSERT INTO module_migrations VALUES('crowdsec',2);`
+
+// schemaExternal records a backup's copy in a Backup Repository; a backup
+// kept only there has an empty sealed.
+const schemaExternal = `
+ALTER TABLE crowdsec_backups ADD COLUMN external_repository text NOT NULL DEFAULT '', ADD COLUMN external_key text NOT NULL DEFAULT '',
+ ADD COLUMN external_error text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('crowdsec',3);`
 
 // Time limits of a plan's run: the backup kept first, then the agent's
 // apply (which puts everything back itself when it fails, with its own
@@ -413,6 +421,10 @@ type planBody struct {
 	SkipSensitive  bool     `json:"skipSensitive,omitempty"`
 	DeleteBouncers []string `json:"deleteBouncers,omitempty"`
 	DeleteMachines []string `json:"deleteMachines,omitempty"`
+	// Notify is a notification template: its file is rendered only when
+	// the plan runs, with the Shared Values it names, so no secret is ever
+	// part of a plan.
+	Notify *crowdsecconf.Template `json:"notify,omitempty"`
 }
 
 // changeKind is the Change Calendar kind of a plan: plain hub upgrades
@@ -696,6 +708,9 @@ func (m *Module) templatePlan(ctx context.Context, env, agent string, in PlanInp
 	if in.Template == nil {
 		return p, planBody{}, refuse(400, "Choose a template")
 	}
+	if crowdsecconf.IsNotification(in.Template.Kind) {
+		return m.notifyPlan(ctx, env, agent, *in.Template)
+	}
 	rel, content, err := crowdsecconf.Render(*in.Template)
 	if err != nil {
 		return p, planBody{}, refuse(400, err.Error())
@@ -738,6 +753,95 @@ func (m *Module) templatePlan(ctx context.Context, env, agent string, in PlanInp
 	}
 	p.Reload, p.StateHash, p.Engine = "reload", cfg.StateHash, cfg.Engine
 	return p, body, nil
+}
+
+// notifyPlan works out a notification template: the notification file it
+// writes or removes, shown as its keys only. The webhook address and the
+// header come from secret Shared Values, read only when the plan runs.
+func (m *Module) notifyPlan(ctx context.Context, env, agent string, t crowdsecconf.Template) (Plan, planBody, error) {
+	var p Plan
+	rel, view, err := crowdsecconf.RenderNotification(t, crowdsecconf.SecretValues{}, true)
+	if err != nil {
+		return p, planBody{}, refuse(400, err.Error())
+	}
+	if t.Kind != crowdsecconf.TemplateNotifyRemove {
+		for _, name := range []string{t.SecretValue, t.HeaderValue} {
+			if name == "" {
+				continue
+			}
+			var secret bool
+			if err := m.DB.QueryRow(ctx, `SELECT secret FROM stack_values WHERE name=$1`, name).Scan(&secret); err != nil {
+				return p, planBody{}, refuse(400, "There is no Shared Value "+name)
+			}
+			if !secret {
+				return p, planBody{}, refuse(400, "Shared Value "+name+" is a visible variable; a webhook address or header belongs in a secret")
+			}
+		}
+	}
+	cfg, err := m.readConfig(ctx, env, agent, nil)
+	if err != nil {
+		return p, planBody{}, err
+	}
+	_, exists := cfg.FileHashes[rel]
+	current := ""
+	for _, f := range cfg.Files {
+		if f.Path == rel {
+			current = f.Content
+		}
+	}
+	p.Items, p.Effects, p.Warnings, p.Tainted = []PlanItem{}, []string{}, []string{}, []string{}
+	body := planBody{}
+	plugin := crowdsecconf.PluginName(t.Name)
+	if t.Kind == crowdsecconf.TemplateNotifyRemove {
+		if !exists {
+			return p, planBody{}, refuse(400, "There is no "+rel+" to remove")
+		}
+		p.Files = []PlanFile{{Path: rel, Change: "remove", Diff: fwrules.Diff(current, "")}}
+		p.Effects = []string{"CrowdSec stops sending alerts through " + plugin}
+		p.Warnings = []string{"A profile that still names " + plugin + " makes CrowdSec's configuration test fail, and nothing is changed: take it out of profiles.yaml first"}
+		p.Label = "Remove notification " + t.Name
+		body.Files = []agentprotocol.CrowdSecFileChange{{Path: rel, Remove: true}}
+	} else {
+		masked, _, err := crowdsecconf.MaskFile(crowdsecconf.ClassNotification, view)
+		if err != nil {
+			return p, planBody{}, refuse(400, err.Error())
+		}
+		change := "add"
+		if exists {
+			change = "change"
+		}
+		p.Files = []PlanFile{{Path: rel, Change: change, Diff: fwrules.Diff(current, masked)}}
+		p.Effects = []string{"Adds the notification " + plugin + "; the webhook address comes from Shared Value " + t.SecretValue + " when the plan runs"}
+		p.Warnings = []string{"CrowdSec sends alerts through it once a profile in profiles.yaml names " + plugin + " under notifications"}
+		p.Label = "Notification " + t.Name
+		n := t
+		body.Notify = &n
+	}
+	p.Reload, p.StateHash, p.Engine = "reload", cfg.StateHash, cfg.Engine
+	return p, body, nil
+}
+
+// notifyFile renders a notification plan's file with its Shared Values,
+// in the Server's tenant. The content holds the secret: it goes only into
+// the agent's task.
+func (m *Module) notifyFile(ctx context.Context, env string, t crowdsecconf.Template) (agentprotocol.CrowdSecFileChange, error) {
+	names := []string{t.SecretValue}
+	if t.HeaderValue != "" {
+		names = append(names, t.HeaderValue)
+	}
+	vals, err := sharedvalues.Lookup(m.serverTenant(ctx, env), m.DB, m.Vault, names)
+	if err != nil {
+		return agentprotocol.CrowdSecFileChange{}, err
+	}
+	sec := crowdsecconf.SecretValues{URL: vals[t.SecretValue].Value}
+	if t.HeaderValue != "" {
+		sec.Header = vals[t.HeaderValue].Value
+	}
+	rel, content, err := crowdsecconf.RenderNotification(t, sec, false)
+	if err != nil {
+		return agentprotocol.CrowdSecFileChange{}, err
+	}
+	return agentprotocol.CrowdSecFileChange{Path: rel, Content: content}, nil
 }
 
 // applyPlan asks to apply a plan: a recent browser sign-in, the plan
@@ -952,6 +1056,13 @@ func (m *Module) executePlan(ctx context.Context, id, planID string, rawSteps, r
 	if force && len(p.Tainted) > 0 {
 		in.ForceItems = body.ForceItems
 	}
+	if body.Notify != nil {
+		f, err := m.notifyFile(ctx, env, *body.Notify)
+		if err != nil {
+			return finish("failed", "The notification's Shared Values could not be read, so nothing was changed: "+err.Error(), nil)
+		}
+		in.Files = []agentprotocol.CrowdSecFileChange{f}
+	}
 	if p.Kind == "restore" {
 		a, err := m.openBackup(ctx, env, body.BackupID)
 		if err != nil || a.digest != body.Digest {
@@ -1055,10 +1166,13 @@ func (m *Module) registrations(w http.ResponseWriter, r *http.Request) {
 }
 
 // NewMachine is a machine just registered, with its credentials file shown
-// this once.
+// this once, or handed to a secret Shared Value and not shown.
 type NewMachine struct {
 	Name        string `json:"name"`
-	Credentials string `json:"credentials"`
+	Credentials string `json:"credentials,omitempty"`
+	SharedValue string `json:"sharedValue,omitempty"`
+	Stored      bool   `json:"stored"`
+	Note        string `json:"note,omitempty"`
 }
 
 // addMachine registers a machine again with a Server's Local API, after a
@@ -1070,12 +1184,16 @@ func (m *Module) addMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Name string `json:"name"`
+		Handoff
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || !objectName.MatchString(strings.TrimSpace(in.Name)) {
 		platform.Error(w, 400, "Name the machine in letters, digits, dots, dashes and underscores")
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
+	if !m.checkHandoff(w, r, in.Handoff) {
+		return
+	}
 	ctx, env := r.Context(), r.PathValue("id")
 	_, agent, lapi, err := m.managedServer(ctx, env)
 	if err != nil {
@@ -1101,7 +1219,7 @@ func (m *Module) addMachine(w http.ResponseWriter, r *http.Request) {
 	case !res.OK:
 		outcome, msg = "failed", res.Message
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.machine.create", in.Name, outcome, map[string]any{"server": env, "message": msg}))
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.machine.create", in.Name, outcome, map[string]any{"server": env, "message": msg, "sharedValue": in.SharedValue}))
 	if outcome != "success" {
 		platform.Error(w, 502, firstNonEmpty(msg, "CrowdSec did not register the machine"))
 		return
@@ -1113,6 +1231,12 @@ func (m *Module) addMachine(w http.ResponseWriter, r *http.Request) {
 			_ = m.poll(ctx, t)
 		}()
 	}
+	out := NewMachine{Name: in.Name, SharedValue: in.SharedValue}
+	out.Stored, out.Note = m.handOff(r, in.Handoff, res.Secret)
+	if !out.Stored {
+		out.Credentials = res.Secret
+	}
+	res = agentprotocol.CrowdSecActionResult{}
 	w.Header().Set("Cache-Control", "no-store")
-	platform.JSON(w, 201, NewMachine{Name: in.Name, Credentials: res.Secret})
+	platform.JSON(w, 201, out)
 }

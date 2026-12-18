@@ -94,6 +94,10 @@ type csEngine struct {
 	reloaded func(ctx context.Context, since time.Time) bool
 	sleep    func(time.Duration)
 	journal  csJournal
+	// pgDump and pgRestore back up and restore a Local API database kept
+	// in PostgreSQL (host only, when installed); nil leaves it out.
+	pgDump    func(ctx context.Context, conn pgConn) ([]byte, error)
+	pgRestore func(ctx context.Context, conn pgConn, dump []byte) error
 }
 
 // identity is where CrowdSec runs: host, or its container by full ID.
@@ -177,6 +181,7 @@ func (c *Client) crowdsecEngine(ctx context.Context) (*csEngine, string) {
 		if hostBinary(root, "crowdsec") {
 			e.crowdsec = c.hostTool(root, "crowdsec", 1<<20)
 		}
+		c.hostPG(e, root)
 		systemctl := func(ctx context.Context, args ...string) error {
 			_, err := c.hostCommand(ctx, "systemctl", args...)
 			return err
@@ -676,7 +681,7 @@ func (e *csEngine) config(ctx context.Context, in agentprotocol.CrowdSecConfigRe
 		if !crowdsecconf.Viewable(class) {
 			continue
 		}
-		f := agentprotocol.CrowdSecConfigFile{Path: p, Class: class, Own: crowdsecconf.OwnFile(p)}
+		f := agentprotocol.CrowdSecConfigFile{Path: p, Class: class, Own: crowdsecconf.OwnFile(p) || crowdsecconf.OwnNotification(p)}
 		if masked, n, err := crowdsecconf.MaskFile(class, b); err != nil {
 			f.Error = err.Error()
 		} else {
@@ -1043,8 +1048,9 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 			return res
 		}
 	}
-	if in.Database != nil && (len(in.Database) > csDatabaseMax || len(in.DatabaseWAL) > csDatabaseMax || !bytes.HasPrefix(in.Database, sqliteHeader)) {
-		res.Message = "The database in the backup is not a SQLite database WeManageIt can restore here"
+	pgRestore := in.Database != nil && bytes.HasPrefix(in.Database, pgDumpHeader)
+	if in.Database != nil && (len(in.Database) > csDatabaseMax || len(in.DatabaseWAL) > csDatabaseMax || (!bytes.HasPrefix(in.Database, sqliteHeader) && !pgRestore) || (pgRestore && len(in.DatabaseWAL) > 0)) {
+		res.Message = "The database in the backup is not a SQLite database or PostgreSQL dump WeManageIt can restore here"
 		return res
 	}
 	if e.crowdsec == nil && (len(hub) > 0 || len(changes) > 0 || in.Database != nil) {
@@ -1091,7 +1097,22 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		}
 	}
 	var dbDir, dbName string
-	if in.Database != nil {
+	var pg pgConn
+	switch {
+	case pgRestore:
+		var isPG bool
+		if pg, isPG, err = postgresConfig(files["config.yaml"]); err != nil || !isPG {
+			res.Message = "The backup holds a PostgreSQL dump, and this Local API does not keep its data in PostgreSQL"
+			if err != nil {
+				res.Message = err.Error()
+			}
+			return res
+		}
+		if e.pgDump == nil || e.pgRestore == nil {
+			res.Message = "pg_dump and pg_restore are not available to the agent on this host, so the PostgreSQL database cannot be restored here"
+			return res
+		}
+	case in.Database != nil:
 		if dbDir, dbName, err = databasePath(files["config.yaml"]); err != nil {
 			res.Message = err.Error()
 			return res
@@ -1139,7 +1160,7 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 		}
 	}
 	if in.Database != nil {
-		rec.DB = &csDBRec{Dir: dbDir, Name: dbName, Kept: map[string]csMeta{}}
+		rec.DB = &csDBRec{Dir: dbDir, Name: dbName, Postgres: pgRestore, Kept: map[string]csMeta{}}
 	}
 	if err := e.journal.save(rec); err != nil {
 		res.Message = "Could not keep a journal of the change, so nothing was changed: " + err.Error()
@@ -1222,7 +1243,10 @@ func (e *csEngine) apply(ctx context.Context, in agentprotocol.CrowdSecApply) (r
 	// run to the end with their own time limit.
 	uctx, cancel := detached(ctx)
 	defer cancel()
-	if in.Database != nil {
+	if pgRestore {
+		err = e.replacePostgres(uctx, rec, pg, in.Database, save)
+		step("Restore the PostgreSQL database with pg_restore", err == nil, errText(err))
+	} else if in.Database != nil {
 		err = e.replaceDatabase(uctx, rec, in.Database, in.DatabaseWAL, save)
 		step("Restore the database", err == nil, errText(err))
 	} else {
@@ -1521,6 +1545,14 @@ func (e *csEngine) undo(ctx context.Context, rec *csRecord, step func(name strin
 		}
 	}
 	switch {
+	case rec.DB != nil && rec.DB.Stopped && rec.DB.Postgres:
+		if rec.DB.Written {
+			_ = e.stop(ctx)
+			note("Put back the PostgreSQL database as it was before the restore", e.undoPostgres(ctx))
+		}
+		if e.running == nil || !e.running(ctx) {
+			note("Started CrowdSec", e.start(ctx))
+		}
 	case rec.DB != nil && rec.DB.Stopped:
 		if rec.DB.Written {
 			_ = e.stop(ctx)
@@ -1642,6 +1674,9 @@ type csDBRec struct {
 	Stopped bool              `json:"stopped"`
 	Kept    map[string]csMeta `json:"kept"`
 	Written bool              `json:"written"`
+	// Postgres marks a PostgreSQL restore: Kept holds postgres.dump, and
+	// the connection is read again from config.yaml to put it back.
+	Postgres bool `json:"postgres,omitempty"`
 }
 
 // csJournal keeps a change's journal.
@@ -1799,7 +1834,13 @@ func (e *csEngine) backup(ctx context.Context, in agentprotocol.CrowdSecBackupRe
 		}
 	}
 	if in.Database {
-		if dir, name, err := databasePath(files["config.yaml"]); err != nil {
+		if conn, isPG, err := postgresConfig(files["config.yaml"]); isPG {
+			if err != nil {
+				res.DatabaseNote = err.Error()
+			} else {
+				res.Database, res.DatabaseNote = e.dumpPostgres(ctx, conn)
+			}
+		} else if dir, name, err := databasePath(files["config.yaml"]); err != nil {
 			res.DatabaseNote = err.Error()
 		} else {
 			res.Database, res.DatabaseWAL, res.DatabaseNote = e.copyDatabase(ctx, dir, name)
