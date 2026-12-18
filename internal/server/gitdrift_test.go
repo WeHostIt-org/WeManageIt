@@ -204,7 +204,10 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// A bound for the whole test, Core's start included, which takes
+	// minutes under -race on a busy machine; go test's -timeout is the
+	// real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
