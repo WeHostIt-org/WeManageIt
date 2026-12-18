@@ -231,7 +231,11 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.operation", m.runOperation)
 	}
+	m.registerGuests(mux)
 }
+
+// guestChanges are the operations guests.go runs.
+var guestChanges = map[string]bool{"config": true, "resize": true, "move-disk": true, "clone": true, "template": true, "destroy": true, "create": true}
 
 // alertState remembers, per process, the level of each Proxmox alert it
 // raised ("" resolved), so a poll raises and resolves only on change.
@@ -1160,8 +1164,26 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	limit := 15 * time.Minute
 	g := Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest}
 	name := guestName(g)
+	if guestChanges[o.Action] {
+		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
+		if err != nil || done {
+			return err
+		}
+		if err = m.follow(ctx, c, o.Node, upid, 12*time.Hour, poll, note, out); err != nil {
+			return err
+		}
+		if start, _ := options["start"].(bool); start && o.Action == "create" {
+			var up string
+			if err = c.Post(ctx, guestPath(g)+"/status/start", url.Values{}, &up); err != nil {
+				return errors.New("Created, but Proxmox refused to start it: " + err.Error())
+			}
+			return m.follow(ctx, c, o.Node, up, limit, poll, note, out)
+		}
+		return nil
+	}
 	s, err := c.liveStatus(ctx, g)
 	if err != nil {
 		return errors.New("Could not read " + name + " on " + o.Node + ": " + err.Error())
@@ -1170,7 +1192,6 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 	base := guestPath(g)
 	form := url.Values{}
 	var path string
-	limit := 15 * time.Minute
 	switch o.Action {
 	case "start":
 		if running {
