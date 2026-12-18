@@ -1042,7 +1042,6 @@ func (m *Module) WatchAssistant(ctx context.Context) {
 		} else {
 			m.sweepTurns(ctx)
 		}
-		m.runDueDigests(ctx)
 		select {
 		case <-ctx.Done():
 			return

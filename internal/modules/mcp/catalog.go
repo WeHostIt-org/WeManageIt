@@ -212,6 +212,7 @@ func observeQuery(m *Module, r *http.Request, a map[string]any) (any, error) {
 	// A logs source is a log read for AI like any other: the policy's
 	// switch, lines and window, the hourly limit and ai.logs.read.
 	var done func(error)
+	var check func(string) error
 	if logs, err := m.logsSource(r, ds); err != nil {
 		return nil, err
 	} else if logs {
@@ -219,17 +220,21 @@ func observeQuery(m *Module, r *http.Request, a map[string]any) (any, error) {
 			return nil, errors.New("logs cannot be read for AI in this edition")
 		}
 		p, _ := platform.AIPrincipalFrom(r.Context())
-		g, err := m.AI.GrantObserveLogs(r.Context(), platform.CurrentUser(r), p, ds, from, to)
+		g, err := m.AI.GrantObserveLogs(r.Context(), platform.CurrentUser(r), p, ds, q, from, to)
 		if err != nil {
 			return nil, err
 		}
 		from, to = g.From.Format(time.RFC3339), g.To.Format(time.RFC3339)
 		spec["maxLines"] = g.Lines
-		done = g.Done
+		done, check = g.Done, g.Check
 	}
 	query, _ := json.Marshal(spec)
 	var out any
 	err := m.api(r, "POST", "/api/observe/query", map[string]any{"from": from, "to": to, "queries": []json.RawMessage{query}}, &out)
+	if err == nil && check != nil {
+		b, _ := json.Marshal(out)
+		err = check(string(b))
+	}
 	if done != nil {
 		done(err)
 	}

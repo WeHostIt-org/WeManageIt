@@ -6656,7 +6656,7 @@ impl Client {
 
     /// Search the Knowledge store by meaning.
     ///
-    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, text cut to 300 characters. 409 when the store is off. Semantic Docs search uses sources=docs.
+    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
     ///
     /// `GET /api/ai/knowledge/search` · requires any role.
     pub async fn search_knowledge_store_by_meaning(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6674,7 +6674,7 @@ impl Client {
 
     /// Schedule an ops digest.
     ///
-    /// Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent as an ai_digest alert labelled AI generated with its sources. Audited.
+    /// Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through: any enabled Alerter for administrators, only those with aiDigests for everyone else, 403 otherwise; checked again at every run), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent straight to the Alerters, never stored as an alert, labelled AI generated with its sources, always masked, and with only links into Core kept. Audited.
     ///
     /// `POST /api/ai/digests` · requires any role.
     ///
@@ -6705,11 +6705,20 @@ impl Client {
 
     /// Send an ops digest now.
     ///
-    /// The caller's own, at most once an hour (429). Answers the digest with lastState sent or failed and lastError. Audited.
+    /// The caller's own, at most once an hour (429); 403 while ops digests are off or the kill switch is on. Answers the digest with lastState sent or failed and lastError. Audited.
     ///
     /// `POST /api/ai/digests/{id}/run` · requires any role.
     pub async fn send_ops_digest_now(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/ai/digests/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// List Alerters for ops digests.
+    ///
+    /// Needs Use AI. Every enabled Alerter for administrators; for everyone else only those an administrator marked aiDigests. IDs, names and kinds only.
+    ///
+    /// `GET /api/ai/digests/alerters` · requires any role.
+    pub async fn list_alerters_for_ops_digests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/digests/alerters", query, None).await
     }
 
     /// Test the redaction rules.

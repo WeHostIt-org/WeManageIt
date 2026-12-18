@@ -136,6 +136,7 @@ Each Alerter chooses:
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
 - **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status Settings chooses it on every existing monitor.
+- **Let everyone send their AI ops digests through it** (off by default): people who are not administrators may choose this Alerter for their [AI ops digests](AI-ASSISTANT.md#ops-digests). Administrators may choose any enabled Alerter. Digests are sent straight to the Alerter and never appear in the alerts list.
 
 ## Delivery
 

@@ -22,8 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/platform"
 )
@@ -93,6 +91,7 @@ func (m *Module) registerDigests(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/digests/{id}", m.saveDigest)
 	mux.HandleFunc("DELETE /api/ai/digests/{id}", m.deleteDigest)
 	mux.HandleFunc("POST /api/ai/digests/{id}/run", m.runDigestNow)
+	mux.HandleFunc("GET /api/ai/digests/alerters", m.listDigestAlerters)
 }
 
 // nextDigest is the next time a digest is due after t (UTC hours).
@@ -204,11 +203,20 @@ func (m *Module) saveDigest(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose 1 to 10 Alerters to send it through")
 		return
 	}
+	slices.Sort(in.Route)
+	in.Route = slices.Compact(in.Route)
 	for _, a := range in.Route {
 		if !uuidPattern.MatchString(a) {
 			platform.Error(w, 400, "Name the Alerters by their ids")
 			return
 		}
+	}
+	if usable, err := m.digestRoute(ctx, u.ID, in.Route); err != nil {
+		platform.Error(w, 500, "Could not read the Alerters")
+		return
+	} else if len(usable) != len(in.Route) {
+		platform.Error(w, 403, "Choose Alerters an administrator lets people send digests through")
+		return
 	}
 	prov, known := llm.ProviderOf(in.Provider)
 	if !known || !prov.Chat || in.Model == "" || !modelPattern.MatchString(in.Model) {
@@ -299,6 +307,17 @@ func (m *Module) runDigestNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// Send Now obeys the policy's digest switch and the kill switch.
+	if p, err := m.policy(ctx, nil); err != nil {
+		platform.Error(w, 500, "Could not read the AI policy")
+		return
+	} else if p.KillSwitch {
+		platform.Error(w, 403, "The AI kill switch is on")
+		return
+	} else if !p.Digests {
+		platform.Error(w, 403, "Ops digests are off in the AI policy")
+		return
+	}
 	// At most once an hour, whether scheduled or asked for.
 	tag, err := m.DB.Exec(ctx, `UPDATE ai_digests SET last_at=now(),last_state='running',last_error='' WHERE tenant_id=$1 AND user_id=$2 AND id::text=$3
  AND (last_at IS NULL OR last_at < now() - interval '1 hour')`, tid(ctx), u.ID, r.PathValue("id"))
@@ -321,35 +340,168 @@ func (m *Module) runDigestNow(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out[0])
 }
 
-// runDueDigests sends the digests that are due, each once.
-func (m *Module) runDueDigests(ctx context.Context) {
+// digestsPerTick bounds how many digests one pass of the worker writes.
+const digestsPerTick = 5
+
+// WatchDigests is the digests' own worker: each minute it writes at most
+// digestsPerTick due digests, one at a time, each bounded by writeDigest's
+// timeout, so digests never hold up the assistant's sweeps.
+func (m *Module) WatchDigests(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for i := 1; ; i++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			m.RunDueDigests(ctx)
+			// The Knowledge store follows saved, moved and deleted items
+			// and changed space visibility every five minutes.
+			if i%5 == 0 {
+				m.syncKnowledge(ctx)
+			}
+		}
+	}
+}
+
+// RunDueDigests sends the digests that are due, each once. After downtime
+// a digest runs once and its next run is its next due time from now, not
+// one catch-up per missed day.
+func (m *Module) RunDueDigests(ctx context.Context) {
 	p, err := m.policy(ctx, nil)
 	if err != nil || !p.Digests || p.KillSwitch {
 		return
 	}
-	for range maxDigests {
-		var d Digest
-		var userID string
-		err := m.DB.QueryRow(ctx, `UPDATE ai_digests SET next_at=CASE WHEN cadence='weekly' THEN next_at + interval '7 days' ELSE next_at + interval '1 day' END,
- last_at=now(),last_state='running',last_error='' WHERE id=(SELECT id FROM ai_digests WHERE tenant_id=$1 AND enabled AND next_at <= now()
- AND (last_at IS NULL OR last_at < now() - interval '1 hour') ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
- RETURNING id::text,user_id,name,cadence,sections,route::text[],provider,model`, tid(ctx)).
-			Scan(&d.ID, &userID, &d.Name, &d.Cadence, &d.Sections, &d.Route, &d.Provider, &d.Model)
-		if errors.Is(err, pgx.ErrNoRows) || err != nil {
+	for range digestsPerTick {
+		d, userID, ok := m.takeDueDigest(ctx)
+		if !ok {
 			return
 		}
 		m.sendDigest(ctx, userID, d)
 	}
 }
 
-// sendDigest writes and delivers one digest, recording how it went.
+// takeDueDigest claims one due digest and moves its next run on.
+func (m *Module) takeDueDigest(ctx context.Context) (Digest, string, bool) {
+	var d Digest
+	var userID string
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return d, "", false
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `SELECT id::text,user_id,name,cadence,hour,weekday,sections,route::text[],provider,model FROM ai_digests
+ WHERE tenant_id=$1 AND enabled AND next_at <= now() AND (last_at IS NULL OR last_at < now() - interval '1 hour')
+ ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED`, tid(ctx)).
+		Scan(&d.ID, &userID, &d.Name, &d.Cadence, &d.Hour, &d.Weekday, &d.Sections, &d.Route, &d.Provider, &d.Model)
+	if err != nil {
+		return d, "", false
+	}
+	next := nextDigest(m.now(), d.Cadence, d.Hour, d.Weekday)
+	if _, err := tx.Exec(ctx, `UPDATE ai_digests SET next_at=$2,last_at=now(),last_state='running',last_error='' WHERE id::text=$1`, d.ID, next); err != nil {
+		return d, "", false
+	}
+	if tx.Commit(ctx) != nil {
+		return d, "", false
+	}
+	return d, userID, true
+}
+
+// DigestAlerter is an Alerter a digest may go through.
+type DigestAlerter struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Digests says an administrator lets everyone send digests through it.
+	Digests bool `json:"aiDigests"`
+}
+
+// digestRoute answers the Alerters among ids the person may send a digest
+// through now: enabled ones, and for people who are not administrators
+// only those marked for digests.
+func (m *Module) digestRoute(ctx context.Context, userID string, ids []string) ([]DigestAlerter, error) {
+	if m.DigestAlerters == nil {
+		return nil, errors.New("notifications are not available in this edition")
+	}
+	list, err := m.DigestAlerters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	admin := m.isAdminUser(ctx, userID)
+	out := []DigestAlerter{}
+	for _, a := range list {
+		if slices.Contains(ids, a.ID) && (admin || a.Digests) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// isAdminUser says the person is an active administrator.
+func (m *Module) isAdminUser(ctx context.Context, userID string) bool {
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND role='admin' AND status='active')`, userID).Scan(&ok)
+	return ok
+}
+
+// listDigestAlerters lists the Alerters the person may choose for a
+// digest: every enabled one for administrators, the ones marked for
+// digests for everyone else. Names and kinds only.
+func (m *Module) listDigestAlerters(w http.ResponseWriter, r *http.Request) {
+	if closedInTenants(w, r) {
+		return
+	}
+	u, ok := m.userWithUse(w, r)
+	if !ok {
+		return
+	}
+	if m.DigestAlerters == nil {
+		platform.JSON(w, 200, []DigestAlerter{})
+		return
+	}
+	list, err := m.DigestAlerters(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not read the Alerters")
+		return
+	}
+	admin := m.isAdminUser(r.Context(), u.ID)
+	out := []DigestAlerter{}
+	for _, a := range list {
+		if admin || a.Digests {
+			out = append(out, a)
+		}
+	}
+	platform.JSON(w, 200, out)
+}
+
+// sendDigest writes and delivers one digest, recording how it went. The
+// route is checked again now; nothing is stored in the shared alerts list.
 func (m *Module) sendDigest(ctx context.Context, userID string, d Digest) {
-	text, err := m.writeDigest(ctx, userID, d)
+	route, err := m.digestRoute(ctx, userID, d.Route)
+	if err == nil && len(route) == 0 {
+		err = errors.New("none of the digest's Alerters may be used now; choose others")
+	}
+	var text string
 	if err == nil {
-		if m.NotifyDigest == nil {
+		text, err = m.writeDigest(ctx, userID, d)
+	}
+	if err == nil {
+		if m.SendDigest == nil {
 			err = errors.New("notifications are not available in this edition")
 		} else {
-			err = m.NotifyDigest(ctx, "ai_digest:"+d.ID+":"+m.now().UTC().Format(time.RFC3339), "AI generated digest: "+d.Name, text, d.Route)
+			key := "ai_digest:" + d.ID + ":" + m.now().UTC().Format(time.RFC3339)
+			sent := 0
+			var last error
+			for _, a := range route {
+				if e := m.SendDigest(ctx, a.ID, key, "AI generated digest: "+d.Name, text); e != nil {
+					last = e
+				} else {
+					sent++
+				}
+			}
+			if sent == 0 {
+				err = last
+			}
 		}
 	}
 	state, msg := "sent", ""
@@ -389,11 +541,13 @@ func (m *Module) writeDigest(ctx context.Context, userID string, d Digest) (stri
 	if err != nil {
 		return "", err
 	}
-	rules, redact := m.redactionFor(ctx, pp, policy, settings)
+	// A digest leaves Core for a channel whose readers are not only its
+	// owner, so it is always masked in full, whatever the provider, and its
+	// placeholders are never restored.
+	rules, _ := m.redactionFor(ctx, pp, policy, settings)
+	rules.Secrets, rules.Tokens, rules.IPs, rules.Hostnames, rules.Emails = true, true, true, true, true
 	red := NewRedactor(rules, nil)
-	if !redact {
-		red = NewRedactor(Redaction{}, nil)
-	}
+	_ = settings
 	principal := platform.AIPrincipal{Kind: "assistant", ID: "digest", UserID: userID, Client: assistantClient, Tier: "read"}
 	var b strings.Builder
 	var used []string
@@ -459,6 +613,25 @@ func (m *Module) writeDigest(ctx context.Context, userID string, d Digest) (stri
 	if text == "" {
 		text = resp.Message.TextOf()
 	}
-	out := red.RestoreText(text)
+	out := coreLinksOnly(text)
 	return "AI generated with " + prov.Title + " " + d.Model + ".\n\n" + strings.TrimSpace(out) + "\n\nSources, read as you: " + strings.Join(used, ", ") + ".", nil
+}
+
+var (
+	mdLink  = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]*)\)`)
+	rawLink = regexp.MustCompile(`(?i)\b(?:https?|ftp|mailto|javascript|data):[^\s)>\]]+`)
+)
+
+// coreLinksOnly keeps only links into Core (relative links such as
+// #Alerts) in a digest; any other link keeps its text and loses its
+// address, so a model cannot send readers elsewhere.
+func coreLinksOnly(text string) string {
+	text = mdLink.ReplaceAllStringFunc(text, func(s string) string {
+		m := mdLink.FindStringSubmatch(s)
+		if strings.HasPrefix(m[2], "#") {
+			return s
+		}
+		return m[1]
+	})
+	return rawLink.ReplaceAllString(text, "[link removed]")
 }

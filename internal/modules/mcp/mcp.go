@@ -80,7 +80,7 @@ type AI interface {
 	// ReadContainerLogs reads a container's logs for AI (ai/logs.go).
 	ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error)
 	// GrantObserveLogs bounds an Observe log query for AI (ai/loggrant.go).
-	GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, datasource, from, to string) (ai.LogGrant, error)
+	GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, datasource, query, from, to string) (ai.LogGrant, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

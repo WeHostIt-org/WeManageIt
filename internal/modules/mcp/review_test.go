@@ -49,7 +49,7 @@ func (f *fakeAI) AllowCall(ctx context.Context, p *platform.AIPrincipal, userID 
 func (f *fakeAI) ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error) {
 	return ai.LogResult{}, errors.New("no logs here")
 }
-func (f *fakeAI) GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, ds, from, to string) (ai.LogGrant, error) {
+func (f *fakeAI) GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, ds, query, from, to string) (ai.LogGrant, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.logGrants++

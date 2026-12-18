@@ -21,6 +21,7 @@ import (
 	"hash/fnv"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretscan"
 )
 
 const (
@@ -141,6 +143,10 @@ func (m *Module) embed(ctx context.Context, p Policy, texts []string, purpose st
 			out[i] = localEmbed(t)
 		}
 		return out, nil
+	}
+	// The kill switch stops every call to a provider, embeddings too.
+	if p.KillSwitch {
+		return nil, errors.New("The AI kill switch is on")
 	}
 	pp, err := m.providerPolicy(ctx, p.KnowledgeEmbedder)
 	if err != nil {
@@ -395,8 +401,8 @@ func (m *Module) reindex(ctx context.Context, p Policy) {
 		return
 	}
 	for i, r := range rows {
-		if _, err := tx.Exec(ctx, `INSERT INTO ai_knowledge(tenant_id,source,ref,title,restricted,chunk,body,embedder,vec) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			tid(ctx), r.it.source, r.it.ref, clip(r.it.title, 200), r.it.restricted, r.chunk, r.text, name, vecs[i]); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO ai_knowledge(tenant_id,source,ref,title,restricted,chunk,body,embedder,vec,item_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			tid(ctx), r.it.source, r.it.ref, clip(r.it.title, 200), r.it.restricted, r.chunk, r.text, name, vecs[i], itemHash(r.it)); err != nil {
 			finish("failed", "Could not save the passages", len(items), 0, skipped)
 			return
 		}
@@ -405,6 +411,7 @@ func (m *Module) reindex(ctx context.Context, p Policy) {
 		finish("failed", "Could not save the passages", len(items), 0, skipped)
 		return
 	}
+	m.forgetKnowledgeCache(tid(ctx))
 	finish("done", "", len(items), len(rows), skipped)
 }
 
@@ -439,54 +446,74 @@ func (m *Module) knowledgeSearch(ctx context.Context, u platform.User, q string,
 		return nil, errors.New("Could not embed the question")
 	}
 	qv := vecs[0]
-	rows, err := m.DB.Query(ctx, `SELECT source,ref,title,restricted,body,vec FROM ai_knowledge WHERE tenant_id=$1 AND embedder=$2
- AND ($3::text[] IS NULL OR source=ANY($3)) AND (NOT $4 OR NOT restricted) LIMIT $5`, tid(ctx), embedderName(p), nilIfEmpty(sources), cloud, maxKnowledgeChunks)
+	stored, err := m.knowledgeRows(ctx, embedderName(p))
 	if err != nil {
 		return nil, errors.New("Could not search the Knowledge store")
 	}
-	var all []KnowledgeHit
-	for rows.Next() {
-		var h KnowledgeHit
-		var restricted bool
-		var v []float32
-		if rows.Scan(&h.Source, &h.Ref, &h.Title, &restricted, &h.Text, &v) != nil {
+	var all []knowledgeRow
+	var scores []float64
+	for _, r := range stored {
+		if len(sources) > 0 && !slices.Contains(sources, r.source) {
 			continue
 		}
-		h.Score = dot(qv, v)
-		if h.Score > 0 {
-			all = append(all, h)
+		if cloud && r.restricted {
+			continue
+		}
+		if s := dot(qv, r.vec); s > 0 {
+			all = append(all, r)
+			scores = append(scores, s)
 		}
 	}
-	rows.Close()
-	sort.SliceStable(all, func(i, j int) bool { return all[i].Score > all[j].Score })
+	idx := make([]int, len(all))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(i, j int) bool { return scores[idx[i]] > scores[idx[j]] })
 
-	// Each item is opened as the person; one passage per item.
-	principal := platform.AIPrincipal{Kind: "assistant", ID: "knowledge", UserID: u.ID, Client: assistantClient, Tier: "read"}
+	// Each item is decided at its own page, opened as the person and read
+	// as it is now: a passage of an item changed since it was indexed, or
+	// in a space restricted since, is not used. One passage per item;
+	// passages are always masked for secrets.
+	principal := knowledgePrincipal(u)
 	seen := map[string]bool{}
 	var out []KnowledgeHit
-	checks := 0
-	for _, h := range all {
-		key := h.Source + ":" + h.Ref
+	checks, stale := 0, false
+	for _, i := range idx {
+		h := all[i]
+		key := h.source + ":" + h.ref
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		if checks >= n*4 || m.AssistantRead == nil {
+		if checks >= n*2 || m.AssistantRead == nil {
 			break
 		}
 		checks++
-		if _, err := m.AssistantRead(ctx, u.ID, principal, "GET", knowledgePath(h.Source, h.Ref), nil); err != nil {
+		node, capability := knowledgePlace(h.source)
+		if d := m.Decide(ctx, Question{UserID: u.ID, Node: node, Capability: capability}); !d.Allowed {
 			continue
 		}
-		h.Score = math.Round(h.Score*1000) / 1000
-		out = append(out, h)
+		now, ok := m.itemNow(ctx, h.source, h.ref)
+		if !ok || itemHash(now) != h.hash {
+			stale = true
+			continue
+		}
+		if cloud && now.restricted {
+			continue
+		}
+		if _, err := m.AssistantRead(ctx, u.ID, principal, "GET", knowledgePath(h.source, h.ref), nil); err != nil {
+			continue
+		}
+		out = append(out, KnowledgeHit{Source: h.source, Ref: h.ref, Title: h.title, Text: secretscan.Mask(h.body, true), Score: math.Round(scores[i]*1000) / 1000})
 		if len(out) >= n {
 			break
 		}
 	}
+	if stale {
+		go m.syncKnowledge(context.WithoutCancel(ctx))
+	}
 	return out, nil
 }
-
 func nilIfEmpty(s []string) []string {
 	if len(s) == 0 {
 		return nil
@@ -498,7 +525,7 @@ func (m *Module) knowledgeSearchHTTP(w http.ResponseWriter, r *http.Request) {
 	if closedInTenants(w, r) {
 		return
 	}
-	u, ok := m.user(w, r)
+	u, ok := m.userWithUse(w, r)
 	if !ok {
 		return
 	}
@@ -517,6 +544,17 @@ func (m *Module) knowledgeSearchHTTP(w http.ResponseWriter, r *http.Request) {
 			sources = append(sources, s)
 		}
 	}
+	// Bounded: an hourly limit per person and a few searches at once.
+	if err := m.countSearch(r.Context(), u.ID); err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
+		return
+	}
+	release, err := takeSearchSlot(r.Context())
+	if err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
+		return
+	}
+	defer release()
 	hits, err := m.knowledgeSearch(r.Context(), u, q, n, false, sources...)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
