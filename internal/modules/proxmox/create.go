@@ -2,6 +2,7 @@ package proxmox
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,8 @@ CREATE TABLE IF NOT EXISTS proxmox_provisions (
  finished_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS proxmox_provisions_cluster ON proxmox_provisions(integration_id, created_at DESC);
+ALTER TABLE proxmox_provisions ADD COLUMN IF NOT EXISTS snapshot jsonb,ADD COLUMN IF NOT EXISTS profile_version integer NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS snippet text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS snippet_server text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS proxmox_templates (
  id uuid PRIMARY KEY,
  integration_id uuid NOT NULL,
@@ -228,6 +231,12 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 				}
 			}
 		}
+		if in.Gateway != "" {
+			_, cidr, err := net0(in.CIDR)
+			if gw := parseIP(in.Gateway); err != nil || gw == nil || !cidr.Contains(gw) || gw.Equal(parseIP(in.Address)) {
+				return bad("The gateway must be an address inside " + in.CIDR + ", other than the guest's")
+			}
+		}
 		p.Address, p.Gateway = fmt.Sprintf("%s/%d", in.Address, prefixLen(in.CIDR)), in.Gateway
 	default:
 		return bad("The address is static, dhcp or from a pool")
@@ -282,6 +291,9 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 }
 
 func parseIP(s string) net.IP { return net.ParseIP(strings.TrimSpace(s)) }
+
+// net0 parses a CIDR.
+func net0(s string) (net.IP, *net.IPNet, error) { return net.ParseCIDR(strings.TrimSpace(s)) }
 
 // provisionJob is a create wizard execution.
 type provisionJob struct {
@@ -350,14 +362,26 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	// The profile is saved as it is now: the job renders what was planned,
+	// whatever is edited before it runs.
+	var snapshot any
+	version := 0
+	if in.Profile != "" {
+		snap, err := m.snapshotProfile(ctx, in.Profile)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		snapshot, version = snap, snap.Profiles[snap.Root].Version
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not record the request")
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO proxmox_provisions(id,integration_id,kind,request,node,name,address_id,status,requested_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',$8,$9)`,
-		id, cluster, in.Kind, in, in.Node, p.Name, addressID, u.Username, m.now()); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO proxmox_provisions(id,integration_id,kind,request,node,name,address_id,status,requested_by,created_at,snapshot,profile_version) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',$8,$9,$10,$11)`,
+		id, cluster, in.Kind, in, in.Node, p.Name, addressID, u.Username, m.now(), snapshot, version); err != nil {
 		platform.Error(w, 500, "Could not record the request")
 		return
 	}
@@ -423,7 +447,8 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	var cluster, requestedBy string
 	var in CreateInput
 	var addressID *string
-	if err = m.DB.QueryRow(ctx, `SELECT integration_id::text,request,requested_by,address_id::text FROM proxmox_provisions WHERE id::text=$1`, j.Provision).Scan(&cluster, &in, &requestedBy, &addressID); err != nil {
+	var snap *ProfileSnapshot
+	if err = m.DB.QueryRow(ctx, `SELECT integration_id::text,request,requested_by,address_id::text,snapshot FROM proxmox_provisions WHERE id::text=$1`, j.Provision).Scan(&cluster, &in, &requestedBy, &addressID, &snap); err != nil {
 		return errors.New("Provisioning request not found")
 	}
 	evidence := []string{}
@@ -468,25 +493,69 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		return errors.New("Proxmox gave no free guest ID")
 	}
 	note("Guest ID %d.", vmid)
-	if addressID != nil {
-		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_addresses SET vmid=$2 WHERE id::text=$1`, *addressID, vmid)
-	}
 	settings, _ := m.provisionSettings(ctx)
-	// The bootstrap token, when a profile is chosen.
-	fetch := ""
+	guest := GuestVars{Name: in.Name, IP: in.Address, VMID: vmid, Node: in.Node, Role: in.Kind, Cluster: cluster}
+	if in.Profile != "" && snap == nil {
+		s, err := m.snapshotProfile(ctx, in.Profile)
+		if err != nil {
+			return errors.New("Could not read the profile: " + err.Error())
+		}
+		snap = &s
+	}
+	// Everything the guest will run is rendered before anything is made, so
+	// a profile that cannot render fails here, with nothing to clean up.
+	fetch, tokenID, userData := "", "", ""
+	var bindProfile func()
+	server := settings.NodeServers[in.Node]
 	if in.Profile != "" {
-		b, err := m.newBootstrap(ctx, platform.User{Username: requestedBy, Role: "admin"}, BootstrapInput{Profile: in.Profile, Integration: cluster,
-			Guest: GuestVars{Name: in.Name, IP: in.Address, VMID: vmid, Node: in.Node, Role: in.Kind, Cluster: cluster}, Overrides: in.Overrides})
+		res, err := m.resolveSnapshot(ctx, *snap, guest, in.Overrides)
+		if err != nil {
+			return errors.New("Could not render the profile: " + err.Error())
+		}
+		b, err := m.newBootstrap(ctx, platform.User{Username: requestedBy, Role: "admin"}, BootstrapInput{Profile: snap.Root, Integration: cluster,
+			Guest: guest, Overrides: in.Overrides, sealed: true, source: "create", provision: j.Provision, snapshot: snap})
 		if err != nil {
 			return errors.New("Could not make the bootstrap script: " + err.Error())
 		}
-		fetch = b.Command
-		p, _ := m.profile(ctx, in.Profile)
+		fetch, tokenID = b.Command, b.ID
+		if in.Kind == "qemu" && settings.SnippetStorage != "" && server != "" && m.HostRun != nil {
+			base := map[string]any{"hostname": in.Name}
+			if keys := trimAll(in.SSHKeys); len(keys) > 0 {
+				list := []any{}
+				for _, k := range keys {
+					list = append(list, k)
+				}
+				base["ssh_authorized_keys"] = list
+			}
+			if userData, _, err = m.cloudInit(res, fetch, in.CloudInit, base); err != nil {
+				return errors.New("Could not render the cloud-init user-data: " + err.Error())
+			}
+		}
 		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET token_id=$2 WHERE id::text=$1`, j.Provision, b.ID)
-		_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,guest,profile_id,profile_version,token_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
- ON CONFLICT (integration_id,vmid) DO UPDATE SET profile_id=EXCLUDED.profile_id,profile_version=EXCLUDED.profile_version,token_id=EXCLUDED.token_id,guest=EXCLUDED.guest,adopted=false`,
-			platform.ID(), cluster, vmid, in.Name, p.ID, p.Version, b.ID, m.now())
+		root := snap.Profiles[snap.Root]
+		bindProfile = func() {
+			_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,guest,profile_id,profile_version,token_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ ON CONFLICT (integration_id,vmid) DO UPDATE SET profile_id=EXCLUDED.profile_id,profile_version=EXCLUDED.profile_version,token_id=EXCLUDED.token_id,guest=EXCLUDED.guest,adopted=false,checks='[]',checked_at=NULL`,
+				platform.ID(), cluster, vmid, in.Name, root.ID, root.Version, tokenID, m.now())
+		}
 	}
+	// Once Proxmox made the guest, it is recorded: its address and profile.
+	made := func() {
+		if addressID != nil {
+			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_addresses SET vmid=$2 WHERE id::text=$1`, *addressID, vmid)
+		}
+		if bindProfile != nil {
+			bindProfile()
+		}
+	}
+	created := vmid
+	vmid = 0
+	defer func() {
+		if vmid == 0 && err != nil && tokenID != "" {
+			// Nothing was made: the token can never be used.
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_bootstrap_tokens SET expires_at=$2 WHERE id::text=$1`, tokenID, m.now())
+		}
+	}()
 	ipconfig := "ip=dhcp"
 	if in.IPMode != "dhcp" {
 		ipconfig = fmt.Sprintf("ip=%s/%d", in.Address, prefixLen(in.CIDR))
@@ -506,7 +575,6 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			dns, search = n.DNS, n.SearchDomain
 		}
 	}
-	server := settings.NodeServers[in.Node]
 	if in.Kind == "qemu" {
 		var tmplNode string
 		inv, _ := m.Inventory(ctx, cluster)
@@ -515,7 +583,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 				tmplNode = g.Node
 			}
 		}
-		form := url.Values{"newid": {strconv.Itoa(vmid)}, "name": {in.Name}, "full": {"1"}, "storage": {in.Storage}}
+		form := url.Values{"newid": {strconv.Itoa(created)}, "name": {in.Name}, "full": {"1"}, "storage": {in.Storage}}
 		if tmplNode != in.Node {
 			form.Set("target", in.Node)
 		}
@@ -526,6 +594,8 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		if err = m.follow(ctx, c, tmplNode, upid, 2*time.Hour, poll, note, out); err != nil {
 			return err
 		}
+		vmid = created
+		made()
 		config := url.Values{"cores": {strconv.Itoa(in.Cores)}, "memory": {strconv.Itoa(in.MemoryMiB)}, "net0": {"virtio," + netdev}, "ipconfig0": {ipconfig}, "agent": {"1"}, "serial0": {"socket"}}
 		if keys != "" {
 			// Proxmox expects the keys URL-encoded inside the form value.
@@ -540,28 +610,18 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		if search != "" {
 			config.Set("searchdomain", search)
 		}
-		if fetch != "" && settings.SnippetStorage != "" && server != "" && m.HostRun != nil {
-			res, err := m.resolve(ctx, in.Profile, GuestVars{Name: in.Name, IP: in.Address, VMID: vmid, Node: in.Node, Role: in.Kind, Cluster: cluster}, in.Overrides)
-			if err != nil {
-				return err
-			}
-			userData, _ := m.cloudInit(res, fetch, in.CloudInit)
-			userData = "#cloud-config\nhostname: " + in.Name + "\n" + strings.TrimPrefix(userData, "#cloud-config\n")
-			if keys != "" {
-				userData += "ssh_authorized_keys:\n"
-				for _, k := range trimAll(in.SSHKeys) {
-					userData += "  - " + yamlQuote(k) + "\n"
-				}
-			}
+		if userData != "" {
 			dir := firstNonEmpty(settings.SnippetDir, "/var/lib/vz/snippets")
 			file := fmt.Sprintf("wmi-%d-user.yaml", vmid)
-			script := "set -eu\nmkdir -p " + shellQuote(dir) + "\numask 077\ncat > " + shellQuote(dir+"/"+file) + " <<'WMI_EOF'\n" + userData + "WMI_EOF\n"
+			script := writeFileScript(dir, file, userData)
 			if exit, output, err := m.HostRun(ctx, server, script, 60); err != nil {
 				return fmt.Errorf("The agent on %s did not finish writing the cloud-init snippet: %w", in.Node, err)
 			} else if exit != 0 {
 				return fmt.Errorf("The agent on %s could not write the cloud-init snippet: %s", in.Node, tail(output))
 			}
 			config.Set("cicustom", "user="+settings.SnippetStorage+":snippets/"+file)
+			// Removed once the guest's bootstrap reports it finished.
+			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet=$2,snippet_server=$3 WHERE id::text=$1`, j.Provision, dir+"/"+file, server)
 			note("Cloud-init user-data written to %s:snippets/%s; it runs the bootstrap on first boot.", settings.SnippetStorage, file)
 			fetch = ""
 		}
@@ -584,7 +644,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		}
 	} else {
 		netcfg := "name=eth0," + netdev + "," + ipconfig
-		form := url.Values{"vmid": {strconv.Itoa(vmid)}, "ostemplate": {in.OSTemplate}, "hostname": {in.Name}, "cores": {strconv.Itoa(in.Cores)}, "memory": {strconv.Itoa(in.MemoryMiB)},
+		form := url.Values{"vmid": {strconv.Itoa(created)}, "ostemplate": {in.OSTemplate}, "hostname": {in.Name}, "cores": {strconv.Itoa(in.Cores)}, "memory": {strconv.Itoa(in.MemoryMiB)},
 			"rootfs": {fmt.Sprintf("%s:%d", in.Storage, max(in.DiskGiB, 4))}, "net0": {netcfg}, "unprivileged": {"1"}, "features": {"nesting=1"}}
 		if keys != "" {
 			form.Set("ssh-public-keys", keys)
@@ -605,6 +665,8 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		if err = m.follow(ctx, c, in.Node, upid, time.Hour, poll, note, out); err != nil {
 			return err
 		}
+		vmid = created
+		made()
 	}
 	if in.Start || in.Profile != "" {
 		var upid string
@@ -643,6 +705,13 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		return nil
 	}
 	return m.guestAgentBootstrap(ctx, c, in.Node, vmid, fetch, poll, note)
+}
+
+// writeFileScript writes content to dir/file with mode 0600. The content
+// travels base64-encoded, so nothing in it is read by the shell.
+func writeFileScript(dir, file, content string) string {
+	return "set -eu\nmkdir -p " + shellQuote(dir) + "\numask 077\nprintf '%s' " + shellQuote(base64.StdEncoding.EncodeToString([]byte(content))) +
+		" | base64 -d > " + shellQuote(dir+"/"+file) + "\n"
 }
 
 // guestAgentBootstrap waits for the QEMU guest agent and runs the
@@ -818,7 +887,7 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "That guest ID already has a template record")
 		return
 	}
-	j, err := m.Jobs.EnqueueTx(ctx, tx, user, "proxmox.template", "proxmox-template:"+cluster, "Build template "+in.Name+" on "+in.Node, templateJob{Template: id, Input: in})
+	j, err := m.Jobs.EnqueueTx(ctx, tx, user, "proxmox.template", "proxmox-provision:"+cluster, "Build template "+in.Name+" on "+in.Node, templateJob{Template: id, Input: in})
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE proxmox_templates SET job_id=$2 WHERE id=$1`, id, j.ID)
 	}

@@ -64092,8 +64092,12 @@ pub struct ProxmoxProfileDiffLinesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxProfileImport {
+    #[serde(rename = "preview", skip_serializing_if = "::std::option::Option::is_none")]
+    pub preview: ::std::option::Option<bool>,
     #[serde(rename = "replace", skip_serializing_if = "::std::option::Option::is_none")]
     pub replace: ::std::option::Option<bool>,
+    #[serde(rename = "versions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub versions: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
     #[serde(rename = "yaml", skip_serializing_if = "::std::option::Option::is_none")]
     pub yaml: ::std::option::Option<::std::string::String>,
 }

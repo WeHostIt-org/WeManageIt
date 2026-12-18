@@ -366,7 +366,7 @@ func TestAWSInstances(t *testing.T) {
 	r := runs[1]
 	ud, _ := base64.StdEncoding.DecodeString(r.Get("UserData"))
 	user := string(ud)
-	for _, want := range []string{"enrollment.key", "token-", "'-core=https://core.example.org'", "'-name=" + lease.Name + "'", "'-builds'", "-checkouts=", "core-ca.pem", "MIICORE", "echo it's set up", "sleep 3600; shutdown -h now", DefaultAgentImage} {
+	for _, want := range []string{"enrollment.key", "token-", "'-core=https://core.example.org'", "'-name=" + lease.Name + "'", "'-builds'", "-checkouts=", "core-ca.pem", base64.StdEncoding.EncodeToString([]byte("-----BEGIN CERTIFICATE-----\nMIICORE\n-----END CERTIFICATE-----\n")), "echo it's set up", "sleep 3600; shutdown -h now", DefaultAgentImage} {
 		if !strings.Contains(user, want) {
 			t.Errorf("user data lacks %q:\n%s", want, user)
 		}

@@ -20,7 +20,7 @@ import (
 const addressSchema = `
 CREATE TABLE IF NOT EXISTS proxmox_networks (
  id uuid PRIMARY KEY,
- name text NOT NULL UNIQUE,
+ name text NOT NULL,
  cidr text NOT NULL,
  gateway text NOT NULL DEFAULT '',
  dns jsonb NOT NULL DEFAULT '[]',
@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS proxmox_networks (
  version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE proxmox_networks ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE proxmox_networks DROP CONSTRAINT IF EXISTS proxmox_networks_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS proxmox_networks_tenant_name ON proxmox_networks(tenant_id,name);
 CREATE TABLE IF NOT EXISTS proxmox_addresses (
  id uuid PRIMARY KEY,
  network_id uuid NOT NULL,
@@ -219,28 +222,42 @@ func (m *Module) saveNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("network")
-	// Networks may not overlap: an address belongs to one network.
-	if rows, qerr := m.DB.Query(ctx, `SELECT id::text,name,cidr FROM proxmox_networks`); qerr == nil {
+	// Networks may not overlap: an address belongs to one network. The check
+	// and the save hold one lock, so two saves cannot both pass it.
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the network")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('proxmox_networks'))`); err != nil {
+		platform.Error(w, 500, "Could not save the network")
+		return
+	}
+	if rows, qerr := tx.Query(ctx, `SELECT id::text,name,cidr FROM proxmox_networks WHERE tenant_id=$1`, tenantOf(ctx)); qerr == nil {
+		overlap := ""
 		for rows.Next() {
 			var oid, oname, ocidr string
 			if rows.Scan(&oid, &oname, &ocidr) != nil || oid == id {
 				continue
 			}
-			if _, other, perr := net.ParseCIDR(ocidr); perr == nil && (other.Contains(cidr.IP) || cidr.Contains(other.IP)) {
-				rows.Close()
-				platform.Error(w, 409, in.CIDR+" overlaps "+oname+" ("+ocidr+")")
-				return
+			if _, other, perr := net.ParseCIDR(ocidr); perr == nil && (other.Contains(cidr.IP) || cidr.Contains(other.IP)) && overlap == "" {
+				overlap = in.CIDR + " overlaps " + oname + " (" + ocidr + ")"
 			}
 		}
 		rows.Close()
+		if overlap != "" {
+			platform.Error(w, 409, overlap)
+			return
+		}
 	}
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_networks(id,name,cidr,gateway,dns,search_domain,reserved,pools,bridge,vlan,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		_, err = tx.Exec(ctx, `INSERT INTO proxmox_networks(id,name,cidr,gateway,dns,search_domain,reserved,pools,bridge,vlan,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 			id, in.Name, in.CIDR, in.Gateway, in.DNS, in.SearchDomain, in.Reserved, in.Pools, in.Bridge, in.VLAN, m.now())
 	} else {
 		var n int64
-		tag, e := m.DB.Exec(ctx, `UPDATE proxmox_networks SET name=$2,cidr=$3,gateway=$4,dns=$5,search_domain=$6,reserved=$7,pools=$8,bridge=$9,vlan=$10,version=version+1,updated_at=$11 WHERE id::text=$1 AND version=$12`,
+		tag, e := tx.Exec(ctx, `UPDATE proxmox_networks SET name=$2,cidr=$3,gateway=$4,dns=$5,search_domain=$6,reserved=$7,pools=$8,bridge=$9,vlan=$10,version=version+1,updated_at=$11 WHERE id::text=$1 AND version=$12`,
 			id, in.Name, in.CIDR, in.Gateway, in.DNS, in.SearchDomain, in.Reserved, in.Pools, in.Bridge, in.VLAN, m.now(), in.Version)
 		err = e
 		if e == nil {
@@ -250,6 +267,9 @@ func (m *Module) saveNetwork(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "The network changed since you opened it, or is gone; reload and try again")
 			return
 		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") {

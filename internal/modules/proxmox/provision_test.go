@@ -1,12 +1,15 @@
 package proxmox
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
+	"wemanageit/internal/platform"
 )
 
 // TestRenderMasksAndQuotes fills placeholders from a step's own values
@@ -45,7 +48,10 @@ func TestBootstrapScript(t *testing.T) {
 	o := bootstrapOptions{CoreURL: "https://wmi.example.org", CoreAddress: "10.0.0.5", Token: "tok"}
 	script, steps, missing := m.script(res, o, true)
 	for _, want := range []string{
-		"WMI_REPORT='https://wmi.example.org/hooks/proxmox-bootstrap/tok/report'",
+		"WMI_REPORT='https://wmi.example.org/hooks/proxmox-bootstrap/report'",
+		`printf 'X-WMI-Bootstrap: %s\n' 'tok'`,
+		`-H "@$WMI_HEADER"`,
+		"wmi_report 0 finished",
 		"--resolve 'wmi.example.org:443:10.0.0.5'",
 		"step_1_check() {\ngrep -q 'ntp.example.org' /etc/ntp\n}",
 		"wmi_step 1 'time' yes",
@@ -67,10 +73,109 @@ func TestBootstrapScript(t *testing.T) {
 	if !strings.Contains(real, "WMI_CHECKS_ONLY=1") || strings.Contains(real, "wmi_step 2") || strings.Contains(real, "--resolve") {
 		t.Fatalf("checks only:\n%s", real)
 	}
-	ci, _ := m.cloudInit(res, "curl -fsS https://wmi.example.org/x | sh", "write_files: []")
-	if !strings.HasPrefix(ci, "#cloud-config\n") || !strings.Contains(ci, "packages: [curl]") || !strings.Contains(ci, "write_files: []") ||
-		!strings.Contains(ci, `runcmd:`+"\n"+`  - [ sh, -c, "curl -fsS https://wmi.example.org/x | sh" ]`) {
+	if strings.Contains(real, "--data-urlencode \"name=") {
+		t.Fatalf("the guest names its own steps:\n%s", real)
+	}
+}
+
+// TestCloudInitMerge joins the steps' and the wizard's lists into one
+// document, with one runcmd that ends with the bootstrap.
+func TestCloudInitMerge(t *testing.T) {
+	res := Resolved{Values: map[string]string{"pkg": "curl"}, Secrets: map[string]bool{}, Steps: []ResolvedStep{
+		{Index: 1, Step: Step{Name: "a", Kind: "cloudinit", Apply: "#cloud-config\npackages: [{{pkg}}]\nruncmd:\n  - echo one\n"}},
+		{Index: 2, Step: Step{Name: "b", Kind: "cloudinit", Apply: "runcmd:\n  - echo two\nwrite_files: []\n"}},
+	}}
+	ci, _, err := (&Module{}).cloudInit(res, "curl -fsS https://wmi.example.org/x | sh", "runcmd:\n  - echo three\npackages: [jq]", map[string]any{"hostname": "web-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if !strings.HasPrefix(ci, "#cloud-config\n") || yaml.Unmarshal([]byte(ci), &doc) != nil || strings.Count(ci, "runcmd:") != 1 {
 		t.Fatalf("cloud-init %q", ci)
+	}
+	run, _ := doc["runcmd"].([]any)
+	pk, _ := doc["packages"].([]any)
+	if len(run) != 4 || run[0] != "echo one" || run[2] != "echo three" || fmt.Sprint(run[3]) != "[sh -c curl -fsS https://wmi.example.org/x | sh]" || len(pk) != 2 || doc["hostname"] != "web-1" {
+		t.Fatalf("merged %v", doc)
+	}
+	if _, _, err := (&Module{}).cloudInit(res, "", "runcmd: [unclosed", nil); err == nil {
+		t.Fatal("invalid extra cloud-init accepted")
+	}
+}
+
+// TestCloudInitRefusesSecrets: a cloud-init step may not use a secret,
+// when it is saved or when it renders.
+func TestCloudInitRefusesSecrets(t *testing.T) {
+	m := &Module{}
+	step := Step{Name: "ci", Kind: "cloudinit", Apply: "password: {{pw}}", Params: []StepParam{{Name: "pw", Type: "secret"}}}
+	if m.cloudInitSecrets(step) == nil {
+		t.Fatal("saved a cloud-init step using a secret parameter")
+	}
+	res := Resolved{Values: map[string]string{"api": "s3cret"}, Secrets: map[string]bool{"api": true}, Steps: []ResolvedStep{
+		{Index: 1, Step: Step{Name: "ci", Kind: "cloudinit", Apply: "write_files:\n  - content: {{api}}\n    path: /etc/x\n"}},
+	}}
+	if ci, _, err := m.cloudInit(res, "", "", nil); err == nil || strings.Contains(ci, "s3cret") {
+		t.Fatalf("rendered a secret into cloud-init: %v %q", err, ci)
+	}
+}
+
+// TestWriteFileScriptIsInert: content written to a node travels
+// base64-encoded, so a line in it cannot end a here-document or run.
+func TestWriteFileScriptIsInert(t *testing.T) {
+	evil := "runcmd: []\nWMI_EOF\ntouch /tmp/pwned\n$(reboot)\n'; reboot; '"
+	s := writeFileScript("/var/lib/vz/snippets", "wmi-120-user.yaml", evil)
+	for _, bad := range []string{"WMI_EOF", "touch", "reboot", "<<"} {
+		if strings.Contains(s, bad) {
+			t.Fatalf("content reaches the shell (%s):\n%s", bad, s)
+		}
+	}
+	if !strings.Contains(s, "| base64 -d > '/var/lib/vz/snippets/wmi-120-user.yaml'") {
+		t.Fatalf("script %s", s)
+	}
+}
+
+// TestStepTemplatesQuoteHeredocs: the shipped templates write files with
+// quoted here-documents, so a value is never expanded by the shell.
+func TestStepTemplatesQuoteHeredocs(t *testing.T) {
+	for _, s := range stepCatalog {
+		if strings.Contains(s.Apply, "<<EOF") || strings.Contains(s.Apply, "<< EOF") {
+			t.Errorf("%s: unquoted here-document", s.Name)
+		}
+	}
+}
+
+// TestSecretsStaySecret: a value that was secret anywhere stays masked,
+// and a wizard value replaces a step's own value of the same name.
+func TestSecretsStaySecret(t *testing.T) {
+	if !builtinVar("guest.name") || !builtinVar("node") || builtinVar("greeting") {
+		t.Fatal("built-in names")
+	}
+	vault, err := platform.NewVault(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &Module{Vault: vault}
+	step := Step{ID: "s1", Name: "motd", Apply: "echo {{token}} {{greeting}}", Params: []StepParam{{Name: "token", Type: "secret"}, {Name: "greeting"}}}
+	snap := ProfileSnapshot{Root: "p1", Steps: map[string]Step{"s1": step}, Profiles: map[string]Profile{"p1": {ID: "p1", Name: "base",
+		Variables: []Variable{{Name: "api", Secret: true, Sealed: vault.Seal("api-s3cret")}},
+		Steps: []ProfileStep{{Step: "s1", Values: []Variable{{Name: "token", Secret: true, Sealed: vault.Seal("tok-s3cret")}, {Name: "greeting", Value: "hello"}}},
+			{Step: "s1", Values: []Variable{{Name: "token", Value: "public"}}}}}}}
+	res, err := m.resolveSnapshot(context.Background(), snap, GuestVars{Name: "web-1"}, []Variable{
+		{Name: "api", Value: "plain"}, {Name: "token", Value: "plain-token"}, {Name: "greeting", Value: "hi"}, {Name: "empty", Secret: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := render(step.Apply, res.Steps[0].Values, res.Values, res.Secrets, stepKey(1), true)
+	second, _ := render(step.Apply, res.Steps[1].Values, res.Values, res.Secrets, stepKey(2), true)
+	api, _ := render("{{api}}", nil, res.Values, res.Secrets, stepKey(1), true)
+	// The first step's token was secret: an override cannot unmask it. The
+	// second step's own token was not, and two steps named alike never
+	// share masking. The wizard's greeting wins over the step's own.
+	if first != "echo ******** hi" || second != "echo plain-token hi" || api != "********" {
+		t.Fatalf("first %q second %q api %q", first, second, api)
+	}
+	if _, err := m.resolveSnapshot(context.Background(), snap, GuestVars{}, []Variable{{Name: "guest.ip", Value: "x"}}); err == nil {
+		t.Fatal("a built-in name was overridden")
 	}
 }
 

@@ -30,7 +30,9 @@ Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. 
 
 Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
 
-Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them.
+Built-in names cannot be given in the wizard. Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them. A name that holds a secret at any level stays masked, whatever a later level or the wizard gives it, and an empty secret in the wizard keeps the profile's value.
+
+Cloud-init steps cannot use secrets: their user-data is a file on the node until the guest's first boot. Put secrets in script steps.
 
 ## Profiles
 
@@ -39,7 +41,9 @@ A profile is an ordered list of steps with their values, and variables. **Includ
 - Saving a profile needs a recent sign-in, and every save keeps a version (**Versions**).
 - **Show Changes** compares your edit with the saved profile, line by line, secrets masked.
 - **Dry Run** renders the whole script for an example guest, secrets masked, and runs nothing.
-- **Export** gives YAML without secret values; **Import YAML** reads it back. Secrets must be entered again after an import.
+- **Export** gives YAML without secret values; **Import YAML** reads it back. Secrets must be entered again after an import. With **Replace**, the import first shows each step it would change with its diff, and only replaces the versions shown; each replaced step is recorded in Activity with its diff, as every step save is.
+- Step, profile and network names are unique within a tenant, and each tenant has its own settings and shared variables.
+- A create request keeps the profile and its steps as they were when it was made, so a later edit never changes what an approved plan runs.
 
 ### Example: a Debian baseline
 
@@ -94,7 +98,7 @@ steps:
 
 ## Networks and addresses
 
-The **Networks** tab is the address registry. A network has a CIDR, a gateway, DNS servers, a search domain, reserved ranges (never given out), pools (where guests get addresses), and the bridge or SDN VNet and VLAN tag guests join. Networks may not overlap, and a gateway or range outside the network is refused.
+The **Networks** tab is the address registry. A network has a CIDR, a gateway, DNS servers, a search domain, reserved ranges (never given out), pools (where guests get addresses), and the bridge or SDN VNet and VLAN tag guests join. Networks may not overlap, and a gateway or range outside the network is refused. The create wizard also refuses a gateway outside the guest's network.
 
 **Addresses** lists what is recorded, with the next free address of each pool; **Record Address** records one by hand, or takes the next free one. The create wizard records the address it gives a guest, and refuses a static address already recorded.
 
@@ -104,29 +108,32 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped, warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 
-1. Ask Proxmox for the next free guest ID; clone the template (virtual machine) or create the container.
-2. Set cores, memory, network, address, SSH keys and tags; grow the disk.
-3. Virtual machines: write the cloud-init user-data as a snippet through the node's agent, which runs the bootstrap on first boot. Without snippet storage or a node agent, run the bootstrap through the QEMU guest agent once the guest is up (the template needs it).
-4. Containers: run the bootstrap with `pct exec` through the node's agent.
-5. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server, and the cluster's inventory links it to the guest. Add it to a backup policy as for any Server.
+1. Ask Proxmox for the next free guest ID, and render the bootstrap and the cloud-init user-data. A profile that cannot render fails here, before anything is made.
+2. Clone the template (virtual machine) or create the container. Only then is the guest recorded with its profile and address.
+3. Set cores, memory, network, address, SSH keys and tags; grow the disk.
+4. Virtual machines: write the cloud-init user-data as a snippet through the node's agent (sent base64-encoded, so nothing in it reaches the shell), which runs the bootstrap on first boot. The snippet is deleted and `cicustom` cleared once the bootstrap reports it finished. Without snippet storage or a node agent, run the bootstrap through the QEMU guest agent once the guest is up (the template needs it).
+5. Containers: run the bootstrap with `pct exec` through the node's agent.
+6. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server, and the cluster's inventory links it to the guest. Add it to a backup policy as for any Server.
 
-**Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
+Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
 
 ## The bootstrap script
 
-The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. It also works for a server outside Proxmox: **Bootstrap** makes the one-line command to run as root. **Checks only** reports what is in place and changes nothing.
+The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. Reports carry the token in a header read from a file only root can read, never on a command line; the step names come from the script WeManageIt rendered, and the script's last report spends the token, so later reports are refused.
+
+**Bootstrap** makes the one-line command to run as root on a guest of a cluster: it needs a recent sign-in, the guest must be in the cluster's inventory, and its node and kind come from the cluster. Steps that run in WeManageIt (a break-glass password, an agent enrolment) are skipped by such a command unless WeManageIt is creating that guest. **Checks only** reports what is in place and changes nothing.
 
 ## Onboarding, adoption and drift
 
 Each guest has an **Onboarding** tab: its profile and version, and each step's last check. For a guest made outside WeManageIt:
 
 - **Dry Run** renders the profile's script for the guest, secrets masked.
-- **Run Checks** runs only the checks through the agent and changes nothing.
-- **Apply Profile** runs the steps; type the guest's name. It needs a recent sign-in and passes the Change Calendar.
+- **Run Checks** runs only the checks through the agent, needs a recent sign-in, and does not mark the guest managed or bind it to the profile.
+- **Apply Profile** runs the steps; type the guest's name. It needs a recent sign-in and passes the Change Calendar. The guest is bound to the profile once the run succeeds. Neither runs while another operation on the guest is waiting or running.
 
 **Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
 
-**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason.
+**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason. Each person can reveal 5 an hour, and the answer is never cached. A new password replaces the stored one only once the guest reports the step applied it. Removing the cluster removes its passwords.
 
 ## Safety
 
@@ -141,4 +148,4 @@ Everything on the tab is in the API (`/api/proxmox-provisioning/…`, `POST /api
 
 ## Verification
 
-`TestProxmoxProvisioning` in `internal/server` builds a profile, dry-runs, exports and imports it, gives a pool address, plans and creates a virtual machine against a simulated Proxmox VE, and fetches a bootstrap script once and records its reports. `internal/modules/proxmox` tests rendering, variables, secrets masking, the bootstrap script and the address registry; `web/src/modules/proxmox/provisioning/model.test.ts` covers the forms' checks. All tests use a simulated Proxmox VE; nothing here is verified against a live cluster.
+`TestProxmoxProvisioning` in `internal/server` builds a profile, dry-runs it (also with overrides that try to unmask a secret or replace built-in names), exports and imports it (with a reviewed replace), gives a pool address, refuses a gateway outside the network, plans and creates a virtual machine against a simulated Proxmox VE, fetches a bootstrap script once, records its reports through the header, refuses reports after the last, and checks that adoption checks bind nothing and wait for other operations. `internal/modules/proxmox` also tests secret masking across overrides, the cloud-init merge, refusing secrets in cloud-init, and that snippet content never reaches the shell. `internal/modules/proxmox` tests rendering, variables, secrets masking, the bootstrap script and the address registry; `web/src/modules/proxmox/provisioning/model.test.ts` covers the forms' checks. All tests use a simulated Proxmox VE; nothing here is verified against a live cluster.

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -97,6 +98,21 @@ func TestProxmoxProvisioning(t *testing.T) {
 	if !strings.Contains(dry.Script, "echo 'hello' ******** > /etc/motd") || strings.Contains(dry.Script, "tok-s3cret") {
 		t.Fatalf("dry run %s", dry.Script)
 	}
+	// An override never unmasks a secret: the value stays secret whatever
+	// replaces it, and built-in names cannot be overridden.
+	dryWith := func(overrides []map[string]any, want int) string {
+		var out struct{ Script string }
+		body := f.call(admin, "POST", "/api/proxmox-provisioning/profiles/"+profile+"/dry-run", map[string]any{"guest": map[string]any{"name": "web-1", "vmid": 120, "node": "pve1", "role": "qemu"}, "overrides": overrides}, want)
+		if want == 200 {
+			f.decode(body, &out)
+		}
+		return out.Script
+	}
+	if s := dryWith([]map[string]any{{"name": "token", "value": "plain-text"}, {"name": "greeting", "value": "hi"}}, 200); strings.Contains(s, "plain-text") || strings.Contains(s, "tok-s3cret") || !strings.Contains(s, "echo 'hi' ******** > /etc/motd") {
+		t.Fatalf("override unmasked a secret: %s", s)
+	}
+	dryWith([]map[string]any{{"name": "guest.name", "value": "x"}}, 400)
+	dryWith([]map[string]any{{"name": "a b", "value": "x"}}, 400)
 	var versions []struct{ Version int }
 	f.decode(f.call(admin, "GET", "/api/proxmox-provisioning/profiles/"+profile+"/versions", nil, 200), &versions)
 	if len(versions) != 1 {
@@ -110,6 +126,32 @@ func TestProxmoxProvisioning(t *testing.T) {
 	}
 	f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": strings.Replace(exported, "name: baseline", "name: baseline-copy", 1)}, 200)
 	f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": "not: a profile"}, 400)
+	// Replacing a step needs the reviewed version; the change is audited
+	// with its diff.
+	changed := strings.Replace(strings.Replace(exported, "name: baseline", "name: baseline-copy", 1), "/etc/motd", "/etc/issue", -1)
+	var preview struct {
+		Changes []struct {
+			Step    string
+			Version int
+		}
+	}
+	f.decode(f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": changed, "replace": true, "preview": true}, 200), &preview)
+	if len(preview.Changes) != 1 || preview.Changes[0].Step != "motd" {
+		t.Fatalf("preview %+v", preview)
+	}
+	f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": changed, "replace": true}, 409)
+	f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": changed, "replace": true, "versions": map[string]int{"motd": preview.Changes[0].Version}}, 200)
+	var diffs int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='proxmox.provisioning.step.save' AND details::text LIKE '%/etc/issue%'`).Scan(&diffs)
+	if diffs != 1 {
+		t.Fatalf("step change audited %d times with its diff", diffs)
+	}
+	// Put the step back for the rest of the test.
+	var back struct {
+		Changes []struct{ Version int }
+	}
+	f.decode(f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": exported, "replace": true, "preview": true}, 200), &back)
+	f.call(admin, "POST", "/api/proxmox-provisioning/import", map[string]any{"yaml": exported, "replace": true, "versions": map[string]int{"motd": back.Changes[0].Version}}, 200)
 
 	// The address registry gives the next free pool address and refuses a
 	// network that overlaps.
@@ -131,6 +173,14 @@ func TestProxmoxProvisioning(t *testing.T) {
 		dryCreate[k] = v
 	}
 	f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", dryCreate, 200), &plan)
+	// The gateway must be inside the network.
+	badGateway := map[string]any{"gateway": "10.0.1.1"}
+	for k, v := range dryCreate {
+		if k != "gateway" {
+			badGateway[k] = v
+		}
+	}
+	f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", badGateway, 400)
 	if plan.Name != "qemu-pve1" || plan.Address != "10.0.0.100/24" || len(plan.Actions) < 3 {
 		t.Fatalf("plan %+v", plan)
 	}
@@ -176,9 +226,12 @@ func TestProxmoxProvisioning(t *testing.T) {
 
 	// A bootstrap command for a guest: its script is fetched once, holds the
 	// secret, and its reports fill the guest's checklist.
+	// A hand-made token names a cluster and a guest it has.
+	f.call(admin, "POST", "/api/proxmox-provisioning/bootstrap", map[string]any{"profile": profile, "guest": map[string]any{"name": "web", "vmid": 100}}, 400)
+	f.call(admin, "POST", "/api/proxmox-provisioning/bootstrap", map[string]any{"profile": profile, "integration": cluster, "guest": map[string]any{"name": "web", "vmid": 999}}, 400)
 	var b struct{ ID, URL, Command string }
 	f.decode(f.call(admin, "POST", "/api/proxmox-provisioning/bootstrap", map[string]any{"profile": profile, "integration": cluster,
-		"guest": map[string]any{"name": "web", "vmid": 100, "node": "pve1", "role": "qemu"}}, 200), &b)
+		"guest": map[string]any{"name": "web", "vmid": 100, "node": "pve9", "role": "lxc"}}, 200), &b)
 	if !strings.HasPrefix(b.URL, "https://wmi.example.org/hooks/proxmox-bootstrap/") || !strings.Contains(b.Command, b.URL) {
 		t.Fatalf("bootstrap %+v", b)
 	}
@@ -201,20 +254,82 @@ func TestProxmoxProvisioning(t *testing.T) {
 		t.Fatalf("script %s", script)
 	}
 	get(410)
-	res, err := http.PostForm(hookURL+"/report", url.Values{"step": {"1"}, "name": {"motd"}, "status": {"failed"}, "output": {"grep: /etc/motd"}})
-	if err != nil || res.StatusCode != 200 {
-		t.Fatalf("report %v %v", err, res)
+	// The node and kind came from the cluster, not the request.
+	var node, role string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT guest->>'node',guest->>'role' FROM proxmox_bootstrap_tokens WHERE id::text=$1`, b.ID).Scan(&node, &role)
+	if node != "pve1" || role != "qemu" {
+		t.Fatalf("guest values from the request: %s %s", node, role)
 	}
-	res.Body.Close()
-	if res, _ := http.PostForm(hookURL+"/report", url.Values{"step": {"1"}, "status": {"rm -rf"}}); res.StatusCode != 400 {
-		t.Fatalf("bad report %d", res.StatusCode)
+	// Reports carry the token in a header, never in the address.
+	if strings.Contains(script, "proxmox-bootstrap/"+path.Base(b.URL)+"/report") || !strings.Contains(script, "X-WMI-Bootstrap") {
+		t.Fatalf("report token on the command line: %s", script)
+	}
+	report := func(token string, form url.Values) int {
+		req, _ := http.NewRequest("POST", f.srv.URL+"/hooks/proxmox-bootstrap/report", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-WMI-Bootstrap", token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	token := path.Base(b.URL)
+	if code := report(token, url.Values{"step": {"1"}, "name": {"forged"}, "status": {"failed"}, "output": {"grep: /etc/motd"}}); code != 200 {
+		t.Fatalf("report %d", code)
+	}
+	if code := report(token, url.Values{"step": {"1"}, "status": {"rm -rf"}}); code != 400 {
+		t.Fatalf("bad report %d", code)
+	}
+	if code := report(token, url.Values{"step": {"7"}, "status": {"pass"}}); code != 400 {
+		t.Fatalf("report of a step that was not rendered %d", code)
+	}
+	if code := report("not-a-token", url.Values{"step": {"1"}, "status": {"pass"}}); code != 404 {
+		t.Fatalf("report without the token %d", code)
 	}
 	var state struct {
 		Checks []struct{ Name, Status string }
 	}
 	f.decode(f.call(admin, "GET", "/api/proxmox-provisioning/bootstrap/"+b.ID, nil, 200), &state)
-	if len(state.Checks) != 1 || state.Checks[0].Status != "failed" {
+	if len(state.Checks) != 1 || state.Checks[0].Status != "failed" || state.Checks[0].Name != "motd" {
 		t.Fatalf("state %+v", state)
+	}
+	// The last report spends the token: later ones are refused.
+	if code := report(token, url.Values{"step": {"0"}, "status": {"failed"}}); code != 200 {
+		t.Fatalf("final report %d", code)
+	}
+	if code := report(token, url.Values{"step": {"1"}, "status": {"pass"}}); code != 409 {
+		t.Fatalf("report after the end %d", code)
+	}
+
+	// Adopting: checks alone mark nothing managed; one operation at a time.
+	serverID := "6f1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11"
+	if _, err := f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO inventory_assets(id,key,kind,source,source_ref,name,fingerprint) VALUES
+ ('7a1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11','server:web','server','servers',$1,'web','\x00'),
+ ('8a1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11','proxmox-guest:'||$2||'/100','proxmox-guest','proxmox','100','web','\x00')
+ ON CONFLICT (key) DO UPDATE SET source_ref=EXCLUDED.source_ref`, serverID, cluster); err != nil {
+		t.Fatal(err)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE inventory_assets SET merged_into='7a1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11' WHERE key='proxmox-guest:'||$1||'/100'`, cluster)
+	ran := 0
+	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
+		ran++
+		if server != serverID {
+			t.Errorf("ran on %s", server)
+		}
+		return 0, "ok", nil
+	}
+	f.call(admin, "POST", "/api/proxmox/"+cluster+"/guests/100/adopt", map[string]any{"profile": profile}, 200)
+	var bound int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM proxmox_guest_profiles WHERE vmid=100`).Scan(&bound)
+	if ran != 1 || bound != 0 {
+		t.Fatalf("checks only: ran %d, bound %d", ran, bound)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,status,requested_by,created_at) VALUES('9a1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11',$1,'pve1',100,'qemu','web','shutdown','running','x',now())`, cluster)
+	f.call(admin, "POST", "/api/proxmox/"+cluster+"/guests/100/adopt", map[string]any{"profile": profile}, 409)
+	if ran != 1 {
+		t.Fatalf("adopt ran beside another operation")
 	}
 
 	// The audit names what was done, never the secret.

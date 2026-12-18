@@ -394,6 +394,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forgetTransport("pve:" + r.PathValue("id"))
+	m.forgetGuests(r.Context(), r.PathValue("id"), 0)
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

@@ -4097,7 +4097,7 @@ impl Client {
 
     /// Import a provisioning profile.
     ///
-    /// Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again.
+    /// Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.
     ///
     /// `POST /api/proxmox-provisioning/import` · requires administrator.
     ///
@@ -4108,7 +4108,7 @@ impl Client {
 
     /// Make a bootstrap script for a server.
     ///
-    /// A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; works for Proxmox guests and any other Linux server. The script reports each step to Core.
+    /// A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.
     ///
     /// `POST /api/proxmox-provisioning/bootstrap` · requires administrator.
     ///
@@ -4246,7 +4246,7 @@ impl Client {
 
     /// Adopt a Proxmox guest.
     ///
-    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent and change nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar. Audited as proxmox.provisioning.adopt.check or .apply.
+    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
     ///
     /// `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
     ///
@@ -4266,7 +4266,7 @@ impl Client {
 
     /// Reveal a Proxmox guest's break-glass password.
     ///
-    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason.
+    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
     ///
     /// `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
     ///

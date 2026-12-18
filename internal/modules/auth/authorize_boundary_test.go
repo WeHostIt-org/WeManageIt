@@ -60,6 +60,36 @@ func TestServerSettingsNeedARealAdministrator(t *testing.T) {
 	p.call(t, "POST", "/api/environments", nil, ops, 200)
 }
 
+// Infrastructure administration reaches Proxmox, but no right raises
+// anyone on provisioning (it runs steps as root and holds secrets) or on a
+// Proxmox Backup Server, reads included, whatever the path's case.
+func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
+	p := newPermFixture(t)
+	opsID, _ := p.addUser(t, "pia", "operator")
+	infra := decode[RoleTemplate](t, p.call(t, "POST", "/api/iam/roles", map[string]any{"name": "Infra", "rights": []string{"infrastructure.admin"}}, p.admin, 200))
+	p.call(t, "POST", "/api/iam/roles/"+infra.ID+"/assignments", map[string]string{"principal": "user:" + opsID}, p.admin, 200)
+	ops := findCookie(t, p.login(t, "pia", 200), "wmi_session")
+	p.call(t, "GET", "/api/proxmox", nil, ops, 200)
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/proxmox-provisioning/profiles/p1/dry-run"},
+		{"DELETE", "/api/proxmox-provisioning/profiles/p1"},
+		{"GET", "/api/proxmox-provisioning/steps"},
+		{"GET", "/api/proxmox/c1/guests/101/onboarding"},
+		{"POST", "/api/proxmox/c1/guests/101/adopt"},
+		{"GET", "/api/proxmox-pbs"},
+	} {
+		p.call(t, c.method, c.path, map[string]string{}, ops, 403)
+		p.call(t, c.method, c.path, map[string]string{}, p.admin, 200)
+	}
+	// Nor does a permission on every server.
+	vID, viewer := p.addUser(t, "vic", "viewer")
+	p.grant(t, "user:"+vID, "server", "*", "write")
+	p.call(t, "POST", "/api/proxmox-provisioning/profiles/p1/dry-run", map[string]string{}, viewer, 403)
+	if !neverRaised("/API/Proxmox-Provisioning/steps") || !neverRaised("/api/proxmox/c1/guests/1/adopt/") || neverRaised("/api/proxmox/c1/guests/1") {
+		t.Fatal("neverRaised")
+	}
+}
+
 // A right raises a request only for servers the person may run things on,
 // and backup command hooks need Terminal on the policy's server.
 func TestRightsCheckTheServersTheyName(t *testing.T) {
