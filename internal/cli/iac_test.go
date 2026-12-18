@@ -14,7 +14,7 @@ import (
 // TestIacPlanWait: wmi iac plan --wait queues a plan, follows the run and
 // prints its changes; a failed plan exits non-zero.
 func TestIacPlanWait(t *testing.T) {
-	state := "planned"
+	state, limit, tool := "planned", "", ""
 	polls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -22,8 +22,8 @@ func TestIacPlanWait(t *testing.T) {
 		case r.Method == "POST" && r.URL.Path == "/api/iac/environments/env1/plan":
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["commit"] != "" {
-				t.Errorf("commit %q", in["commit"])
+			if in["commit"] != "" || in["limit"] != limit {
+				t.Errorf("input %v", in)
 			}
 			w.WriteHeader(202)
 			w.Write([]byte(`{"id":"run1","state":"queued"}`))
@@ -35,7 +35,9 @@ func TestIacPlanWait(t *testing.T) {
 			}
 			json.NewEncoder(w).Encode(map[string]any{"id": "run1", "state": s, "output": "Plan: 1 to add\n",
 				"summary": map[string]int{"add": 1}, "error": "init failed",
-				"changes": []map[string]string{{"address": "fake_database.main", "action": "create"}}})
+				"changes": []map[string]string{{"address": "fake_database.main", "action": "create"}}, "tool": tool,
+				"hosts": []map[string]any{{"host": "web-1", "ok": 2, "changed": 1}},
+				"tasks": []map[string]any{{"task": "Install nginx", "status": "changed", "hosts": []string{"web-1"}, "more": 2}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -57,6 +59,12 @@ func TestIacPlanWait(t *testing.T) {
 	state, polls = "failed", 0
 	if code, _, _ := run("iac", "plan", "env1", "--wait"); code == 0 {
 		t.Fatal("a failed plan exited 0")
+	}
+	// An Ansible check on some hosts: counts per host and task.
+	state, polls, limit, tool = "planned", 0, "web-1,tag_db", "ansible"
+	code, out, errs = run("iac", "plan", "env1", "--limit", "web-1,tag_db", "--wait")
+	if code != 0 || !strings.Contains(out, "ok=2 changed=1") || !strings.Contains(out, "Install nginx on web-1 and 2 more") || !strings.Contains(out, "planned: 0 changes expected") {
+		t.Fatalf("check %d %q %q", code, out, errs)
 	}
 	if code, _, _ := run("iac", "nothing"); code == 0 {
 		t.Fatal("an unknown iac command exited 0")

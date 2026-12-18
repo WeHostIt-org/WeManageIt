@@ -304,9 +304,9 @@ var (
 	variablePattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 	principalPattern = regexp.MustCompile(`^(user|group):[A-Za-z0-9-]{1,64}$`)
 	playbookPattern  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.ya?ml$`)
-	vaultIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	vaultIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
 	loginPattern     = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
-	hostListPattern  = regexp.MustCompile(`^[A-Za-z0-9_.*-]{1,100}$`)
+	hostListPattern  = regexp.MustCompile(`^[A-Za-z0-9_.*][A-Za-z0-9_.*-]{0,99}$`)
 	uuidPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 

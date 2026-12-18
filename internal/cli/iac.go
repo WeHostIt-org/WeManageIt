@@ -73,6 +73,7 @@ type iacRun struct {
 	Trigger     string `json:"trigger"`
 	Commit      string `json:"commit"`
 	Untrusted   bool   `json:"untrusted"`
+	Tool        string `json:"tool"`
 	State       string `json:"state"`
 	Summary     struct {
 		Add, Change, Destroy, Import int
@@ -84,6 +85,9 @@ type iacRun struct {
 func (r iacRun) plan() string {
 	if r.State != "planned" && r.State != "no_changes" && r.State != "applied" && r.State != "waiting" && r.State != "queued" {
 		return r.Error
+	}
+	if r.Tool == "ansible" {
+		return fmt.Sprintf("%d changes expected", r.Summary.Change)
 	}
 	s := fmt.Sprintf("+%d ~%d -%d", r.Summary.Add, r.Summary.Change, r.Summary.Destroy)
 	if r.Summary.Import > 0 {
@@ -177,6 +181,19 @@ type iacRunDetail struct {
 		Address string `json:"address"`
 		Action  string `json:"action"`
 	} `json:"changes"`
+	Hosts []struct {
+		Host        string `json:"host"`
+		Ok          int    `json:"ok"`
+		Changed     int    `json:"changed"`
+		Failed      int    `json:"failed"`
+		Unreachable int    `json:"unreachable"`
+	} `json:"hosts"`
+	Tasks []struct {
+		Task   string   `json:"task"`
+		Status string   `json:"status"`
+		Hosts  []string `json:"hosts"`
+		More   int      `json:"more"`
+	} `json:"tasks"`
 }
 
 func (c *CLI) iacRun(ctx context.Context, args []string) error {
@@ -208,22 +225,34 @@ func (c *CLI) printRun(r iacRunDetail) {
 	for _, ch := range r.Changes {
 		fmt.Fprintf(c.Stdout, "%-8s %s\n", ch.Action, ch.Address)
 	}
+	for _, h := range r.Hosts {
+		fmt.Fprintf(c.Stdout, "%-30s ok=%d changed=%d failed=%d unreachable=%d\n", h.Host, h.Ok, h.Changed, h.Failed, h.Unreachable)
+	}
+	for _, g := range r.Tasks {
+		more := ""
+		if g.More > 0 {
+			more = fmt.Sprintf(" and %d more", g.More)
+		}
+		fmt.Fprintf(c.Stdout, "%-11s %s on %s%s\n", g.Status, g.Task, strings.Join(g.Hosts, ", "), more)
+	}
 	fmt.Fprintf(c.Stdout, "%s: %s\n", r.State, r.plan())
 }
 
 func (c *CLI) iacPlan(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("iac plan", flag.ContinueOnError)
 	commit := fs.String("commit", "", "a full commit SHA (default: the branch's newest)")
+	limit := fs.String("limit", "", "Ansible: host or group names, comma-separated")
+	tags := fs.String("tags", "", "Ansible: playbook tags, comma-separated")
 	wait := fs.Bool("wait", false, "wait for the plan and print it")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return usageError("usage: wmi iac plan <environment> [--commit SHA] [--wait]")
+		return usageError("usage: wmi iac plan <environment> [--commit SHA] [--limit HOSTS] [--tags TAGS] [--wait]")
 	}
 	var run iacRun
-	if err := c.api(ctx, "POST", "/api/iac/environments/"+url.PathEscape(rest[0])+"/plan", map[string]string{"commit": *commit}, &run); err != nil {
+	if err := c.api(ctx, "POST", "/api/iac/environments/"+url.PathEscape(rest[0])+"/plan", map[string]string{"commit": *commit, "limit": *limit, "tags": *tags}, &run); err != nil {
 		return err
 	}
 	if !*wait {

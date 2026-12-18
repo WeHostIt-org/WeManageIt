@@ -35,6 +35,8 @@ type limits struct {
 	// BuiltinState refuses override files that set a backend or cloud
 	// block: Core's own override keeps the state with WeManageIt.
 	BuiltinState bool
+	// Playbook: an Ansible project, which has no dependency lock file.
+	Playbook bool
 }
 
 func (s Settings) limits() limits {
@@ -204,7 +206,7 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 	if projectPath != "." && !dirs[projectPath] {
 		return c, fmt.Errorf("The folder %s is not in the commit", projectPath)
 	}
-	if !c.LockFile {
+	if !c.LockFile && !lim.Playbook {
 		return c, errors.New("Commit the dependency lock file (.terraform.lock.hcl) in the project's folder: providers are checked against it, and a run without it is refused")
 	}
 	return c, tw.Close()

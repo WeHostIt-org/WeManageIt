@@ -717,7 +717,7 @@ func requestComment(l loaded, run Run) string {
 		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: %d changes.", l.Project.Name, l.Environment.Name, commit, run.Summary.Change)
 	}
 	if run.Untrusted {
-		b.WriteString("\n\nThis run had no Credentials or secrets. Someone with the right reviews this commit in WeManageIt to run it with them.")
+		b.WriteString("\n\nIt ran without Credentials or secrets. Someone with the right reviews this commit in WeManageIt to run it with them.")
 	}
 	b.WriteString("\n\nThe details are in WeManageIt, on IaC Runs.")
 	return b.String()

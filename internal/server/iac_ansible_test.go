@@ -235,7 +235,7 @@ func TestInfrastructureAnsible(t *testing.T) {
 	if c3.State != "failed" || len(c3.Tasks) == 0 || c3.Tasks[0].Status != "failed" || c3.Tasks[0].Hosts[0] != "db-1" || bytes.Contains(raw, []byte(vaultPassword)) {
 		t.Fatalf("failed check %+v %s", c3, raw)
 	}
-	f.call(f.admin, "POST", "/api/iac/runs/"+c3.ID+"/apply", map[string]any{}, 409)
+	f.call(f.admin, "POST", "/api/iac/runs/"+c3.ID+"/apply", map[string]any{}, 400)
 
 	// An untrusted commit: syntax only, no hosts, no SSH, no vault.
 	before := len(signed)
@@ -252,7 +252,23 @@ func TestInfrastructureAnsible(t *testing.T) {
 	_ = web2
 
 	// Schedules: set by the admin, they plan as the admin; never apply.
+	version := func() int {
+		var p struct {
+			Environments []struct {
+				ID      string
+				Version int
+			}
+		}
+		f.decode(f.call(f.admin, "GET", "/api/iac/projects/"+project, nil, 200), &p)
+		for _, e := range p.Environments {
+			if e.ID == production {
+				return e.Version
+			}
+		}
+		return 0
+	}
 	envInput["scheduleHours"] = 6
+	envInput["version"] = version()
 	f.call(f.admin, "PUT", "/api/iac/environments/"+production, envInput, 200)
 	var next time.Time
 	var owner string
@@ -291,6 +307,7 @@ func TestInfrastructureAnsible(t *testing.T) {
 		t.Fatalf("paused schedule %q, %d runs", note, scheduledRuns())
 	}
 	// Someone with the right sets it again.
+	envInput["version"] = version()
 	f.call(f.admin, "PUT", "/api/iac/environments/"+production, envInput, 200)
 	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT schedule_note FROM iac_environments WHERE id=$1`, production).Scan(&note)
 	if note != "" {

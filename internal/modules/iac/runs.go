@@ -1062,6 +1062,7 @@ func (m *Module) source(ctx context.Context, l loaded, s Settings, builtin bool,
 		pr.CloseWithError(err)
 		return nil, "", err
 	}
+	lim.Playbook = l.Tool == "ansible"
 	check, err := prepareSource(pr, f, l.Project.Path, lim)
 	_, _ = io.Copy(io.Discard, pr)
 	if err == nil {
