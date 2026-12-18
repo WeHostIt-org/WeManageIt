@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 	"net/http/cgi"
 	"net/http/httptest"
 	"os"
@@ -87,7 +88,21 @@ func TestInfrastructurePolicies(t *testing.T) {
 	f.call(f.operator, "POST", "/api/iac/policies", map[string]any{"name": "No edge replace", "rego": rego, "enforcement": "deny", "enabled": true}, 403)
 	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Fetches", "rego": "package wmi\ndeny contains x if { x := http.send({\"method\": \"get\", \"url\": \"https://example.com\"}).body }", "enforcement": "deny", "enabled": true}, 400)
 	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Wrong package", "rego": "package other\n", "enforcement": "deny", "enabled": true}, 400)
-	policy := id(f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "No edge replace", "rego": rego, "enforcement": "deny", "environments": []string{"staging"}, "enabled": true}, 201))
+	// Policies are scoped by environment ID: a name is refused (regression:
+	// a name matched every environment of that name, in any project).
+	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "By name", "rego": rego, "enforcement": "deny", "environments": []string{"staging"}, "enabled": true}, 400)
+	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Unknown", "rego": rego, "enforcement": "deny", "environments": []string{"7d4f3a3e-6a7b-4c51-9d0e-1f2a3b4c5d6e"}, "enabled": true}, 400)
+	// Regression: json.match_schema read Core's own files.
+	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Schema", "rego": "package wmi\ndeny contains x if { x := json.match_schema({}, {\"`$ref\": \"file:///etc/passwd\"}) }", "enforcement": "deny", "enabled": true}, 400)
+	policy := id(f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "No edge replace", "rego": rego, "enforcement": "deny", "environments": []string{staging}, "enabled": true}, 201))
+	var saved []struct {
+		Name                           string
+		Environments, EnvironmentNames []string
+	}
+	f.decode(f.call(f.admin, "GET", "/api/iac/policies", nil, 200), &saved)
+	if len(saved) != 1 || len(saved[0].Environments) != 1 || saved[0].Environments[0] != staging || len(saved[0].EnvironmentNames) != 1 || !strings.HasSuffix(saved[0].EnvironmentNames[0], " / staging") {
+		t.Fatalf("policies %+v", saved)
+	}
 	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Cost note", "rego": "package wmi\nwarn contains \"costly\" if { to_number(input.cost.diff) > 10 }", "enforcement": "warn", "enabled": true}, 201)
 
 	type runView struct {
@@ -206,6 +221,7 @@ func TestInfrastructurePolicies(t *testing.T) {
 		ID, State, EnvironmentID, ReconcileRunID string
 		Changes                                  int
 		Resources                                []string
+		UpdatedAt                                time.Time
 	}
 	reports := func(state string) []drift {
 		var list []drift
@@ -236,6 +252,12 @@ func TestInfrastructurePolicies(t *testing.T) {
 	// Accepting needs the apply right, a note and 1 to 90 days.
 	f.call(f.operator, "POST", "/api/iac/drift/"+open[0].ID+"/accept", map[string]any{"note": "Known", "days": 7}, 403)
 	f.call(f.admin, "POST", "/api/iac/drift/"+open[0].ID+"/accept", map[string]any{"note": "Known", "days": 120}, 400)
+	// Regression: a report that changed since it was read is not accepted,
+	// and nothing is closed.
+	f.call(f.admin, "POST", "/api/iac/drift/"+open[0].ID+"/accept", map[string]any{"note": "Known", "days": 7, "updatedAt": open[0].UpdatedAt.Add(-time.Second)}, 409)
+	if on, _ := alert(); !on || len(reports("open")) != 1 {
+		t.Fatal("a refused accept closed the drift")
+	}
 	f.call(f.admin, "POST", "/api/iac/drift/"+open[0].ID+"/accept", map[string]any{"note": "Known", "days": 7}, 200)
 	if on, _ := alert(); on {
 		t.Fatal("accepted drift kept its alert open")
@@ -265,5 +287,22 @@ func TestInfrastructurePolicies(t *testing.T) {
 	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT count(*) FROM iac_runs WHERE environment_id=$1 AND kind='apply' AND state='applied'`, staging).Scan(&applies)
 	if applies != 0 {
 		t.Fatal("drift applied something by itself")
+	}
+
+	// Regression: past 50 enabled policies some were skipped. Saving one
+	// more is refused, and a plan with more errors rather than skip any.
+	for i := range 48 {
+		if _, err := f.app.Jobs.DB.Exec(f.ctx, `INSERT INTO iac_policies(name,rego,enforcement,enabled) VALUES($1,'package wmi','warn',true)`, fmt.Sprintf("filler %02d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "One too many", "rego": "package wmi\n", "enforcement": "deny", "enabled": true}, 400)
+	f.call(f.admin, "POST", "/api/iac/policies", map[string]any{"name": "Off", "rego": "package wmi\n", "enforcement": "deny", "enabled": false}, 201)
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_policies SET enabled=true WHERE name='Off'`); err != nil {
+		t.Fatal(err)
+	}
+	over := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/plan", map[string]string{}, 202)))
+	if over.State != "failed" || !strings.Contains(over.Error, "More than 50") {
+		t.Fatalf("plan past 50 policies %+v", over)
 	}
 }

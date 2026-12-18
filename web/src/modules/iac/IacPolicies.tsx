@@ -28,7 +28,6 @@ import {
   removePolicy,
   revokeWaiver,
   savePolicy,
-  splitList,
   testPolicy,
   type Policy,
   type PolicyInput,
@@ -191,9 +190,11 @@ export default function IacPolicies({ admin }: { admin: boolean }) {
                     </span>
                   </td>
                   <td>
-                    {p.environments.length
-                      ? p.environments.join(", ")
-                      : "Every Environment"}
+                    {p.environments.length === 0
+                      ? "Every Environment"
+                      : p.environmentNames.length
+                        ? p.environmentNames.join(", ")
+                        : "Environments You Cannot See"}
                   </td>
                   <td>
                     {admin && (
@@ -297,6 +298,7 @@ export default function IacPolicies({ admin }: { admin: boolean }) {
       {editing && (
         <PolicyForm
           policy={editing === "new" ? null : editing}
+          projects={projects}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -321,10 +323,12 @@ export default function IacPolicies({ admin }: { admin: boolean }) {
 
 function PolicyForm({
   policy,
+  projects,
   onClose,
   onSaved,
 }: {
   policy: Policy | null;
+  projects: Project[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -338,7 +342,7 @@ function PolicyForm({
         enabled: true,
       },
     ),
-    [envs, setEnvs] = useState((policy?.environments ?? []).join(", ")),
+    [envs, setEnvs] = useState<string[]>(policy?.environments ?? []),
     [runs, setRuns] = useState<Run[]>([]),
     [runId, setRunId] = useState(""),
     [tried, setTried] = useState<{ deny: string[]; warn: string[] } | null>(
@@ -375,10 +379,7 @@ function PolicyForm({
     e.preventDefault();
     setBusy(true);
     try {
-      await savePolicy(
-        { ...form, environments: splitList(envs) },
-        policy?.id ?? "",
-      );
+      await savePolicy({ ...form, environments: envs }, policy?.id ?? "");
       onSaved();
     } catch (err) {
       setError(message(err));
@@ -419,21 +420,38 @@ function PolicyForm({
               <option value="warn">Warn Only</option>
             </select>
           </Field>
-          <Field
-            label="Environments"
-            hint="Environment names, comma-separated, such as production. Empty: every environment."
-          >
-            <input
-              value={envs}
-              spellCheck={false}
-              onChange={(e) => setEnvs(e.target.value)}
-            />
-          </Field>
         </div>
+        <fieldset className="iac-fieldset">
+          <legend>Environments</legend>
+          <p className="muted">
+            The policy checks plans of the environments you tick. None ticked:
+            every environment.
+          </p>
+          {projects.flatMap((p) =>
+            (p.environments ?? []).map((e) => (
+              <label className="iac-check" key={e.id}>
+                <input
+                  type="checkbox"
+                  checked={envs.includes(e.id)}
+                  onChange={(ev) =>
+                    setEnvs(
+                      ev.target.checked
+                        ? [...envs, e.id]
+                        : envs.filter((x) => x !== e.id),
+                    )
+                  }
+                />
+                <span>
+                  {p.name} · {e.name}
+                </span>
+              </label>
+            )),
+          )}
+        </fieldset>
         <Field
           label="Rego"
           required
-          hint="package wmi, with deny and warn rules that give messages. Up to 64 KB; no network or runtime functions."
+          hint="package wmi, with deny and warn rules that give messages. Up to 64 KB; only pure functions of data, strings, numbers, sets, objects, regular expressions and time."
         >
           <textarea
             required

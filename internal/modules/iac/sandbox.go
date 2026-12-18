@@ -44,6 +44,11 @@ type containerSpec struct {
 	ReadBack []string
 	// Cost reads the plan's cost estimate back, when there is one.
 	Cost bool
+	// Step is "" (one container: an Ansible check), "plan" (the plan
+	// file only: its JSON is never taken from where repository code ran)
+	// or "show" (a fresh container that turns the sealed plan file into
+	// JSON and the cost estimate, running no repository code).
+	Step string
 }
 
 // runLabel marks a run's container with the run's ID, so containers are
@@ -226,7 +231,7 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if err := checkNetwork(ctx, e, s.Network, out); err != nil {
 		return res, err
 	}
-	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)), containerConfig(s))
+	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)+map[bool]string{true: "-show"}[s.Step == "show"]), containerConfig(s))
 	if err != nil {
 		return res, fmt.Errorf("Could not create the run's container: %w", err)
 	}
@@ -329,8 +334,13 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if waited.StatusCode != 0 {
 		return res, exitError(waited.StatusCode)
 	}
-	if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
-		return res, err
+	if s.Step != "show" {
+		if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
+			return res, err
+		}
+	}
+	if s.Step == "plan" {
+		return res, nil
 	}
 	plan, err := openFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.json", maxPlanJSON)
 	if err != nil {

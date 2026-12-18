@@ -2,7 +2,9 @@ package iac
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -693,9 +695,6 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if apply {
 		env["WMI_MODE"] = "apply"
 	}
-	if !apply && !ansible && l.Environment.CostEstimate {
-		env["WMI_COST"] = "1"
-	}
 	if ansible {
 		ansibleEnv(env, l, newCallbacks())
 		switch {
@@ -813,7 +812,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	var diff Diff
 	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
 		MemoryMB: l.Environment.MemoryMB, DiskMB: l.Environment.DiskMB, Pids: l.Environment.Pids, DiskQuota: l.Environment.DiskQuota,
-		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files, Cost: !ansible && l.Environment.CostEstimate}
+		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files}
 	if apply {
 		spec.Apply = true
 		spec.ReadBack = []string{"/work/.wmi-out/outputs.json"}
@@ -830,11 +829,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 	} else {
-		spec.ReadPlan = func(r io.Reader) error {
-			var err error
-			diff, err = parsePlanStream(r, secrets)
-			return err
-		}
+		// The plan's container gives the plan file only; showPlan makes its
+		// JSON and the estimate in a fresh one.
+		spec.Step = "plan"
 	}
 	if network != "none" {
 		spec.ProxyURL = l.Environment.ProxyURL
@@ -860,6 +857,40 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}
 	if err != nil {
 		return err
+	}
+	if !ansible {
+		// A fresh container, from the sealed plan file: nothing the
+		// repository's code left behind can change the JSON or estimate.
+		show := maps.Clone(env)
+		sum := sha256.Sum256(res.Plan)
+		show["WMI_MODE"], show["WMI_PLAN_SHA256"] = "show", hex.EncodeToString(sum[:])
+		delete(show, "WMI_COST")
+		if l.Environment.CostEstimate {
+			show["WMI_COST"] = "1"
+		}
+		showFiles, err := runFiles(show, extraFile{Name: "work/.wmi-in/plan.bin", Mode: 0o400, Body: res.Plan})
+		if err != nil {
+			return err
+		}
+		// The copy into the plan's container closed the source: it is read
+		// again from Core's file.
+		again, err := os.Open(source.Name())
+		if err != nil {
+			return err
+		}
+		defer again.Close()
+		showSpec := spec
+		showSpec.Step, showSpec.Source, showSpec.Files, showSpec.Cost = "show", again, showFiles, l.Environment.CostEstimate
+		showSpec.ReadPlan = func(r io.Reader) error {
+			var err error
+			diff, err = parsePlanStream(r, secrets)
+			return err
+		}
+		shown, err := runContainer(ctx, engine, pull, showSpec, created, removed, out)
+		if err != nil {
+			return fmt.Errorf("The plan's JSON could not be made from the sealed plan file: %w", err)
+		}
+		res.Cost, res.CostNote = shown.Cost, shown.CostNote
 	}
 	// Policies, the estimate and drift are kept before the run shows as
 	// planned, so no apply can be asked for before its policies are known.

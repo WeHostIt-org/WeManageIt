@@ -477,7 +477,8 @@ await context.route("http://wmi.test/**", async (route) => {
         description: "Resources are never destroyed in production.",
         rego: "package wmi\n",
         enforcement: "deny",
-        environments: ["production"],
+        environments: ["env2"],
+        environmentNames: ["ops / production"],
         enabled: true,
         updatedBy: "pat",
         updatedAt: "2026-12-01T09:00:00Z",
@@ -490,6 +491,7 @@ await context.route("http://wmi.test/**", async (route) => {
         rego: "package wmi\n",
         enforcement: "warn",
         environments: [],
+        environmentNames: [],
         enabled: true,
         updatedBy: "pat",
         updatedAt: "2026-12-01T09:00:00Z",
@@ -1078,6 +1080,7 @@ const accepted = JSON.parse(
 );
 assert.equal(accepted.note, "Known change");
 assert.equal(accepted.days, 14);
+assert.ok(accepted.updatedAt, "accept sends the report as read");
 await page.getByRole("button", { name: "Reconcile network · staging" }).click();
 await page.waitForURL(/run=run2/);
 
@@ -1107,15 +1110,14 @@ if (!(await policyForm.isVisible())) {
   await page.getByRole("button", { name: "Add Policy" }).first().click();
   await policyForm.getByLabel("Name").fill("No destroys");
 }
-await policyForm
-  .getByRole("textbox", { name: "Environments" })
-  .fill("production, staging");
+await policyForm.getByRole("checkbox", { name: /staging/ }).check();
+await policyForm.getByRole("checkbox", { name: /production/ }).check();
 await policyForm.getByRole("button", { name: "Add Policy" }).click();
 await policyForm.waitFor({ state: "hidden" });
 const saved = JSON.parse(
   calls.find((c) => c.method === "POST" && c.path === "/iac/policies").body,
 );
-assert.deepEqual(saved.environments, ["production", "staging"]);
+assert.deepEqual(saved.environments, ["env1", "env2"]);
 assert.equal(saved.enforcement, "deny");
 await page.getByRole("button", { name: "Add Waiver" }).click();
 const waiverForm = page.getByRole("dialog", { name: "Add Waiver" });
