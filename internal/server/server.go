@@ -1886,6 +1886,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
 	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})
 	workModule.Register(route("work", private))
+	workModule.RegisterPublic(route("work", public))
+	workModule.Vault = vault
 	// Waiting changes whose approval ended, and transition webhooks and
 	// Flows, from a bounded queue.
 	lead("work", func(ctx context.Context) error { workModule.Start(ctx); return nil })
@@ -2089,6 +2091,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	// Work issues and sprints start Flows; a Flow's owner must be able to
+	// browse the issue an event is about.
+	if read := flowModule.WMI.CanRead; read != nil {
+		flowModule.WMI.CanRead = func(ctx context.Context, userID, kind, id string) bool {
+			if kind == "work_issue" {
+				return workModule.CanBrowse(ctx, userID, id)
+			}
+			return read(ctx, userID, kind, id)
+		}
+	}
+	workModule.Event = func(ctx context.Context, typ, issueID string, data map[string]any) {
+		e := flows.Event{Type: typ, Data: data}
+		if issueID != "" {
+			e.Kind, e.ID = "work_issue", issueID
+		}
+		flowModule.Fire(ctx, e)
+	}
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
@@ -2177,6 +2196,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	// Work versions with a release date are planned releases.
+	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
+		list, err := workModule.PlannedReleases(ctx, from, to)
+		out := []changes.Planned{}
+		for _, x := range list {
+			out = append(out, changes.Planned{ID: "work-release:" + x.ID, Source: "release", Class: changes.Deploys, Kind: "work.release",
+				Label: "Release " + x.Project + " " + x.Name, At: x.At, Link: "#work-project/" + x.Project + "/versions"})
+		}
+		return out, err
+	})
 	if !has("changes") {
 		// Freeze windows kept from the full edition do not hold up
 		// executions in an edition that cannot show or change them.
@@ -2766,6 +2795,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
+	// Work projects may open issues for alerts and recovery runs.
+	workModule.OnCall = incidentModule.OnCallNow
+	wireWorkIntake(db, workModule, alertModule, recoveryModule)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)

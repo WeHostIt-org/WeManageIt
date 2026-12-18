@@ -14818,6 +14818,130 @@ class Operations:
         """
         return self.call("POST", "/api/work/bulk", None, body)
 
+    def read_project_s_notification_rules(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's notification rules.
+
+        Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+
+        ``GET /api/work/projects/{project}/notifications`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/notifications", {"project": project}), query, None)
+
+    def change_project_s_notification_rules(self, project: str, body: Any) -> Any:
+        """Change a project's notification rules.
+
+        Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+
+        ``PUT /api/work/projects/{project}/notifications`` · requires any role.
+        Body schema: ``WorkNotifyRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/notifications", {"project": project}), None, body)
+
+    def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's alert intake.
+
+        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as, an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+
+        ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), query, None)
+
+    def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
+        """Change a project's alert intake.
+
+        Project administrators. The person must be able to create issues in the project now; everything intake does goes through the API as them. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+
+        ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
+        Body schema: ``WorkAlertIntake`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), None, body)
+
+    def list_project_s_webhooks(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's webhooks.
+
+        Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+
+        ``GET /api/work/projects/{project}/hooks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/hooks", {"project": project}), query, None)
+
+    def add_webhook(self, project: str, body: Any) -> Any:
+        """Add a webhook.
+
+        Project administrators. Inbound hooks act as actorId, who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+
+        ``POST /api/work/projects/{project}/hooks`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/hooks", {"project": project}), None, body)
+
+    def change_webhook(self, project: str, id: str, body: Any) -> Any:
+        """Change a webhook.
+
+        Project administrators. rotate makes a new secret, answered once. Audited.
+
+        ``PUT /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_webhook(self, project: str, id: str) -> Any:
+        """Remove a webhook.
+
+        Project administrators. Audited as work.hook.delete.
+
+        ``DELETE /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, None)
+
+    def read_project_s_email_in(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's email in.
+
+        Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), whether DKIM must pass, and the issue type.
+
+        ``GET /api/work/projects/{project}/email-in`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/email-in", {"project": project}), query, None)
+
+    def change_project_s_email_in(self, project: str, body: Any) -> Any:
+        """Change a project's email in.
+
+        Project administrators. Turning it on needs at least one sender and an issue type. Audited as work.project.email.
+
+        ``PUT /api/work/projects/{project}/email-in`` · requires any role.
+        Body schema: ``WorkEmailIn`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/email-in", {"project": project}), None, body)
+
+    def take_email_into_project(self, project: str, body: Any) -> Any:
+        """Take an email into a project.
+
+        Create permission; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed (and pass DKIM when required), 10 a minute per sender. A subject naming an issue ([OPS-12]) or a reply to its thread comments; otherwise an issue is created. Quoted text is cut.
+
+        ``POST /api/work/projects/{project}/email`` · requires any role.
+        Body schema: ``WorkEmailMessage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/email", {"project": project}), None, body)
+
+    def read_version_s_release_notes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a version's release notes.
+
+        Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+
+        ``GET /api/work/versions/{id}/notes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/versions/{id}/notes", {"id": id}), query, None)
+
+    def mute_or_unmute_project(self, project: str, body: Any) -> Any:
+        """Mute or unmute a project.
+
+        Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+
+        ``PUT /api/work/projects/{project}/mute`` · requires any role.
+        Body schema: ``WorkMuteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/mute", {"project": project}), None, body)
+
     def list_saved_filters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List saved filters.
 
@@ -15224,6 +15348,15 @@ class Operations:
         ``GET /api/flows/languages`` · requires administrator.
         """
         return self.call("GET", "/api/flows/languages", query, None)
+
+    def list_work_automation_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Work automation rules.
+
+        Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+
+        ``GET /api/flows/work-rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/work-rules", query, None)
 
     def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Summarize Flow insights.

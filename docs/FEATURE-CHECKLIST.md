@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 117 | 95 |
+| Platform | 125 | 87 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1333** | **395** |
+| **Total** | **1341** | **387** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1934,6 +1934,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
 - [x] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
 - [x] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
+- [x] WMI-1860 — Per-user notification preferences for in-app, email, push when Web Push exists, and existing chat channels.
+- [x] WMI-1861 — Per-project notification rules with sensible defaults, digests, mention emails, watch and unwatch, and quiet hours.
+- [x] WMI-1862 — Flow triggers for issue created, updated, transitioned and commented, SLA breach, sprint started and ended, and scheduled.
+- [x] WMI-1863 — Flow nodes to create, update, transition, comment on, link, assign, query and bulk-edit issues.
+- [x] WMI-1864 — Flow templates for common rules (auto-assign by component, close stale issues, escalate on SLA breach, create sub-tasks, sync status to chat) and an Automation rules list that opens the Flow, with audit per rule.
+- [x] WMI-1867 — Deployments and pipelines linked to issues from GitLab events, versions with release notes generated from resolved issues, and release entries in the Change Calendar.
+- [x] WMI-1868 — Inbound and outbound signed webhooks and the chat integrations on the existing notification channels.
+- [x] WMI-1869 — Email-in to create and comment on issues, with sender verification, threading, quoted-history stripping, loop blocking and spam controls.
 - [x] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
 - [x] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
@@ -2692,16 +2700,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK5**
 
-- [ ] WMI-1860 — Per-user notification preferences for in-app, email, push when Web Push exists, and existing chat channels.
-- [ ] WMI-1861 — Per-project notification rules with sensible defaults, digests, mention emails, watch and unwatch, and quiet hours.
-- [ ] WMI-1862 — Flow triggers for issue created, updated, transitioned and commented, SLA breach, sprint started and ended, and scheduled.
-- [ ] WMI-1863 — Flow nodes to create, update, transition, comment on, link, assign, query and bulk-edit issues.
-- [ ] WMI-1864 — Flow templates for common rules (auto-assign by component, close stale issues, escalate on SLA breach, create sub-tasks, sync status to chat) and an Automation rules list that opens the Flow, with audit per rule.
-- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves.
-- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
-- [ ] WMI-1867 — Deployments and pipelines linked to issues from GitLab events, versions with release notes generated from resolved issues, and release entries in the Change Calendar.
-- [ ] WMI-1868 — Inbound and outbound signed webhooks and the chat integrations on the existing notification channels.
-- [ ] WMI-1869 — Email-in to create and comment on issues, with sender verification, threading, quoted-history stripping, loop blocking and spam controls.
+- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves. Opening, de-duplicating, on-call assignment, context and auto-resolve are done; linking inventory assets is still to come (alerts name Servers and Stacks).
+- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue. Security detections (as alerts) and recovery runs are done; security cases are still to come.
 
 **Work management: WK6**
 

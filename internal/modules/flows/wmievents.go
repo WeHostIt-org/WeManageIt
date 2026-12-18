@@ -45,6 +45,8 @@ var EventTypes = []string{
 	"procedure.succeeded", "procedure.failed",
 	"runbook.completed", "runbook.failed", "runbook.abandoned",
 	"approval.approved", "approval.rejected",
+	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
+	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
 }
 
 // maxEventChain is how many Flow runs an event chain may pass through.

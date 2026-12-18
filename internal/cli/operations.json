@@ -21097,6 +21097,190 @@
     "Status": 200
   },
   {
+    "Name": "readProjectSNotificationRules",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/notifications",
+    "Title": "Read a project's notification rules",
+    "Note": "Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.\u003cevent\u003e.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProjectNotifications",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSNotificationRules",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/notifications",
+    "Title": "Change a project's notification rules",
+    "Note": "Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.",
+    "Access": "user",
+    "Input": "WorkNotifyRulesInput",
+    "Output": "WorkProjectNotifications",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProjectSAlertIntake",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/alert-intake",
+    "Title": "Read a project's alert intake",
+    "Note": "Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as, an on-call schedule to assign from, labels, and the transition used once the alert resolves.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAlertIntake",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSAlertIntake",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/alert-intake",
+    "Title": "Change a project's alert intake",
+    "Note": "Project administrators. The person must be able to create issues in the project now; everything intake does goes through the API as them. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.",
+    "Access": "user",
+    "Input": "WorkAlertIntake",
+    "Output": "WorkAlertIntake",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSWebhooks",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/hooks",
+    "Title": "List a project's webhooks",
+    "Note": "Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkHook[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addWebhook",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/hooks",
+    "Title": "Add a webhook",
+    "Note": "Project administrators. Inbound hooks act as actorId, who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
+    "Access": "user",
+    "Input": "WorkHookInput",
+    "Output": "WorkHook",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeWebhook",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/hooks/{id}",
+    "Title": "Change a webhook",
+    "Note": "Project administrators. rotate makes a new secret, answered once. Audited.",
+    "Access": "user",
+    "Input": "WorkHookInput",
+    "Output": "WorkHook",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeWebhook",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/hooks/{id}",
+    "Title": "Remove a webhook",
+    "Note": "Project administrators. Audited as work.hook.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readProjectSEmailIn",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/email-in",
+    "Title": "Read a project's email in",
+    "Note": "Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), whether DKIM must pass, and the issue type.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkEmailIn",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSEmailIn",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/email-in",
+    "Title": "Change a project's email in",
+    "Note": "Project administrators. Turning it on needs at least one sender and an issue type. Audited as work.project.email.",
+    "Access": "user",
+    "Input": "WorkEmailIn",
+    "Output": "WorkEmailIn",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "takeEmailIntoProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/email",
+    "Title": "Take an email into a project",
+    "Note": "Create permission; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed (and pass DKIM when required), 10 a minute per sender. A subject naming an issue ([OPS-12]) or a reply to its thread comments; otherwise an issue is created. Quoted text is cut.",
+    "Access": "user",
+    "Input": "WorkEmailMessage",
+    "Output": "WorkEmailResult",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readVersionSReleaseNotes",
+    "Method": "GET",
+    "Path": "/api/work/versions/{id}/notes",
+    "Title": "Read a version's release notes",
+    "Note": "Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkReleaseNotes",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "muteOrUnmuteProject",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/mute",
+    "Title": "Mute or unmute a project",
+    "Note": "Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.",
+    "Access": "user",
+    "Input": "WorkMuteInput",
+    "Output": "WorkProjectNotifications",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSavedFilters",
     "Method": "GET",
     "Path": "/api/work/filters",
@@ -21669,6 +21853,18 @@
     "Access": "admin",
     "Input": "",
     "Output": "FlowLanguage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWorkAutomationRules",
+    "Method": "GET",
+    "Path": "/api/flows/work-rules",
+    "Title": "List Work automation rules",
+    "Note": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowWorkRule[]",
     "Params": [],
     "Status": 200
   },

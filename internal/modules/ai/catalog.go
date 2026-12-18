@@ -225,6 +225,7 @@ var pages = []Node{
 	{"work/work-reports", "Work reports"},
 	{"work/work-filters", "Work filters"},
 	{"work/work-dashboards", "Work dashboards"},
+	{"work/work-automation", "Work automation"},
 	{"work/work-settings", "Work settings"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},

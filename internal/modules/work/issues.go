@@ -1008,6 +1008,8 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		if deref(d) != deref(cur.DueDate) {
 			set("due_date", d)
+			// A new due date may breach again.
+			sets = append(sets, "due_breached_at=NULL")
 			changes = append(changes, change{"dueDate", deref(cur.DueDate), deref(d)})
 		}
 	}

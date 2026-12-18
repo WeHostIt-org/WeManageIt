@@ -637,6 +637,7 @@ func (m *Module) startSprint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Sprint")
 		return
 	}
+	m.emitSprint(ctx, s.ID, "started")
 	m.respondSprint(w, ctx, s.ID, b, 200)
 }
 
@@ -717,6 +718,7 @@ func (m *Module) completeSprint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Sprint")
 		return
 	}
+	m.emitSprint(ctx, s.ID, "ended")
 	m.respondSprint(w, ctx, s.ID, b, 200)
 }
 

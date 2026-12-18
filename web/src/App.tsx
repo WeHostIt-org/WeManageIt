@@ -417,6 +417,7 @@ const WorkBoards = lazy(() => import("./modules/work/Boards"));
 const WorkBacklog = lazy(() => import("./modules/work/Backlog"));
 const WorkReports = lazy(() => import("./modules/work/Reports"));
 const WorkFilters = lazy(() => import("./modules/work/Filters"));
+const WorkAutomation = lazy(() => import("./modules/work/Automation"));
 const WorkDashboards = lazy(() => import("./modules/work/Dashboards"));
 const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
@@ -2184,6 +2185,7 @@ export default function App() {
     ["Work reports", ChartLine],
     ["Work filters", ListFilter],
     ["Work dashboards", LayoutDashboard],
+    ["Work automation", Workflow],
     ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
@@ -3343,6 +3345,7 @@ export default function App() {
                 {page === "Work reports" && <WorkReports />}
                 {page === "Work filters" && <WorkFilters />}
                 {page === "Work dashboards" && <WorkDashboards />}
+                {page === "Work automation" && <WorkAutomation />}
                 {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}

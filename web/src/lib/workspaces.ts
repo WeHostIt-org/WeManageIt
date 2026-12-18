@@ -268,6 +268,7 @@ export const pageAreas = {
   "Work reports": "Work",
   "Work filters": "Work",
   "Work dashboards": "Work",
+  "Work automation": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
@@ -335,6 +336,7 @@ const navNames: Partial<Record<Page, string>> = {
   "Work reports": "Reports",
   "Work filters": "Filters",
   "Work dashboards": "Dashboards",
+  "Work automation": "Automation Rules",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -460,6 +462,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "statistics",
     "created vs resolved",
   ],
+  "Work automation": ["automation", "rules", "flows", "triggers", "webhooks"],
   "Work settings": [
     "issue types",
     "statuses",

@@ -129,6 +129,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Work reports": "work",
   "Work filters": "work",
   "Work dashboards": "work",
+  "Work automation": "work",
   "Work settings": "work",
   Pipelines: "pipelines",
   Dependencies: "actions",

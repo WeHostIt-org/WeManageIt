@@ -43,6 +43,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerExpressions(mux)
 	m.registerAI(mux)
 	m.registerTemplates(mux)
+	mux.HandleFunc("GET /api/flows/work-rules", m.workRules)
 	m.registerBinary(mux)
 	m.registerEvals(mux)
 	m.registerBuild(mux)

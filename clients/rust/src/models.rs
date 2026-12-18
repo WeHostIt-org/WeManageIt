@@ -35942,6 +35942,47 @@ pub struct FlowVersionGraphSettingsRetry {
     pub minutes: i64,
 }
 
+/// `FlowWorkRule` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FlowWorkRule {
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<FlowWorkRuleAuditItem>>,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "disabled")]
+    pub disabled: bool,
+    #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "scheduled")]
+    pub scheduled: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "workspaceId")]
+    pub workspace_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FlowWorkRuleAuditItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+}
+
 /// `FlowWorkspaceEvaluation` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -84721,6 +84762,30 @@ pub struct WebsiteSiteInput {
     pub version: ::std::option::Option<i64>,
 }
 
+/// `WorkAlertIntake` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAlertIntake {
+    #[serde(rename = "actorId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actor_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub labels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "minLevel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_level: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "onCallSchedule", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_call_schedule: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "resolveTransition", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolve_transition: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "typeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
+    pub types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `WorkAttachment` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -85854,6 +85919,48 @@ pub struct WorkDraftInputDefinitionTransitionsItemValidatorsItem {
     pub visibility: ::std::option::Option<::std::string::String>,
 }
 
+/// `WorkEmailIn` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkEmailIn {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "requireDkim", skip_serializing_if = "::std::option::Option::is_none")]
+    pub require_dkim: ::std::option::Option<bool>,
+    #[serde(rename = "senders", skip_serializing_if = "::std::option::Option::is_none")]
+    pub senders: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "typeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkEmailMessage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkEmailMessage {
+    #[serde(rename = "from", skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headers: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "messageId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject", skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkEmailResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkEmailResult {
+    #[serde(rename = "issue")]
+    pub issue: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+}
+
 /// `WorkField` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -86309,6 +86416,88 @@ pub struct WorkGadgetDataSeriesItemPointsItem {
     pub at: ::std::string::String,
     #[serde(rename = "value")]
     pub value: f64,
+}
+
+/// `WorkHook` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkHook {
+    #[serde(rename = "actorId")]
+    pub actor_id: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lastDeliveryAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_delivery_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastStatus")]
+    pub last_status: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `WorkHookDelivery` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkHookDelivery {
+    #[serde(rename = "action", skip_serializing_if = "::std::option::Option::is_none")]
+    pub action: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "issue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub issue: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub labels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "priority", skip_serializing_if = "::std::option::Option::is_none")]
+    pub priority: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "typeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkHookInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkHookInput {
+    #[serde(rename = "actorId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actor_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rotate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rotate: ::std::option::Option<bool>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkHookResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkHookResult {
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
 }
 
 /// `WorkInfrastructure` in the OpenAPI contract.
@@ -86996,6 +87185,14 @@ pub struct WorkMoveInput {
     pub revision: ::std::option::Option<i64>,
 }
 
+/// `WorkMuteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMuteInput {
+    #[serde(rename = "muted", skip_serializing_if = "::std::option::Option::is_none")]
+    pub muted: ::std::option::Option<bool>,
+}
+
 /// `WorkMyWork` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -87173,6 +87370,14 @@ pub struct WorkMyWorkWatchingItem {
     pub updated_at: ::std::string::String,
 }
 
+/// `WorkNotifyRulesInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkNotifyRulesInput {
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+}
+
 /// `WorkPending` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -87295,6 +87500,20 @@ pub struct WorkProjectInput {
     pub version: ::std::option::Option<i64>,
 }
 
+/// `WorkProjectNotifications` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkProjectNotifications {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "defaults", skip_serializing_if = "::std::option::Option::is_none")]
+    pub defaults: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+    #[serde(rename = "muted")]
+    pub muted: bool,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+}
+
 /// `WorkProjectWorkflows` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -87376,6 +87595,20 @@ pub struct WorkRefInput {
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
     pub url: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkReleaseNotes` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkReleaseNotes {
+    #[serde(rename = "issues")]
+    pub issues: i64,
+    #[serde(rename = "markdown")]
+    pub markdown: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
 }
 
 /// `WorkReport` in the OpenAPI contract.

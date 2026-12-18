@@ -16,6 +16,7 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
 | Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
+| Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
 | Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
 
 ## Getting Started
@@ -79,7 +80,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 Comments are **internal** (your team) or **public** (also for customers, once a service desk exists). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
-Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them.
+Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
 You watch the issues you create. Anyone who may browse an issue can watch it or vote for it.
 
@@ -258,6 +259,55 @@ Values with spaces go in double quotes. As you type, the editor suggests fields,
 
 A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
+## Notifications
+
+Each project's **Notifications** tab says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
+
+- Nobody hears of their own change.
+- Assignment and mentions always reach the person named, even when other rules do not.
+- **Mute This Project for Me** stops a project's notices to you, except assignment and mentions. `wmi work mute <PROJECT>` does the same.
+- Each notice is checked when it is sent: people who may no longer browse the issue get nothing.
+- Notices go through your own [notification preferences](NOTIFICATIONS.md) (channels, quiet hours and digests), as `work.issue.<event>`. They never go to shared routes, and they carry the issue's key and summary, not comment text.
+
+## Automation
+
+Work rules are [Flows](FLOWS.md). The **WeManageIt Event** trigger starts a Flow on `work.issue.created`, `updated`, `transitioned`, `resolved`, `commented` and `sla_breached` (a due date passed while the issue is open, once per due date) and on `work.sprint.started` and `ended`. A Flow is started only if the person who saved it may browse the issue. Event data holds the key, summary, status, priority, assignee, labels and similar fields, never comment or description text.
+
+The **Work Issue** node creates, updates, moves, comments on, links, assigns, reads, searches and bulk-changes issues as the person who saved the Flow, with their rights (see [Work Issue](flow-nodes/work-issue.md)). Flows has five Work templates: assign by component, close stale issues, escalate overdue issues, create sub-tasks, and post status changes to chat.
+
+**Work Automation** lists the Flows that use Work events or the Work Issue node, with what starts them, what they do, and their last five audit entries. Open one to change it in the Flow editor. It is for administrators.
+
+## Alert Intake
+
+A project's **Alert Intake** tab (project administrators) opens an issue for each alert, and for each recovery run that needs someone:
+
+- **Alerts** and **Recovery Runs** choose the sources; **Lowest Alert Level** and **Alert Types** narrow the alerts. Security detections are alerts, so they can be chosen by type.
+- One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert.
+- **Act As** is the person whose rights are used; they must be able to create issues here. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
+- When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
+
+## Webhooks
+
+The **Integrations** tab (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
+
+- **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are linked to that issue's Development panel.
+- **Incoming (Signed)**: other systems create issues or comment, posting JSON signed with HMAC-SHA256 of the body in `X-WMI-Signature: sha256=<hex>`.
+- **Outgoing (Signed)**: the project's issue events are posted to an `https` address, signed the same way.
+
+Incoming webhooks act as the person in **Act As**, with their rights; nothing in a delivery is taken as an identity. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
+
+## Email In
+
+The **Integrations** tab also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.
+
+- Only **Allowed Senders** (addresses, or domains as `@example.com`) are taken; **Require DKIM to Pass** also checks the receiving server's verdict.
+- Automatic replies, mailing lists and mail marked as spam are skipped, and each sender may send 10 a minute.
+- Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
+
+## Releases
+
+**Release Notes** on a version (a project's **Versions** tab) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
+
 ## Settings
 
 **Work Settings**, **General**, for administrators:
@@ -282,6 +332,8 @@ wmi work sprints <BOARD-ID> [--state future|active|closed] [--json]
 wmi work rank <KEY> --before KEY|--after KEY
 wmi work search <WQL> [--filter ID] [--limit N] [--json]
 wmi work filters [--json]
+wmi work notes <VERSION-ID> [--json]
+wmi work mute|unmute <PROJECT>
 ```
 
 The commands act with your rights, like the API.

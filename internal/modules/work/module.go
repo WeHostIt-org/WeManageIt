@@ -47,7 +47,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
-	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes"}
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -517,6 +517,38 @@ INSERT INTO module_migrations VALUES('work',6);`
 // muted (WK5).
 const schemaV7 = `
 ALTER TABLE work_projects ADD COLUMN notify_rules jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE work_issues ADD COLUMN due_breached_at timestamptz;
+ALTER TABLE work_projects ADD COLUMN alert_intake jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE work_alert_links(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ fingerprint text NOT NULL,
+ source text NOT NULL,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ resolved_at timestamptz);
+CREATE TABLE work_hooks(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ kind text NOT NULL CHECK(kind IN ('gitlab','generic','outbound')),
+ url text NOT NULL DEFAULT '' CHECK(length(url)<=2000),
+ events text[] NOT NULL DEFAULT '{}',
+ actor_id text NOT NULL DEFAULT '',
+ enabled boolean NOT NULL DEFAULT true,
+ secret text NOT NULL,
+ last_delivery_at timestamptz,
+ last_status text NOT NULL DEFAULT '',
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE work_projects ADD COLUMN email_in jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE work_email_threads(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ message_id text NOT NULL,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE work_notify_mutes(
  id bigserial PRIMARY KEY,
  user_id text NOT NULL,
@@ -525,6 +557,9 @@ CREATE TABLE work_notify_mutes(
 
 const indexesV7 = `
 CREATE UNIQUE INDEX work_notify_mutes_one ON work_notify_mutes(tenant_id,user_id,project_id);
+CREATE UNIQUE INDEX work_alert_links_open ON work_alert_links(tenant_id,project_id,fingerprint) WHERE resolved_at IS NULL;
+CREATE INDEX work_hooks_project ON work_hooks(tenant_id,project_id);
+CREATE UNIQUE INDEX work_email_threads_message ON work_email_threads(tenant_id,project_id,message_id);
 INSERT INTO module_migrations VALUES('work',7);`
 
 // schemaV3 binds a waiting transition to what was asked for (workflow
@@ -575,6 +610,18 @@ type Module struct {
 	// Notifications preferences (inbox, email, chat, push; quiet hours,
 	// digests and mute) as event type work.issue.<kind>, in place of Inbox.
 	Deliver func(ctx context.Context, n Notice, level string) error
+	// Event, when set, hears issue and sprint events after they commit
+	// (Flows' WeManageIt Event triggers): typ is work.issue.<event> or
+	// work.sprint.<event>; issueID is set for issue events, for the Flow
+	// owner's browse check.
+	Event func(ctx context.Context, typ, issueID string, data map[string]any)
+	// Vault seals webhook secrets.
+	Vault *platform.Vault
+	// OnCall answers who is on call on a schedule now (alert intake).
+	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
+	// intakeMu keeps one alert intake at a time, so a burst of one alert
+	// opens one issue.
+	intakeMu sync.Mutex
 	// OpenApproval and CloseApproval are Approvals: transitions with an
 	// approval step wait in it. Nil refuses those transitions.
 	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
@@ -738,6 +785,12 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 }
 
 // Register adds the Work API to the private mux.
+// RegisterPublic adds the routes that take no session: inbound webhook
+// deliveries, whose secret is their only credential.
+func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
+}
+
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
@@ -825,6 +878,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects/{project}/notifications", m.getProjectNotifications)
 	mux.HandleFunc("PUT /api/work/projects/{project}/notifications", m.putProjectNotifications)
 	mux.HandleFunc("PUT /api/work/projects/{project}/mute", m.muteProject)
+	mux.HandleFunc("GET /api/work/projects/{project}/hooks", m.listHooks)
+	mux.HandleFunc("POST /api/work/projects/{project}/hooks", m.createHook)
+	mux.HandleFunc("PUT /api/work/projects/{project}/hooks/{id}", m.updateHook)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/hooks/{id}", m.deleteHook)
+	mux.HandleFunc("GET /api/work/projects/{project}/email-in", m.getEmailIn)
+	mux.HandleFunc("PUT /api/work/projects/{project}/email-in", m.putEmailIn)
+	mux.HandleFunc("POST /api/work/projects/{project}/email", m.receiveEmail)
+	mux.HandleFunc("GET /api/work/versions/{id}/notes", m.releaseNotes)
+	mux.HandleFunc("GET /api/work/projects/{project}/alert-intake", m.getIntake)
+	mux.HandleFunc("PUT /api/work/projects/{project}/alert-intake", m.putIntake)
 	mux.HandleFunc("GET /api/work/filters", m.listFilters)
 	mux.HandleFunc("POST /api/work/filters", m.createFilter)
 	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)

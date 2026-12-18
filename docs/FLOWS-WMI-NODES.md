@@ -61,6 +61,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Check Change Calendar](flow-nodes/check-change-calendar.md) | Says whether a change to some Servers and Stacks may run now. | Its item, with `change` (the decision), on **allowed** or **blocked** |
 | [Query Observe](flow-nodes/query-observe.md) | A PromQL metrics query (range, or latest value only) or a LogQL logs query, over a time range such as `now-1h` to `now`. | One per series `{name, labels, points, value}`, or per log line |
 | [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |
+| [Work Issue](flow-nodes/work-issue.md) | Create, Update, Transition, Comment, Link, Assign, Get, Search (WQL) or Bulk change Work issues, with the run actor's rights in each project. | The issue, one per found issue, or the bulk result |
 | [Search Inventory](flow-nodes/search-inventory.md) | Search assets (text, kinds, tag, other filters), Get one, its Relationships (to depth 4), or the Impact of an operation such as stop or reboot. | One per asset or relationship, or the impact |
 
 **Choosing targets.** Procedures, Stacks and Servers can be named by name or ID, and names can come from expressions. If a name matches more than one, the node fails and asks for the ID.
@@ -77,6 +78,7 @@ The nodes use these endpoints:
 - `POST /api/changes/check`
 - `POST /api/observe/query`
 - `/api/inventory`
+- `/api/work/issues`, `/api/work/search` and `POST /api/work/bulk`
 
 ## Notification Event Trigger
 
@@ -94,6 +96,9 @@ A **[WeManageIt Event](flow-nodes/wemanageit-event.md)** trigger starts its Flow
 | Procedures | `procedure.succeeded`, `procedure.failed` |
 | Runbooks | `runbook.completed`, `runbook.failed`, `runbook.abandoned` (not test runs) |
 | Approvals | `approval.approved`, `approval.rejected` |
+| Work | `work.issue.created`, `work.issue.updated`, `work.issue.transitioned`, `work.issue.resolved`, `work.issue.commented`, `work.issue.sla_breached` (an open issue passed its due date, once per due date), `work.sprint.started`, `work.sprint.ended` |
+
+Work events carry the issue's `id`, `key`, `summary`, `status`, `statusCategory`, `priority`, `assignee`, `project`, `type`, `labels`, `components`, `dueDate`, `actor` and `link`, never comment or description text. The person the run acts as must be able to browse the issue. For scheduled rules, use a Schedule trigger with a Work Issue search.
 
 You can narrow which events start the Flow in three ways:
 - **Severity at most:** for incidents, where 1 is the most severe.

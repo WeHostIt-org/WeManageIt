@@ -40,11 +40,15 @@ func (c *CLI) work(ctx context.Context, args []string) error {
 		return c.workSearch(ctx, args[1:])
 	case "filters":
 		return c.workFilters(ctx, args[1:])
+	case "notes":
+		return c.workNotes(ctx, args[1:])
+	case "mute", "unmute":
+		return c.workMute(ctx, args[0] == "mute", args[1:])
 	}
 	return usageError(workUsage)
 }
 
-const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions|boards|sprints|rank|search|filters
+const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions|boards|sprints|rank|search|filters|notes|mute|unmute
   projects [--json]                     Projects you may browse
   issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
                                         Issues, newest change first
@@ -61,7 +65,9 @@ const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|tra
   rank <KEY> --before KEY|--after KEY   Rank an issue in its project
   search <WQL> [--filter ID] [--limit N] [--json]
                                         Issues a WQL query or a saved filter finds
-  filters [--json]                      Your saved filters and those shared with you`
+  filters [--json]                      Your saved filters and those shared with you
+  notes <VERSION-ID> [--json]           A version's release notes as Markdown
+  mute|unmute <PROJECT>                 Stop or restart a project's notices to you`
 
 func (c *CLI) workSearch(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("work search", flag.ContinueOnError)
@@ -120,6 +126,47 @@ func (c *CLI) workFilters(ctx context.Context, args []string) error {
 		rows = append(rows, []string{f.ID, f.Name, f.OwnerName, f.WQL})
 	}
 	c.table("ID\tNAME\tOWNER\tQUERY", rows)
+	return nil
+}
+
+func (c *CLI) workNotes(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work notes", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi work notes <VERSION-ID> [--json]")
+	}
+	var notes struct {
+		Version  string `json:"version"`
+		Project  string `json:"project"`
+		Issues   int    `json:"issues"`
+		Markdown string `json:"markdown"`
+	}
+	if err := c.api(ctx, "GET", "/api/work/versions/"+url.PathEscape(rest[0])+"/notes", nil, &notes); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(notes)
+	}
+	fmt.Fprint(c.Stdout, notes.Markdown)
+	return nil
+}
+
+func (c *CLI) workMute(ctx context.Context, muted bool, args []string) error {
+	if len(args) != 1 {
+		return usageError("usage: wmi work mute|unmute <PROJECT>")
+	}
+	if err := c.api(ctx, "PUT", "/api/work/projects/"+url.PathEscape(args[0])+"/mute", map[string]any{"muted": muted}, nil); err != nil {
+		return err
+	}
+	word := "Unmuted"
+	if muted {
+		word = "Muted"
+	}
+	fmt.Fprintf(c.Stdout, "%s %s\n", word, args[0])
 	return nil
 }
 

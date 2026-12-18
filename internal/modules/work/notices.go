@@ -98,6 +98,7 @@ func (m *Module) notifyRules(ctx context.Context, projectID string) NotifyRules 
 // activity notifies the people a project's rule names for an event on an
 // issue. The text names the issue and what happened, never comment text.
 func (m *Module) activity(ctx context.Context, p projectRow, issueID, event, actorID, actorName string) {
+	m.emitIssue(ctx, issueID, event, actorName)
 	roles := m.notifyRules(ctx, p.ID)[event]
 	if len(roles) == 0 {
 		return

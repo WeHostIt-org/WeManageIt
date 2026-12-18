@@ -86,6 +86,8 @@ The catalogue lists every event type routes and templates can select. It holds:
 
 Event types are never removed. One that stops being raised simply receives no more events.
 
+Personal notices, such as Work's `work.issue.<event>` notices (see [Work](WORK.md#notifications)), are not in the catalogue: they go to one person through their own preferences, never through routes.
+
 ## Sources
 
 A **source** is where events come from. **WeManageIt** is built in and cannot be changed or removed. Every other source is a **webhook**: senders post to `https://<Core>/hooks/notify/<slug>`, and Core checks the request, maps the payload to an event and records it. They are managed on the [Sources page](#the-sources-page) or through the [API](#api).

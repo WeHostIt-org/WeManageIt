@@ -801,6 +801,12 @@ var webhookClient = &http.Client{
 
 func postWebhook(ctx context.Context, address string, event map[string]any) error {
 	body, _ := json.Marshal(event)
+	return postBody(ctx, address, body, nil)
+}
+
+// postBody posts a JSON body with extra headers, through the webhook
+// client (https and public addresses only).
+func postBody(ctx context.Context, address string, body []byte, headers map[string]string) error {
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(c, "POST", address, bytes.NewReader(body))
@@ -809,6 +815,9 @@ func postWebhook(ctx context.Context, address string, event map[string]any) erro
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "WeManageIt-Work")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := webhookClient.Do(req)
 	if err != nil {
 		return errors.New("the webhook could not be reached")

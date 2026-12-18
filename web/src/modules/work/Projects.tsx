@@ -30,6 +30,13 @@ import {
   type Workflow,
   type WorkSettings,
 } from "./model";
+import {
+  AlertIntakePanel,
+  EmailInPanel,
+  HooksPanel,
+  ProjectNotificationsPanel,
+  ReleaseNotesButton,
+} from "./ProjectIntegrations";
 import "./work.css";
 
 /** WorkProjects lists the projects the person may browse, creates projects
@@ -301,6 +308,13 @@ function ProjectDetail({
           { id: "components", label: "Components" },
           { id: "versions", label: "Versions" },
           { id: "workflows", label: "Workflows" },
+          { id: "notifications", label: "Notifications" },
+          ...(can(project, "administer")
+            ? [
+                { id: "automation", label: "Alert Intake" },
+                { id: "integrations", label: "Integrations" },
+              ]
+            : []),
         ]}
       >
         {tab === "details" && (
@@ -311,6 +325,18 @@ function ProjectDetail({
         {tab === "versions" && <Versions project={project} />}
         {tab === "workflows" && (
           <ProjectWorkflowsPanel project={project} types={types} />
+        )}
+        {tab === "notifications" && (
+          <ProjectNotificationsPanel project={project} />
+        )}
+        {tab === "automation" && (
+          <AlertIntakePanel project={project} types={types} />
+        )}
+        {tab === "integrations" && (
+          <>
+            <HooksPanel project={project} />
+            <EmailInPanel project={project} types={types} />
+          </>
         )}
       </Tabs>
     </div>
@@ -926,6 +952,7 @@ function Versions({ project }: { project: Project }) {
               >
                 {v.archived ? "Restore" : "Archive"}
               </button>
+              <ReleaseNotesButton version={v} />
             </li>
           ))}
         </ul>

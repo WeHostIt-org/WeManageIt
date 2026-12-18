@@ -73,6 +73,7 @@ const filteredLists: Partial<Record<string, Page>> = {
   "Work reports": "Work reports",
   "Work filters": "Work filters",
   "Work dashboards": "Work dashboards",
+  "Work automation": "Work automation",
 };
 
 // One resource's page, by the first part of its link.
