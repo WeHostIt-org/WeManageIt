@@ -153,5 +153,15 @@ func TestProxmoxDiscovery(t *testing.T) {
 	if !strings.Contains(saved[0].Error, "refused the token") {
 		t.Fatalf("error kept %+v", saved)
 	}
+	// A change that keeps the address and the pin (here the name, and the
+	// pin written with colons and capitals) keeps the saved secret.
+	var pinned strings.Builder
+	for i := 0; i < len(fingerprint); i += 2 {
+		if i > 0 {
+			pinned.WriteByte(':')
+		}
+		pinned.WriteString(strings.ToUpper(fingerprint[i : i+2]))
+	}
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab-renamed", "url": pve.URL + "/", "tokenId": "wemanageit@pve!discovery", "fingerprint": pinned.String(), "version": saved[0].Version}, 200)
 	f.call("DELETE", "/api/proxmox/"+id, nil, 200)
 }
