@@ -13,30 +13,33 @@ const timed = (md: string) => {
   return { ms: Date.now() - start, html };
 };
 
+// A busy CI runner makes a fixed time budget flaky, so each text is read at
+// a quarter of its length and at full length (best of three each): linear
+// work grows about four times, quadratic work about sixteen.
+const best = (md: string) => Math.min(...[0, 1, 2].map(() => timed(md).ms));
+const assertLinear = (unit: string, count: number, prefix = "") => {
+  const quarter = Math.max(best(prefix + unit.repeat(count / 4)), 25);
+  const full = best(prefix + unit.repeat(count));
+  assert.ok(
+    full < 300 || full < quarter * 8,
+    `${prefix}${unit}… took ${quarter} ms for a quarter, ${full} ms in full`,
+  );
+};
+
 test("emphasis that never closes is read in linear time", () => {
-  for (const md of [
-    "*a ".repeat(16000),
-    "_a ".repeat(16000),
-    "~~a ".repeat(16000),
-    "**a ".repeat(12000),
-    "**_".repeat(12000),
-  ]) {
-    const { ms } = timed(md);
-    assert.ok(ms < 1500, `${md.slice(0, 6)}… took ${ms} ms`);
-  }
+  assertLinear("*a ", 16000);
+  assertLinear("_a ", 16000);
+  assertLinear("~~a ", 16000);
+  assertLinear("**a ", 12000);
+  assertLinear("**_", 12000);
 });
 
 test("links and code that never close are read in linear time", () => {
-  for (const md of [
-    "[".repeat(40000),
-    "![".repeat(20000),
-    "[a](".repeat(10000),
-    "[x](" + "(".repeat(40000),
-    "`a ``b ".repeat(8000),
-  ]) {
-    const { ms } = timed(md);
-    assert.ok(ms < 1500, `${md.slice(0, 6)}… took ${ms} ms`);
-  }
+  assertLinear("[", 40000);
+  assertLinear("![", 20000);
+  assertLinear("[a](", 10000);
+  assertLinear("(", 40000, "[x](");
+  assertLinear("`a ``b ", 8000);
 });
 
 test("emphasis still closes where it did", () => {
