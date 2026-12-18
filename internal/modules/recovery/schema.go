@@ -114,7 +114,12 @@ INSERT INTO module_migrations VALUES('recovery',2);`
 // raising its fence, and every write about that claim names the fence, so
 // two Cores never both act on one step. A plan has at most one active run
 // unless it allows more (exclusive false). Events are the run's
-// append-only record: rows are added, never changed.
+// append-only record: Core only ever adds rows. The schema holds no
+// functions or triggers (Core's database snapshots refuse them), so the
+// record proves itself instead: each event has its number in the run
+// (seq, counted on the run) and a keyed hash over it and its content, so
+// a changed, added or removed event shows when the run is read
+// (verifyEvents). Published versions carry Core's signature the same way.
 const schemaV3 = `
 ALTER TABLE recovery_settings ADD COLUMN run_approval boolean NOT NULL DEFAULT false,
  ADD COLUMN max_active_runs integer NOT NULL DEFAULT 20 CHECK(max_active_runs BETWEEN 1 AND 200),
@@ -143,6 +148,7 @@ CREATE TABLE recovery_runs(
  started_at timestamptz,
  finished_at timestamptz,
  outcome text NOT NULL DEFAULT '',
+ event_seq bigint NOT NULL DEFAULT 0,
  version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(tenant_id,id),
@@ -177,28 +183,26 @@ CREATE TABLE recovery_run_steps(
  snapshot_label text NOT NULL DEFAULT '',
  loose_ref text NOT NULL DEFAULT '',
  evidence jsonb NOT NULL DEFAULT '[]',
+ retried_by text NOT NULL DEFAULT '',
+ past_refs text[] NOT NULL DEFAULT '{}',
  PRIMARY KEY(tenant_id,run_id,step_id),
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 CREATE TABLE recovery_run_events(
  ` + tenantColumn + `,
- id bigint GENERATED ALWAYS AS IDENTITY,
+ id bigserial,
  run_id uuid NOT NULL,
+ seq bigint NOT NULL,
  at timestamptz NOT NULL DEFAULT now(),
  actor text NOT NULL DEFAULT '',
  actor_id text NOT NULL DEFAULT '',
  kind text NOT NULL,
  step_id text NOT NULL DEFAULT '',
  message text NOT NULL DEFAULT '' CHECK(length(message)<=4000),
+ mac text NOT NULL,
  PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,run_id,seq),
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 CREATE INDEX recovery_run_events_run ON recovery_run_events(tenant_id,run_id,id);
-CREATE OR REPLACE FUNCTION recovery_run_events_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
- IF current_setting('wmi.recovery_purge', true) = 'on' AND TG_OP = 'DELETE' THEN RETURN OLD; END IF;
- RAISE EXCEPTION 'recovery run events are append-only';
-END $$;
-CREATE TRIGGER recovery_run_events_append_only BEFORE UPDATE OR DELETE ON recovery_run_events FOR EACH ROW EXECUTE FUNCTION recovery_run_events_append_only();
-CREATE TRIGGER recovery_run_events_no_truncate BEFORE TRUNCATE ON recovery_run_events FOR EACH STATEMENT EXECUTE FUNCTION recovery_run_events_append_only();
 CREATE TABLE recovery_run_starts(
  ` + tenantColumn + `,
  run_id uuid NOT NULL,
@@ -211,19 +215,6 @@ CREATE TABLE recovery_run_starts(
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 ALTER TABLE recovery_plan_versions ADD COLUMN definition_hash text NOT NULL DEFAULT '',
  ADD COLUMN signature text NOT NULL DEFAULT '';
-CREATE OR REPLACE FUNCTION recovery_plan_versions_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
- IF current_setting('wmi.recovery_purge', true) = 'on' AND TG_OP = 'DELETE' THEN RETURN OLD; END IF;
- IF TG_OP = 'UPDATE' AND OLD.definition_hash = '' AND NEW.definition IS NOT DISTINCT FROM OLD.definition
-  AND NEW.version = OLD.version AND NEW.plan_id = OLD.plan_id AND NEW.tenant_id = OLD.tenant_id
-  AND NEW.change_note IS NOT DISTINCT FROM OLD.change_note AND NEW.published_by IS NOT DISTINCT FROM OLD.published_by
-  AND NEW.approved_by IS NOT DISTINCT FROM OLD.approved_by AND NEW.published_at IS NOT DISTINCT FROM OLD.published_at THEN
-  RETURN NEW;
- END IF;
- RAISE EXCEPTION 'published recovery plan versions never change';
-END $$;
-CREATE TRIGGER recovery_plan_versions_fixed BEFORE UPDATE OR DELETE ON recovery_plan_versions FOR EACH ROW EXECUTE FUNCTION recovery_plan_versions_fixed();
-CREATE TRIGGER recovery_plan_versions_no_truncate BEFORE TRUNCATE ON recovery_plan_versions FOR EACH STATEMENT EXECUTE FUNCTION recovery_plan_versions_fixed();
 INSERT INTO module_migrations VALUES('recovery',3);`
 
 // schemaV4 is phase RO4: drills. A drill is a run of kind drill against a
@@ -241,6 +232,11 @@ CREATE TABLE recovery_drill_targets(
  name text NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
  server_id text NOT NULL,
  enabled boolean NOT NULL DEFAULT true,
+ approved_by text NOT NULL DEFAULT '',
+ approved_at timestamptz,
+ credentials_by text NOT NULL DEFAULT '',
+ credentials_at timestamptz,
+ policy_env boolean NOT NULL DEFAULT false,
  created_by text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_by text NOT NULL DEFAULT '',
@@ -275,7 +271,7 @@ ALTER TABLE recovery_runs ADD COLUMN kind text NOT NULL DEFAULT 'live' CHECK(kin
  ADD COLUMN schedule_id uuid,
  ADD COLUMN cleanup text NOT NULL DEFAULT '' CHECK(cleanup IN ('','pending','cleaned','leftovers')),
  ADD COLUMN leftovers jsonb NOT NULL DEFAULT '[]';
-CREATE UNIQUE INDEX recovery_runs_one_drill ON recovery_runs(tenant_id,drill_target) WHERE kind='drill' AND state IN ('approval','running','paused','attention');
+CREATE UNIQUE INDEX recovery_runs_one_drill ON recovery_runs(tenant_id,drill_server) WHERE kind='drill' AND state IN ('approval','running','paused','attention');
 CREATE INDEX recovery_runs_cleanup ON recovery_runs(tenant_id,updated_at) WHERE cleanup='pending';
 ALTER TABLE recovery_run_steps ADD COLUMN snapshot_at timestamptz,
  ADD COLUMN cleaned boolean NOT NULL DEFAULT false;
