@@ -19752,6 +19752,866 @@
     "Status": 201
   },
   {
+    "Name": "readWorkSettings",
+    "Method": "GET",
+    "Path": "/api/work/settings",
+    "Title": "Read the Work settings",
+    "Note": "Everyone signed in. canCreateProjects and canAdminister say what the caller may do. The tenant's built-in issue types, statuses and link types are made on first use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeWorkSettings",
+    "Method": "PUT",
+    "Path": "/api/work/settings",
+    "Title": "Change the Work settings",
+    "Note": "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.",
+    "Access": "user",
+    "Input": "WorkSettingsInput",
+    "Output": "WorkSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPeopleAndGroupsForWorkPickers",
+    "Method": "GET",
+    "Path": "/api/work/principals",
+    "Title": "List people and groups for Work pickers",
+    "Note": "With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPrincipals",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourWork",
+    "Method": "GET",
+    "Path": "/api/work/my-work",
+    "Title": "List your work",
+    "Note": "Open issues assigned to the caller, open issues they watch and issues they opened lately, in projects they may browse.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMyWork",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWorkProjects",
+    "Method": "GET",
+    "Path": "/api/work/projects",
+    "Title": "List Work projects",
+    "Note": "Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProject[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects",
+    "Title": "Create a Work project",
+    "Note": "Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.",
+    "Access": "user",
+    "Input": "WorkProjectInput",
+    "Output": "WorkProject",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readWorkProject",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}",
+    "Title": "Read a Work project",
+    "Note": "project is the ID or key. 404 when the caller may not browse it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProject",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWorkProject",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}",
+    "Title": "Change a Work project",
+    "Note": "Administer permission. Name, description, category, icon, lead and the enabled issue types; the key and template stay. Current version required. Audited.",
+    "Access": "user",
+    "Input": "WorkProjectInput",
+    "Output": "WorkProject",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/archive",
+    "Title": "Archive a Work project",
+    "Note": "Administer permission. Its issues stay and become read-only; nothing is deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProject",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreArchivedWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/restore",
+    "Title": "Restore an archived Work project",
+    "Note": "Administer permission. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProject",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProjectSRights",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/rules",
+    "Title": "Read a project's rights",
+    "Note": "Administer permission. The rules with the fingerprint to send when changing them, and every permission there is.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkRules",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setProjectSRights",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/rules",
+    "Title": "Set a project's rights",
+    "Note": "Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.",
+    "Access": "user",
+    "Input": "WorkRulesInput",
+    "Output": "WorkRules",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSComponents",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/components",
+    "Title": "List a project's components",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkComponent[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addComponent",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/components",
+    "Title": "Add a component",
+    "Note": "Administer permission. Audited.",
+    "Access": "user",
+    "Input": "WorkComponentInput",
+    "Output": "WorkComponent",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeComponent",
+    "Method": "PUT",
+    "Path": "/api/work/components/{id}",
+    "Title": "Change a component",
+    "Note": "Administer permission in its project. Archive instead of removing. Audited.",
+    "Access": "user",
+    "Input": "WorkComponentInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSVersions",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/versions",
+    "Title": "List a project's versions",
+    "Note": "Browse permission. Unreleased first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkVersion[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addVersion",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/versions",
+    "Title": "Add a version",
+    "Note": "Administer permission. Dates are written 2006-01-02. Audited.",
+    "Access": "user",
+    "Input": "WorkVersionInput",
+    "Output": "WorkVersion",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeVersion",
+    "Method": "PUT",
+    "Path": "/api/work/versions/{id}",
+    "Title": "Change a version",
+    "Note": "Administer permission in its project. Audited.",
+    "Access": "user",
+    "Input": "WorkVersionInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueTypes",
+    "Method": "GET",
+    "Path": "/api/work/issue-types",
+    "Title": "List issue types",
+    "Note": "Everyone signed in. level -1 is a sub-task, 0 a standard issue, 1 an epic and higher levels above.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssueType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addIssueType",
+    "Method": "POST",
+    "Path": "/api/work/issue-types",
+    "Title": "Add an issue type",
+    "Note": "Administrators. level from -1 to the settings' maxLevel. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTypeInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeIssueType",
+    "Method": "PUT",
+    "Path": "/api/work/issue-types/{id}",
+    "Title": "Change an issue type",
+    "Note": "Administrators. The level stays once issues use the type; archive instead of removing. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueTypeInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStatuses",
+    "Method": "GET",
+    "Path": "/api/work/statuses",
+    "Title": "List statuses",
+    "Note": "Everyone signed in. category is todo, in_progress or done.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkStatus[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addStatus",
+    "Method": "POST",
+    "Path": "/api/work/statuses",
+    "Title": "Add a status",
+    "Note": "Administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkStatusInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeStatus",
+    "Method": "PUT",
+    "Path": "/api/work/statuses/{id}",
+    "Title": "Change a status",
+    "Note": "Administrators. At least one status stays. Audited.",
+    "Access": "user",
+    "Input": "WorkStatusInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLinkTypes",
+    "Method": "GET",
+    "Path": "/api/work/link-types",
+    "Title": "List link types",
+    "Note": "Everyone signed in.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkLinkType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addLinkType",
+    "Method": "POST",
+    "Path": "/api/work/link-types",
+    "Title": "Add a link type",
+    "Note": "Administrators. outward and inward are how each side reads it (blocks, is blocked by). Audited.",
+    "Access": "user",
+    "Input": "WorkLinkTypeInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeLinkType",
+    "Method": "PUT",
+    "Path": "/api/work/link-types/{id}",
+    "Title": "Change a link type",
+    "Note": "Administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkLinkTypeInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCustomFields",
+    "Method": "GET",
+    "Path": "/api/work/fields",
+    "Title": "List custom fields",
+    "Note": "Everyone signed in. Values follow each field's viewAccess.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkField[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCustomField",
+    "Method": "POST",
+    "Path": "/api/work/fields",
+    "Title": "Add a custom field",
+    "Note": "Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.",
+    "Access": "user",
+    "Input": "WorkFieldInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCustomField",
+    "Method": "PUT",
+    "Path": "/api/work/fields/{id}",
+    "Title": "Change a custom field",
+    "Note": "Administrators. Options stay (disable them instead). Current version required. Audited.",
+    "Access": "user",
+    "Input": "WorkFieldInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readScreen",
+    "Method": "GET",
+    "Path": "/api/work/screens",
+    "Title": "Read a screen",
+    "Note": "kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkScreen",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setScreen",
+    "Method": "PUT",
+    "Path": "/api/work/screens",
+    "Title": "Set a screen",
+    "Note": "Administrators for every project; project administrators for their project. fields are system field names and cf:\u003cfield ID\u003e; empty returns the scope to the one above it. Audited.",
+    "Access": "user",
+    "Input": "WorkScreenInput",
+    "Output": "WorkScreen",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAndSearchIssues",
+    "Method": "GET",
+    "Path": "/api/work/issues",
+    "Title": "List and search issues",
+    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssuePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues",
+    "Title": "Create an issue",
+    "Note": "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueInput",
+    "Output": "WorkIssue",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readIssue",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}",
+    "Title": "Read an issue",
+    "Note": "issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeIssue",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}",
+    "Title": "Change an issue",
+    "Note": "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueUpdate",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeIssueSStatus",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/transition",
+    "Title": "Change an issue's status",
+    "Note": "Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.",
+    "Access": "user",
+    "Input": "WorkTransitionInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveIssueToTrash",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}",
+    "Title": "Move an issue to the trash",
+    "Note": "Delete permission. Not while it has child issues. Nothing is removed; restore brings it back. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreIssueFromTrash",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/restore",
+    "Title": "Restore an issue from the trash",
+    "Note": "Delete permission. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIssueSHistory",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/history",
+    "Title": "Read an issue's history",
+    "Note": "Browse permission. Changes to fields the caller may not see are left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkChange[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueSComments",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/comments",
+    "Title": "List an issue's comments",
+    "Note": "Browse permission. Oldest first, with reactions.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkComment[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "commentOnIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/comments",
+    "Title": "Comment on an issue",
+    "Note": "Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.",
+    "Access": "user",
+    "Input": "WorkCommentInput",
+    "Output": "WorkComment",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "editComment",
+    "Method": "PUT",
+    "Path": "/api/work/comments/{id}",
+    "Title": "Edit a comment",
+    "Note": "The author with comment permission, or a project administrator. Audited.",
+    "Access": "user",
+    "Input": "WorkCommentInput",
+    "Output": "WorkComment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeComment",
+    "Method": "DELETE",
+    "Path": "/api/work/comments/{id}",
+    "Title": "Remove a comment",
+    "Note": "The author with comment permission, or a project administrator. The comment is hidden, not erased. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "toggleReaction",
+    "Method": "POST",
+    "Path": "/api/work/comments/{id}/reactions",
+    "Title": "Toggle a reaction",
+    "Note": "Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.",
+    "Access": "user",
+    "Input": "WorkReactionInput",
+    "Output": "WorkComment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueSWorkLogs",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/worklogs",
+    "Title": "List an issue's work logs",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkWorklog[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "logWork",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/worklogs",
+    "Title": "Log work",
+    "Note": "Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.",
+    "Access": "user",
+    "Input": "WorkWorklogInput",
+    "Output": "WorkWorklog",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeWorkLog",
+    "Method": "DELETE",
+    "Path": "/api/work/worklogs/{id}",
+    "Title": "Remove a work log",
+    "Note": "The person who logged it with edit permission, or a project administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listIssueSFiles",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/attachments",
+    "Title": "List an issue's files",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAttachment[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "attachFile",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/attachments",
+    "Title": "Attach a file",
+    "Note": "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.",
+    "Access": "user",
+    "Input": "WebsiteImage",
+    "Output": "WorkAttachment",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "downloadIssueSFile",
+    "Method": "GET",
+    "Path": "/api/work/attachments/{id}",
+    "Title": "Download an issue's file",
+    "Note": "Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteImageFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeFile",
+    "Method": "DELETE",
+    "Path": "/api/work/attachments/{id}",
+    "Title": "Remove a file",
+    "Note": "The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listIssueSLinks",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/links",
+    "Title": "List an issue's links",
+    "Note": "Browse permission. Only linked issues the caller may browse, so a link never shows an issue of another project.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkLink[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "linkTwoIssues",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/links",
+    "Title": "Link two issues",
+    "Note": "Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.",
+    "Access": "user",
+    "Input": "WorkLinkInput",
+    "Output": "ID",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeLink",
+    "Method": "DELETE",
+    "Path": "/api/work/links/{id}",
+    "Title": "Remove a link",
+    "Note": "Edit permission on either issue. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listIssueSWatchers",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/watchers",
+    "Title": "List an issue's watchers",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkWatcher[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "watchIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/watchers",
+    "Title": "Watch an issue",
+    "Note": "Browse permission to watch it yourself (empty userId); manage watchers to add someone who may browse the project. Audited.",
+    "Access": "user",
+    "Input": "WorkWatcherInput",
+    "Output": "WorkWatcher[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopWatchingIssue",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/watchers",
+    "Title": "Stop watching an issue",
+    "Note": "Yourself, or userId= with manage watchers. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkWatcher[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "voteForIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/vote",
+    "Title": "Vote for an issue",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "takeBackYourVote",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/vote",
+    "Title": "Take back your vote",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueSReferences",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/refs",
+    "Title": "List an issue's references",
+    "Note": "Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkRef[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addReference",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/refs",
+    "Title": "Add a reference",
+    "Note": "Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.",
+    "Access": "user",
+    "Input": "WorkRefInput",
+    "Output": "WorkRef[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeReference",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/refs",
+    "Title": "Remove a reference",
+    "Note": "Edit permission. kind= and ref= name it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "issue"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readIssueSInfrastructurePanel",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/infrastructure",
+    "Title": "Read an issue's Infrastructure panel",
+    "Note": "Browse permission. The live state of linked assets, linked alerts and open alerts on those assets, Runbooks, deployments and development items, all read as the caller: what they may not read shows as unavailable.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkInfrastructure",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listRunbookRuns",
     "Method": "GET",
     "Path": "/api/runbook-runs",

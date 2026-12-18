@@ -1,0 +1,502 @@
+// Work workspace (docs/WORK.md): the shapes Core's /api/work answers.
+import { api } from "../../lib/api";
+
+export type Permission =
+  | "browse"
+  | "create"
+  | "edit"
+  | "assign"
+  | "transition"
+  | "comment"
+  | "delete"
+  | "watchers"
+  | "administer";
+
+export const permissionLabels: Record<Permission, string> = {
+  browse: "Browse",
+  create: "Create Issues",
+  edit: "Edit Issues",
+  assign: "Assign",
+  transition: "Change Status",
+  comment: "Comment",
+  delete: "Delete Issues",
+  watchers: "Manage Watchers",
+  administer: "Administer",
+};
+
+/** Presets offered when adding a rule; each is a plain permission list. */
+export const presets: Record<string, Permission[]> = {
+  Viewer: ["browse"],
+  Commenter: ["browse", "comment"],
+  Member: ["browse", "create", "edit", "assign", "transition", "comment"],
+  Admin: [
+    "browse",
+    "create",
+    "edit",
+    "assign",
+    "transition",
+    "comment",
+    "delete",
+    "watchers",
+    "administer",
+  ],
+};
+
+export type WorkSettings = {
+  createRole: "viewer" | "operator" | "admin";
+  maxAttachmentMb: number;
+  attachmentTypes: string[];
+  maxLevel: number;
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
+  canCreateProjects: boolean;
+  canAdminister: boolean;
+};
+
+export type IssueType = {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  level: number;
+  position: number;
+  archived: boolean;
+};
+
+export type Status = {
+  id: string;
+  name: string;
+  category: "todo" | "in_progress" | "done";
+  position: number;
+  archived: boolean;
+};
+
+export type LinkType = {
+  id: string;
+  name: string;
+  outward: string;
+  inward: string;
+  archived: boolean;
+};
+
+export type Principal = { id: string; name: string };
+export type Principals = { people: Principal[]; groups: Principal[] };
+
+export type Project = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  template: string;
+  category: string;
+  icon: string;
+  leadId: string;
+  leadName: string;
+  issueTypeIds: string[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+  can: Permission[];
+  open: number;
+  total: number;
+};
+
+export type Rule = {
+  id?: string;
+  principalKind: "everyone" | "group" | "user";
+  principalId: string;
+  principalName?: string;
+  permissions: Permission[];
+  deny: boolean;
+};
+export type Rules = {
+  rules: Rule[];
+  fingerprint: string;
+  permissions: Permission[];
+};
+
+export type Component = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  leadId: string;
+  leadName: string;
+  archived: boolean;
+};
+
+export type Version = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  startDate: string | null;
+  releaseDate: string | null;
+  released: boolean;
+  archived: boolean;
+};
+
+export type Option = {
+  id: string;
+  value: string;
+  disabled?: boolean;
+  children?: Option[];
+};
+
+export type FieldType =
+  | "text"
+  | "longtext"
+  | "number"
+  | "date"
+  | "datetime"
+  | "select"
+  | "multiselect"
+  | "cascading"
+  | "user"
+  | "group"
+  | "label"
+  | "checkbox"
+  | "url"
+  | "version"
+  | "asset"
+  | "alert"
+  | "runbook"
+  | "money"
+  | "duration";
+
+export const fieldTypeLabels: Record<FieldType, string> = {
+  text: "Short Text",
+  longtext: "Long Text",
+  number: "Number",
+  date: "Date",
+  datetime: "Date and Time",
+  select: "Select List",
+  multiselect: "Multi-Select List",
+  cascading: "Cascading Select",
+  user: "Person",
+  group: "Group",
+  label: "Labels",
+  checkbox: "Checkboxes",
+  url: "Web Address",
+  version: "Version",
+  asset: "Inventory Asset",
+  alert: "Alert",
+  runbook: "Runbook",
+  money: "Money",
+  duration: "Duration",
+};
+
+export type Field = {
+  id: string;
+  name: string;
+  description: string;
+  type: FieldType;
+  options: Option[] | null;
+  projectIds: string[] | null;
+  typeIds: string[] | null;
+  default?: unknown;
+  required: boolean;
+  validation: { min?: number; max?: number; maxLength?: number };
+  viewAccess: "browse" | "administer";
+  editAccess: "edit" | "administer";
+  position: number;
+  archived: boolean;
+  version: number;
+};
+
+export type Screen = {
+  projectId: string;
+  typeId: string;
+  kind: "create" | "edit" | "view" | "transition";
+  fields: string[];
+  explicit: boolean;
+};
+
+export type IssueRow = {
+  id: string;
+  key: string;
+  projectId: string;
+  summary: string;
+  typeId: string;
+  typeName: string;
+  typeIcon: string;
+  typeLevel: number;
+  statusId: string;
+  statusName: string;
+  statusCategory: Status["category"];
+  resolution: string;
+  priority: Priority;
+  assigneeId: string;
+  assigneeName: string;
+  labels: string[];
+  dueDate: string | null;
+  parentId: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+};
+
+export type Issue = IssueRow & {
+  projectKey: string;
+  description: string;
+  reporterId: string;
+  reporterName: string;
+  componentIds: string[] | null;
+  fixVersionIds: string[] | null;
+  affectedVersionIds: string[] | null;
+  originalEstimate: number | null;
+  remainingEstimate: number | null;
+  timeSpent: number;
+  votes: number;
+  revision: number;
+  resolvedAt: string | null;
+  fields: Record<string, unknown> | null;
+  parent: IssueRow | null;
+  children: IssueRow[] | null;
+  can: Permission[];
+  watching: boolean;
+  voted: boolean;
+  archived: boolean;
+};
+
+export type IssuePage = {
+  items: IssueRow[];
+  total: number;
+  offset: number;
+  limit: number;
+};
+
+export type Change = {
+  field: string;
+  from: string;
+  to: string;
+  actorId: string;
+  actorName: string;
+  at: string;
+};
+
+export type MyWork = {
+  assigned: IssueRow[];
+  watching: IssueRow[];
+  recent: IssueRow[];
+};
+
+export type Reaction = { emoji: string; count: number; mine: boolean };
+export type Comment = {
+  id: string;
+  issueId: string;
+  body: string;
+  visibility: "internal" | "public";
+  authorId: string;
+  authorName: string;
+  createdAt: string;
+  editedAt: string | null;
+  reactions: Reaction[];
+  canEdit: boolean;
+};
+
+export const emojis: Record<string, string> = {
+  "thumbs-up": "👍",
+  "thumbs-down": "👎",
+  heart: "❤️",
+  party: "🎉",
+  eyes: "👀",
+  check: "✅",
+};
+export const emojiNames: Record<string, string> = {
+  "thumbs-up": "Thumbs up",
+  "thumbs-down": "Thumbs down",
+  heart: "Heart",
+  party: "Party",
+  eyes: "Eyes",
+  check: "Check",
+};
+
+export type Worklog = {
+  id: string;
+  issueId: string;
+  userId: string;
+  userName: string;
+  minutes: number;
+  startedAt: string;
+  note: string;
+  createdAt: string;
+};
+
+export type Attachment = {
+  id: string;
+  issueId: string;
+  name: string;
+  contentType: string;
+  size: number;
+  sha256: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+};
+
+export type Link = {
+  id: string;
+  typeId: string;
+  direction: "outward" | "inward";
+  label: string;
+  issue: IssueRow;
+};
+
+export type Watcher = { userId: string; name: string };
+
+export type Ref = {
+  kind: string;
+  ref: string;
+  title: string;
+  url: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type Infrastructure = {
+  assets: {
+    id: string;
+    key: string;
+    name: string;
+    kind: string;
+    state: string;
+    health: string;
+    location: string;
+    available: boolean;
+  }[];
+  alerts: {
+    id: number;
+    title: string;
+    level: string;
+    resourceName: string;
+    startedAt: string;
+    resolvedAt: string | null;
+  }[];
+  runbooks: Ref[];
+  deployments: Ref[];
+  development: Ref[];
+};
+
+export type Priority = "highest" | "high" | "medium" | "low" | "lowest";
+export const priorities: Priority[] = [
+  "highest",
+  "high",
+  "medium",
+  "low",
+  "lowest",
+];
+export const priorityLabels: Record<Priority, string> = {
+  highest: "Highest",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  lowest: "Lowest",
+};
+
+export const resolutionLabels: Record<string, string> = {
+  done: "Done",
+  wont_do: "Won't Do",
+  duplicate: "Duplicate",
+  cannot_reproduce: "Cannot Reproduce",
+};
+
+export const categoryLabels: Record<Status["category"], string> = {
+  todo: "To Do",
+  in_progress: "In Progress",
+  done: "Done",
+};
+
+export const templates: Record<string, { label: string; hint: string }> = {
+  software: {
+    label: "Software",
+    hint: "Initiatives, epics, stories, tasks, bugs and sub-tasks.",
+  },
+  kanban: {
+    label: "Kanban",
+    hint: "Epics, tasks, bugs and sub-tasks on one flow.",
+  },
+  tasks: { label: "Tasks", hint: "Tasks and sub-tasks." },
+  incident: {
+    label: "Incidents",
+    hint: "Incidents, tasks and sub-tasks.",
+  },
+};
+
+export const statusTone = (c: Status["category"]) =>
+  c === "done" ? "good" : "neutral";
+
+export const levelLabel = (level: number) =>
+  level < 0
+    ? "Sub-task"
+    : level === 0
+      ? "Standard"
+      : level === 1
+        ? "Epic level"
+        : `Level ${level}`;
+
+/** duration writes minutes as 1d 2h 30m (a day is 8 hours of work). */
+export function duration(minutes: number | null | undefined) {
+  if (minutes === null || minutes === undefined) return "";
+  if (minutes === 0) return "0m";
+  const d = Math.floor(minutes / 480),
+    h = Math.floor((minutes % 480) / 60),
+    m = minutes % 60;
+  return [d && `${d}d`, h && `${h}h`, m && `${m}m`].filter(Boolean).join(" ");
+}
+
+/** parseDuration reads 1d 2h 30m, 90m or 1.5h into minutes; NaN if it
+ * cannot. */
+export function parseDuration(text: string) {
+  const s = text.trim().toLowerCase();
+  if (!s) return NaN;
+  if (/^\d+$/.test(s)) return Number(s);
+  let total = 0;
+  const re = /(\d+(?:\.\d+)?)\s*([dhm])/g;
+  let rest = s;
+  for (const m of s.matchAll(re)) {
+    const n = Number(m[1]);
+    total += m[2] === "d" ? n * 480 : m[2] === "h" ? n * 60 : n;
+    rest = rest.replace(m[0], "");
+  }
+  return rest.trim() ? NaN : Math.round(total);
+}
+
+export const can = (
+  p: { can: Permission[] } | null | undefined,
+  x: Permission,
+) => !!p?.can.includes(x);
+
+/** issueHash is the link of an issue. */
+export const issueHash = (key: string) => "#work/" + encodeURIComponent(key);
+
+/** openIssue shows an issue over Issues. */
+export function openIssue(key: string) {
+  location.hash = issueHash(key);
+}
+
+/** issueFromHash is the issue key a #work/<KEY> address names. */
+export function issueFromHash(hash = location.hash) {
+  if (!hash.startsWith("#work/")) return "";
+  const key = decodeURIComponent(hash.slice("#work/".length).split(/[/?]/)[0]);
+  return /^[A-Z][A-Z0-9]{1,9}-\d+$/.test(key) ? key : "";
+}
+
+export const workApi = {
+  settings: () => api<WorkSettings>("/work/settings"),
+  types: () => api<IssueType[]>("/work/issue-types"),
+  statuses: () => api<Status[]>("/work/statuses"),
+  linkTypes: () => api<LinkType[]>("/work/link-types"),
+  fields: () => api<Field[]>("/work/fields"),
+  projects: (archived = false) =>
+    api<Project[]>("/work/projects" + (archived ? "?archived=true" : "")),
+  principals: (q = "", project = "") => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (project) p.set("project", project);
+    const s = p.toString();
+    return api<Principals>("/work/principals" + (s ? "?" + s : ""));
+  },
+};

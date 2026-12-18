@@ -559,7 +559,7 @@ func (m *Module) addWorklog(w http.ResponseWriter, r *http.Request) {
  updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, in.Minutes); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "worklog", "", (time.Duration(in.Minutes) * time.Minute).String()); err != nil {
+		if err := historyTx(ctx, tx, x.id, v, "worklog", "", strconv.Itoa(in.Minutes)); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.worklog.create", x.key, "success", nil, map[string]any{"minutes": in.Minutes})

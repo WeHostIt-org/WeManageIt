@@ -1,0 +1,1361 @@
+import { useEffect, useRef, useState } from "react";
+import { api, message } from "../../lib/api";
+import { formatDateTime } from "../../lib/datetime";
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
+import {
+  Ago,
+  Breadcrumbs,
+  bytes,
+  Facts,
+  Panel,
+  Tabs,
+} from "../../components/workspace";
+import { DocsMarkdown } from "../docs/render";
+import {
+  can,
+  duration,
+  emojiNames,
+  emojis,
+  issueHash,
+  openIssue,
+  parseDuration,
+  priorities,
+  priorityLabels,
+  resolutionLabels,
+  workApi,
+  type Attachment,
+  type Change,
+  type Comment,
+  type Field as WorkField,
+  type Infrastructure,
+  type Issue,
+  type IssueType,
+  type Link,
+  type LinkType,
+  type Project,
+  type Ref,
+  type Status,
+  type Worklog,
+} from "./model";
+import { CreateIssue } from "./Issues";
+import {
+  CustomInput,
+  customText,
+  IssueKey,
+  StatusBadge,
+  usePeople,
+} from "./ui";
+import "./work.css";
+
+const enc = encodeURIComponent;
+
+/** IssueView shows one issue: its fields, description, comments, history,
+ * work log, links, files and the infrastructure it names. */
+export default function IssueView({ issueKey }: { issueKey: string }) {
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [fields, setFields] = useState<WorkField[]>([]);
+  const [types, setTypes] = useState<IssueType[]>([]);
+  const [project, setProject] = useState<Project | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [child, setChild] = useState(false);
+  const [tab, setTab] = useState("comments");
+  const path = "/work/issues/" + enc(issueKey);
+  const load = () =>
+    api<Issue>(path)
+      .then((i) => {
+        setIssue(i);
+        setNotFound(false);
+      })
+      .catch((e) => {
+        if ((e as { status?: number })?.status === 404) setNotFound(true);
+        else setError(message(e));
+      });
+  useEffect(() => {
+    setIssue(null);
+    void load();
+  }, [issueKey]);
+  useEffect(() => {
+    workApi
+      .statuses()
+      .then(setStatuses)
+      .catch(() => {});
+    workApi
+      .fields()
+      .then(setFields)
+      .catch(() => {});
+    workApi
+      .types()
+      .then(setTypes)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!issue) return;
+    api<Project>("/work/projects/" + enc(issue.projectKey))
+      .then(setProject)
+      .catch(() => {});
+  }, [issue?.projectKey]);
+  const people = usePeople(issue?.projectKey ?? "");
+  async function act(run: () => Promise<unknown>) {
+    setError("");
+    try {
+      await run();
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const crumbs = [
+    { label: "Issues", href: "#Issues" },
+    ...(issue
+      ? [
+          {
+            label: issue.projectKey,
+            href: "#Issues?project=" + issue.projectKey,
+          },
+        ]
+      : []),
+    { label: issueKey },
+  ];
+  if (notFound)
+    return (
+      <div className="work-page">
+        <Breadcrumbs items={crumbs} />
+        <Empty
+          title="Issue Not Found"
+          action={
+            <a className="button" href="#Issues">
+              All Issues
+            </a>
+          }
+        >
+          There is no issue {issueKey} that you may see.
+        </Empty>
+      </div>
+    );
+  if (!issue)
+    return (
+      <div className="work-page">
+        <Breadcrumbs items={crumbs} />
+        <ErrorBox error={error} />
+        {!error && <LoadingPlaceholder label="Loading the issue" />}
+      </div>
+    );
+  const writable = !issue.archived && !issue.deletedAt;
+  const visibleFields = fields.filter(
+    (f) => issue.fields && issue.fields[f.id] !== undefined,
+  );
+  const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
+  return (
+    <div className="work-page">
+      <Breadcrumbs items={crumbs} />
+      <SectionTitle
+        helpDoc="work"
+        eyebrow={`${issue.typeName.toUpperCase()} · ${issue.key}`}
+        title={issue.summary}
+        keepDescription
+        description={`Reported by ${issue.reporterName || "someone"}, updated ${formatDateTime(issue.updatedAt)}`}
+        action={
+          <div className="work-actions">
+            {writable && can(issue, "transition") && (
+              <Transition
+                issue={issue}
+                statuses={statuses}
+                onDone={setIssue}
+                onError={setError}
+              />
+            )}
+            {writable && can(issue, "edit") && (
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
+            <Button
+              onClick={() =>
+                act(() =>
+                  api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
+                )
+              }
+            >
+              {issue.watching ? "Stop Watching" : "Watch"}
+            </Button>
+            {writable && (
+              <Button
+                aria-pressed={issue.voted}
+                onClick={() =>
+                  act(() =>
+                    api(path + "/vote", issue.voted ? "DELETE" : "POST"),
+                  )
+                }
+              >
+                {issue.voted ? "Take Back Vote" : "Vote"} ({issue.votes})
+              </Button>
+            )}
+            {can(issue, "delete") &&
+              (issue.deletedAt ? (
+                <Button
+                  onClick={() => act(() => api(path + "/restore", "POST"))}
+                >
+                  Restore
+                </Button>
+              ) : (
+                <Button onClick={() => act(() => api(path, "DELETE"))}>
+                  Move to Trash
+                </Button>
+              ))}
+          </div>
+        }
+      />
+      <ErrorBox error={error} />
+      {issue.deletedAt && (
+        <p className="help-text">
+          This issue is in the trash. Restore it to work on it again.
+        </p>
+      )}
+      {issue.archived && (
+        <p className="help-text">
+          Its project is archived, so the issue is read-only.
+        </p>
+      )}
+      <div className="work-issue">
+        <div className="work-issue-main">
+          <Panel title="Description">
+            {issue.description ? (
+              <DocsMarkdown
+                source={issue.description}
+                view={{ space: "", path: "" }}
+              />
+            ) : (
+              <p className="help-text">No description.</p>
+            )}
+          </Panel>
+          {visibleFields.length > 0 && (
+            <Panel title="Fields">
+              <Facts
+                items={visibleFields.map((f) => [
+                  f.name,
+                  customText(f, issue.fields?.[f.id], people),
+                ])}
+              />
+            </Panel>
+          )}
+          {(issue.children?.length ?? 0) > 0 ||
+          (writable && can(issue, "create") && level >= 0) ? (
+            <Panel
+              title="Child Issues"
+              meta={String(issue.children?.length ?? 0)}
+              action={
+                writable &&
+                can(issue, "create") &&
+                project && (
+                  <button type="button" onClick={() => setChild(true)}>
+                    Add Child Issue
+                  </button>
+                )
+              }
+            >
+              {(issue.children ?? []).length === 0 ? (
+                <p className="work-muted">None</p>
+              ) : (
+                <ul className="work-list">
+                  {(issue.children ?? []).map((c) => (
+                    <li key={c.id}>
+                      <IssueKey issueKey={c.key} />
+                      <span className="work-summary">{c.summary}</span>
+                      <StatusBadge row={c} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          ) : null}
+          <Tabs
+            label="Activity"
+            active={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "comments", label: "Comments" },
+              { id: "history", label: "History" },
+              { id: "worklog", label: "Work Log" },
+            ]}
+          >
+            {tab === "comments" && (
+              <Comments issue={issue} writable={writable} />
+            )}
+            {tab === "history" && <History issue={issue} fields={fields} />}
+            {tab === "worklog" && (
+              <WorkLog issue={issue} writable={writable} onChange={load} />
+            )}
+          </Tabs>
+        </div>
+        <div className="work-issue-side">
+          <Panel title="Details">
+            <Facts
+              items={[
+                ["Status", <StatusBadge row={issue} />],
+                [
+                  "Resolution",
+                  issue.resolution
+                    ? (resolutionLabels[issue.resolution] ?? issue.resolution)
+                    : "Unresolved",
+                ],
+                ["Priority", priorityLabels[issue.priority] ?? issue.priority],
+                ["Assignee", issue.assigneeName || "Unassigned"],
+                ["Reporter", issue.reporterName],
+                ["Labels", issue.labels.join(", ")],
+                ["Due", issue.dueDate ?? ""],
+                [
+                  "Parent",
+                  issue.parent ? (
+                    <a href={issueHash(issue.parent.key)}>
+                      {issue.parent.key} {issue.parent.summary}
+                    </a>
+                  ) : (
+                    ""
+                  ),
+                ],
+                ["Estimate", duration(issue.originalEstimate)],
+                ["Remaining", duration(issue.remainingEstimate)],
+                ["Logged", duration(issue.timeSpent)],
+                ["Created", <Ago at={issue.createdAt} />],
+              ]}
+            />
+          </Panel>
+          <Links issue={issue} writable={writable} />
+          <Attachments issue={issue} writable={writable} />
+          <InfrastructurePanel issue={issue} writable={writable} />
+        </div>
+      </div>
+      {editing && (
+        <EditIssue
+          issue={issue}
+          fields={fields}
+          people={people}
+          onClose={() => setEditing(false)}
+          onSaved={(i) => {
+            setEditing(false);
+            setIssue(i);
+          }}
+        />
+      )}
+      {child && project && (
+        <CreateIssue
+          projects={[project]}
+          types={types}
+          fields={fields}
+          project={project.key}
+          parent={{ key: issue.key, level }}
+          onClose={() => setChild(false)}
+          onCreated={(i) => {
+            setChild(false);
+            openIssue(i.key);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Transition({
+  issue,
+  statuses,
+  onDone,
+  onError,
+}: {
+  issue: Issue;
+  statuses: Status[];
+  onDone: (i: Issue) => void;
+  onError: (e: string) => void;
+}) {
+  const [to, setTo] = useState<Status | null>(null);
+  const [resolution, setResolution] = useState("done");
+  async function move(s: Status, res = "") {
+    onError("");
+    try {
+      onDone(
+        await api<Issue>(`/work/issues/${enc(issue.key)}/transition`, "POST", {
+          statusId: s.id,
+          resolution: res,
+          revision: issue.revision,
+        }),
+      );
+      setTo(null);
+    } catch (e) {
+      onError(message(e));
+    }
+  }
+  return (
+    <>
+      <select
+        className="work-status-select"
+        aria-label="Status"
+        value={issue.statusId}
+        onChange={(e) => {
+          const s = statuses.find((x) => x.id === e.target.value);
+          if (!s) return;
+          if (s.category === "done") setTo(s);
+          else void move(s);
+        }}
+      >
+        {statuses
+          .filter((s) => !s.archived || s.id === issue.statusId)
+          .map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+      </select>
+      {to && (
+        <Modal title={`Move to ${to.name}`} onClose={() => setTo(null)}>
+          <Field label="Resolution">
+            <select
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value)}
+            >
+              {Object.entries(resolutionLabels).map(([id, l]) => (
+                <option key={id} value={id}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="form-actions">
+            <button type="button" onClick={() => setTo(null)}>
+              Cancel
+            </button>
+            <Button className="primary" onClick={() => move(to, resolution)}>
+              Move to {to.name}
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function EditIssue({
+  issue,
+  fields,
+  people,
+  onClose,
+  onSaved,
+}: {
+  issue: Issue;
+  fields: WorkField[];
+  people: { id: string; name: string }[];
+  onClose: () => void;
+  onSaved: (i: Issue) => void;
+}) {
+  const [form, setForm] = useState({
+    summary: issue.summary,
+    description: issue.description,
+    priority: issue.priority as string,
+    assigneeId: issue.assigneeId,
+    labels: issue.labels.join(" "),
+    dueDate: issue.dueDate ?? "",
+    estimate: duration(issue.originalEstimate),
+    remaining: duration(issue.remainingEstimate),
+    parentId: issue.parent?.key ?? "",
+  });
+  const [values, setValues] = useState<Record<string, unknown>>({
+    ...(issue.fields ?? {}),
+  });
+  const [error, setError] = useState("");
+  const editable = fields.filter(
+    (f) =>
+      !f.archived &&
+      (!f.projectIds?.length || f.projectIds.includes(issue.projectId)) &&
+      (!f.typeIds?.length || f.typeIds.includes(issue.typeId)) &&
+      (f.editAccess === "edit" || can(issue, "administer")),
+  );
+  async function save() {
+    setError("");
+    const body: Record<string, unknown> = { revision: issue.revision };
+    if (form.summary !== issue.summary) body.summary = form.summary;
+    if (form.description !== issue.description)
+      body.description = form.description;
+    if (form.priority !== issue.priority) body.priority = form.priority;
+    if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
+    const labels = form.labels.split(/[\s,]+/).filter(Boolean);
+    if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
+    if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
+    if (form.parentId !== (issue.parent?.key ?? ""))
+      body.parentId = form.parentId;
+    for (const [k, text, was] of [
+      ["originalEstimate", form.estimate, issue.originalEstimate],
+      ["remainingEstimate", form.remaining, issue.remainingEstimate],
+    ] as const) {
+      if (text === duration(was)) continue;
+      const n = text.trim() === "" ? -1 : parseDuration(text);
+      if (Number.isNaN(n)) {
+        setError("Write estimates as 1d 2h 30m, 90m or 1.5h.");
+        return;
+      }
+      body[k] = n;
+    }
+    const changed: Record<string, unknown> = {};
+    for (const f of editable)
+      if (
+        JSON.stringify(values[f.id] ?? null) !==
+        JSON.stringify(issue.fields?.[f.id] ?? null)
+      )
+        changed[f.id] = values[f.id] ?? null;
+    if (Object.keys(changed).length) body.fields = changed;
+    try {
+      onSaved(await api<Issue>(`/work/issues/${enc(issue.key)}`, "PUT", body));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Modal title={`Edit ${issue.key}`} onClose={onClose} wide>
+      <div className="work-form">
+        <Field label="Summary" required>
+          <input
+            value={form.summary}
+            maxLength={255}
+            onChange={(e) => setForm({ ...form, summary: e.target.value })}
+          />
+        </Field>
+        <Field label="Priority">
+          <select
+            value={form.priority}
+            onChange={(e) => setForm({ ...form, priority: e.target.value })}
+          >
+            {priorities.map((x) => (
+              <option key={x} value={x}>
+                {priorityLabels[x]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {can(issue, "assign") && (
+          <Field label="Assignee">
+            <select
+              value={form.assigneeId}
+              onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
+            >
+              <option value="">Unassigned</option>
+              {!people.some((p) => p.id === issue.assigneeId) &&
+                issue.assigneeId && (
+                  <option value={issue.assigneeId}>{issue.assigneeName}</option>
+                )}
+              {people.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Labels" hint="Separate labels with spaces.">
+          <input
+            value={form.labels}
+            maxLength={600}
+            spellCheck={false}
+            onChange={(e) => setForm({ ...form, labels: e.target.value })}
+          />
+        </Field>
+        <Field label="Due Date">
+          <input
+            type="date"
+            value={form.dueDate}
+            onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+          />
+        </Field>
+        <Field label="Parent" hint="The key of the issue one level above.">
+          <input
+            value={form.parentId}
+            maxLength={20}
+            spellCheck={false}
+            onChange={(e) =>
+              setForm({ ...form, parentId: e.target.value.toUpperCase() })
+            }
+          />
+        </Field>
+        <Field label="Estimate" hint="Such as 2h 30m or 1d.">
+          <input
+            value={form.estimate}
+            maxLength={20}
+            onChange={(e) => setForm({ ...form, estimate: e.target.value })}
+          />
+        </Field>
+        <Field label="Remaining">
+          <input
+            value={form.remaining}
+            maxLength={20}
+            onChange={(e) => setForm({ ...form, remaining: e.target.value })}
+          />
+        </Field>
+        {editable.map((f) => (
+          <Field
+            key={f.id}
+            label={f.name}
+            required={f.required}
+            hint={f.description || undefined}
+          >
+            <CustomInput
+              field={f}
+              value={values[f.id] ?? null}
+              people={people}
+              onChange={(v) => setValues({ ...values, [f.id]: v })}
+            />
+          </Field>
+        ))}
+      </div>
+      <Field label="Description" hint="Markdown.">
+        <textarea
+          value={form.description}
+          maxLength={65536}
+          onChange={(e) => setForm({ ...form, description: e.target.value })}
+        />
+      </Field>
+      <ErrorBox error={error} />
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button className="primary" onClick={save}>
+          Save Issue
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
+  const [list, setList] = useState<Comment[] | null>(null);
+  const [body, setBody] = useState("");
+  const [visibility, setVisibility] = useState("internal");
+  const [editing, setEditing] = useState<Comment | null>(null);
+  const [error, setError] = useState("");
+  const path = `/work/issues/${enc(issue.key)}/comments`;
+  const load = () =>
+    api<Comment[]>(path)
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+  }, [issue.key]);
+  async function run(f: () => Promise<unknown>) {
+    setError("");
+    try {
+      await f();
+      await load();
+      return true;
+    } catch (e) {
+      setError(message(e));
+      return false;
+    }
+  }
+  return (
+    <div>
+      {!list ? (
+        <LoadingPlaceholder label="Loading comments" />
+      ) : list.length === 0 ? (
+        <p className="help-text">No comments yet.</p>
+      ) : (
+        list.map((c) => (
+          <article key={c.id} className="work-comment">
+            <div className="work-comment-head">
+              <strong>{c.authorName}</strong>
+              <Ago at={c.createdAt} />
+              {c.editedAt && <span className="work-muted">(edited)</span>}
+              {c.visibility === "public" && <Badge>Public</Badge>}
+            </div>
+            {editing?.id === c.id ? (
+              <>
+                <textarea
+                  aria-label="Comment"
+                  value={editing.body}
+                  maxLength={65536}
+                  onChange={(e) =>
+                    setEditing({ ...editing, body: e.target.value })
+                  }
+                />
+                <div className="work-actions">
+                  <button type="button" onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                  <Button
+                    className="primary"
+                    onClick={async () => {
+                      if (
+                        await run(() =>
+                          api("/work/comments/" + c.id, "PUT", {
+                            body: editing.body,
+                            visibility: c.visibility,
+                          }),
+                        )
+                      )
+                        setEditing(null);
+                    }}
+                  >
+                    Save Comment
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <DocsMarkdown source={c.body} view={{ space: "", path: "" }} />
+            )}
+            <div className="work-reactions">
+              {Object.keys(emojis).map((e) => {
+                const r = c.reactions.find((x) => x.emoji === e);
+                if (!r && !writable) return null;
+                return (
+                  <button
+                    key={e}
+                    type="button"
+                    className="work-reaction"
+                    aria-pressed={!!r?.mine}
+                    aria-label={`${emojiNames[e]}: ${r?.count ?? 0}`}
+                    disabled={!writable || !can(issue, "comment")}
+                    onClick={() =>
+                      run(() =>
+                        api(`/work/comments/${c.id}/reactions`, "POST", {
+                          emoji: e,
+                        }),
+                      )
+                    }
+                  >
+                    <span aria-hidden="true">{emojis[e]}</span>
+                    {r ? " " + r.count : ""}
+                  </button>
+                );
+              })}
+              {writable && c.canEdit && editing?.id !== c.id && (
+                <>
+                  <button type="button" onClick={() => setEditing(c)}>
+                    Edit
+                  </button>
+                  <Button
+                    onClick={() =>
+                      run(() => api("/work/comments/" + c.id, "DELETE"))
+                    }
+                  >
+                    Remove
+                  </Button>
+                </>
+              )}
+            </div>
+          </article>
+        ))
+      )}
+      {writable && can(issue, "comment") && (
+        <div className="work-form">
+          <Field
+            label="Add a Comment"
+            hint="Markdown. Mention someone with @username."
+          >
+            <textarea
+              className="work-wide"
+              value={body}
+              maxLength={65536}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Visible To"
+            hint="Public comments will also show to customers once a service desk is set up."
+          >
+            <select
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value)}
+            >
+              <option value="internal">Your Team (Internal)</option>
+              <option value="public">Everyone on the Issue (Public)</option>
+            </select>
+          </Field>
+          <div>
+            <Button
+              className="primary"
+              disabled={!body.trim()}
+              onClick={async () => {
+                if (await run(() => api(path, "POST", { body, visibility })))
+                  setBody("");
+              }}
+            >
+              Add Comment
+            </Button>
+          </div>
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </div>
+  );
+}
+
+const fieldNames: Record<string, string> = {
+  summary: "Summary",
+  description: "Description",
+  type: "Type",
+  status: "Status",
+  resolution: "Resolution",
+  priority: "Priority",
+  assignee: "Assignee",
+  reporter: "Reporter",
+  labels: "Labels",
+  components: "Components",
+  fixVersions: "Fix versions",
+  affectedVersions: "Affected versions",
+  dueDate: "Due date",
+  originalEstimate: "Estimate",
+  remainingEstimate: "Remaining",
+  parent: "Parent",
+  created: "Created",
+  worklog: "Work logged",
+  attachment: "File",
+  link: "Link",
+  trash: "Trash",
+  asset: "Asset",
+  alert: "Alert",
+  runbook: "Runbook",
+};
+
+function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
+  const [list, setList] = useState<Change[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<Change[]>(`/work/issues/${enc(issue.key)}/history`)
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  }, [issue.key, issue.revision]);
+  const name = (f: string) =>
+    f.startsWith("cf:")
+      ? (fields.find((x) => x.id === f.slice(3))?.name ?? "A field")
+      : (fieldNames[f] ?? f);
+  if (error) return <ErrorBox error={error} />;
+  if (!list) return <LoadingPlaceholder label="Loading the history" />;
+  return (
+    <ol className="work-history">
+      {list.map((c, i) => (
+        <li key={i}>
+          <strong>{c.actorName || "Someone"}</strong>{" "}
+          {c.field === "trash" ? (
+            "moved the issue to the trash"
+          ) : c.field === "restored" ? (
+            "restored the issue"
+          ) : c.field === "created" ? (
+            "created the issue"
+          ) : c.field === "worklog" ? (
+            <>logged {duration(Number(c.to))}</>
+          ) : (
+            <>
+              changed {name(c.field)}
+              {c.from && (
+                <>
+                  {" "}
+                  from <q>{clip(show(c.field, c.from))}</q>
+                </>
+              )}
+              {c.to && (
+                <>
+                  {" "}
+                  to <q>{clip(show(c.field, c.to))}</q>
+                </>
+              )}
+            </>
+          )}{" "}
+          <span className="work-muted">
+            <Ago at={c.at} />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const show = (field: string, v: string) =>
+  field === "resolution"
+    ? (resolutionLabels[v] ?? v)
+    : field === "priority"
+      ? (priorityLabels[v as keyof typeof priorityLabels] ?? v)
+      : field === "originalEstimate" || field === "remainingEstimate"
+        ? duration(Number(v))
+        : v;
+
+const clip = (s: string) => (s.length > 200 ? s.slice(0, 200) + "…" : s);
+
+function WorkLog({
+  issue,
+  writable,
+  onChange,
+}: {
+  issue: Issue;
+  writable: boolean;
+  onChange: () => void;
+}) {
+  const [list, setList] = useState<Worklog[] | null>(null);
+  const [spent, setSpent] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const path = `/work/issues/${enc(issue.key)}/worklogs`;
+  const load = () =>
+    api<Worklog[]>(path)
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+  }, [issue.key]);
+  async function log() {
+    setError("");
+    const minutes = parseDuration(spent);
+    if (Number.isNaN(minutes) || minutes < 1) {
+      setError("Write the time as 1d 2h 30m, 90m or 1.5h.");
+      return;
+    }
+    try {
+      await api(path, "POST", { minutes, note });
+      setSpent("");
+      setNote("");
+      await load();
+      onChange();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function remove(w: Worklog) {
+    setError("");
+    try {
+      await api("/work/worklogs/" + w.id, "DELETE");
+      await load();
+      onChange();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <div>
+      {!list ? (
+        <LoadingPlaceholder label="Loading the work log" />
+      ) : list.length === 0 ? (
+        <p className="help-text">No work logged yet.</p>
+      ) : (
+        <ul className="work-list">
+          {list.map((w) => (
+            <li key={w.id}>
+              <strong>{duration(w.minutes)}</strong>
+              <span>{w.userName}</span>
+              <span className="work-muted">
+                <Ago at={w.startedAt} />
+              </span>
+              {w.note && <span className="work-summary">{w.note}</span>}
+              {writable && (can(issue, "administer") || can(issue, "edit")) && (
+                <Button onClick={() => remove(w)}>Remove</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {writable && can(issue, "edit") && (
+        <div className="work-filters">
+          <Field label="Time Spent" hint="Such as 2h 30m.">
+            <input
+              value={spent}
+              maxLength={20}
+              onChange={(e) => setSpent(e.target.value)}
+            />
+          </Field>
+          <Field label="Note">
+            <input
+              value={note}
+              maxLength={2000}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+          <div>
+            <Button disabled={!spent.trim()} onClick={log}>
+              Log Work
+            </Button>
+          </div>
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </div>
+  );
+}
+
+function Links({ issue, writable }: { issue: Issue; writable: boolean }) {
+  const [list, setList] = useState<Link[] | null>(null);
+  const [types, setTypes] = useState<LinkType[]>([]);
+  const [form, setForm] = useState({ choice: "", issueId: "" });
+  const [error, setError] = useState("");
+  const path = `/work/issues/${enc(issue.key)}/links`;
+  const load = () =>
+    api<Link[]>(path)
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+    workApi
+      .linkTypes()
+      .then(setTypes)
+      .catch(() => {});
+  }, [issue.key]);
+  const choices = types
+    .filter((t) => !t.archived)
+    .flatMap((t) => [
+      { id: t.id + ":outward", label: t.outward },
+      ...(t.inward !== t.outward
+        ? [{ id: t.id + ":inward", label: t.inward }]
+        : []),
+    ]);
+  async function add() {
+    setError("");
+    const [typeId, direction] = (form.choice || choices[0]?.id || "").split(
+      ":",
+    );
+    try {
+      await api(path, "POST", {
+        typeId,
+        direction,
+        issueId: form.issueId.trim().toUpperCase(),
+      });
+      setForm({ ...form, issueId: "" });
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function remove(l: Link) {
+    setError("");
+    try {
+      await api("/work/links/" + l.id, "DELETE");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Panel title="Linked Issues" meta={list ? String(list.length) : undefined}>
+      {list && list.length > 0 ? (
+        <ul className="work-list">
+          {list.map((l) => (
+            <li key={l.id}>
+              <span className="work-muted">{l.label}</span>
+              <IssueKey issueKey={l.issue.key} />
+              <span className="work-summary">{l.issue.summary}</span>
+              {writable && can(issue, "edit") && (
+                <Button
+                  aria-label={`Remove link to ${l.issue.key}`}
+                  onClick={() => remove(l)}
+                >
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="help-text">No linked issues you may see.</p>
+      )}
+      {writable && can(issue, "edit") && (
+        <div className="work-filters">
+          <Field label="This Issue">
+            <select
+              value={form.choice}
+              onChange={(e) => setForm({ ...form, choice: e.target.value })}
+            >
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Issue Key">
+            <input
+              value={form.issueId}
+              maxLength={20}
+              spellCheck={false}
+              onChange={(e) => setForm({ ...form, issueId: e.target.value })}
+            />
+          </Field>
+          <div>
+            <Button disabled={!form.issueId.trim()} onClick={add}>
+              Link
+            </Button>
+          </div>
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
+  const [list, setList] = useState<Attachment[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const path = `/work/issues/${enc(issue.key)}/attachments`;
+  const load = () =>
+    api<Attachment[]>(path)
+      .then(setList)
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+  }, [issue.key]);
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    setError("");
+    setBusy(true);
+    try {
+      for (const f of Array.from(files)) {
+        await api(`${path}?name=${enc(f.name || "file")}`, "POST", f);
+      }
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  async function remove(a: Attachment) {
+    setError("");
+    try {
+      await api("/work/attachments/" + a.id, "DELETE");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Panel title="Files" meta={list ? String(list.length) : undefined}>
+      {list && list.length > 0 ? (
+        <ul className="work-list">
+          {list.map((a) => (
+            <li key={a.id}>
+              <a href={`/api/work/attachments/${a.id}`} download={a.name}>
+                {a.name}
+              </a>
+              <span className="work-muted">
+                {bytes(a.size)} · {a.createdByName}
+              </span>
+              {writable && can(issue, "edit") && (
+                <Button
+                  aria-label={`Remove ${a.name}`}
+                  onClick={() => remove(a)}
+                >
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="help-text">No files.</p>
+      )}
+      {writable && can(issue, "edit") && (
+        <div>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            aria-label="Files to attach"
+            onChange={(e) => void upload(e.target.files)}
+          />
+          <Button busy={busy} onClick={() => input.current?.click()}>
+            Attach Files
+          </Button>
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+const refKinds: Record<string, string> = {
+  asset: "Inventory Asset",
+  alert: "Alert",
+  runbook: "Runbook",
+  branch: "Branch",
+  commit: "Commit",
+  merge_request: "Merge Request",
+  pipeline: "Pipeline",
+  deployment: "Deployment",
+};
+
+function InfrastructurePanel({
+  issue,
+  writable,
+}: {
+  issue: Issue;
+  writable: boolean;
+}) {
+  const [infra, setInfra] = useState<Infrastructure | null>(null);
+  const [form, setForm] = useState({
+    kind: "asset",
+    ref: "",
+    title: "",
+    url: "",
+  });
+  const [error, setError] = useState("");
+  const base = `/work/issues/${enc(issue.key)}`;
+  const load = () =>
+    api<Infrastructure>(base + "/infrastructure")
+      .then(setInfra)
+      .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
+  }, [issue.key]);
+  const dev = !["asset", "alert", "runbook"].includes(form.kind);
+  async function add() {
+    setError("");
+    try {
+      await api(base + "/refs", "POST", form);
+      setForm({ ...form, ref: "", title: "", url: "" });
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function remove(kind: string, ref: string) {
+    setError("");
+    try {
+      await api(`${base}/refs?kind=${enc(kind)}&ref=${enc(ref)}`, "DELETE");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const editable = writable && can(issue, "edit");
+  const refItem = (r: Ref) => (
+    <li key={r.kind + r.ref}>
+      <span className="work-muted">{refKinds[r.kind] ?? r.kind}</span>
+      {r.url ? (
+        <a href={r.url} target="_blank" rel="noreferrer noopener">
+          {r.title || r.ref}
+        </a>
+      ) : (
+        <span className="work-summary">{r.title || r.ref}</span>
+      )}
+      {editable && (
+        <Button onClick={() => remove(r.kind, r.ref)}>Remove</Button>
+      )}
+    </li>
+  );
+  const empty =
+    infra &&
+    infra.assets.length +
+      infra.alerts.length +
+      infra.runbooks.length +
+      infra.deployments.length +
+      infra.development.length ===
+      0;
+  return (
+    <Panel title="Infrastructure">
+      {!infra ? (
+        !error && <LoadingPlaceholder label="Loading" />
+      ) : empty ? (
+        <p className="help-text">
+          Link the assets, alerts and Runbooks this issue is about to see their
+          state here.
+        </p>
+      ) : (
+        <ul className="work-list">
+          {infra.assets.map((a) => (
+            <li key={"a" + a.id}>
+              <span className="work-muted">Asset</span>
+              {a.available ? (
+                <>
+                  <a href={"#inventory/asset/" + enc(a.id)}>{a.name}</a>
+                  <Badge
+                    tone={
+                      a.health === "healthy" || a.health === "good"
+                        ? "good"
+                        : a.health === "critical" || a.health === "bad"
+                          ? "bad"
+                          : "neutral"
+                    }
+                  >
+                    {a.health || a.state || "Unknown"}
+                  </Badge>
+                </>
+              ) : (
+                <span className="work-muted">Not available to you</span>
+              )}
+              {editable && (
+                <Button onClick={() => remove("asset", a.id)}>Remove</Button>
+              )}
+            </li>
+          ))}
+          {infra.alerts.map((a) => (
+            <li key={"al" + a.id}>
+              <span className="work-muted">Alert</span>
+              <span className="work-summary">{a.title}</span>
+              <Badge tone={a.resolvedAt ? "good" : "bad"}>
+                {a.resolvedAt ? "Resolved" : "Open"}
+              </Badge>
+            </li>
+          ))}
+          {infra.runbooks.map(refItem)}
+          {infra.deployments.map(refItem)}
+          {infra.development.map(refItem)}
+        </ul>
+      )}
+      {editable && (
+        <div className="work-filters">
+          <Field label="Kind">
+            <select
+              value={form.kind}
+              onChange={(e) => setForm({ ...form, kind: e.target.value })}
+            >
+              {Object.entries(refKinds).map(([id, l]) => (
+                <option key={id} value={id}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="ID">
+            <input
+              value={form.ref}
+              maxLength={300}
+              spellCheck={false}
+              onChange={(e) => setForm({ ...form, ref: e.target.value })}
+            />
+          </Field>
+          {dev && (
+            <>
+              <Field label="Title">
+                <input
+                  value={form.title}
+                  maxLength={300}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                />
+              </Field>
+              <Field label="Address">
+                <input
+                  type="url"
+                  value={form.url}
+                  maxLength={2000}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
+          <div>
+            <Button disabled={!form.ref.trim()} onClick={add}>
+              Add
+            </Button>
+          </div>
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </Panel>
+  );
+}

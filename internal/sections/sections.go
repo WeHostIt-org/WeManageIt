@@ -531,6 +531,10 @@ var pageSections = map[string]string{
 	"IaC projects":         "iac/iac-projects",
 	"IaC runs":             "iac/iac-runs",
 	"IaC runners":          "iac/iac-runners",
+	"Your work":            "work/your-work",
+	"Work projects":        "work/work-projects",
+	"Issues":               "work/issues",
+	"Work settings":        "work/work-settings",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

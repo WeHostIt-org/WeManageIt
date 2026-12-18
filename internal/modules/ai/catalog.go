@@ -35,6 +35,7 @@ var categories = []Node{
 	{"docs", "Docs"},
 	{"ai", "Artificial intelligence"},
 	{"iac", "Infrastructure as code"},
+	{"work", "Work"},
 }
 
 // pages are every workspace's pages.
@@ -216,6 +217,10 @@ var pages = []Node{
 	{"iac/iac-projects", "IaC projects"},
 	{"iac/iac-runs", "IaC runs"},
 	{"iac/iac-runners", "IaC runners"},
+	{"work/your-work", "Your work"},
+	{"work/work-projects", "Work projects"},
+	{"work/issues", "Issues"},
+	{"work/work-settings", "Work settings"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},
 	{"overview/ai-overview", "AI overview"},

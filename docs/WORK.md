@@ -1,0 +1,152 @@
+# Work
+
+The **Work** area tracks work as issues in projects. Each project has a key, a lead and its own rights; issues have a key such as `OPS-12`, a type, a status, fields your team adds, comments, files, time logged and links to the infrastructure they are about.
+
+Work is part of the full WeManageIt only. The standalone apps (Status, Observe, Vulnerabilities and Backup) do not include it, and it is not opened inside tenants yet: only the platform's people use it.
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| Your Work | Open issues assigned to you, issues you watch and issues you opened lately |
+| Work Projects | Projects you may browse; project leads and administrators manage them here |
+| Issues | Every issue you may browse, with search and filters; an issue opens over it at `#work/<KEY>` |
+| Work Settings | Issue types, statuses, link types, custom fields, screens and the area's limits |
+
+## Getting Started
+
+1. On **Work Projects**, choose **Create Project**. Give it a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes.
+2. Pick a template. It decides the issue types the project starts with:
+
+   | Template | Issue types |
+   |---|---|
+   | Software | Initiative, Epic, Story, Task, Bug, Sub-task |
+   | Kanban | Epic, Task, Bug, Sub-task |
+   | Tasks | Task, Sub-task |
+   | Incidents | Incident, Task, Sub-task |
+
+   You can enable other types later under **Manage**, **Details**.
+3. Under **Manage**, **Rights**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
+4. On **Issues**, choose **Create Issue**.
+
+## Rights
+
+Projects are private by default. The project's lead and WeManageIt administrators hold every right in it. Everyone else gets rights from the project's rules:
+
+| Right | Lets a person |
+|---|---|
+| Browse | See the project and its issues. Every other right needs it |
+| Create Issues | Create issues |
+| Edit Issues | Change issues' fields, log work, attach files, link issues and add references |
+| Assign | Change who an issue is assigned to |
+| Change Status | Move issues to another status |
+| Comment | Comment and react to comments |
+| Delete Issues | Move issues to the trash and restore them |
+| Manage Watchers | Add and remove other people as watchers |
+| Administer | Everything above, plus the project's details, rights, components and versions |
+
+A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
+
+Someone without Browse never learns a project or its issues exist: a key they may not see answers "not found", searches leave them out, links to them are hidden and nobody is told about them.
+
+Who may create projects is a setting (**Work Settings**, **General**): everyone signed in, operators and administrators, or administrators only (the default is operators and administrators). Whoever creates a project leads it unless they name another lead, and then keeps Administer.
+
+## Issues
+
+An issue has a summary, a type, a status, a priority (highest to lowest), an assignee, a reporter, labels, components, fix and affected versions, a due date, estimates, a parent and the custom fields that apply to it. Its description and comments are Markdown.
+
+**Keys.** Issue numbers come from the project in order and are never reused, even for issues in the trash.
+
+**Hierarchy.** Each issue type has a level: sub-tasks (level -1) sit under standard issues (level 0), standard issues under epics (level 1), and epics under higher levels such as Initiative (level 2) up to the highest level the settings allow. A parent is always one level above, in the same project.
+
+**Statuses.** Every status belongs to a category: to do, in progress or done. Moving an issue to a done status asks for a resolution (Done, Won't Do, Duplicate or Cannot Reproduce) and records when it was resolved; moving it back clears both. For now any status may follow any other; workflows come later.
+
+**Editing at the same time.** Every save names the version of the issue it started from. If someone saved in between, the save is refused so nothing is overwritten: reload the issue and make the change again.
+
+**History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out.
+
+**Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it under **Issues** with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
+
+**Archived projects** keep their issues, read-only. Restore the project to work on them again.
+
+## Comments, Watchers and Votes
+
+Comments are **internal** (your team) or **public** (also for customers, once a service desk exists). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
+
+Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them.
+
+You watch the issues you create. Anyone who may browse an issue can watch it or vote for it.
+
+## Work Log
+
+**Log Work** records time spent, written as `1d 2h 30m`, `90m` or `1.5h` (a day is 8 hours). The issue's remaining estimate goes down by the same amount. A log can be removed by the person who logged it or a project administrator.
+
+## Files
+
+Files attach to an issue up to the size set in **Work Settings** (10 MB by default), and only of the types listed there. Pages, scripts and programs (such as `.html`, `.svg`, `.js` and `.exe`) are never accepted. A file's type is read from its bytes, and files always download; they never open as a page in the browser. At most 100 files an issue. A removed file is hidden, not erased.
+
+## Links and the Infrastructure Panel
+
+**Linked Issues** connects issues with a link type: Blocks, Relates, Duplicates and Clones exist, and administrators add more. Linking needs Edit Issues on this issue and Browse on the other.
+
+The **Infrastructure** panel shows what the issue is about, live and as you are allowed to see it:
+
+- **Inventory assets** with their current health. An asset you may not read shows as not available.
+- **Alerts** linked to the issue, and open alerts on its linked assets.
+- **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address.
+
+Assets, alerts and Runbooks are checked as you when you add them: you can only link what you can see.
+
+## Custom Fields
+
+Administrators add fields under **Work Settings**, **Custom Fields**. A field has a type, which never changes once saved:
+
+| Type | Holds |
+|---|---|
+| Short Text, Long Text | Text, with an optional maximum length |
+| Number, Duration | A number with optional limits; a duration is whole minutes |
+| Date, Date and Time | A date, or a moment |
+| Select List, Multi-Select List, Checkboxes | One or several options |
+| Cascading Select | An option and an optional second-level option under it |
+| Person, Group | Someone, or a group |
+| Labels | Words without spaces |
+| Web Address | An `http` or `https` address |
+| Version | One of the project's versions |
+| Inventory Asset, Alert, Runbook | Something the person setting it may see |
+| Money | An amount and a three-letter currency |
+
+Each field applies to the projects and issue types you choose, or to all. It can be **required** when an issue is created, have a default, and be visible or changeable only by project administrators. Options are never deleted: disable them instead, and archive a field to hide it from forms while issues keep their values.
+
+## Screens
+
+A screen lists the fields a form shows, in order: the **Create**, **Edit**, **View** and **Status Change** forms. Under **Work Settings**, **Screens**, choose a form and, optionally, a project and an issue type, then add, order and remove fields. The most specific screen applies: a project and type's, then a project's, then a type's, then the one for all projects. Without any, a built-in screen lists every field. Project administrators may set their own project's screens through the API.
+
+## Settings
+
+**Work Settings**, **General**, for administrators:
+
+- **Who May Create Projects.**
+- **Largest File (MB)**, 1 to 100.
+- **File Types Issues May Hold**, as extensions.
+- **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
+
+## Command Line
+
+```text
+wmi work projects [--json]
+wmi work issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
+wmi work issue <KEY> [--json]
+wmi work create --project KEY --type NAME --summary TEXT [--description TEXT] [--priority P]
+wmi work comment <KEY> --body TEXT [--public]
+wmi work move <KEY> --status NAME [--resolution R]
+```
+
+The commands act with your rights, like the API.
+
+## AI Clients
+
+AI clients connected over [MCP](MCP.md) may read Work with the rights of the person they act for: `wmi_work_search_issues`, `wmi_work_get_issue` and `wmi_work_my_work`. Issue text is masked for secrets and marked as data. AI clients cannot create, change, comment on or move issues.
+
+## API
+
+Everything above is in the API under `/api/work` (see the [API reference](openapi.json)). Every change is audited.

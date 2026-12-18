@@ -491,7 +491,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 		// requests, reviews, break-glass and policies; Docs page actions (running a live block, making a
 		// Runbook from a page) are a person's too.
 		if method != "GET" && personOnly(path) {
-			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions")
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions, or change Work")
 		}
 	}
 	// Recovery runs and drills are started, approved and decided by people
@@ -1040,7 +1040,7 @@ func (e apiError) Error() string { return e.msg }
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
-		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
 }
 

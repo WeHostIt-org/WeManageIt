@@ -175,6 +175,14 @@ Infrastructure as code (docs/IAC.md; plans never apply):
   iac cancel <run>            Stop a run
   iac images [--json]         Runner images and their licences
 
+Work (docs/WORK.md):
+  work projects [--json]      Projects you may browse
+  work issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
+  work issue <KEY> [--json]   One issue
+  work create --project KEY --type NAME --summary TEXT
+  work comment <KEY> --body TEXT [--public]
+  work move <KEY> --status NAME [--resolution R]
+
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
   firewall blocks [address|range] [--source S] [--json]
@@ -329,6 +337,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.recordings(ctx, args[1:])
 	case "iac":
 		err = c.iac(ctx, args[1:])
+	case "work":
+		err = c.work(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":

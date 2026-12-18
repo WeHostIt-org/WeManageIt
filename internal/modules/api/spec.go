@@ -98,6 +98,7 @@ import (
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
+	"wemanageit/internal/modules/work"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -185,6 +186,13 @@ func typeSchema(t reflect.Type) schema {
 	}
 	if t == reflect.TypeOf(websites.Field{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "A content field: key, label, type (text, longtext, number, boolean, url, image, enum, object, list or json), help, options, title, readOnly, fields (an object's members) and item (a list's item field)."}
+	}
+	// A Work field option holds a cascading list's second-level options.
+	if t == reflect.TypeOf(work.Option{}) {
+		return schema{"type": "object", "additionalProperties": false, "properties": schema{
+			"id": schema{"type": "string"}, "value": schema{"type": "string"}, "disabled": schema{"type": "boolean"},
+			"children": array(schema{"type": "object", "additionalProperties": false, "properties": schema{"id": schema{"type": "string"}, "value": schema{"type": "string"}, "disabled": schema{"type": "boolean"}}}),
+		}}
 	}
 	if t == reflect.TypeOf(actions.Schema{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "A JSON Schema of the inputs: type, title, description, default, enum, format, minimum, maximum, minLength, maxLength, pattern, properties, required, items, and x-wmi-order, x-wmi-resource, x-wmi-inferred and x-wmi-main."}
@@ -1926,6 +1934,71 @@ var catalog = []route{
 	{"PUT", "/api/docs/spaces/{space}/git", "Set a space's Git sync", "DocsGitSyncInput", "DocsGitSync", "user", 200, "Space administrators who may read the repository. direction push, pull or both; winner docs or repository (which side's text wins when a page changed on both sides); every 5 to 1440 minutes. includeRestricted (pages not every signed-in person may read go to the repository too) only by instance administrators, with confirmRestricted the space's key; recorded with their name. version as read (409 when changed). Audited."},
 	{"POST", "/api/docs/spaces/{space}/git/sync", "Sync a space with Git now", "", "DocsGitReport", "user", 200, "Space administrators. dry=1 only says what would change. Pages are Markdown files with front matter (id, title, tags). Hooks never run, only regular files are read, a removed file never removes a page, and pages are written as the person who set the sync up. Audited."},
 	{"GET", "/api/docs/spaces/{space}/export", "Export a space", "", "File", "user", 200, "format markdown (default; zip of Markdown files with front matter and the files the caller may download), html (zip of static HTML with an index) or print (one HTML page laid out for printing or saving as a PDF). Holds only pages the caller may read; at most 5000 pages and 512 MB. Audited."}, {"POST", "/api/runbooks/{id}/runs", "Start a Runbook run", "RunbookStart", "RunbookRun", "user", 201, "Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it."},
+	// Work workspace (docs/WORK.md): projects of issues, rights per project.
+	{"GET", "/api/work/settings", "Read the Work settings", "", "WorkSettings", "user", 200, "Everyone signed in. canCreateProjects and canAdminister say what the caller may do. The tenant's built-in issue types, statuses and link types are made on first use."},
+	{"PUT", "/api/work/settings", "Change the Work settings", "WorkSettingsInput", "WorkSettings", "user", 200, "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited."},
+	{"GET", "/api/work/principals", "List people and groups for Work pickers", "", "WorkPrincipals", "user", 200, "With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each."},
+	{"GET", "/api/work/my-work", "List your work", "", "WorkMyWork", "user", 200, "Open issues assigned to the caller, open issues they watch and issues they opened lately, in projects they may browse."},
+	{"GET", "/api/work/projects", "List Work projects", "", "WorkProject[]", "user", 200, "Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead."},
+	{"POST", "/api/work/projects", "Create a Work project", "WorkProjectInput", "WorkProject", "user", 201, "Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited."},
+	{"GET", "/api/work/projects/{project}", "Read a Work project", "", "WorkProject", "user", 200, "project is the ID or key. 404 when the caller may not browse it."},
+	{"PUT", "/api/work/projects/{project}", "Change a Work project", "WorkProjectInput", "WorkProject", "user", 200, "Administer permission. Name, description, category, icon, lead and the enabled issue types; the key and template stay. Current version required. Audited."},
+	{"POST", "/api/work/projects/{project}/archive", "Archive a Work project", "", "WorkProject", "user", 200, "Administer permission. Its issues stay and become read-only; nothing is deleted. Audited."},
+	{"POST", "/api/work/projects/{project}/restore", "Restore an archived Work project", "", "WorkProject", "user", 200, "Administer permission. Audited."},
+	{"GET", "/api/work/projects/{project}/rules", "Read a project's rights", "", "WorkRules", "user", 200, "Administer permission. The rules with the fingerprint to send when changing them, and every permission there is."},
+	{"PUT", "/api/work/projects/{project}/rules", "Set a project's rights", "WorkRulesInput", "WorkRules", "user", 200, "Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after."},
+	{"GET", "/api/work/projects/{project}/components", "List a project's components", "", "WorkComponent[]", "user", 200, "Browse permission."},
+	{"POST", "/api/work/projects/{project}/components", "Add a component", "WorkComponentInput", "WorkComponent", "user", 201, "Administer permission. Audited."},
+	{"PUT", "/api/work/components/{id}", "Change a component", "WorkComponentInput", "ID", "user", 200, "Administer permission in its project. Archive instead of removing. Audited."},
+	{"GET", "/api/work/projects/{project}/versions", "List a project's versions", "", "WorkVersion[]", "user", 200, "Browse permission. Unreleased first."},
+	{"POST", "/api/work/projects/{project}/versions", "Add a version", "WorkVersionInput", "WorkVersion", "user", 201, "Administer permission. Dates are written 2006-01-02. Audited."},
+	{"PUT", "/api/work/versions/{id}", "Change a version", "WorkVersionInput", "ID", "user", 200, "Administer permission in its project. Audited."},
+	{"GET", "/api/work/issue-types", "List issue types", "", "WorkIssueType[]", "user", 200, "Everyone signed in. level -1 is a sub-task, 0 a standard issue, 1 an epic and higher levels above."},
+	{"POST", "/api/work/issue-types", "Add an issue type", "WorkIssueTypeInput", "ID", "user", 201, "Administrators. level from -1 to the settings' maxLevel. Audited."},
+	{"PUT", "/api/work/issue-types/{id}", "Change an issue type", "WorkIssueTypeInput", "ID", "user", 200, "Administrators. The level stays once issues use the type; archive instead of removing. Audited."},
+	{"GET", "/api/work/statuses", "List statuses", "", "WorkStatus[]", "user", 200, "Everyone signed in. category is todo, in_progress or done."},
+	{"POST", "/api/work/statuses", "Add a status", "WorkStatusInput", "ID", "user", 201, "Administrators. Audited."},
+	{"PUT", "/api/work/statuses/{id}", "Change a status", "WorkStatusInput", "ID", "user", 200, "Administrators. At least one status stays. Audited."},
+	{"GET", "/api/work/link-types", "List link types", "", "WorkLinkType[]", "user", 200, "Everyone signed in."},
+	{"POST", "/api/work/link-types", "Add a link type", "WorkLinkTypeInput", "ID", "user", 201, "Administrators. outward and inward are how each side reads it (blocks, is blocked by). Audited."},
+	{"PUT", "/api/work/link-types/{id}", "Change a link type", "WorkLinkTypeInput", "ID", "user", 200, "Administrators. Audited."},
+	{"GET", "/api/work/fields", "List custom fields", "", "WorkField[]", "user", 200, "Everyone signed in. Values follow each field's viewAccess."},
+	{"POST", "/api/work/fields", "Add a custom field", "WorkFieldInput", "ID", "user", 201, "Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited."},
+	{"PUT", "/api/work/fields/{id}", "Change a custom field", "WorkFieldInput", "ID", "user", 200, "Administrators. Options stay (disable them instead). Current version required. Audited."},
+	{"GET", "/api/work/screens", "Read a screen", "", "WorkScreen", "user", 200, "kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false)."},
+	{"PUT", "/api/work/screens", "Set a screen", "WorkScreenInput", "WorkScreen", "user", 200, "Administrators for every project; project administrators for their project. fields are system field names and cf:<field ID>; empty returns the scope to the one above it. Audited."},
+	{"GET", "/api/work/issues", "List and search issues", "", "WorkIssuePage", "user", 200, "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset."},
+	{"POST", "/api/work/issues", "Create an issue", "WorkIssueInput", "WorkIssue", "user", 201, "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited."},
+	{"GET", "/api/work/issues/{issue}", "Read an issue", "", "WorkIssue", "user", 200, "issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false."},
+	{"PUT", "/api/work/issues/{issue}", "Change an issue", "WorkIssueUpdate", "WorkIssue", "user", 200, "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited."},
+	{"POST", "/api/work/issues/{issue}/transition", "Change an issue's status", "WorkTransitionInput", "WorkIssue", "user", 200, "Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited."},
+	{"DELETE", "/api/work/issues/{issue}", "Move an issue to the trash", "", "WorkIssue", "user", 200, "Delete permission. Not while it has child issues. Nothing is removed; restore brings it back. Audited."},
+	{"POST", "/api/work/issues/{issue}/restore", "Restore an issue from the trash", "", "WorkIssue", "user", 200, "Delete permission. Audited."},
+	{"GET", "/api/work/issues/{issue}/history", "Read an issue's history", "", "WorkChange[]", "user", 200, "Browse permission. Changes to fields the caller may not see are left out."},
+	{"GET", "/api/work/issues/{issue}/comments", "List an issue's comments", "", "WorkComment[]", "user", 200, "Browse permission. Oldest first, with reactions."},
+	{"POST", "/api/work/issues/{issue}/comments", "Comment on an issue", "WorkCommentInput", "WorkComment", "user", 201, "Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited."},
+	{"PUT", "/api/work/comments/{id}", "Edit a comment", "WorkCommentInput", "WorkComment", "user", 200, "The author with comment permission, or a project administrator. Audited."},
+	{"DELETE", "/api/work/comments/{id}", "Remove a comment", "", "", "user", 204, "The author with comment permission, or a project administrator. The comment is hidden, not erased. Audited."},
+	{"POST", "/api/work/comments/{id}/reactions", "Toggle a reaction", "WorkReactionInput", "WorkComment", "user", 200, "Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check."},
+	{"GET", "/api/work/issues/{issue}/worklogs", "List an issue's work logs", "", "WorkWorklog[]", "user", 200, "Browse permission."},
+	{"POST", "/api/work/issues/{issue}/worklogs", "Log work", "WorkWorklogInput", "WorkWorklog", "user", 201, "Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited."},
+	{"DELETE", "/api/work/worklogs/{id}", "Remove a work log", "", "", "user", 204, "The person who logged it with edit permission, or a project administrator. Audited."},
+	{"GET", "/api/work/issues/{issue}/attachments", "List an issue's files", "", "WorkAttachment[]", "user", 200, "Browse permission."},
+	{"POST", "/api/work/issues/{issue}/attachments", "Attach a file", "WebsiteImage", "WorkAttachment", "user", 201, "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited."},
+	{"GET", "/api/work/attachments/{id}", "Download an issue's file", "", "WebsiteImageFile", "user", 200, "Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page."},
+	{"DELETE", "/api/work/attachments/{id}", "Remove a file", "", "", "user", 204, "The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited."},
+	{"GET", "/api/work/issues/{issue}/links", "List an issue's links", "", "WorkLink[]", "user", 200, "Browse permission. Only linked issues the caller may browse, so a link never shows an issue of another project."},
+	{"POST", "/api/work/issues/{issue}/links", "Link two issues", "WorkLinkInput", "ID", "user", 201, "Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited."},
+	{"DELETE", "/api/work/links/{id}", "Remove a link", "", "", "user", 204, "Edit permission on either issue. Audited."},
+	{"GET", "/api/work/issues/{issue}/watchers", "List an issue's watchers", "", "WorkWatcher[]", "user", 200, "Browse permission."},
+	{"POST", "/api/work/issues/{issue}/watchers", "Watch an issue", "WorkWatcherInput", "WorkWatcher[]", "user", 200, "Browse permission to watch it yourself (empty userId); manage watchers to add someone who may browse the project. Audited."},
+	{"DELETE", "/api/work/issues/{issue}/watchers", "Stop watching an issue", "", "WorkWatcher[]", "user", 200, "Yourself, or userId= with manage watchers. Audited."},
+	{"POST", "/api/work/issues/{issue}/vote", "Vote for an issue", "", "WorkIssue", "user", 200, "Browse permission."},
+	{"DELETE", "/api/work/issues/{issue}/vote", "Take back your vote", "", "WorkIssue", "user", 200, "Browse permission."},
+	{"GET", "/api/work/issues/{issue}/refs", "List an issue's references", "", "WorkRef[]", "user", 200, "Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments)."},
+	{"POST", "/api/work/issues/{issue}/refs", "Add a reference", "WorkRefInput", "WorkRef[]", "user", 201, "Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited."},
+	{"DELETE", "/api/work/issues/{issue}/refs", "Remove a reference", "", "", "user", 204, "Edit permission. kind= and ref= name it. Audited."},
+	{"GET", "/api/work/issues/{issue}/infrastructure", "Read an issue's Infrastructure panel", "", "WorkInfrastructure", "user", 200, "Browse permission. The live state of linked assets, linked alerts and open alerts on those assets, Runbooks, deployments and development items, all read as the caller: what they may not read shows as unavailable."},
 	{"GET", "/api/runbook-runs", "List Runbook runs", "", "RunbookRunList", "user", 200, "runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook."},
 	{"GET", "/api/runbook-runs/{id}", "Read a Runbook run", "", "RunbookRun", "user", 200, "id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run)."},
 	{"GET", "/api/runbook-runs/{id}/steps/{step}/output", "Read a Run step's output", "", "RunbookOutput", "user", 200, "The masked output of the step's execution: live while it runs, the last 64 KiB afterwards. For those who may read the item it ran, or ran it."},
@@ -3240,7 +3313,20 @@ func schemas() schema {
 		"DataTablesSchema": typed(datatables.Schema{}), "DataTablesRow": required(typed(datatables.RowInput{}), "schema", "table"),
 		"DataTablesChange": required(typed(datatables.ChangeInput{}), "action"), "DataTablesChanged": typed(datatables.ChangeResult{}),
 		"DataTablesAsset": typed(datatables.Asset{}),
-		"DocsSettings":    typed(docs.Settings{}), "DocsSettingsInput": required(typed(docs.SettingsInput{}), "createRole", "defaultVisibility", "maxPageKb", "maxImageMb", "maxPageImagesMb", "maxSpaceImagesMb", "autosaveSeconds", "searchLanguage", "tocMinHeadings", "fileTypes", "maxFileMb", "maxImageWidth", "version"),
+		"WorkSettings":    typed(work.Settings{}), "WorkSettingsInput": required(typed(work.SettingsInput{}), "createRole", "maxAttachmentMb", "attachmentTypes", "maxLevel", "version"),
+		"WorkPrincipals": typed(work.Principals{}), "WorkMyWork": typed(work.MyWork{}), "WorkProject": typed(work.Project{}), "WorkProjectInput": required(typed(work.ProjectInput{}), "name"),
+		"WorkRules": typed(work.Rules{}), "WorkRulesInput": required(typed(work.RulesInput{}), "rules", "fingerprint"), "WorkComponent": typed(work.Component{}),
+		"WorkComponentInput": required(typed(work.ComponentInput{}), "name"), "WorkVersion": typed(work.Version{}), "WorkVersionInput": required(typed(work.VersionInput{}), "name"),
+		"WorkIssueType": typed(work.IssueType{}), "WorkIssueTypeInput": required(typed(work.IssueTypeInput{}), "name", "level"), "WorkStatus": typed(work.Status{}),
+		"WorkStatusInput": required(typed(work.StatusInput{}), "name", "category"), "WorkLinkType": typed(work.LinkType{}), "WorkLinkTypeInput": required(typed(work.LinkTypeInput{}), "name", "outward", "inward"),
+		"WorkField": typed(work.Field{}), "WorkFieldInput": required(typed(work.FieldInput{}), "name", "type"), "WorkScreen": typed(work.Screen{}), "WorkScreenInput": required(typed(work.ScreenInput{}), "kind", "fields"),
+		"WorkIssuePage": typed(work.IssuePage{}), "WorkIssue": typed(work.Issue{}), "WorkIssueInput": required(typed(work.IssueInput{}), "projectId", "typeId", "summary"),
+		"WorkIssueUpdate": required(typed(work.IssueUpdate{}), "revision"), "WorkTransitionInput": required(typed(work.TransitionInput{}), "statusId", "revision"), "WorkChange": typed(work.Change{}),
+		"WorkComment": typed(work.Comment{}), "WorkCommentInput": required(typed(work.CommentInput{}), "body"), "WorkReactionInput": required(typed(work.ReactionInput{}), "emoji"),
+		"WorkWorklog": typed(work.Worklog{}), "WorkWorklogInput": required(typed(work.WorklogInput{}), "minutes"), "WorkAttachment": typed(work.Attachment{}),
+		"WorkLink": typed(work.Link{}), "WorkLinkInput": required(typed(work.LinkInput{}), "typeId", "issueId"), "WorkWatcher": typed(work.Watcher{}), "WorkWatcherInput": typed(work.WatcherInput{}),
+		"WorkRef": typed(work.Ref{}), "WorkRefInput": required(typed(work.RefInput{}), "kind", "ref"), "WorkInfrastructure": typed(work.Infrastructure{}),
+		"DocsSettings": typed(docs.Settings{}), "DocsSettingsInput": required(typed(docs.SettingsInput{}), "createRole", "defaultVisibility", "maxPageKb", "maxImageMb", "maxPageImagesMb", "maxSpaceImagesMb", "autosaveSeconds", "searchLanguage", "tocMinHeadings", "fileTypes", "maxFileMb", "maxImageWidth", "version"),
 		"DocsRecentSearch": typed(docs.RecentSearch{}), "DocsProperties": typed(docs.PropertiesInput{}), "DocsLinkedPage": typed(docs.LinkedPage{}), "DocsAlias": required(typed(docs.Alias{}), "path"), "DocsJobProgress": typed(docs.JobProgress{}), "DocsTemplate": typed(docs.Template{}), "DocsLiveInput": required(typed(docs.LiveInput{}), "blocks"), "DocsLiveCard": typed(docs.LiveCard{}), "DocsLiveRun": required(typed(docs.LiveRunInput{}), "page", "kind", "ref", "version", "confirm"), "DocsLiveRunResult": typed(docs.LiveRunResult{}), "DocsRunbookFromPage": typed(docs.RunbookFromPage{}), "DocsRunbookMade": typed(docs.RunbookMade{}), "DocsPageService": typed(docs.PageService{}), "DocsServiceInput": required(typed(docs.ServiceInput{}), "assetId"),
 		"DocsBrokenLink": typed(docs.BrokenLink{}), "DocsTagCount": typed(docs.TagCount{}),
 		"DocsPrincipals": typed(docs.Principals{}), "DocsSearchResult": typed(docs.SearchResult{}), "DocsTrash": typed(docs.Trash{}),

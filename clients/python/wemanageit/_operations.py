@@ -13872,6 +13872,610 @@ class Operations:
         """
         return self.call("POST", self._path("/api/runbooks/{id}/runs", {"id": id}), None, body)
 
+    def read_work_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Work settings.
+
+        Everyone signed in. canCreateProjects and canAdminister say what the caller may do. The tenant's built-in issue types, statuses and link types are made on first use.
+
+        ``GET /api/work/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/work/settings", query, None)
+
+    def change_work_settings(self, body: Any) -> Any:
+        """Change the Work settings.
+
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+
+        ``PUT /api/work/settings`` · requires any role.
+        Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/work/settings", None, body)
+
+    def list_people_and_groups_for_work_pickers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List people and groups for Work pickers.
+
+        With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each.
+
+        ``GET /api/work/principals`` · requires any role.
+        """
+        return self.call("GET", "/api/work/principals", query, None)
+
+    def list_your_work(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your work.
+
+        Open issues assigned to the caller, open issues they watch and issues they opened lately, in projects they may browse.
+
+        ``GET /api/work/my-work`` · requires any role.
+        """
+        return self.call("GET", "/api/work/my-work", query, None)
+
+    def list_work_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Work projects.
+
+        Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+
+        ``GET /api/work/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/work/projects", query, None)
+
+    def create_work_project(self, body: Any) -> Any:
+        """Create a Work project.
+
+        Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+
+        ``POST /api/work/projects`` · requires any role.
+        Body schema: ``WorkProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/projects", None, body)
+
+    def read_work_project(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Work project.
+
+        project is the ID or key. 404 when the caller may not browse it.
+
+        ``GET /api/work/projects/{project}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}", {"project": project}), query, None)
+
+    def change_work_project(self, project: str, body: Any) -> Any:
+        """Change a Work project.
+
+        Administer permission. Name, description, category, icon, lead and the enabled issue types; the key and template stay. Current version required. Audited.
+
+        ``PUT /api/work/projects/{project}`` · requires any role.
+        Body schema: ``WorkProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}", {"project": project}), None, body)
+
+    def archive_work_project(self, project: str) -> Any:
+        """Archive a Work project.
+
+        Administer permission. Its issues stay and become read-only; nothing is deleted. Audited.
+
+        ``POST /api/work/projects/{project}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/archive", {"project": project}), None, None)
+
+    def restore_archived_work_project(self, project: str) -> Any:
+        """Restore an archived Work project.
+
+        Administer permission. Audited.
+
+        ``POST /api/work/projects/{project}/restore`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/restore", {"project": project}), None, None)
+
+    def read_project_s_rights(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's rights.
+
+        Administer permission. The rules with the fingerprint to send when changing them, and every permission there is.
+
+        ``GET /api/work/projects/{project}/rules`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/rules", {"project": project}), query, None)
+
+    def set_project_s_rights(self, project: str, body: Any) -> Any:
+        """Set a project's rights.
+
+        Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.
+
+        ``PUT /api/work/projects/{project}/rules`` · requires any role.
+        Body schema: ``WorkRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/rules", {"project": project}), None, body)
+
+    def list_project_s_components(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's components.
+
+        Browse permission.
+
+        ``GET /api/work/projects/{project}/components`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/components", {"project": project}), query, None)
+
+    def add_component(self, project: str, body: Any) -> Any:
+        """Add a component.
+
+        Administer permission. Audited.
+
+        ``POST /api/work/projects/{project}/components`` · requires any role.
+        Body schema: ``WorkComponentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/components", {"project": project}), None, body)
+
+    def change_component(self, id: str, body: Any) -> Any:
+        """Change a component.
+
+        Administer permission in its project. Archive instead of removing. Audited.
+
+        ``PUT /api/work/components/{id}`` · requires any role.
+        Body schema: ``WorkComponentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/components/{id}", {"id": id}), None, body)
+
+    def list_project_s_versions(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's versions.
+
+        Browse permission. Unreleased first.
+
+        ``GET /api/work/projects/{project}/versions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/versions", {"project": project}), query, None)
+
+    def add_version(self, project: str, body: Any) -> Any:
+        """Add a version.
+
+        Administer permission. Dates are written 2006-01-02. Audited.
+
+        ``POST /api/work/projects/{project}/versions`` · requires any role.
+        Body schema: ``WorkVersionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/versions", {"project": project}), None, body)
+
+    def change_version(self, id: str, body: Any) -> Any:
+        """Change a version.
+
+        Administer permission in its project. Audited.
+
+        ``PUT /api/work/versions/{id}`` · requires any role.
+        Body schema: ``WorkVersionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/versions/{id}", {"id": id}), None, body)
+
+    def list_issue_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List issue types.
+
+        Everyone signed in. level -1 is a sub-task, 0 a standard issue, 1 an epic and higher levels above.
+
+        ``GET /api/work/issue-types`` · requires any role.
+        """
+        return self.call("GET", "/api/work/issue-types", query, None)
+
+    def add_issue_type(self, body: Any) -> Any:
+        """Add an issue type.
+
+        Administrators. level from -1 to the settings' maxLevel. Audited.
+
+        ``POST /api/work/issue-types`` · requires any role.
+        Body schema: ``WorkIssueTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/issue-types", None, body)
+
+    def change_issue_type(self, id: str, body: Any) -> Any:
+        """Change an issue type.
+
+        Administrators. The level stays once issues use the type; archive instead of removing. Audited.
+
+        ``PUT /api/work/issue-types/{id}`` · requires any role.
+        Body schema: ``WorkIssueTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issue-types/{id}", {"id": id}), None, body)
+
+    def list_statuses(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List statuses.
+
+        Everyone signed in. category is todo, in_progress or done.
+
+        ``GET /api/work/statuses`` · requires any role.
+        """
+        return self.call("GET", "/api/work/statuses", query, None)
+
+    def add_status(self, body: Any) -> Any:
+        """Add a status.
+
+        Administrators. Audited.
+
+        ``POST /api/work/statuses`` · requires any role.
+        Body schema: ``WorkStatusInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/statuses", None, body)
+
+    def change_status(self, id: str, body: Any) -> Any:
+        """Change a status.
+
+        Administrators. At least one status stays. Audited.
+
+        ``PUT /api/work/statuses/{id}`` · requires any role.
+        Body schema: ``WorkStatusInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/statuses/{id}", {"id": id}), None, body)
+
+    def list_link_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List link types.
+
+        Everyone signed in.
+
+        ``GET /api/work/link-types`` · requires any role.
+        """
+        return self.call("GET", "/api/work/link-types", query, None)
+
+    def add_link_type(self, body: Any) -> Any:
+        """Add a link type.
+
+        Administrators. outward and inward are how each side reads it (blocks, is blocked by). Audited.
+
+        ``POST /api/work/link-types`` · requires any role.
+        Body schema: ``WorkLinkTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/link-types", None, body)
+
+    def change_link_type(self, id: str, body: Any) -> Any:
+        """Change a link type.
+
+        Administrators. Audited.
+
+        ``PUT /api/work/link-types/{id}`` · requires any role.
+        Body schema: ``WorkLinkTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/link-types/{id}", {"id": id}), None, body)
+
+    def list_custom_fields(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List custom fields.
+
+        Everyone signed in. Values follow each field's viewAccess.
+
+        ``GET /api/work/fields`` · requires any role.
+        """
+        return self.call("GET", "/api/work/fields", query, None)
+
+    def add_custom_field(self, body: Any) -> Any:
+        """Add a custom field.
+
+        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+
+        ``POST /api/work/fields`` · requires any role.
+        Body schema: ``WorkFieldInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/fields", None, body)
+
+    def change_custom_field(self, id: str, body: Any) -> Any:
+        """Change a custom field.
+
+        Administrators. Options stay (disable them instead). Current version required. Audited.
+
+        ``PUT /api/work/fields/{id}`` · requires any role.
+        Body schema: ``WorkFieldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/fields/{id}", {"id": id}), None, body)
+
+    def read_screen(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a screen.
+
+        kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).
+
+        ``GET /api/work/screens`` · requires any role.
+        """
+        return self.call("GET", "/api/work/screens", query, None)
+
+    def set_screen(self, body: Any) -> Any:
+        """Set a screen.
+
+        Administrators for every project; project administrators for their project. fields are system field names and cf:<field ID>; empty returns the scope to the one above it. Audited.
+
+        ``PUT /api/work/screens`` · requires any role.
+        Body schema: ``WorkScreenInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/work/screens", None, body)
+
+    def list_and_search_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List and search issues.
+
+        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
+
+        ``GET /api/work/issues`` · requires any role.
+        """
+        return self.call("GET", "/api/work/issues", query, None)
+
+    def create_issue(self, body: Any) -> Any:
+        """Create an issue.
+
+        Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.
+
+        ``POST /api/work/issues`` · requires any role.
+        Body schema: ``WorkIssueInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/issues", None, body)
+
+    def read_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue.
+
+        issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.
+
+        ``GET /api/work/issues/{issue}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}", {"issue": issue}), query, None)
+
+    def change_issue(self, issue: str, body: Any) -> Any:
+        """Change an issue.
+
+        Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+
+        ``PUT /api/work/issues/{issue}`` · requires any role.
+        Body schema: ``WorkIssueUpdate`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}", {"issue": issue}), None, body)
+
+    def change_issue_s_status(self, issue: str, body: Any) -> Any:
+        """Change an issue's status.
+
+        Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+
+        ``POST /api/work/issues/{issue}/transition`` · requires any role.
+        Body schema: ``WorkTransitionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/transition", {"issue": issue}), None, body)
+
+    def move_issue_to_trash(self, issue: str) -> Any:
+        """Move an issue to the trash.
+
+        Delete permission. Not while it has child issues. Nothing is removed; restore brings it back. Audited.
+
+        ``DELETE /api/work/issues/{issue}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}", {"issue": issue}), None, None)
+
+    def restore_issue_from_trash(self, issue: str) -> Any:
+        """Restore an issue from the trash.
+
+        Delete permission. Audited.
+
+        ``POST /api/work/issues/{issue}/restore`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/restore", {"issue": issue}), None, None)
+
+    def read_issue_s_history(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue's history.
+
+        Browse permission. Changes to fields the caller may not see are left out.
+
+        ``GET /api/work/issues/{issue}/history`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/history", {"issue": issue}), query, None)
+
+    def list_issue_s_comments(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's comments.
+
+        Browse permission. Oldest first, with reactions.
+
+        ``GET /api/work/issues/{issue}/comments`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/comments", {"issue": issue}), query, None)
+
+    def comment_on_issue(self, issue: str, body: Any) -> Any:
+        """Comment on an issue.
+
+        Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.
+
+        ``POST /api/work/issues/{issue}/comments`` · requires any role.
+        Body schema: ``WorkCommentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/comments", {"issue": issue}), None, body)
+
+    def edit_comment(self, id: str, body: Any) -> Any:
+        """Edit a comment.
+
+        The author with comment permission, or a project administrator. Audited.
+
+        ``PUT /api/work/comments/{id}`` · requires any role.
+        Body schema: ``WorkCommentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/comments/{id}", {"id": id}), None, body)
+
+    def remove_comment(self, id: str) -> Any:
+        """Remove a comment.
+
+        The author with comment permission, or a project administrator. The comment is hidden, not erased. Audited.
+
+        ``DELETE /api/work/comments/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/comments/{id}", {"id": id}), None, None)
+
+    def toggle_reaction(self, id: str, body: Any) -> Any:
+        """Toggle a reaction.
+
+        Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.
+
+        ``POST /api/work/comments/{id}/reactions`` · requires any role.
+        Body schema: ``WorkReactionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/comments/{id}/reactions", {"id": id}), None, body)
+
+    def list_issue_s_work_logs(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's work logs.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/worklogs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/worklogs", {"issue": issue}), query, None)
+
+    def log_work(self, issue: str, body: Any) -> Any:
+        """Log work.
+
+        Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.
+
+        ``POST /api/work/issues/{issue}/worklogs`` · requires any role.
+        Body schema: ``WorkWorklogInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/worklogs", {"issue": issue}), None, body)
+
+    def remove_work_log(self, id: str) -> Any:
+        """Remove a work log.
+
+        The person who logged it with edit permission, or a project administrator. Audited.
+
+        ``DELETE /api/work/worklogs/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/worklogs/{id}", {"id": id}), None, None)
+
+    def list_issue_s_files(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's files.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/attachments`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/attachments", {"issue": issue}), query, None)
+
+    def attach_file(self, issue: str, body: Any) -> Any:
+        """Attach a file.
+
+        Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.
+
+        ``POST /api/work/issues/{issue}/attachments`` · requires any role.
+        Body schema: ``WebsiteImage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/attachments", {"issue": issue}), None, body)
+
+    def download_issue_s_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download an issue's file.
+
+        Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
+
+        ``GET /api/work/attachments/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/attachments/{id}", {"id": id}), query, None)
+
+    def remove_file(self, id: str) -> Any:
+        """Remove a file.
+
+        The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited.
+
+        ``DELETE /api/work/attachments/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/attachments/{id}", {"id": id}), None, None)
+
+    def list_issue_s_links(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's links.
+
+        Browse permission. Only linked issues the caller may browse, so a link never shows an issue of another project.
+
+        ``GET /api/work/issues/{issue}/links`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/links", {"issue": issue}), query, None)
+
+    def link_two_issues(self, issue: str, body: Any) -> Any:
+        """Link two issues.
+
+        Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.
+
+        ``POST /api/work/issues/{issue}/links`` · requires any role.
+        Body schema: ``WorkLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/links", {"issue": issue}), None, body)
+
+    def remove_link(self, id: str) -> Any:
+        """Remove a link.
+
+        Edit permission on either issue. Audited.
+
+        ``DELETE /api/work/links/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/links/{id}", {"id": id}), None, None)
+
+    def list_issue_s_watchers(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's watchers.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/watchers`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/watchers", {"issue": issue}), query, None)
+
+    def watch_issue(self, issue: str, body: Any) -> Any:
+        """Watch an issue.
+
+        Browse permission to watch it yourself (empty userId); manage watchers to add someone who may browse the project. Audited.
+
+        ``POST /api/work/issues/{issue}/watchers`` · requires any role.
+        Body schema: ``WorkWatcherInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/watchers", {"issue": issue}), None, body)
+
+    def stop_watching_issue(self, issue: str) -> Any:
+        """Stop watching an issue.
+
+        Yourself, or userId= with manage watchers. Audited.
+
+        ``DELETE /api/work/issues/{issue}/watchers`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}/watchers", {"issue": issue}), None, None)
+
+    def vote_for_issue(self, issue: str) -> Any:
+        """Vote for an issue.
+
+        Browse permission.
+
+        ``POST /api/work/issues/{issue}/vote`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/vote", {"issue": issue}), None, None)
+
+    def take_back_your_vote(self, issue: str) -> Any:
+        """Take back your vote.
+
+        Browse permission.
+
+        ``DELETE /api/work/issues/{issue}/vote`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}/vote", {"issue": issue}), None, None)
+
+    def list_issue_s_references(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's references.
+
+        Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).
+
+        ``GET /api/work/issues/{issue}/refs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/refs", {"issue": issue}), query, None)
+
+    def add_reference(self, issue: str, body: Any) -> Any:
+        """Add a reference.
+
+        Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.
+
+        ``POST /api/work/issues/{issue}/refs`` · requires any role.
+        Body schema: ``WorkRefInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/refs", {"issue": issue}), None, body)
+
+    def remove_reference(self, issue: str) -> Any:
+        """Remove a reference.
+
+        Edit permission. kind= and ref= name it. Audited.
+
+        ``DELETE /api/work/issues/{issue}/refs`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}/refs", {"issue": issue}), None, None)
+
+    def read_issue_s_infrastructure_panel(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue's Infrastructure panel.
+
+        Browse permission. The live state of linked assets, linked alerts and open alerts on those assets, Runbooks, deployments and development items, all read as the caller: what they may not read shows as unavailable.
+
+        ``GET /api/work/issues/{issue}/infrastructure`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/infrastructure", {"issue": issue}), query, None)
+
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.
 
