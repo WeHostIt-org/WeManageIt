@@ -239,6 +239,7 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	m.registerStorage(mux)
 	m.registerNetwork(mux)
 	m.registerFirewall(mux)
+	m.registerAdmin(mux)
 }
 
 // guestChanges are the operations guests.go runs.
@@ -266,6 +267,7 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.PollDue(ctx)
 			m.SweepSnapshots(ctx)
+			m.AdminDue(ctx)
 			select {
 			case <-ctx.Done():
 				return
