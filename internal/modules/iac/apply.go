@@ -575,14 +575,28 @@ func (m *Module) releaseRunLock(ctx context.Context, l loaded, runErr error) {
 // finishApply records how an apply ended: applied with its outputs and new
 // state, failed partway with the state it saved, failed before it changed
 // anything, or outcome unknown.
+// endedBeforeApply: exit codes 3, 10 and 11 end the script before the
+// apply starts.
+func endedBeforeApply(res containerResult) bool {
+	return res.Exited && (res.ExitCode == 3 || res.ExitCode == 10 || res.ExitCode == 11)
+}
+
+// applyInterrupted says an apply ended without Core knowing how: it
+// started, and then failed other than by its own exit status (a time
+// limit, a cancel, lost output, or a runner whose Server dropped, which
+// over an agent is agentprotocol.ErrOutcomeUnknown). Such an apply is
+// Outcome Unknown with the state lock kept, never a plain failure.
+func applyInterrupted(res containerResult, runErr error) bool {
+	return runErr != nil && res.Started && !endedBeforeApply(res) && !(res.Exited && res.ExitCode == 14)
+}
+
 func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult, runErr error, secrets []string, out io.Writer, lockHeld *bool) error {
 	if res.Started {
 		// A plan file applies once, whatever happened.
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM iac_plan_files WHERE run_id=$1`, l.Run.PlanRunID)
 	}
-	// Exit codes 3, 10 and 11 end the script before the apply starts.
-	before := res.Exited && (res.ExitCode == 3 || res.ExitCode == 10 || res.ExitCode == 11)
-	interrupted := runErr != nil && res.Started && !before && !(res.Exited && res.ExitCode == 14)
+	before := endedBeforeApply(res)
+	interrupted := applyInterrupted(res, runErr)
 	if l.Environment.Backend == "builtin" && res.Started && !before {
 		// Whatever happened, the state the apply left is kept: read back
 		// from the stopped container, marked when the apply was interrupted.

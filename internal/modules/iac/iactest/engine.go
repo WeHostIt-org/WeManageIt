@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"wemanageit/internal/modules/containers"
@@ -39,6 +40,10 @@ type Outcome struct {
 	Frames []Frame
 	// DiskBytes is what the container's writable layer holds.
 	DiskBytes int64
+	// Offline takes the whole engine offline once the run's output has
+	// started, as a Server that drops mid-run: every request after that
+	// has its connection closed with no answer.
+	Offline bool
 }
 
 // Frame is one frame of multiplexed output.
@@ -77,6 +82,7 @@ type Engine struct {
 	// NoSize makes the engine leave out containers' disk use.
 	NoSize bool
 
+	offline    atomic.Bool
 	mu         sync.Mutex
 	containers []*Container
 	Requests   []string
@@ -107,6 +113,20 @@ func start(tls bool) *Engine {
 		e.Server = httptest.NewServer(http.HandlerFunc(e.serve))
 	}
 	return e
+}
+
+// SetOffline takes the engine offline, or back.
+func (e *Engine) SetOffline(off bool) { e.offline.Store(off) }
+
+// drop closes a request's connection without an answer.
+func drop(w http.ResponseWriter) {
+	if h, ok := w.(http.Hijacker); ok {
+		if conn, _, err := h.Hijack(); err == nil {
+			conn.Close()
+			return
+		}
+	}
+	panic(http.ErrAbortHandler)
 }
 
 // Close stops the engine.
@@ -147,6 +167,10 @@ func (e *Engine) find(id string) *Container {
 }
 
 func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
+	if e.offline.Load() {
+		drop(w)
+		return
+	}
 	path := versionPrefix.ReplaceAllString(r.URL.Path, "")
 	e.mu.Lock()
 	e.Requests = append(e.Requests, r.Method+" "+path)
@@ -301,6 +325,11 @@ func (e *Engine) container(w http.ResponseWriter, r *http.Request, c *Container,
 		}
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
+		}
+		if c.outcome.Offline {
+			e.offline.Store(true)
+			drop(w)
+			return
 		}
 		if c.outcome.Hang {
 			select {
