@@ -18,7 +18,7 @@ func api15Manifest() Manifest {
 	return m
 }
 
-func Testapi15Problems(t *testing.T) {
+func TestAPI15Problems(t *testing.T) {
 	files := map[string]bool{"h.ts": true}
 	good := api15Manifest()
 	for i := range 30 {

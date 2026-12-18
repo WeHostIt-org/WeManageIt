@@ -549,13 +549,16 @@ func TestGuardedPluginOperation(t *testing.T) {
 }
 
 // TestPluginNodeApprovers: a guarded plugin operation's Approval is one per
-// node (keyed by the node's path, asked again on each pass of a loop), and
-// its approvers are those the approval rule names: Flows add no plugin
-// right to answering it, since the right is checked for the run's owner,
-// whom the run acts as.
+// node (keyed by the node's path and "#gate", asked again on each pass of
+// a loop), and its approvers are those the approval rule names: Flows add
+// no plugin right to answering it, since the right is checked for the
+// run's owner, whom the run acts as. The approvals module's own rules
+// still hold for it (approvals_test.go): a person signed in to the app
+// answers, with their own role, never whoever started the run; as a Flow
+// approval it needs no recent sign-in.
 func TestPluginNodeApprovers(t *testing.T) {
 	m := &Module{}
-	a := approvals.Approval{Kind: "flow", Key: "panel_power"}
+	a := approvals.Approval{Kind: "flow", Key: "panel_power#gate", RequireAuth: true, DisallowSelf: true}
 	for _, u := range []platform.User{{ID: "u1", Role: "admin"}, {ID: "u2", Role: "operator"}} {
 		if ok, why := m.PermitApproval(context.Background(), a, u); !ok {
 			t.Fatalf("%s may answer under the approval's own rule: %s", u.Role, why)

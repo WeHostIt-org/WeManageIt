@@ -125,6 +125,11 @@ func TestGuardedConnectionFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A plugin approval: the approvals module asks for a person signed in
+	// to the app, with a recent sign-in (Kind "plugin" sets StepUp).
+	if a.Kind != "plugin" || !a.RequireAuth || !a.DisallowSelf {
+		t.Fatalf("the held change's approval: kind %q, sign-in %v, not self %v", a.Kind, a.RequireAuth, a.DisallowSelf)
+	}
 	if ok, _ := m.permitApproval(ctx, a, admin); ok {
 		t.Fatal("whoever asked may approve their own change")
 	}
