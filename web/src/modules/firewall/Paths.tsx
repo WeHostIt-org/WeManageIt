@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Download } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
-import { formatDateTime } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { useLive } from "../../lib/live";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
@@ -54,6 +54,8 @@ export type PathFinding = {
   reason: string;
   acceptedBy: string;
   acceptedAt: string | null;
+  acceptUntil: string | null;
+  stale: boolean;
   firstSeen: string;
   lastSeen: string;
 };
@@ -72,6 +74,7 @@ export type PathSettings = {
   meshRanges: string[];
   privateRanges: string[];
   alerts: boolean;
+  acceptDays: number;
   version: number;
 };
 
@@ -179,12 +182,24 @@ export function PathsTab({ user }: { user: User }) {
                     <td>
                       {f.status === "accepted" ? (
                         <Status tone="neutral">
-                          Accepted by {f.acceptedBy}: {f.reason}
+                          Accepted by {f.acceptedBy}
+                          {f.acceptUntil
+                            ? ` until ${formatDate(f.acceptUntil)}`
+                            : ""}
+                          : {f.reason}
                         </Status>
                       ) : f.status === "resolved" ? (
                         <Status tone="good">Resolved</Status>
                       ) : (
                         <Status tone="warn">Open</Status>
+                      )}
+                      {f.stale && (
+                        <div>
+                          <Badge tone="unknown">Stale</Badge>{" "}
+                          <span className="panel-note">
+                            Not checked in the last round; kept as it was.
+                          </span>
+                        </div>
                       )}
                     </td>
                     <td>{formatDateTime(f.lastSeen)}</td>
@@ -475,6 +490,7 @@ export function PathsTab({ user }: { user: User }) {
       {reviewing && (
         <AcceptDialog
           finding={reviewing}
+          acceptDays={view.settings.acceptDays || 90}
           onClose={() => setReviewing(null)}
           onSaved={() => {
             setReviewing(null);
@@ -590,10 +606,12 @@ function IntentDialog({
 
 function AcceptDialog({
   finding,
+  acceptDays,
   onClose,
   onSaved,
 }: {
   finding: PathFinding;
+  acceptDays: number;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -616,8 +634,9 @@ function AcceptDialog({
       <form onSubmit={submit}>
         <p>{finding.title}</p>
         <p>
-          An accepted finding raises no alert. It stays listed with your reason,
-          and opens again if you reopen it.
+          An accepted finding raises no alert for {acceptDays} days. It stays
+          listed with your reason, and opens again when that time is up, when
+          what it shows changes, or when you reopen it.
         </p>
         <Field label="Reason">
           <textarea
@@ -654,6 +673,7 @@ function PathSettingsPanel({
   const [mesh, setMesh] = useState(settings.meshRanges.join(", ")),
     [priv, setPriv] = useState(settings.privateRanges.join(", ")),
     [alerts, setAlerts] = useState(settings.alerts),
+    [acceptDays, setAcceptDays] = useState(settings.acceptDays || 90),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false);
   async function submit(e: FormEvent) {
@@ -663,6 +683,7 @@ function PathSettingsPanel({
         meshRanges: splitRanges(mesh),
         privateRanges: splitRanges(priv),
         alerts,
+        acceptDays,
         version: settings.version,
       });
       setSaved(true);
@@ -701,6 +722,19 @@ function PathSettingsPanel({
           />
           Raise alerts for open findings
         </label>
+        <p>
+          Off until you turn it on, so turning Network Paths on does not raise
+          one alert per guest at once.
+        </p>
+        <Field label="Acceptances Last (Days)">
+          <input
+            type="number"
+            min={1}
+            max={730}
+            value={acceptDays}
+            onChange={(e) => setAcceptDays(Number(e.target.value))}
+          />
+        </Field>
         {saved && <p className="panel-note">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">

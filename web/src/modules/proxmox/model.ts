@@ -1023,6 +1023,7 @@ export type Costs = {
   total: number;
   unallocated: number;
   missing: string[];
+  note: string;
 };
 
 /** Chart is a guest metrics chart: PromQL per legend. */

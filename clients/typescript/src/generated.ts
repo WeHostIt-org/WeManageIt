@@ -578,8 +578,8 @@ export type FirewallNoteInput = { address: string; text: string; };
 export type FirewallOverview = { blocked: number; blocked24h: number; conflicts: number; engines: ({ active: number; id: string; inactive: number; problems: number; })[] | null; events24h: number; generatedAt: string; geoip: boolean; hourly: ({ allowed: number; at: string; blocked: number; })[] | null; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; reading: number; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; rules: number; servers: ({ agentOnline: boolean; changedAt: string | null; checkedAt: string | null; conflicts: string[] | null; controlling: string; engines: ({ id: string; state: string; version: string; })[] | null; environmentId: string; message: string; name: string; rules: number; staleReason: string; state: string; tookMillis: number; })[] | null; topPorts: ({ address: string; asOrg: string; asn: number; events: number; geo: string; port: number; proto: string; })[] | null; topSources: ({ address: string; asOrg: string; asn: number; events: number; geo: string; port: number; proto: string; })[] | null; unavailable: number; };
 export type FirewallPathIntent = { id?: string; intent?: string; note?: string; scope?: string; target?: string; updatedAt?: string; updatedBy?: string; };
 export type FirewallPathReview = { reason?: string; status?: string; };
-export type FirewallPathSettings = { alerts?: boolean; meshRanges?: string[] | null; privateRanges?: string[] | null; version?: number; };
-export type FirewallPaths = { egress: ({ detail: string; environmentId: string; kind: string; name: string; path: string; })[] | null; findings: ({ acceptedAt: string | null; acceptedBy: string; detail: string; environmentId: string; firstSeen: string; id: string; kind: string; lastSeen: string; reason: string; status: string; title: string; })[] | null; intents: ({ id: string; intent: string; note: string; scope: string; target: string; updatedAt: string; updatedBy: string; })[] | null; mayReview: boolean; paths: ({ address: string; auth: string; class: string; configured: string[] | null; container: string; declared: string; declaredBy: string; environmentId: string; findings: string[] | null; firewall: string; lastSeen: string | null; observed: string[] | null; port: number; process: string; proto: string; server: string; })[] | null; settings: { alerts: boolean; meshRanges: string[] | null; privateRanges: string[] | null; version: number; }; sources: ({ available: boolean; name: string; note: string; })[] | null; };
+export type FirewallPathSettings = { acceptDays?: number; alerts?: boolean; meshRanges?: string[] | null; privateRanges?: string[] | null; version?: number; };
+export type FirewallPaths = { egress: ({ detail: string; environmentId: string; kind: string; name: string; path: string; })[] | null; findings: ({ acceptUntil: string | null; acceptedAt: string | null; acceptedBy: string; detail: string; environmentId: string; firstSeen: string; id: string; kind: string; lastSeen: string; reason: string; stale: boolean; status: string; title: string; })[] | null; intents: ({ id: string; intent: string; note: string; scope: string; target: string; updatedAt: string; updatedBy: string; })[] | null; mayReview: boolean; paths: ({ address: string; auth: string; class: string; configured: string[] | null; container: string; declared: string; declaredBy: string; environmentId: string; findings: string[] | null; firewall: string; lastSeen: string | null; observed: string[] | null; port: number; process: string; proto: string; server: string; })[] | null; settings: { acceptDays: number; alerts: boolean; meshRanges: string[] | null; privateRanges: string[] | null; version: number; }; sources: ({ available: boolean; name: string; note: string; })[] | null; };
 export type FirewallPersonInvestigation = { actions: ({ action: string; at: string; outcome: string; resource: string; })[] | null; byAction: ({ count: number; name: string; })[] | null; user: string; };
 export type FirewallProxy = { generatedAt: string; hours: number; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; routers: ({ authFailed: number; avgMs: number; bytes: number; denied: number; perMinute: number; rateLimited: number; requests: number; router: string; s2xx: number; s3xx: number; s4xx: number; s5xx: number; server: string; })[] | null; series: ({ at: string; authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; })[] | null; servers: ({ checkedAt: string | null; collect: { environmentId: string; ids: boolean; idsFlows: boolean; idsPackets: boolean; proxyLog: boolean; proxyPath: string; traffic: boolean; trafficDns: boolean; trafficSeconds: number; updatedAt: string | null; updatedBy: string; version: number; }; environmentId: string; format: string; mayCollect: boolean; message: string; name: string; okAt: string | null; pangolin: boolean; source: string; staleReason: string; state: string; totals: { authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; }; })[] | null; spikes: string[] | null; step: string; topAgents: ({ count: number; geo: string; key: string; })[] | null; topClients: ({ count: number; geo: string; key: string; })[] | null; topPaths: ({ count: number; geo: string; key: string; })[] | null; totals: { authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; }; };
 export type FirewallReport = { from: string; generatedAt: string; kind: string; notes: string[] | null; scope: string; summary: ({ label: string; value: string; })[] | null; tables: ({ columns: string[] | null; more: boolean; name: string; rows: (string[] | null)[] | null; })[] | null; title: string; to: string; };
@@ -1255,7 +1255,7 @@ export type ProxmoxConsoleInput = { cols?: number; path?: string; rows?: number;
 export type ProxmoxContentDelete = { confirm?: string; volid?: string; };
 export type ProxmoxContentItem = { content: string; created: string | null; format: string; notes: string; protected: boolean; removable: boolean; size: number; vmid: number; volid: string; };
 export type ProxmoxConvertInput = { confirm: string; };
-export type ProxmoxCosts = { currency: string; groupBy: string; groups: ({ cost: number; group: string; guests: number; })[] | null; guests: ({ cost: number; group: string; idle: boolean; name: string; node: string; oversized: boolean; share: number; vmid: number; })[] | null; missing: string[] | null; month: string; nodes: ({ allocated: number; cost: number; node: string; unallocated: number; })[] | null; rule: string; total: number; unallocated: number; };
+export type ProxmoxCosts = { currency: string; groupBy: string; groups: ({ cost: number; group: string; guests: number; })[] | null; guests: ({ cost: number; group: string; idle: boolean; name: string; node: string; oversized: boolean; share: number; vmid: number; })[] | null; missing: string[] | null; month: string; nodes: ({ allocated: number; cost: number; node: string; unallocated: number; })[] | null; note: string; rule: string; total: number; unallocated: number; };
 export type ProxmoxCreateGuestInput = { bridge?: string; confirm?: string; cores?: number; disk?: number; iso?: string; kind: string; memory?: number; name?: string; node: string; osType?: string; sshKeys?: string; start?: boolean; storage?: string; template?: string; vlan?: number; vmid?: number; };
 export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
 export type ProxmoxCreatePlan = { actions: string[] | null; address: string; gateway: string; kind: string; missing: string[] | null; name: string; node: string; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; warnings: string[] | null; };
@@ -4952,43 +4952,43 @@ export interface Operations {
   listProxmoxClusterSSettingsHistory(id: string, query?: Query): Promise<ProxmoxAdminSettingsHistory>;
   /**
    * Read a Proxmox cluster's monitoring settings.
-   * Thresholds and switches for the node checks and metric alerts: storage, ZFS, disks, certificates, pending updates, backups and replication.
+   * Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.
    * `GET /api/proxmox/{id}/monitor-settings` · requires administrator.
    */
   readProxmoxClusterSMonitoringSettings(id: string, query?: Query): Promise<ProxmoxMonitorSettings>;
   /**
    * Change a Proxmox cluster's monitoring settings.
-   * Current version required (409). Audited.
+   * Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.
    * `PUT /api/proxmox/{id}/monitor-settings` · requires administrator.
    */
   changeProxmoxClusterSMonitoringSettings(id: string, body: ProxmoxMonitorSettings): Promise<ProxmoxMonitorSettings>;
   /**
    * Read a Proxmox cluster's node checks.
-   * Per node, from the last check: ZFS pools, disk health, certificate dates and pending updates with how long they have waited.
+   * Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.
    * `GET /api/proxmox/{id}/node-facts` · requires administrator.
    */
   readProxmoxClusterSNodeChecks(id: string, query?: Query): Promise<ProxmoxNodeFacts[]>;
   /**
    * Check a Proxmox cluster's nodes now.
-   * Reads every online node through the API and its Server agent, keeps the facts, raises or resolves alerts, and answers them. 502 when the cluster cannot be read.
+   * Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.
    * `POST /api/proxmox/{id}/node-facts` · requires administrator.
    */
   checkProxmoxClusterSNodesNow(id: string): Promise<ProxmoxNodeFacts[]>;
   /**
    * Read a Proxmox cluster's capacity.
-   * Per node and storage: use, commitment and a forecast of when each fills, from the kept samples; right-sizing suggestions for guests that use far less or more than they have.
+   * Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
    * `GET /api/proxmox/{id}/capacity` · requires administrator.
    */
   readProxmoxClusterSCapacity(id: string, query?: Query): Promise<ProxmoxCapacity>;
   /**
-   * Check where a guest fits.
-   * cores, memory (MiB) and disk (GiB), or vmid for a guest to move: each node with whether it fits and why not, best first. Changes nothing.
+   * Check whether a guest fits on a node.
+   * node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.
    * `GET /api/proxmox/{id}/fit` · requires administrator.
    */
-  checkWhereGuestFits(id: string, query?: Query): Promise<ProxmoxFit>;
+  checkWhetherGuestFitsOnNode(id: string, query?: Query): Promise<ProxmoxFit>;
   /**
    * Read a Proxmox cluster's costs.
-   * month (2026-12) defaults to this month: each node's cost from Cost Tracking, shared to guests by their cores and memory, and totals per pool and tag.
+   * month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.
    * `GET /api/proxmox/{id}/costs` · requires administrator.
    */
   readProxmoxClusterSCosts(id: string, query?: Query): Promise<ProxmoxCosts>;
@@ -5198,37 +5198,37 @@ export interface Operations {
   makeCloudflareChange(body: FirewallCloudflareActionInput): Promise<Job>;
   /**
    * Read Network Paths.
-   * For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound). Guests' outbound paths by bridge and uplink. format=csv or json downloads it. Changes nothing.
+   * For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
    * `GET /api/firewall/paths` · requires any role.
    */
   readNetworkPaths(query?: Query): Promise<FirewallPaths>;
   /**
    * Read Network Paths settings.
-   * Which findings raise alerts and at what level.
+   * Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).
    * `GET /api/firewall/paths/settings` · requires administrator.
    */
   readNetworkPathsSettings(query?: Query): Promise<FirewallPathSettings>;
   /**
    * Change Network Paths settings.
-   * Current version required (409). Audited.
+   * Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
    * `PUT /api/firewall/paths/settings` · requires administrator.
    */
   changeNetworkPathsSettings(body: FirewallPathSettings): Promise<FirewallPathSettings>;
   /**
    * Declare a service's intended path.
-   * Needs the Exposure Review right and execute access to the Server. scope is service (server/port) or server; intent is public, private, mesh or internal; a note of at most 200 characters. Audited.
+   * Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.
    * `POST /api/firewall/paths/intents` · requires any role.
    */
   declareServiceSIntendedPath(body: FirewallPathIntent): Promise<FirewallPathIntent[]>;
   /**
    * Remove a declared intent.
-   * Needs the Exposure Review right and execute access to the Server. Audited.
+   * Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.
    * `DELETE /api/firewall/paths/intents/{id}` · requires any role.
    */
   removeDeclaredIntent(id: string): Promise<OK>;
   /**
    * Accept or reopen a Network Paths finding.
-   * Needs the Exposure Review right. status accepted (with a reason of 5 to 500 characters) or open. Audited.
+   * Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.
    * `POST /api/firewall/paths/findings/{id}` · requires any role.
    */
   acceptOrReopenNetworkPathsFinding(id: string, body: FirewallPathReview): Promise<OK>;
@@ -15708,8 +15708,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
-  checkWhereGuestFits: ["GET","/api/proxmox/{id}/fit",["id"],false],
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
+  checkWhetherGuestFitsOnNode: ["GET","/api/proxmox/{id}/fit",["id"],false],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
   chooseHowFlowsAICallsAreDecided: ["POST","/api/ai/policy/flows",[],true],
   chooseServerSAssessment: ["PUT","/api/environments/{id}/assessment",["id"],true],

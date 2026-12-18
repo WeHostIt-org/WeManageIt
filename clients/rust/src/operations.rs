@@ -5111,7 +5111,7 @@ impl Client {
 
     /// Read a Proxmox cluster's monitoring settings.
     ///
-    /// Thresholds and switches for the node checks and metric alerts: storage, ZFS, disks, certificates, pending updates, backups and replication.
+    /// Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.
     ///
     /// `GET /api/proxmox/{id}/monitor-settings` · requires administrator.
     pub async fn read_proxmox_cluster_s_monitoring_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -5120,7 +5120,7 @@ impl Client {
 
     /// Change a Proxmox cluster's monitoring settings.
     ///
-    /// Current version required (409). Audited.
+    /// Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.
     ///
     /// `PUT /api/proxmox/{id}/monitor-settings` · requires administrator.
     ///
@@ -5131,7 +5131,7 @@ impl Client {
 
     /// Read a Proxmox cluster's node checks.
     ///
-    /// Per node, from the last check: ZFS pools, disk health, certificate dates and pending updates with how long they have waited.
+    /// Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.
     ///
     /// `GET /api/proxmox/{id}/node-facts` · requires administrator.
     pub async fn read_proxmox_cluster_s_node_checks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -5140,7 +5140,7 @@ impl Client {
 
     /// Check a Proxmox cluster's nodes now.
     ///
-    /// Reads every online node through the API and its Server agent, keeps the facts, raises or resolves alerts, and answers them. 502 when the cluster cannot be read.
+    /// Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.
     ///
     /// `POST /api/proxmox/{id}/node-facts` · requires administrator.
     pub async fn check_proxmox_cluster_s_nodes_now(&self, id: &str) -> Result<Value> {
@@ -5149,25 +5149,25 @@ impl Client {
 
     /// Read a Proxmox cluster's capacity.
     ///
-    /// Per node and storage: use, commitment and a forecast of when each fills, from the kept samples; right-sizing suggestions for guests that use far less or more than they have.
+    /// Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
     ///
     /// `GET /api/proxmox/{id}/capacity` · requires administrator.
     pub async fn read_proxmox_cluster_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/proxmox/{id}/capacity", &[("id", id)]), query, None).await
     }
 
-    /// Check where a guest fits.
+    /// Check whether a guest fits on a node.
     ///
-    /// cores, memory (MiB) and disk (GiB), or vmid for a guest to move: each node with whether it fits and why not, best first. Changes nothing.
+    /// node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.
     ///
     /// `GET /api/proxmox/{id}/fit` · requires administrator.
-    pub async fn check_where_guest_fits(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn check_whether_guest_fits_on_node(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/proxmox/{id}/fit", &[("id", id)]), query, None).await
     }
 
     /// Read a Proxmox cluster's costs.
     ///
-    /// month (2026-12) defaults to this month: each node's cost from Cost Tracking, shared to guests by their cores and memory, and totals per pool and tag.
+    /// month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.
     ///
     /// `GET /api/proxmox/{id}/costs` · requires administrator.
     pub async fn read_proxmox_cluster_s_costs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -5510,7 +5510,7 @@ impl Client {
 
     /// Read Network Paths.
     ///
-    /// For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound). Guests' outbound paths by bridge and uplink. format=csv or json downloads it. Changes nothing.
+    /// For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
     ///
     /// `GET /api/firewall/paths` · requires any role.
     pub async fn read_network_paths(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -5519,7 +5519,7 @@ impl Client {
 
     /// Read Network Paths settings.
     ///
-    /// Which findings raise alerts and at what level.
+    /// Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).
     ///
     /// `GET /api/firewall/paths/settings` · requires administrator.
     pub async fn read_network_paths_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -5528,7 +5528,7 @@ impl Client {
 
     /// Change Network Paths settings.
     ///
-    /// Current version required (409). Audited.
+    /// Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
     ///
     /// `PUT /api/firewall/paths/settings` · requires administrator.
     ///
@@ -5539,7 +5539,7 @@ impl Client {
 
     /// Declare a service's intended path.
     ///
-    /// Needs the Exposure Review right and execute access to the Server. scope is service (server/port) or server; intent is public, private, mesh or internal; a note of at most 200 characters. Audited.
+    /// Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.
     ///
     /// `POST /api/firewall/paths/intents` · requires any role.
     ///
@@ -5550,7 +5550,7 @@ impl Client {
 
     /// Remove a declared intent.
     ///
-    /// Needs the Exposure Review right and execute access to the Server. Audited.
+    /// Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.
     ///
     /// `DELETE /api/firewall/paths/intents/{id}` · requires any role.
     pub async fn remove_declared_intent(&self, id: &str) -> Result<Value> {
@@ -5559,7 +5559,7 @@ impl Client {
 
     /// Accept or reopen a Network Paths finding.
     ///
-    /// Needs the Exposure Review right. status accepted (with a reason of 5 to 500 characters) or open. Audited.
+    /// Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.
     ///
     /// `POST /api/firewall/paths/findings/{id}` · requires any role.
     ///

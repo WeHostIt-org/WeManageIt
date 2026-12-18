@@ -27205,6 +27205,8 @@ pub struct FirewallPathReview {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallPathSettings {
+    #[serde(rename = "acceptDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accept_days: ::std::option::Option<i64>,
     #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub alerts: ::std::option::Option<bool>,
     #[serde(rename = "meshRanges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -27253,6 +27255,8 @@ pub struct FirewallPathsEgressItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallPathsFindingsItem {
+    #[serde(rename = "acceptUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accept_until: ::std::option::Option<::std::string::String>,
     #[serde(rename = "acceptedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub accepted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "acceptedBy")]
@@ -27271,6 +27275,8 @@ pub struct FirewallPathsFindingsItem {
     pub last_seen: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "stale")]
+    pub stale: bool,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
     #[serde(rename = "title")]
@@ -27336,6 +27342,8 @@ pub struct FirewallPathsPathsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallPathsSettings {
+    #[serde(rename = "acceptDays")]
+    pub accept_days: i64,
     #[serde(rename = "alerts")]
     pub alerts: bool,
     #[serde(rename = "meshRanges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -63862,6 +63870,8 @@ pub struct ProxmoxCosts {
     pub month: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<ProxmoxCostsNodesItem>>,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
     #[serde(rename = "rule")]
     pub rule: ::std::string::String,
     #[serde(rename = "total")]

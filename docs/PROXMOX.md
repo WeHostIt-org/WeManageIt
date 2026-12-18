@@ -233,7 +233,7 @@ The cluster's **Provisioning** tab creates virtual machines and containers from 
 
 ## Monitoring
 
-The **Monitoring** tab sets what WeManageIt watches on the cluster, and shows the **Node Checks**: per node, the pending updates and since when they wait, disk health (SMART and wear), ZFS pools, and certificate dates. The checks read Proxmox and each node's Server agent every 15 minutes by default; **Check Now** reads them at once. Nothing here changes the cluster.
+The **Monitoring** tab sets what WeManageIt watches on the cluster, and shows the **Node Checks**: per node, the pending updates and since when they wait, disk health (SMART and wear), ZFS pools, and certificate dates. The checks read each node through the Proxmox API (not its Server agent) every 15 minutes by default; **Check Now** reads them at once, at most once a minute per cluster. A part that cannot be read (updates, disks, ZFS pools or certificates) is named under the node and keeps its previous facts and alerts: it never resets how long updates have waited and never resolves a disk, ZFS or certificate alert. A node that is offline keeps its facts and alerts the same way. Nothing here changes the cluster.
 
 Each kind of finding is its own alert type, with the normal silences and incident rules:
 
@@ -246,7 +246,7 @@ Each kind of finding is its own alert type, with the normal silences and inciden
 - **Capacity** (`proxmox_capacity`): a node or storage over its overcommit limit, or forecast to fill within the days you set (below).
 - **Snapshots** (`proxmox_snapshots`) and **Drift** (`proxmox_drift`): old snapshots and onboarding drift, which were health alerts before.
 
-Set a value to 0 to turn its alert off. Settings changes are audited as `proxmox.monitor.settings`.
+Set a value to 0 to turn its alert off. Turning an alert off (a switch, a value set to 0 or a new skip tag) needs a recent sign-in. Settings changes are audited as `proxmox.monitor.settings` with the settings before and after. Monitoring settings, the node checks and costs need an administrator and are never given to others through rights or delegation; these alerts are about the cluster, not a Server, so only administrators see them in Alerts and the inbox.
 
 ### Metrics
 
@@ -260,9 +260,9 @@ The **Capacity** tab compares what the running guests are given against what the
 - **Storage**: space used and the thin-provisioned space allocated, and when it fills at the current trend.
 - **Right-Sizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing.
 
-WeManageIt keeps an hourly sample of each node, storage and running guest for 35 days, and forecasts from a straight line through them. The limits are set under Monitoring: **vCPUs Per Core** (4), **Memory Overcommit** (1.2 times the node's memory), **Thin Disk Overcommit** (1.5 times the storage) and **Alert When Full Within** (30 days).
+WeManageIt keeps an hourly sample of each node, storage and running guest for 35 days (each kind at most once an hour), and forecasts from a straight line through them. The limits are set under Monitoring: **vCPUs Per Core** (4), **Memory Overcommit** (1.2 times the node's memory), **Thin Disk Overcommit** (1.5 times the storage) and **Alert When Full Within** (30 days).
 
-**Will it fit**: the dialogs to create, clone and migrate a guest check the node chosen and say whether the guest fits, what the node would have allocated afterwards, and which limits it would pass. A guest that would need more memory than the node has (with no overcommit allowed) or more disk than the storage has free does not fit.
+**Will it fit**: the dialogs to create, clone and migrate a guest check the node chosen and say whether the guest fits, what the node would have allocated afterwards, and which limits it would pass. A guest that would need more memory than the node has (with no overcommit allowed) or more disk than the storage has free does not fit. Sizes are whole numbers, up to 4096 cores, 64 TiB of memory and 1 PiB of disk. For a migration WeManageIt reads the cluster afresh (when the last read is older than 30 seconds) and counts the guest's disks on storage that is not shared, which the move copies.
 
 ## Costs
 
@@ -272,7 +272,7 @@ The **Costs** tab splits each node's monthly cost over its guests. No price is b
 - **Average Use**: the same, from what the guest used over the month;
 - **Equal Shares**, or **Fixed Shares** you give per guest ID.
 
-A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. Choose the month to see an earlier one; `GET /api/proxmox/{id}/costs?format=csv` downloads the guests. Nodes without a cost are named.
+A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. Choose the month to see an earlier one (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
 
 ## Administration
 

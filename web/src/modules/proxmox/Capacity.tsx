@@ -238,6 +238,7 @@ export function CostsPanel({ cluster }: { cluster: string }) {
           {data.missing.length > 0 && (
             <p>No cost is entered for {data.missing.join(", ")}.</p>
           )}
+          {data.note && <p className="panel-note">{data.note}</p>}
           <Panel title="Nodes" flush>
             <div className="table-scroll" tabIndex={0}>
               <table aria-label="Node costs">
