@@ -138,7 +138,10 @@ func TestProxmoxDiscovery(t *testing.T) {
 		Error   string
 	}
 	json.Unmarshal(f.call("GET", "/api/proxmox", nil, 200), &saved)
-	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 200)
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 400)
+	// A new pin needs the secret again (security review).
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "tokenSecret": "00000000-1111-2222-3333-444444444444",
+		"fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 200)
 	if msg := string(f.call("POST", "/api/proxmox/"+id+"/discover", nil, 502)); !strings.Contains(msg, "does not match the pinned fingerprint") {
 		t.Fatal(msg)
 	}

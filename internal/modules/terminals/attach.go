@@ -376,8 +376,14 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	}
 	me := platform.CurrentUser(r)
 	s.mu.Lock()
-	may, rules, rec, graphical := s.typingAllowed(me.ID, false), s.commands, s.rec, s.info.Graphical != ""
+	may, rules, rec, graphical, running := s.typingAllowed(me.ID, false), s.commands, s.rec, s.info.Graphical != "", s.info.State == "running"
 	s.mu.Unlock()
+	// An ended session refuses everyone alike; typingAllowed is false then
+	// too, which is not a matter of who asks.
+	if !running {
+		platform.Error(w, 409, "The terminal has ended")
+		return
+	}
 	if !may || graphical {
 		platform.Error(w, 403, "Only the person who opened this session may run commands in it")
 		return
