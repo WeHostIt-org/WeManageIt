@@ -145,9 +145,25 @@ func (s BehaviourSettings) validate() error {
 	return nil
 }
 
+// uuidish reports whether s is a UUID in its usual form.
 func uuidish(s string) bool {
-	_, err := strconv.ParseUint(strings.ReplaceAll(s, "-", "")[:min(len(strings.ReplaceAll(s, "-", "")), 16)], 16, 64)
-	return len(s) == 36 && strings.Count(s, "-") == 4 && err == nil
+	if len(s) != 36 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func readBehaviour(ctx context.Context, q querier) (BehaviourSettings, error) {
@@ -351,8 +367,8 @@ func (m *Module) behaviourInput(ctx context.Context, from, to time.Time) (behave
 	if err := rows.Err(); err != nil {
 		return in, err
 	}
-	rows, err = m.DB.Query(ctx, `SELECT at,COALESCE(actor,''),COALESCE(address,''),COALESCE(outcome,'') FROM audit
- WHERE action='auth.login' AND at >= $1 AND at < $2 ORDER BY at LIMIT $3`, from, to, behaviourMaxRows)
+	rows, err = m.DB.Query(ctx, `SELECT created_at,COALESCE(actor,''),COALESCE(address,''),COALESCE(outcome,'') FROM audit
+ WHERE action='auth.login' AND created_at >= $1 AND created_at < $2 ORDER BY created_at LIMIT $3`, from, to, behaviourMaxRows)
 	if err != nil {
 		return in, err
 	}
@@ -424,7 +440,7 @@ func (m *Module) behaviourBaseline(ctx context.Context, before time.Time, days i
 		}
 	}
 	rows.Close()
-	rows, err = m.DB.Query(ctx, `SELECT DISTINCT lower(actor),address FROM audit WHERE action='auth.login' AND outcome LIKE 'success%' AND at >= $1 AND at < $2
+	rows, err = m.DB.Query(ctx, `SELECT DISTINCT lower(actor),address FROM audit WHERE action='auth.login' AND outcome LIKE 'success%' AND created_at >= $1 AND created_at < $2
  AND actor IS NOT NULL AND address IS NOT NULL LIMIT $3`, since, before, behave.DefaultLimits.MaxKeys)
 	if err != nil {
 		return b, err

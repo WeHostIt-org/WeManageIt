@@ -176,7 +176,10 @@ const (
 // beaconing: per (host, source, destination, port), the intervals between
 // connections; a low coefficient of variation is a timer.
 func detectBeaconing(r *run, in Input) {
-	type key struct{ host, src, dst string; port int }
+	type key struct {
+		host, src, dst string
+		port           int
+	}
 	times := map[key][]time.Time{}
 	reachers := newCounter(r.lim)
 	for _, f := range in.Flows {

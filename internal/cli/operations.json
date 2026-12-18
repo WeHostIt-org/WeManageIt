@@ -7237,6 +7237,96 @@
     "Status": 200
   },
   {
+    "Name": "listBehaviourFindings",
+    "Method": "GET",
+    "Path": "/api/detections/behaviour",
+    "Title": "List behaviour findings",
+    "Note": "Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions of networks and accounts are shown to administrators only. Timing- and volume-only findings are medium at most unless other evidence agrees (capped).",
+    "Access": "user",
+    "Input": "",
+    "Output": "BehaviourView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readBehaviourDetectorSettings",
+    "Method": "GET",
+    "Path": "/api/detections/behaviour/settings",
+    "Title": "Read the behaviour detector settings",
+    "Note": "Window, baseline days, alert severity, each detector on or off for every Server or for environment groups, and the exclusion list.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BehaviourSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveBehaviourDetectorSettings",
+    "Method": "PUT",
+    "Path": "/api/detections/behaviour/settings",
+    "Title": "Save the behaviour detector settings",
+    "Note": "windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most. Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.",
+    "Access": "admin",
+    "Input": "BehaviourSettings",
+    "Output": "BehaviourSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readBehaviourFinding",
+    "Method": "GET",
+    "Path": "/api/detections/behaviour/{id}",
+    "Title": "Read a behaviour finding",
+    "Note": "The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses are cut to their network and the evidence is dropped.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BehaviourFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportBehaviourFinding",
+    "Method": "GET",
+    "Path": "/api/detections/behaviour/{id}/export",
+    "Title": "Export a behaviour finding",
+    "Note": "format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column).",
+    "Access": "user",
+    "Input": "",
+    "Output": "BehaviourExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewBehaviourFinding",
+    "Method": "POST",
+    "Path": "/api/detections/behaviour/{id}/close",
+    "Title": "Review a behaviour finding",
+    "Note": "Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).",
+    "Access": "user",
+    "Input": "BehaviourReview",
+    "Output": "BehaviourFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replayServerSFlows",
+    "Method": "GET",
+    "Path": "/api/hunt/flow-replay",
+    "Title": "Replay a Server's flows",
+    "Note": "Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FlowReplay",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readFileIntegrityOverview",
     "Method": "GET",
     "Path": "/api/fim",

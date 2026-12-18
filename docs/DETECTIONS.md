@@ -14,6 +14,9 @@ Nothing here collects new data, and nothing here acts on a Server. A hit never b
 ban an address, use [CrowdSec](CROWDSEC.md) or [Fail2ban](FAIL2BAN.md), with their own rights, protected addresses and
 approvals.
 
+The **Behaviour** tab holds the [behaviour detectors](SECURITY-BEHAVIOUR.md): beaconing, odd DNS, scanning, unusual
+outbound volume and sign-in attacks, found by patterns over hours rather than by rules.
+
 ## Sources
 
 | Source | What a record is | Needs |

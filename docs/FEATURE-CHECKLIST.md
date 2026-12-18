@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
 | Backup & recovery | 133 | 8 |
-| Security & access | 227 | 31 |
+| Security & access | 234 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1468** | **371** |
+| **Total** | **1475** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1709,6 +1709,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1584 — Secret scanning of GitOps repositories through a Flow step.
 - [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 - [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
+- [x] WMI-2870 — Behaviour detectors over flows, DNS records and sign-ins: beaconing, generated domain names, failed-lookup bursts, DNS tunnelling, rare top-level domains, blocked DNS, scanning, unusual outbound volume, success after failures, password spraying and sign-ins from new sources.
+- [x] WMI-2871 — Timing- and volume-only findings capped at medium unless other evidence agrees, marked in the list, the finding and its alert.
+- [x] WMI-2872 — Per-Server baselines (14 days by default, 7 to 90) with an honest warm-up state, and an exclusion list of networks, domains, Servers and accounts.
+- [x] WMI-2873 — Noisy detectors off by default, each detector on for every Server or for chosen environment groups, with its noise level and state shown.
+- [x] WMI-2874 — Findings with their evidence, review as reviewed or false positive, alerts from a chosen severity, and JSON and CSV exports carrying schema_version.
+- [x] WMI-2875 — Read-only Flow Replay in Hunt: who a Server talked to, slot by slot, over up to 7 days.
+- [x] WMI-2876 — Offline `wmi security hunt <path>` over network sensor, journal, syslog, DNS server and cloud audit log files, with TLS certificate, cloud audit and syslog detectors, as text, JSON, CSV or HTML.
 
 #### Remote Access
 

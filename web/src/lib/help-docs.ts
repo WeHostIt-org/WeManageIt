@@ -50,6 +50,7 @@ export const helpTopics = {
   firewall: { file: "FIREWALL.md" },
   "security-analytics": { file: "SECURITY-ANALYTICS.md" },
   detections: { file: "DETECTIONS.md" },
+  "security-behaviour": { file: "SECURITY-BEHAVIOUR.md" },
   "file-integrity": { file: "FILE-INTEGRITY.md" },
   cases: { file: "CASES.md" },
   assessments: { file: "ASSESSMENTS.md" },

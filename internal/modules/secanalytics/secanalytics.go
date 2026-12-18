@@ -100,7 +100,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema}
+var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema, behaviourSchema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -164,7 +164,9 @@ type Module struct {
 	state    map[string]*sourceState
 	engine   EngineState
 	settings cachedSettings
-	running  sync.Mutex
+	// behaviour is the behaviour detectors' last pass and next run.
+	behaviour behaviourState
+	running   sync.Mutex
 	// scanning holds the Servers being scanned on this Core.
 	scanning sync.Map
 	// assessing holds the Servers being assessed on this Core.
@@ -273,6 +275,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerHunt(mux)
 	m.registerSecrets(mux)
 	m.registerReports(mux)
+	m.registerBehaviour(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -399,6 +402,7 @@ func (m *Module) Run(ctx context.Context) {
 		if m.Assess != nil {
 			m.assessDue(ctx)
 		}
+		m.behaviourDue(ctx)
 		if now.Sub(secretsAt) >= time.Minute {
 			secretsAt = now
 			if err := m.ScanSecretsOnce(ctx); err != nil && ctx.Err() == nil {
@@ -457,6 +461,9 @@ func (m *Module) Upkeep(ctx context.Context) error {
 		return err
 	}
 	if err := m.secretUpkeep(ctx, p); err != nil {
+		return err
+	}
+	if err := m.behaviourUpkeep(ctx, p.fullIP, p.detections); err != nil {
 		return err
 	}
 	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_assess_history WHERE day < $1::date`, now.Add(-p.assessHistory).Format("2006-01-02")); err != nil {

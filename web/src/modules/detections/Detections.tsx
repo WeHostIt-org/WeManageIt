@@ -68,14 +68,22 @@ import {
   type TestResult,
 } from "./model";
 import { draftKey } from "../hunt/model";
+import BehaviourTab from "./BehaviourTab";
 import "./coverage.css";
 
 type TabId =
-  "overview" | "hits" | "rules" | "coverage" | "settings" | "retention";
+  | "overview"
+  | "hits"
+  | "behaviour"
+  | "rules"
+  | "coverage"
+  | "settings"
+  | "retention";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
   return t === "hits" ||
+    t === "behaviour" ||
     t === "rules" ||
     t === "coverage" ||
     t === "settings" ||
@@ -1988,6 +1996,7 @@ export default function DetectionsPage({ user }: { user: User }) {
   const tabs = [
     { id: "overview", label: "Overview" },
     { id: "hits", label: "Hits" },
+    { id: "behaviour", label: "Behaviour" },
     { id: "rules", label: "Rules" },
     { id: "coverage", label: "Coverage" },
     ...(admin
@@ -2051,6 +2060,7 @@ export default function DetectionsPage({ user }: { user: User }) {
         {tab === "hits" && (
           <HitsTab rules={rules ?? []} onOpen={setHit} version={version} />
         )}
+        {tab === "behaviour" && <BehaviourTab />}
         {tab === "rules" && (
           <RulesTab
             rules={rules}

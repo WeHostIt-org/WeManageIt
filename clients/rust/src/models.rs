@@ -10748,6 +10748,360 @@ pub struct BackupVerifySchedule {
     pub timezone: ::std::option::Option<::std::string::String>,
 }
 
+pub type BehaviourExport = ::std::string::String;
+
+/// `BehaviourFinding` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourFinding {
+    #[serde(rename = "closedBy")]
+    pub closed_by: ::std::string::String,
+    #[serde(rename = "detectedAt")]
+    pub detected_at: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "falsePositive")]
+    pub false_positive: bool,
+    #[serde(rename = "finding")]
+    pub finding: BehaviourFindingFinding,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "ipTruncated")]
+    pub ip_truncated: bool,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: bool,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourFindingFinding {
+    #[serde(rename = "cannotSee")]
+    pub cannot_see: ::std::string::String,
+    #[serde(rename = "capped")]
+    pub capped: bool,
+    #[serde(rename = "corroborated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub corroborated: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "detector")]
+    pub detector: ::std::string::String,
+    #[serde(rename = "evidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence: ::std::option::Option<::std::vec::Vec<BehaviourFindingFindingEvidenceItem>>,
+    #[serde(rename = "explanation")]
+    pub explanation: ::std::string::String,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "hints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "peer")]
+    pub peer: ::std::string::String,
+    #[serde(rename = "schema_version")]
+    pub schema_version: i64,
+    #[serde(rename = "score")]
+    pub score: f64,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "technique")]
+    pub technique: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourFindingFindingEvidenceItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+}
+
+/// `BehaviourReview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourReview {
+    #[serde(rename = "falsePositive", skip_serializing_if = "::std::option::Option::is_none")]
+    pub false_positive: ::std::option::Option<bool>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "open", skip_serializing_if = "::std::option::Option::is_none")]
+    pub open: ::std::option::Option<bool>,
+}
+
+/// `BehaviourSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourSettings {
+    #[serde(rename = "alertSeverity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alert_severity: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "baselineDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub baseline_days: ::std::option::Option<i64>,
+    #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detectors: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, BehaviourSettingsDetectorsValue>>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "excludeDomains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeNetworks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_networks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeServers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeUsers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "windowHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub window_hours: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourSettingsDetectorsValue {
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on: ::std::option::Option<bool>,
+}
+
+/// `BehaviourView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourView {
+    #[serde(rename = "canAdmin")]
+    pub can_admin: bool,
+    #[serde(rename = "canManage")]
+    pub can_manage: bool,
+    #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detectors: ::std::option::Option<::std::vec::Vec<BehaviourViewDetectorsItem>>,
+    #[serde(rename = "findings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub findings: ::std::option::Option<::std::vec::Vec<BehaviourViewFindingsItem>>,
+    #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run: ::std::option::Option<BehaviourViewLastRun>,
+    #[serde(rename = "settings")]
+    pub settings: BehaviourViewSettings,
+    #[serde(rename = "warmupDays")]
+    pub warmup_days: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewDetectorsItem {
+    #[serde(rename = "baseline")]
+    pub baseline: bool,
+    #[serde(rename = "cannotSee")]
+    pub cannot_see: ::std::string::String,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "explain")]
+    pub explain: ::std::string::String,
+    #[serde(rename = "hints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "noise")]
+    pub noise: ::std::string::String,
+    #[serde(rename = "optIn")]
+    pub opt_in: bool,
+    #[serde(rename = "setting")]
+    pub setting: BehaviourViewDetectorsItemSetting,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "technique")]
+    pub technique: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "volume")]
+    pub volume: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewDetectorsItemSetting {
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on")]
+    pub on: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewFindingsItem {
+    #[serde(rename = "closedBy")]
+    pub closed_by: ::std::string::String,
+    #[serde(rename = "detectedAt")]
+    pub detected_at: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "falsePositive")]
+    pub false_positive: bool,
+    #[serde(rename = "finding")]
+    pub finding: BehaviourViewFindingsItemFinding,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "ipTruncated")]
+    pub ip_truncated: bool,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: bool,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewFindingsItemFinding {
+    #[serde(rename = "cannotSee")]
+    pub cannot_see: ::std::string::String,
+    #[serde(rename = "capped")]
+    pub capped: bool,
+    #[serde(rename = "corroborated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub corroborated: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "detector")]
+    pub detector: ::std::string::String,
+    #[serde(rename = "evidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence: ::std::option::Option<::std::vec::Vec<BehaviourViewFindingsItemFindingEvidenceItem>>,
+    #[serde(rename = "explanation")]
+    pub explanation: ::std::string::String,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "hints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "peer")]
+    pub peer: ::std::string::String,
+    #[serde(rename = "schema_version")]
+    pub schema_version: i64,
+    #[serde(rename = "score")]
+    pub score: f64,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "technique")]
+    pub technique: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewFindingsItemFindingEvidenceItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewLastRun {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "baselineDays")]
+    pub baseline_days: i64,
+    #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detectors: ::std::option::Option<::std::vec::Vec<BehaviourViewLastRunDetectorsItem>>,
+    #[serde(rename = "durationSeconds")]
+    pub duration_seconds: f64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewLastRunDetectorsItem {
+    #[serde(rename = "detector")]
+    pub detector: ::std::string::String,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "findings")]
+    pub findings: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewSettings {
+    #[serde(rename = "alertSeverity")]
+    pub alert_severity: ::std::string::String,
+    #[serde(rename = "baselineDays")]
+    pub baseline_days: i64,
+    #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detectors: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, BehaviourViewSettingsDetectorsValue>>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "excludeDomains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeNetworks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_networks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeServers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "excludeUsers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude_users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "windowHours")]
+    pub window_hours: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BehaviourViewSettingsDetectorsValue {
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on")]
+    pub on: bool,
+}
+
 /// `Builder` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -36261,6 +36615,52 @@ pub struct FlowParsedDefinitionValueNotesItem {
 pub struct FlowProblems {
     #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
     pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `FlowReplay` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FlowReplay {
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "slotMinutes")]
+    pub slot_minutes: i64,
+    #[serde(rename = "slots", skip_serializing_if = "::std::option::Option::is_none")]
+    pub slots: ::std::option::Option<::std::vec::Vec<FlowReplaySlotsItem>>,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FlowReplaySlotsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "peers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub peers: ::std::option::Option<::std::vec::Vec<FlowReplaySlotsItemPeersItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FlowReplaySlotsItemPeersItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "peer")]
+    pub peer: ::std::string::String,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "process")]
+    pub process: ::std::string::String,
 }
 
 /// `FlowRestart` in the OpenAPI contract.
