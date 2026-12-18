@@ -41,7 +41,7 @@ export type RemoteConnection = {
   breakGlassActive?: boolean;
 };
 export type AccessRight = "connect" | "watch";
-export type Protocol = "ssh" | "sftp" | "rdp" | "vnc" | "telnet";
+export type Protocol = "ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp";
 export type JumpState = "allowed" | "off" | "unknown";
 
 /** jumpNote explains why a server cannot reach hosts behind it, or is
@@ -103,7 +103,18 @@ export const protocols: { id: Protocol; label: string; port: number }[] = [
   { id: "rdp", label: "RDP", port: 3389 },
   { id: "vnc", label: "VNC", port: 5900 },
   { id: "telnet", label: "Telnet", port: 23 },
+  { id: "tcp", label: "Port Forward", port: 0 },
 ];
+
+/** service says what a connection opens instead of a terminal or desktop:
+ * an SFTP file browser, or a port forward (docs/REMOTE-ACCESS.md). */
+export const service = (p: Protocol) =>
+  p === "sftp" ? "files" : p === "tcp" ? "forward" : "";
+
+/** forwardCommand is the CLI command that carries a port forward to a
+ * local port: a browser cannot listen for a program to connect to. */
+export const forwardCommand = (c: { name: string; port: number }) =>
+  `wmi remote forward ${/^[A-Za-z0-9_.-]+$/.test(c.name) ? c.name : JSON.stringify(c.name)} --listen 127.0.0.1:${c.port >= 1024 ? c.port : 10000 + c.port}`;
 export const protocolLabel = (p: Protocol) =>
   protocols.find((x) => x.id === p)?.label ?? p.toUpperCase();
 
@@ -322,3 +333,71 @@ export const parseTags = (s: string) =>
         .filter(Boolean),
     ),
   ].slice(0, 20);
+
+/** A folder of an SFTP files session (internal/modules/remote, files.go). */
+export type FileEntry = {
+  name: string;
+  path: string;
+  dir: boolean;
+  link?: boolean;
+  size: number;
+  mode: string;
+  modified: string;
+};
+export type FileListing = {
+  path: string;
+  entries: FileEntry[];
+  truncated?: boolean;
+  transfer: boolean;
+  limitMb: number;
+  blocked: string[];
+  scanned: boolean;
+  readOnly: boolean;
+};
+
+const files = (terminal: string) =>
+  "/remote/files/" + encodeURIComponent(terminal);
+export const listFiles = (terminal: string, path = "") =>
+  api<FileListing>(
+    files(terminal) + (path ? "?path=" + encodeURIComponent(path) : ""),
+  );
+/** downloadHref is the file's download link: Core audits and, when a
+ * policy asks, scans it first. */
+export const downloadHref = (terminal: string, path: string) =>
+  "/api" + files(terminal) + "/download?path=" + encodeURIComponent(path);
+export const uploadFile = (
+  terminal: string,
+  path: string,
+  file: Blob,
+  overwrite = false,
+) =>
+  api<{ path: string; bytes: number; sha256: string }>(
+    files(terminal) +
+      "/upload?path=" +
+      encodeURIComponent(path) +
+      (overwrite ? "&overwrite=true" : ""),
+    "PUT",
+    file,
+  );
+export const makeFolder = (terminal: string, path: string) =>
+  api(files(terminal) + "/folders", "POST", { path });
+
+/** blockedName says whether a file name has an extension the policies
+ * block (Core checks again). */
+export function blockedName(name: string, blocked: string[]) {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return false;
+  return blocked.includes(name.slice(dot + 1).toLowerCase());
+}
+
+/** parentPath is the folder above a path ("/" stays "/"). */
+export function parentPath(path: string) {
+  const trimmed = path.replace(/\/+$/, "");
+  const i = trimmed.lastIndexOf("/");
+  if (i <= 0) return "/";
+  return trimmed.slice(0, i);
+}
+
+/** joinPath puts a name in a folder. */
+export const joinPath = (folder: string, name: string) =>
+  (folder.endsWith("/") ? folder : folder + "/") + name;

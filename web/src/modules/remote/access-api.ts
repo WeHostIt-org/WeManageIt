@@ -29,6 +29,15 @@ export type AccessPolicy = {
   fixedSize: boolean;
   /** A VNC connection without a Credential may open. */
   vncWithoutCredential: boolean;
+  /** RA5: others may type in sessions their owner shares; a command
+   * policy for terminal lines; SFTP transfers' blocked extensions and
+   * malware scan; Change Calendar windows as hours, and freezes. */
+  sharedTyping: boolean;
+  commands: CommandRule[];
+  blockedExtensions: string[];
+  scanFiles: boolean;
+  changeWindows: string[];
+  changeFreezes: boolean;
   recordingRequired: boolean;
   stepUp: boolean;
   approvalRequired: boolean;
@@ -42,6 +51,19 @@ export type AccessPolicy = {
   missing?: string[];
   updatedBy?: string;
   updatedAt?: string;
+};
+
+export type CommandRule = {
+  pattern: string;
+  action: "allow" | "deny" | "alert";
+};
+
+/** A Change Calendar freeze window a policy may name. */
+export type ChangeWindow = {
+  id: string;
+  title: string;
+  mode: string;
+  on: boolean;
 };
 
 export type AccessSettings = {
@@ -117,6 +139,8 @@ export const savePolicy = (p: AccessPolicy) =>
     : api<{ id: string }>("/remote/policies", "POST", p);
 export const removePolicy = (policy: string) =>
   api("/remote/policies/" + id(policy), "DELETE");
+export const loadChangeWindows = () =>
+  api<ChangeWindow[]>("/remote/change-windows");
 export const loadAccessSettings = () =>
   api<AccessSettings>("/remote/access-settings");
 export const saveAccessSettings = (s: AccessSettings) =>
@@ -183,6 +207,15 @@ export function controlsText(p: AccessPolicy) {
   if (p.audio) out.push("Sound");
   if (p.fixedSize) out.push("Fixed Size");
   if (p.vncWithoutCredential) out.push("VNC Without Credential");
+  if (p.sharedTyping) out.push("Shared Typing");
+  if (p.commands?.length)
+    out.push(
+      `${p.commands.length} Command Rule${p.commands.length === 1 ? "" : "s"}`,
+    );
+  if (p.blockedExtensions?.length) out.push("Blocked Files");
+  if (p.scanFiles) out.push("Scan Files");
+  if (p.changeWindows?.length) out.push("Change Windows");
+  if (p.changeFreezes) out.push("Closed In Freezes");
   return out;
 }
 
@@ -196,6 +229,13 @@ export function policyProblems(p: AccessPolicy): string[] {
     out.push("Enter the hours as HH:MM.");
   if (p.clipboard && !(p.clipboardKb > 0))
     out.push("Set how much the clipboard may carry.");
+  if ((p.commands ?? []).length > 50) out.push("Use at most 50 command rules.");
+  for (const r of p.commands ?? []) {
+    if (!r.pattern.trim() || r.pattern.length > 300) {
+      out.push("Enter each command pattern, up to 300 characters.");
+      break;
+    }
+  }
   if (
     p.breakGlass &&
     p.connections.length + p.folders.length + p.tags.length === 0
@@ -264,6 +304,12 @@ export const emptyPolicy = (): AccessPolicy => ({
   drive: false,
   fixedSize: false,
   vncWithoutCredential: false,
+  sharedTyping: false,
+  commands: [],
+  blockedExtensions: [],
+  scanFiles: false,
+  changeWindows: [],
+  changeFreezes: false,
   recordingRequired: false,
   stepUp: false,
   approvalRequired: false,

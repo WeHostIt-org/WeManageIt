@@ -12,7 +12,11 @@ export type CastHeader = {
   timestamp?: number;
   title?: string;
 };
-export type CastEvent = { t: number; kind: "o" | "i" | "r" | "m"; data: string };
+export type CastEvent = {
+  t: number;
+  kind: "o" | "i" | "r" | "m";
+  data: string;
+};
 export type Cast = {
   header: CastHeader;
   events: CastEvent[];
