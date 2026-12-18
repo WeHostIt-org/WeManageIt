@@ -3,8 +3,6 @@ package guac
 import (
 	"bytes"
 	"encoding/base64"
-	"image"
-	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -24,17 +22,17 @@ var fixturePath = filepath.Join("..", "..", "web", "tests", "fixtures", "guac-de
 func TestBrowserFixture(t *testing.T) {
 	s, g := open(t, Rights{Clipboard: true, ClipboardBytes: 1 << 10, FileTransfer: true, TransferBytes: 1 << 20}, nil)
 	s.Write(New("nop").Bytes())
-	img := image.NewRGBA(image.Rect(0, 0, 1024, 640))
-	for y := 0; y < 640; y++ {
-		for x := 0; x < 1024; x++ {
-			img.Set(x, y, color.RGBA{32, 96, 160, 255})
-		}
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	// The drawn image is a saved PNG (1024x640, one colour), not encoded
+	// here: image/png's output changes between Go releases, and the
+	// fixture holds its bytes.
+	pic, err := os.ReadFile(filepath.Join("testdata", "desktop.png"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	b64 := base64.StdEncoding.EncodeToString(buf.Bytes())
+	if cfg, err := png.DecodeConfig(bytes.NewReader(pic)); err != nil || cfg.Width != 1024 || cfg.Height != 640 {
+		t.Fatalf("testdata/desktop.png: %+v %v", cfg, err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(pic)
 	var desk strings.Builder
 	desk.WriteString(New("size", "0", "1024", "640").String())
 	desk.WriteString(New("img", "1", "14", "0", "image/png", "0", "0").String())
