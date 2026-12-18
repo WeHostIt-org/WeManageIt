@@ -292,6 +292,11 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
           {notice}
         </div>
       )}
+      {run.recordProblem && (
+        <div className="error" role="alert">
+          <strong>Record Problem</strong>: {run.recordProblem}
+        </div>
+      )}
       {run.kind === "drill" && (
         <DrillFacts
           target={run.drillTarget ?? ""}
@@ -570,6 +575,7 @@ function StepDetail({
   if (s.deadline && ["running", "waiting"].includes(s.state))
     meta.push("Until " + formatDateTime(s.deadline));
   if (s.doneBy) meta.push("By " + s.doneBy);
+  if (s.retriedBy) meta.push("Retried by " + s.retriedBy);
   if (s.optional) meta.push("Optional");
   if (s.snapshot) meta.push("Restores " + s.snapshot);
   if (s.stillRunning) meta.push("May still be running");

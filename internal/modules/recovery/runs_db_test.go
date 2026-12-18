@@ -255,9 +255,12 @@ func TestRunKeepsTheVersionItStartedWith(t *testing.T) {
 	if kinds["run.started"] != 1 || kinds["step.started"] != 3 || kinds["step.succeeded"] != 3 || kinds["run.succeeded"] != 1 {
 		t.Fatalf("events %v", kinds)
 	}
-	// The record cannot be changed.
-	if _, err := r.db.Exec(r.ctx, `UPDATE recovery_run_events SET message='x'`); err == nil {
-		t.Fatal("run events were changed")
+	// A change to the record made in the database shows on the run.
+	if _, err := r.db.Exec(r.ctx, `UPDATE recovery_run_events SET message='x' WHERE seq=2`); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.run("admin", "admin", run.ID); !strings.Contains(got.RecordProblem, "Event 2") {
+		t.Fatalf("a changed record: %q", got.RecordProblem)
 	}
 	// Now a second run may start.
 	if _, code, body := r.start("admin", "admin", plan.ID, StartInput{}); code != 201 {

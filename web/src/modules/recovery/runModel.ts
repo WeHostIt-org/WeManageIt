@@ -51,6 +51,7 @@ export type RunStep = {
   message: string;
   link: string;
   doneBy: string;
+  retriedBy: string;
   startedAt: string | null;
   finishedAt: string | null;
   deadline: string | null;
@@ -133,6 +134,8 @@ export type Run = Omit<RunSummary, "steps"> & {
   };
   hasRollback: boolean;
   canAct: boolean;
+  // Set when the run's append-only record was changed in the database.
+  recordProblem?: string;
   // Drills only.
   drillTarget?: string;
   cleanup?: Cleanup;

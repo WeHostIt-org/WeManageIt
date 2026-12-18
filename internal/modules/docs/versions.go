@@ -142,6 +142,9 @@ func (m *Module) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,revision=revision+1,updated_by=$5,updated_by_name=$6,updated_at=now() WHERE tenant_id=$1 AND id=$2`, t, p.ID, title, body, u.ID, u.Username); err != nil {
 			return err
 		}
+		if err := indexPage(ctx, tx, t, p.ID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'restore',$4,$5,$6,$7,$8,$9)`,
 			p.ID, t, cur.Revision+1, title, cur.Slug, body, fmt.Sprintf("Restored version %d", rev), u.ID, u.Username)
 		if err != nil {

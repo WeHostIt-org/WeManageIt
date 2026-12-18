@@ -162,6 +162,9 @@ type RunStep struct {
 	// Cutover is a cutover or maintenance step's saved records: each with
 	// the value it held when the run started and the one it gets.
 	Cutover *CutoverState `json:"cutover,omitempty"`
+	// RetriedBy is who last chose to run the step again; it is not who did
+	// it.
+	RetriedBy string `json:"retriedBy"`
 }
 
 // RunEvent is one entry of a run's record.
@@ -227,6 +230,10 @@ type Run struct {
 	Cleanup     string        `json:"cleanup,omitempty"`
 	Leftovers   []string      `json:"leftovers,omitempty"`
 	Results     []DrillResult `json:"results,omitempty"`
+	// RecordProblem says the run's record was changed outside Core (an
+	// event changed, removed or added in the database); empty when it is
+	// as Core wrote it.
+	RecordProblem string `json:"recordProblem"`
 }
 
 // CancelReport says honestly what a cancel left behind.
@@ -755,7 +762,7 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightView, RightManage, RightRun) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
 		platform.Error(w, 403, "Recovery runs need the Recovery view right")
 		return
 	}
@@ -790,6 +797,14 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 	if kind != "" && kind != kindLive && kind != kindDrill {
 		platform.Error(w, 400, "kind is live or drill")
 		return
+	}
+	// Holders of only the drill right see drills, never live runs.
+	if !m.may(r, RightView, RightManage, RightRun) {
+		if kind == kindLive {
+			platform.JSON(w, 200, map[string]any{"runs": []RunSummary{}, "next": ""})
+			return
+		}
+		kind = kindDrill
 	}
 	ctx := r.Context()
 	hidden, err := m.hiddenRefs(ctx, pc)
@@ -911,7 +926,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		rs := RunStep{StepID: s.ID, Title: s.Title, Type: s.Type, Stage: d.Stages[p.Stage].Name, StageIndex: p.Stage, Rollback: row.Rollback, State: row.State,
 			Attempt: row.Attempt, Tries: 1 + s.Retries, Owner: owner, Optional: s.Optional, Destructive: s.IsDestructive(), Replaces: s.Replaces, Message: row.Message,
 			Link: row.Link, DoneBy: row.DoneBy, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt, Deadline: row.Deadline, NotBefore: row.NotBefore,
-			DependsOn: s.DependsOn, Evidence: row.Evidence, SkipBy: row.SkipBy, Snapshot: row.SnapLabel, StillRunning: row.LooseRef != ""}
+			DependsOn: s.DependsOn, Evidence: row.Evidence, SkipBy: row.SkipBy, Snapshot: row.SnapLabel, StillRunning: row.LooseRef != "", RetriedBy: row.RetriedBy}
 		if rs.DependsOn == nil {
 			rs.DependsOn = []string{}
 		}
@@ -941,6 +956,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	if err != nil {
 		return run, err
 	}
+	run.RecordProblem = m.verifyEvents(ctx, pc.t, id)
 	run.Events = []RunEvent{}
 	for evRows.Next() {
 		var e RunEvent
@@ -1116,7 +1132,7 @@ func measure(d Definition, rows map[string]*stepRow, objs map[string]Objective, 
 }
 
 func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightView, RightManage, RightRun) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
 		platform.Error(w, 403, "Recovery runs need the Recovery view right")
 		return
 	}
@@ -1127,7 +1143,7 @@ func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := m.loadRun(r.Context(), r, pc, r.PathValue("id"))
 	switch {
-	case errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errHidden):
+	case errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errHidden) || err == nil && run.Kind != kindDrill && !m.may(r, RightView, RightManage, RightRun):
 		platform.Error(w, 404, runNotFound)
 	case err != nil:
 		platform.Error(w, 500, "Could not load the run")
@@ -1463,7 +1479,8 @@ func stepFor(ctx context.Context, tx pgx.Tx, pc planContext, run runRow, stepID 
 }
 
 func (m *Module) completeStep(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightView, RightManage, RightRun) {
+	// Drill holders complete the manual steps of their drills.
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
 		platform.Error(w, 403, "Recovery runs need the Recovery view right")
 		return
 	}
@@ -1664,9 +1681,16 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 	if in.Note != "" && kind != "skip" {
 		msg += ": " + in.Note
 	}
-	tag, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state=$5,finished_at=$6,message=$7,done_by=$8,skip_by=$9,not_before=NULL,fence=fence+1
+	// Running a step again is not doing it: who chose that is kept apart,
+	// so the step still counts when it then succeeds by its own work.
+	doneBy, retriedBy := pc.u.Username, ""
+	if again {
+		doneBy, retriedBy = "", pc.u.Username
+	}
+	tag, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state=$5,finished_at=$6,message=$7,done_by=$8,skip_by=$9,not_before=NULL,fence=fence+1,
+ retried_by=CASE WHEN $10<>'' THEN $10 ELSE retried_by END
  WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state=$4`,
-		pc.t, run.ID, s.ID, row.State, state, finished, clip(msg, 2000), pc.u.Username, skipBy)
+		pc.t, run.ID, s.ID, row.State, state, finished, clip(msg, 2000), doneBy, skipBy, retriedBy)
 	if err != nil || tag.RowsAffected() != 1 {
 		platform.Error(w, 409, "The step changed; reload the run")
 		return

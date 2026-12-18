@@ -64546,8 +64546,12 @@ pub struct RecoveryDrillPreview {
     pub hash: ::std::string::String,
     #[serde(rename = "isolation", skip_serializing_if = "::std::option::Option::is_none")]
     pub isolation: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "needsSignIn")]
+    pub needs_sign_in: bool,
     #[serde(rename = "notSent", skip_serializing_if = "::std::option::Option::is_none")]
     pub not_sent: ::std::option::Option<::std::vec::Vec<RecoveryDrillPreviewNotSentItem>>,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
     pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "restores", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64700,6 +64704,10 @@ pub struct RecoveryDrillTargetInput {
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "policyEnv", skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_env: ::std::option::Option<bool>,
+    #[serde(rename = "receivesCredentials", skip_serializing_if = "::std::option::Option::is_none")]
+    pub receives_credentials: ::std::option::Option<bool>,
     #[serde(rename = "serverId")]
     pub server_id: ::std::string::String,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64723,10 +64731,18 @@ pub struct RecoveryDrillTargetList {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryDrillTargetListTargetsItem {
+    #[serde(rename = "approvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "approvedBy")]
+    pub approved_by: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
     pub created_by: ::std::string::String,
+    #[serde(rename = "credentialsAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credentials_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "credentialsBy")]
+    pub credentials_by: ::std::string::String,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "id")]
@@ -64735,6 +64751,8 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub isolated: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "policyEnv")]
+    pub policy_env: bool,
     #[serde(rename = "problem")]
     pub problem: ::std::string::String,
     #[serde(rename = "serverId")]
@@ -65693,6 +65711,8 @@ pub struct RecoveryRun {
     pub plan_version: i64,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "recordProblem")]
+    pub record_problem: ::std::string::String,
     #[serde(rename = "refs", skip_serializing_if = "::std::option::Option::is_none")]
     pub refs: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, RecoveryRunRefsValue>>,
     #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65965,6 +65985,8 @@ pub struct RecoveryRunStepsItem {
     pub owner: ::std::string::String,
     #[serde(rename = "replaces")]
     pub replaces: ::std::string::String,
+    #[serde(rename = "retriedBy")]
+    pub retried_by: ::std::string::String,
     #[serde(rename = "rollback")]
     pub rollback: bool,
     #[serde(rename = "skipBy")]

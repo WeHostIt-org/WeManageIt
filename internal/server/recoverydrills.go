@@ -31,6 +31,11 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 			return at, err == nil
 		}
 		m.DrillExecutors[recovery.StepRestore] = drillRestoreExecutor{s: s}
+		m.BackupSource = func(ctx context.Context, id string) bool {
+			var yes bool
+			err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_policies WHERE environment_id::text=$1)`, id).Scan(&yes)
+			return err != nil || yes
+		}
 		m.CleanDrill = s.cleanDrill
 	}
 	if s.agents != nil {
@@ -60,7 +65,7 @@ func (e drillRestoreExecutor) Start(ctx context.Context, w recovery.Work) (recov
 		w.Snapshot, w.Step.Backup).Scan(&snapshot); err != nil {
 		return recovery.Outcome{}, recovery.NotStarted(errors.New("The backup chosen when the drill started is no longer in the catalog"))
 	}
-	p, err := e.s.policies.PrepareRestoreTest(ctx, backuppolicies.RestoreTestRun{SnapshotID: w.Snapshot, EnvironmentID: w.Server, Trigger: "recovery-drill"})
+	p, err := e.s.policies.PrepareRestoreTest(ctx, backuppolicies.RestoreTestRun{SnapshotID: w.Snapshot, EnvironmentID: w.Server, Trigger: "recovery-drill", Plain: !w.DrillPolicyEnv})
 	if err != nil {
 		return recovery.Outcome{}, recovery.NotStarted(err)
 	}
@@ -140,9 +145,11 @@ func (s recoveryRunSources) cleanDrill(ctx context.Context, c recovery.DrillClea
 			continue
 		}
 		if out := s.follow(ctx, "job:"+ref.Job); out.State == "running" {
-			if stop := s.cancelJob(ctx, c.User, "job:"+ref.Job); !stop.Stopped {
-				done = false
-			}
+			// Even a stop that answers stopped is looked at again on the next
+			// pass: only the finished restore test says whether its
+			// directory was removed.
+			_ = s.cancelJob(ctx, c.User, "job:"+ref.Job)
+			done = false
 			continue
 		}
 		if _, _, _, cleaned, _, ok := s.restoreTestOf(ctx, ref.Job); ok && !cleaned {

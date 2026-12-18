@@ -102,6 +102,9 @@ type Work struct {
 	// with, for Recovery's own executors (cutover).
 	tenant   int64
 	approval string
+	// DrillPolicyEnv says an administrator let restores on this drill
+	// target run the backup policy's variables and check hooks.
+	DrillPolicyEnv bool
 }
 
 // stContinue is what Poll answers when a Continuer's next effect is due.
@@ -225,6 +228,10 @@ type stepRow struct {
 	// Cutover is a cutover or maintenance step's saved records (cutover
 	// column), as stored.
 	Cutover []byte
+	// RetriedBy is the person who last chose to run the step again;
+	// PastRefs are the work of its earlier attempts, for a drill's cleanup.
+	RetriedBy string
+	PastRefs  []string
 }
 
 // plannedSkip is a pending step a pass skips, why, and whether the cause
@@ -439,7 +446,7 @@ func definitionHash(d Definition) string {
 }
 
 const stepColumns = `step_id,stage_index,step_index,type,rollback,state,attempt,not_before,lease_until,fence,ref_kind,ref,link,started_at,finished_at,deadline,message,done_by,
- skip_by,snapshot,snapshot_label,loose_ref,evidence,cutover`
+ skip_by,snapshot,snapshot_label,loose_ref,evidence,cutover,retried_by,past_refs`
 
 func loadSteps(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -455,7 +462,7 @@ func loadSteps(ctx context.Context, q interface {
 		r := &stepRow{}
 		var ev []byte
 		if err := rows.Scan(&r.StepID, &r.Stage, &r.Index, &r.Type, &r.Rollback, &r.State, &r.Attempt, &r.NotBefore, &r.LeaseUntil, &r.Fence, &r.RefKind, &r.Ref,
-			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev, &r.Cutover); err != nil {
+			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev, &r.Cutover, &r.RetriedBy, &r.PastRefs); err != nil {
 			return nil, nil, err
 		}
 		_ = json.Unmarshal(ev, &r.Evidence)
@@ -478,10 +485,80 @@ func clip(s string, n int) string {
 }
 
 // event adds one entry to a run's record.
+// The run counts its events (event_seq) in the same statement, and the
+// event's keyed hash covers its number: one changed, removed or added
+// outside Core no longer matches (verifyEvents).
 func (m *Module) event(ctx context.Context, q platform.Execer, t int64, runID, actor, actorID, kind, stepID, message string) error {
-	_, err := q.Exec(ctx, `INSERT INTO recovery_run_events(tenant_id,run_id,at,actor,actor_id,kind,step_id,message) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-		t, runID, m.now(), actor, actorID, kind, stepID, clip(message, 4000))
+	at := m.now().UTC().Truncate(time.Microsecond)
+	message = clip(message, 4000)
+	body := eventBody(t, runID, at, actor, actorID, kind, stepID, message)
+	_, err := q.Exec(ctx, `WITH s AS (UPDATE recovery_runs SET event_seq=event_seq+1 WHERE tenant_id=$1 AND id::text=$2 RETURNING id,event_seq)
+ INSERT INTO recovery_run_events(tenant_id,run_id,seq,at,actor,actor_id,kind,step_id,message,mac)
+ SELECT $1,s.id,s.event_seq,$3,$4,$5,$6,$7,$8,encode(sha256($9::bytea||convert_to(s.event_seq::text||chr(10)||$10::text,'UTF8')),'hex') FROM s`,
+		t, runID, at, actor, actorID, kind, stepID, message, m.eventKey(), body)
 	return err
+}
+
+// eventKey keys the hash of run events: derived from Core's signing key,
+// so only Core makes a hash that matches.
+func (m *Module) eventKey() []byte {
+	h := hmac.New(sha256.New, m.SignKey)
+	h.Write([]byte("wemanageit recovery run events v1"))
+	return h.Sum(nil)
+}
+
+// eventBody is what an event's hash covers besides its number.
+func eventBody(t int64, runID string, at time.Time, actor, actorID, kind, stepID, message string) string {
+	raw, _ := json.Marshal([]any{t, runID, at.UnixMicro(), actor, actorID, kind, stepID, message})
+	return string(raw)
+}
+
+func eventMAC(key []byte, seq int64, body string) string {
+	sum := sha256.Sum256(append(append([]byte{}, key...), []byte(fmt.Sprintf("%d\n%s", seq, body))...))
+	return hex.EncodeToString(sum[:])
+}
+
+// verifyEvents checks a run's record: every event numbered 1 to the run's
+// count, each with the hash Core gave it. It says what is wrong, or "".
+func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
+	var count int64
+	if err := m.DB.QueryRow(ctx, `SELECT event_seq FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count); err != nil {
+		return "The run's record could not be read"
+	}
+	rows, err := m.DB.Query(ctx, `SELECT seq,at,actor,actor_id,kind,step_id,message,mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY seq,id`, t, runID)
+	if err != nil {
+		return "The run's record could not be read"
+	}
+	defer rows.Close()
+	key := m.eventKey()
+	var want int64 = 1
+	for rows.Next() {
+		var seq int64
+		var at time.Time
+		var actor, actorID, kind, step, message, mac string
+		if err := rows.Scan(&seq, &at, &actor, &actorID, &kind, &step, &message, &mac); err != nil {
+			return "The run's record could not be read"
+		}
+		switch {
+		case seq < want:
+			return fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
+		case seq > want:
+			return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+		case !hmac.Equal([]byte(mac), []byte(eventMAC(key, seq, eventBody(t, runID, at, actor, actorID, kind, step, message)))):
+			return fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
+		}
+		want++
+	}
+	if rows.Err() != nil {
+		return "The run's record could not be read"
+	}
+	if want-1 < count {
+		return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+	}
+	if want-1 != count {
+		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", want-1, count)
+	}
+	return ""
 }
 
 // StartEngine runs plans on this Core. Every Core may run it: steps are
@@ -993,6 +1070,9 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 		// A drill acts on its isolated target only, never on the Servers the
 		// plan names.
 		w.Drill, w.Server = true, run.DrillServer
+		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && tg.ServerID == run.DrillServer {
+			w.DrillPolicyEnv = tg.PolicyEnv
+		}
 	} else if w.Server == "" && s.Service != "" {
 		if f, err := m.facts(ctx, t); err == nil {
 			for _, sf := range f.Services {
@@ -1046,7 +1126,8 @@ func (m *Module) claim(ctx context.Context, t int64, runID, stepID, mode string)
 	now := m.now()
 	var fence int64
 	var attempt int
-	err := m.DB.QueryRow(ctx, `UPDATE recovery_run_steps s SET state='starting',lease_owner=$4,lease_until=$5,fence=fence+1,attempt=attempt+1,started_at=$6,finished_at=NULL,deadline=NULL,ref_kind='',ref='',link='',skip_by=''
+	err := m.DB.QueryRow(ctx, `UPDATE recovery_run_steps s SET state='starting',lease_owner=$4,lease_until=$5,fence=fence+1,attempt=attempt+1,started_at=$6,finished_at=NULL,deadline=NULL,ref_kind='',ref='',link='',skip_by='',
+ done_by='',past_refs=CASE WHEN s.ref<>'' AND NOT s.ref=ANY(s.past_refs) THEN array_append(s.past_refs,s.ref) ELSE s.past_refs END
  WHERE s.tenant_id=$1 AND s.run_id::text=$2 AND s.step_id=$3 AND s.state='pending' AND (s.not_before IS NULL OR s.not_before<=$6)
  AND EXISTS(SELECT 1 FROM recovery_runs r WHERE r.tenant_id=s.tenant_id AND r.id=s.run_id AND r.state='running' AND r.mode=$7) RETURNING fence,attempt`,
 		t, runID, stepID, m.Replica, now.Add(leaseFor), now, mode).Scan(&fence, &attempt)
@@ -1497,6 +1578,15 @@ func (m *Module) notify(ctx context.Context, t int64, n Notice) {
 	if err != nil {
 		return
 	}
+	// A drill's notices are drill notices: their own types (never the live
+	// run types people route to on-call), "Drill" in the title and text,
+	// and the Send Drill Notifications setting.
+	if n.RunID != "" && !strings.HasPrefix(n.Type, "recovery.drill.") {
+		var kind string
+		if m.DB.QueryRow(ctx, `SELECT kind FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, n.RunID).Scan(&kind) == nil && kind == kindDrill {
+			n = drillNotice(n)
+		}
+	}
 	if strings.HasPrefix(n.Type, "recovery.drill.") {
 		if !s.NotifyDrills {
 			return
@@ -1512,4 +1602,20 @@ func (m *Module) publishRun(ctx context.Context) {
 	if m.Publish != nil {
 		m.Publish(ctx, "/recovery/runs")
 	}
+}
+
+// drillNotice turns a run notice into the drill's own.
+func drillNotice(n Notice) Notice {
+	switch n.Type {
+	case "recovery.step.waiting":
+		n.Type = "recovery.drill.waiting"
+	default:
+		n.Type = "recovery.drill." + strings.TrimPrefix(n.Type, "recovery.run.")
+	}
+	n.Title = strings.NewReplacer("A recovery run", "A recovery drill", "A recovery step", "A drill step").Replace(n.Title)
+	if !strings.Contains(strings.ToLower(n.Title), "drill") {
+		n.Title = "Drill: " + n.Title
+	}
+	n.Body = "Drill: " + strings.NewReplacer("the run", "the drill").Replace(n.Body)
+	return n
 }

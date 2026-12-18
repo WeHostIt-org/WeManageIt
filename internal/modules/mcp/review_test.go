@@ -435,7 +435,7 @@ func TestAIClientsCannotWorkRecoveryRunsOrDrills(t *testing.T) {
 	})}
 	req := aiRequest(reviewKey, nil)
 	for _, path := range []string{"/api/recovery/plans/p1/runs", "/api/recovery/plans/p1/drills", "/api/recovery/runs/r1/cancel",
-		"/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete", "/api/recovery/drill-schedules"} {
+		"/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete", "/api/recovery/drill-schedules", "/api/recovery/drill-targets", "/api/recovery/drill-targets/t1"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "recovery runs or drills") {
 			t.Errorf("%s: %v", path, err)
 		}

@@ -17215,7 +17215,7 @@ impl Client {
 
     /// Read a recovery run.
     ///
-    /// The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. kind is live or drill; a drill also has drillTarget, cleanup (pending, cleaned or leftovers), leftovers and results (each service's measured RTO and RPO against its objectives, counted only when every step naming it succeeded by its own work and a restore or check verified it, with the method). Drills are worked by holders of recovery.run or recovery.drill. 404 for a run of a plan that refers to anything the caller may not see.
+    /// The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. kind is live or drill; a drill also has drillTarget, cleanup (pending, cleaned or leftovers), leftovers and results (each service's measured RTO and RPO against its objectives, counted only when every step naming it succeeded by its own work and a restore test of it passed; a check that only shows the agent answers does not count, with the method). Each step has retriedBy apart from doneBy. recordProblem is set when the run's append-only record was changed, removed or numbered out of order in the database. Drills are worked by holders of recovery.run or recovery.drill; holders of only recovery.drill read drills, not live runs. 404 for a run of a plan that refers to anything the caller may not see.
     ///
     /// `GET /api/recovery/runs/{id}` · requires administrator.
     pub async fn read_recovery_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -17224,7 +17224,7 @@ impl Client {
 
     /// List drill targets.
     ///
-    /// Servers set apart for drills, each with isolated and problem: isolation is shown when the Server carries the drill tag of the Recovery settings, no service Recovery protects runs on it and it has no recovery objectives. serverName only for a Server the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    /// Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
     ///
     /// `GET /api/recovery/drill-targets` · requires administrator.
     pub async fn list_drill_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -17233,7 +17233,7 @@ impl Client {
 
     /// Create a drill target.
     ///
-    /// name (1 to 100 characters, unique) and serverId, a Server the caller may use; an enabled target's Server must carry the drill tag. Targets are never deleted: turn one off with enabled false. Administrators and holders of recovery.manage. Audited as recovery.drill.target.save.
+    /// name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
     ///
     /// `POST /api/recovery/drill-targets` · requires administrator.
     ///
@@ -17244,7 +17244,7 @@ impl Client {
 
     /// Change a drill target.
     ///
-    /// As creating, with the target's version; a changed version answers 409. Audited.
+    /// As creating, with the target's version; a changed version answers 409. Administrators only; AI principals are refused. Audited.
     ///
     /// `PUT /api/recovery/drill-targets/{id}` · requires administrator.
     ///
@@ -17275,7 +17275,7 @@ impl Client {
 
     /// Change a drill schedule.
     ///
-    /// As creating, with the schedule's version; saving makes it run as the caller and clears pausedReason. Audited.
+    /// As creating, with the schedule's version; saving makes it run as the caller and clears pausedReason. The caller must see the plan the schedule drills now (404 otherwise) as well as the new one; enabling a schedule of a plan with restore steps needs a recent sign-in. Audited.
     ///
     /// `PUT /api/recovery/drill-schedules/{id}` · requires administrator.
     ///
@@ -17286,7 +17286,7 @@ impl Client {
 
     /// Preview a recovery drill.
     ///
-    /// What a drill of the plan's published version on target (and environment) involves: version and hash to send back, problems (steps a drill cannot run: Actions, Procedures, Flows, Runbooks and destructive steps; a target whose isolation cannot be shown), isolation (what was checked), the backups its restores restore onto the target, and notify steps it does not send. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    /// What a drill of the plan's published version on target (and environment) involves: version and hash to send back, problems (steps a drill cannot run: Actions, Procedures, Flows, Runbooks and destructive steps; a target whose isolation cannot be shown), isolation (what was checked), the backups its restores restore onto the target, notify steps it does not send, notes (that the target receives the repositories' credentials, and whether the policies' variables and check hooks run there), needsSignIn and activeDrill (a drill under way on the target's Server the caller may see). Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
     ///
     /// `GET /api/recovery/plans/{id}/drill-preview` · requires administrator.
     pub async fn preview_recovery_drill(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -17295,7 +17295,7 @@ impl Client {
 
     /// Start a recovery drill.
     ///
-    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per target; drills never hold back a live run. reason is required. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
     ///
     /// `POST /api/recovery/plans/{id}/drills` · requires administrator.
     ///

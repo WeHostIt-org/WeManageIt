@@ -113,6 +113,10 @@ type Module struct {
 	// false while work it started still runs, leftovers name what could
 	// not be removed.
 	CleanDrill func(ctx context.Context, c DrillCleanup) (leftovers []string, done bool)
+	// BackupSource reports whether a Server is the source of any backup
+	// policy: such a Server holds production data and is never a drill
+	// target.
+	BackupSource func(ctx context.Context, serverID string) bool
 
 	// Cutover (RO5) reaches the DNS and route providers that plugins offer;
 	// nil where none is served, and cutover and maintenance steps cannot
@@ -189,8 +193,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/retry", noAI(m.retryStep))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/decide", noAI(m.decideStep))
 	mux.HandleFunc("GET /api/recovery/drill-targets", m.listDrillTargets)
-	mux.HandleFunc("POST /api/recovery/drill-targets", m.saveDrillTarget)
-	mux.HandleFunc("PUT /api/recovery/drill-targets/{id}", m.saveDrillTarget)
+	mux.HandleFunc("POST /api/recovery/drill-targets", noAI(m.saveDrillTarget))
+	mux.HandleFunc("PUT /api/recovery/drill-targets/{id}", noAI(m.saveDrillTarget))
 	mux.HandleFunc("GET /api/recovery/drill-schedules", m.listDrillSchedules)
 	mux.HandleFunc("POST /api/recovery/drill-schedules", noAI(m.saveDrillSchedule))
 	mux.HandleFunc("PUT /api/recovery/drill-schedules/{id}", noAI(m.saveDrillSchedule))
@@ -242,8 +246,8 @@ type Settings struct {
 	// outside, whether its change shows yet.
 	CutoverResolvers []string  `json:"cutoverResolvers"`
 	Version          int       `json:"version"`
-	UpdatedBy    string    `json:"updatedBy"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	UpdatedBy        string    `json:"updatedBy"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 func defaultSettings() Settings {

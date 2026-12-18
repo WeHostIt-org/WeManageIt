@@ -43,7 +43,7 @@ func newDrillFixture(t *testing.T) *drillFixture {
 // target makes a drill target on the Server as the administrator.
 func (d *drillFixture) target(server string) string {
 	d.t.Helper()
-	w := d.as("admin", "admin", "POST", "/api/recovery/drill-targets", DrillTargetInput{Name: "Scratch " + server[len(server)-1:], ServerID: server, Enabled: true}, tenant.Platform)
+	w := d.as("admin", "admin", "POST", "/api/recovery/drill-targets", DrillTargetInput{Name: "Scratch " + server[len(server)-1:], ServerID: server, Enabled: true, ReceivesCredentials: true}, tenant.Platform)
 	if w.Code != 200 {
 		d.t.Fatalf("target: %d %s", w.Code, w.Body.String())
 	}
@@ -83,7 +83,7 @@ func TestDrillsActOnlyOnTheIsolatedTarget(t *testing.T) {
 	plan := d.publish("Shop", drillPlan())
 	target := d.target(srvC)
 	pv := d.drillPreview("admin", "admin", plan.ID, target)
-	if len(pv.Problems) != 0 || len(pv.Isolation) != 3 || len(pv.NotSent) != 1 {
+	if len(pv.Problems) != 0 || len(pv.Isolation) != 4 || len(pv.NotSent) != 1 {
 		t.Fatalf("preview: %+v", pv)
 	}
 	run, code, msg := d.drill("admin", "admin", plan.ID, target)
@@ -121,7 +121,7 @@ func TestDrillsActOnlyOnTheIsolatedTarget(t *testing.T) {
 		t.Fatalf("cleanup %q %+v", got.Cleanup, d.cleanups)
 	}
 	if len(got.Results) != 1 || !got.Results[0].Counted || got.Results[0].RTOSeconds == nil || got.Results[0].RPOSeconds == nil ||
-		*got.Results[0].RPOSeconds != 6*3600 || !strings.Contains(got.Results[0].Method, "drill target Server charlie") {
+		*got.Results[0].RPOSeconds != 6*3600 || !strings.Contains(got.Results[0].Method, "drill target Scratch") {
 		t.Fatalf("results: %+v", got.Results)
 	}
 	// A live run of the plan is never held back by a drill.
@@ -157,6 +157,13 @@ func TestDrillsAreRefusedWhereIsolationCannotBeShown(t *testing.T) {
 	target := d.target(srvC)
 	if _, code, msg := d.drill("admin", "admin", namedPlan.ID, target); code != 400 || !strings.Contains(msg, "names the drill target") {
 		t.Fatalf("a plan naming the target: %d %s", code, msg)
+	}
+	// While it does, no plan drills there: the Server counts as production.
+	if _, code, msg := d.drill("admin", "admin", plan.ID, target); code != 400 || !strings.Contains(msg, "A recovery plan names") {
+		t.Fatalf("another plan on a Server a plan names: %d %s", code, msg)
+	}
+	if w := d.as("admin", "admin", "POST", "/api/recovery/plans/"+namedPlan.ID+"/archive", VersionInput{Version: decode[Plan](t, d.as("admin", "admin", "GET", "/api/recovery/plans/"+namedPlan.ID, nil, tenant.Platform)).Version}, tenant.Platform); w.Code != 200 {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
 	}
 	// Isolation is checked again before every step: once the tag goes,
 	// the drill stops and is cleaned up.
@@ -274,11 +281,14 @@ func TestScheduledDrillsRunAsTheirPersonAndStopWhenTheRightGoes(t *testing.T) {
 		t.Fatalf("started before it was due: %d", n)
 	}
 	d.clock = d.clock.Add(2 * time.Hour)
+	d.evaluate()
 	d.tick()
 	d.tick()
 	works := d.dex.works["restore"]
 	if len(works) != 1 || works[0].User.Username != "dana" || works[0].Server != srvC {
-		t.Fatalf("scheduled drill ran as %+v", works)
+		var why string
+		_ = d.db.QueryRow(d.ctx, `SELECT paused_reason FROM recovery_drill_schedules WHERE id::text=$1`, sid).Scan(&why)
+		t.Fatalf("scheduled drill ran as %+v (paused: %q)", works, why)
 	}
 	// Dana loses the right: the drill stops and the schedule pauses.
 	d.rights["dana"] = map[string]bool{}
@@ -345,7 +355,7 @@ func TestMeasuredTimesCountOnlyStepsThatSucceededByTheirOwnWork(t *testing.T) {
 	if !one.Counted || *one.RTOSeconds != 25*60 || *one.RPOSeconds != 3*3600 || *one.RTOWithin || !*one.RPOWithin || !strings.Contains(one.Method, "RPO: how old the backup restored (s1)") {
 		t.Fatalf("one: %+v", one)
 	}
-	for i, want := range []string{"skipped steps never count", "nothing verified it", "marked done by olga"} {
+	for i, want := range []string{"skipped steps never count", "No restore test of the service passed", "marked done by olga"} {
 		r := res[i+1]
 		if r.Counted || r.RTOSeconds != nil || !strings.Contains(r.Why, want) || !strings.HasPrefix(r.Method, "Not counted") {
 			t.Fatalf("%s: %+v", r.Service, r)

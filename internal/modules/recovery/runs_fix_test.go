@@ -466,43 +466,45 @@ func TestExpiredAndUnknownApprovalsEndTheStep(t *testing.T) {
 	}
 }
 
-// 10. Published versions are signed and cannot change; run events cannot
-// be deleted.
-func TestPublishedVersionsAndEventsCannotChange(t *testing.T) {
+// 10. Published versions are signed and run records carry keyed hashes:
+// the schema has no functions, triggers or identity columns (Core's
+// database snapshots refuse them), so a change made in the database is
+// found when the version runs or the run is read, not refused by the
+// database.
+func TestPublishedVersionsAndEventsShowChanges(t *testing.T) {
 	r := newRunFixture(t)
+	var n int
+	if err := r.db.QueryRow(r.ctx, `SELECT (SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid WHERE NOT g.tgisinternal AND c.relnamespace=current_schema()::regnamespace AND c.relname LIKE 'recovery\_%')
+ +(SELECT count(*) FROM pg_proc p WHERE p.pronamespace=current_schema()::regnamespace AND p.proname LIKE 'recovery\_%')
+ +(SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name LIKE 'recovery\_%' AND (is_identity='YES' OR is_generated='ALWAYS'))`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("Recovery's schema holds %d triggers, functions, identity or generated columns (%v)", n, err)
+	}
 	plan := r.publish("Shop", twoStages())
-	if _, err := r.db.Exec(r.ctx, `UPDATE recovery_plan_versions SET definition=jsonb_set(definition,'{stages,1,steps,0,title}','"Tampered"')`); err == nil {
-		t.Fatal("a published version was changed")
-	}
-	for _, q := range []string{`DELETE FROM recovery_plan_versions`, `TRUNCATE recovery_plan_versions CASCADE`} {
-		if _, err := r.db.Exec(r.ctx, q); err == nil {
-			t.Fatalf("%s worked", q)
-		}
-	}
 	run, _, _ := r.start("admin", "admin", plan.ID, StartInput{})
-	for _, q := range []string{`DELETE FROM recovery_run_events`, `TRUNCATE recovery_run_events`, `UPDATE recovery_run_events SET message='x'`} {
-		if _, err := r.db.Exec(r.ctx, q); err == nil {
-			t.Fatalf("%s worked", q)
-		}
+	if got := r.run("admin", "admin", run.ID); got.RecordProblem != "" || len(got.Events) == 0 {
+		t.Fatalf("a run as Core wrote it: %q %d", got.RecordProblem, len(got.Events))
 	}
-	// Changed underneath the triggers (by someone with the database's
-	// owner rights): the signature no longer matches, so it cannot run.
-	tx, err := r.db.Begin(r.ctx)
-	if err != nil {
+	// An event changed, then one removed, in the database.
+	if _, err := r.db.Exec(r.ctx, `UPDATE recovery_run_events SET message='Nothing happened' WHERE seq=1`); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = tx.Exec(r.ctx, `SET LOCAL session_replication_role = replica`)
-	if _, err := tx.Exec(r.ctx, `UPDATE recovery_plan_versions SET definition=jsonb_set(definition,'{stages,1,steps,0,title}','"Tampered"')`); err != nil {
+	if got := r.run("admin", "admin", run.ID); !strings.Contains(got.RecordProblem, "Event 1 of the run's record was changed") {
+		t.Fatalf("a changed event: %q", got.RecordProblem)
+	}
+	if _, err := r.db.Exec(r.ctx, `DELETE FROM recovery_run_events WHERE seq=1`); err != nil {
 		t.Fatal(err)
 	}
-	if err := tx.Commit(r.ctx); err != nil {
+	if got := r.run("admin", "admin", run.ID); !strings.Contains(got.RecordProblem, "missing") {
+		t.Fatalf("a removed event: %q", got.RecordProblem)
+	}
+	// A published version changed in the database no longer matches its
+	// signature, so it cannot run, and the run that started from it stops.
+	if _, err := r.db.Exec(r.ctx, `UPDATE recovery_plan_versions SET definition=jsonb_set(definition,'{stages,1,steps,0,title}','"Tampered"')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, code, body := r.start("admin", "admin", plan.ID, StartInput{}); code != 409 || !strings.Contains(body, "changed in the database") {
 		t.Fatalf("a changed version: %d %s", code, body)
 	}
-	// The run that already started keeps its own copy and its check: the
-	// version row no longer carries its hash, so it stops.
 	r.tick()
 	if got := r.run("admin", "admin", run.ID); got.State != runFailed {
 		t.Fatalf("state %s", got.State)

@@ -910,6 +910,12 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		slog.InfoContext(ctx, "Server enrolled; identity saved")
 	}
+	// No restore test runs yet: any left from before the agent stopped goes.
+	if c.config.StateFile != "" {
+		for _, p := range sweepRestoreTests(filepath.Dir(c.config.StateFile), 0) {
+			slog.InfoContext(ctx, "Removed a restore test directory left from before", "path", p)
+		}
+	}
 	if c.uptime != nil {
 		uctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
