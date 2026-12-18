@@ -293,14 +293,9 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "That is one of Core's own names; give a separate name for the site")
 		return
 	}
-	if host != "" {
-		var used bool
-		_ = m.DB.QueryRow(ctx, `SELECT (to_regclass('uptime_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM uptime_domains WHERE hostname=$1))
- OR (to_regclass('file_page_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1))`, host).Scan(&used)
-		if used {
-			platform.Error(w, 409, "A status page or the File Share page uses that name")
-			return
-		}
+	if host != "" && m.reservedHost(ctx, host) {
+		platform.Error(w, 409, "A tenant's domain, a status page, the File Share page or website previews use that name")
+		return
 	}
 	var hash string
 	if in.Password != "" {
@@ -323,9 +318,11 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 		if in.Gate == "password" && hash == "" && cur.passwordHash == "" {
 			return refuse(400, "Set a password for the gate")
 		}
-		token, state := cur.HostToken, cur.HostState
+		// A new name, or one whose claim expired, gets a new token and a
+		// week to be proved; until then it blocks nobody.
+		token, state, claimed := cur.HostToken, cur.HostState, false
 		if host != cur.Hostname || token == "" {
-			token, state = randomToken("wmi-docs-", 16), "pending"
+			token, state, claimed = randomToken("wmi-docs-", 16), "pending", true
 		}
 		if host == "" {
 			token, state = "", "none"
@@ -336,14 +333,15 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 			secret = make([]byte, 32)
 			_, _ = rand.Read(secret)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO docs_public_sites(space_id,tenant_id,enabled,slug,title,accent,footer,noindex,hostname,host_token,host_state,gate,password_hash,gate_secret,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		_, err = tx.Exec(ctx, `INSERT INTO docs_public_sites(space_id,tenant_id,enabled,slug,title,accent,footer,noindex,hostname,host_token,host_state,gate,password_hash,gate_secret,updated_by,host_claimed_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CASE WHEN $16::boolean THEN now() END)
  ON CONFLICT(space_id) DO UPDATE SET enabled=EXCLUDED.enabled,slug=EXCLUDED.slug,title=EXCLUDED.title,accent=EXCLUDED.accent,footer=EXCLUDED.footer,noindex=EXCLUDED.noindex,
  hostname=EXCLUDED.hostname,host_token=EXCLUDED.host_token,host_state=EXCLUDED.host_state,
+ host_claimed_at=CASE WHEN $16::boolean THEN now() ELSE docs_public_sites.host_claimed_at END,
  host_error=CASE WHEN EXCLUDED.hostname=docs_public_sites.hostname THEN docs_public_sites.host_error ELSE '' END,
  gate=EXCLUDED.gate,password_hash=CASE WHEN EXCLUDED.password_hash='' THEN docs_public_sites.password_hash ELSE EXCLUDED.password_hash END,
  gate_secret=EXCLUDED.gate_secret,version=docs_public_sites.version+1,updated_by=EXCLUDED.updated_by,updated_at=now()`,
-			wd.space.ID, tenantOf(ctx), in.Enabled, in.Slug, in.Title, in.Accent, in.Footer, in.NoIndex, host, token, state, in.Gate, hash, secret, u.Username)
+			wd.space.ID, tenantOf(ctx), in.Enabled, in.Slug, in.Title, in.Accent, in.Footer, in.NoIndex, host, token, state, in.Gate, hash, secret, u.Username, claimed)
 		if uniqueViolation(err) {
 			return refuse(409, "Another site uses that address or host name")
 		}
@@ -386,24 +384,20 @@ func (m *Module) verifySite(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Give the site a host name first")
 		return
 	}
-	tctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	list, lerr := SiteResolver.LookupTXT(tctx, siteTXT+s.Hostname)
-	cancel()
-	found := false
-	for _, v := range list {
-		if strings.TrimSpace(v) == s.HostToken {
-			found = true
-		}
+	if s.HostState == "expired" || s.HostToken == "" {
+		platform.Error(w, 409, "The claim on this name expired; save the host name again for a new token")
+		return
 	}
-	state, msg := "verified", ""
-	switch {
-	case !found && lerr != nil:
-		state, msg = "failed", "No TXT record "+siteTXT+s.Hostname+" was found"
-	case !found:
-		state, msg = "failed", "The TXT record "+siteTXT+s.Hostname+" does not hold the token"
+	state, msg, _ := m.checkHost(ctx, s.Hostname, s.HostToken)
+	_, err = m.DB.Exec(ctx, `UPDATE docs_public_sites SET host_state=$3,host_error=$4,checked_at=now() WHERE tenant_id=$1 AND space_id=$2 AND hostname=$5`,
+		tenantOf(ctx), wd.space.ID, state, msg, s.Hostname)
+	if uniqueViolation(err) {
+		// Another site proved the name first.
+		state = "failed"
+		_, err = m.DB.Exec(ctx, `UPDATE docs_public_sites SET host_state='failed',host_error=$3,checked_at=now() WHERE tenant_id=$1 AND space_id=$2`,
+			tenantOf(ctx), wd.space.ID, "Another site has proved this name")
 	}
-	if _, err := m.DB.Exec(ctx, `UPDATE docs_public_sites SET host_state=$3,host_error=$4,checked_at=now() WHERE tenant_id=$1 AND space_id=$2 AND hostname=$5`,
-		tenantOf(ctx), wd.space.ID, state, msg, s.Hostname); err != nil {
+	if err != nil {
 		fail(w, err, "Public site")
 		return
 	}
@@ -417,16 +411,40 @@ func (m *Module) verifySite(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s.shown(wd.space.Visibility == "public"))
 }
 
-// published is what a site serves of a page.
+// checkHost reads the TXT record that proves a host name (Core only reads
+// DNS: it never fetches the name) and checks no one else holds the name.
+func (m *Module) checkHost(ctx context.Context, host, token string) (state, msg string, unsure bool) {
+	if m.reservedHost(ctx, host) {
+		return "failed", "A tenant's domain, a status page, the File Share page or website previews use that name", false
+	}
+	tctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	list, lerr := SiteResolver.LookupTXT(tctx, siteTXT+host)
+	cancel()
+	for _, v := range list {
+		if strings.TrimSpace(v) == token {
+			return "verified", "", false
+		}
+	}
+	if lerr != nil {
+		// A lookup that failed (rather than found no record) is unsure.
+		var dnsErr *net.DNSError
+		unsure = !errors.As(lerr, &dnsErr) || !dnsErr.IsNotFound
+		return "failed", "No TXT record " + siteTXT + host + " was found", unsure
+	}
+	return "failed", "The TXT record " + siteTXT + host + " does not hold the token", false
+}
+
+// published is what a site serves of a page: slug and title as they were
+// when it was published.
 type published struct {
-	page, path, title, body string
-	revision                int
-	at                      time.Time
-	by                      string
+	page, path, slug, title, body string
+	revision                      int
+	at                            time.Time
+	by                            string
 }
 
 func (m *Module) publishedPages(ctx context.Context, q querier, t int64, space string) (map[string]published, error) {
-	rows, err := q.Query(ctx, `SELECT page_id::text,title,body,revision,published_at,published_by_name FROM docs_public_pages WHERE tenant_id=$1 AND space_id=$2`, t, space)
+	rows, err := q.Query(ctx, `SELECT page_id::text,slug,title,body,revision,published_at,published_by_name FROM docs_public_pages WHERE tenant_id=$1 AND space_id=$2`, t, space)
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +452,7 @@ func (m *Module) publishedPages(ctx context.Context, q querier, t int64, space s
 	out := map[string]published{}
 	for rows.Next() {
 		var p published
-		if err := rows.Scan(&p.page, &p.title, &p.body, &p.revision, &p.at, &p.by); err != nil {
+		if err := rows.Scan(&p.page, &p.slug, &p.title, &p.body, &p.revision, &p.at, &p.by); err != nil {
 			return nil, err
 		}
 		out[p.page] = p
@@ -469,10 +487,10 @@ func (m *Module) sitePages(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Public site")
 		return
 	}
-	live := map[string]bool{}
+	live := map[string]string{}
 	for id := range pub {
 		if blocked(wd, id) == "" {
-			live[wd.path(id)] = true
+			live[wd.path(id)] = wd.path(id)
 		}
 	}
 	rows, err := m.DB.Query(ctx, `SELECT id::text,title,body,revision FROM docs_pages WHERE tenant_id=$1 AND space_id=$2 AND deleted_at IS NULL ORDER BY title`, tenantOf(ctx), wd.space.ID)
@@ -495,7 +513,21 @@ func (m *Module) sitePages(w http.ResponseWriter, r *http.Request) {
 		bodies = append(bodies, body{p.PageID, b})
 	}
 	rows.Close()
-	files := m.publicFiles(ctx, tenantOf(ctx), wd.space.ID, pub)
+	// The audit judges each page's files as if it were published as it is.
+	withDrafts := map[string]published{}
+	for k, v := range pub {
+		withDrafts[k] = v
+	}
+	for i, p := range out {
+		if _, ok := pub[p.PageID]; !ok {
+			withDrafts[p.PageID] = published{page: p.PageID, body: bodies[i].text}
+		}
+	}
+	files := m.publicFiles(ctx, tenantOf(ctx), wd.space.ID, withDrafts)
+	var core []string
+	if m.CoreNames != nil {
+		core = m.CoreNames()
+	}
 	for i := range out {
 		p := &out[i]
 		p.Path = wd.path(p.PageID)
@@ -510,11 +542,12 @@ func (m *Module) sitePages(w http.ResponseWriter, r *http.Request) {
 		}
 		// The audit counts the page as published, so its own files and
 		// links to itself are judged as they will be.
-		withSelf := map[string]bool{p.Path: true}
-		for k := range live {
-			withSelf[k] = true
+		withSelf := map[string]string{p.Path: p.Path}
+		for k, v := range live {
+			withSelf[k] = v
 		}
-		_, p.Issues = renderSite(text, siteLinks{from: p.Path, pages: withSelf, files: files, self: p.PageID, base: "/"})
+		_, p.Issues = renderSite(text, siteLinks{from: p.Path, pages: withSelf, files: files, self: p.PageID, base: "/", core: core,
+			reserved: func(h string) bool { return m.HostTaken != nil && m.HostTaken(ctx, h) }})
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Path < out[b].Path })
 	if out == nil {
@@ -546,8 +579,8 @@ func (m *Module) publishPage(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var rev int
-		var title, body string
-		if err := tx.QueryRow(ctx, `SELECT revision,title,body FROM docs_pages WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE`, tenantOf(ctx), p.ID).Scan(&rev, &title, &body); err != nil {
+		var slug, title, body string
+		if err := tx.QueryRow(ctx, `SELECT revision,slug,title,body FROM docs_pages WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE`, tenantOf(ctx), p.ID).Scan(&rev, &slug, &title, &body); err != nil {
 			return err
 		}
 		if in.Revision != rev {
@@ -560,10 +593,10 @@ func (m *Module) publishPage(w http.ResponseWriter, r *http.Request) {
 		if !site {
 			return refuse(409, "Set up the space's public site first")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_public_pages(page_id,tenant_id,space_id,revision,title,body,published_by,published_by_name)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)
- ON CONFLICT(page_id) DO UPDATE SET revision=EXCLUDED.revision,title=EXCLUDED.title,body=EXCLUDED.body,published_by=EXCLUDED.published_by,
- published_by_name=EXCLUDED.published_by_name,published_at=now()`, p.ID, tenantOf(ctx), wd.space.ID, rev, title, body, u.ID, u.Username); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO docs_public_pages(page_id,tenant_id,space_id,revision,slug,title,body,published_by,published_by_name)
+ VALUES($1,$2,$3,$4,$9,$5,$6,$7,$8)
+ ON CONFLICT(page_id) DO UPDATE SET revision=EXCLUDED.revision,slug=EXCLUDED.slug,title=EXCLUDED.title,body=EXCLUDED.body,published_by=EXCLUDED.published_by,
+ published_by_name=EXCLUDED.published_by_name,published_at=now()`, p.ID, tenantOf(ctx), wd.space.ID, rev, title, body, u.ID, u.Username, slug); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE docs_public_sites SET version=version+1 WHERE tenant_id=$1 AND space_id=$2`, tenantOf(ctx), wd.space.ID)
@@ -606,15 +639,19 @@ func (m *Module) unpublishPage(w http.ResponseWriter, r *http.Request) {
 
 // siteLinks is what a page's links may lead to on the site.
 type siteLinks struct {
+	// from is the page's Docs path; pages maps the Docs path of each page
+	// the site serves to its path on the site.
 	from  string
-	pages map[string]bool
+	pages map[string]string
 	// files maps attachment IDs the site serves to their names.
 	files map[string]string
 	self  string
 	// base is the site's address ("/" on its own host, or /pub/docs/x/).
 	base string
-	// core are Core's own host names, whose links are never shown.
-	core []string
+	// core are Core's own host names, whose links are never shown;
+	// reserved says another name belongs to a tenant or another module.
+	core     []string
+	reserved func(string) bool
 }
 
 // renderSite turns a published page's Markdown into HTML for the site and
@@ -727,11 +764,17 @@ func (l siteLinks) point(dest string) (string, bool, string) {
 		if err != nil || u.User != nil {
 			return "", false, "Links with a user name or password are shown as plain text"
 		}
-		host := strings.ToLower(u.Hostname())
+		host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+		if a, err := idna.Lookup.ToASCII(host); err == nil {
+			host = a
+		}
 		for _, c := range l.core {
-			if host == c {
+			if host == strings.TrimSuffix(strings.ToLower(c), ".") {
 				return "", false, "Links to WeManageIt itself are shown as plain text"
 			}
+		}
+		if host != "" && l.reserved != nil && l.reserved(host) {
+			return "", false, "Links to WeManageIt itself are shown as plain text"
 		}
 		return d, true, ""
 	case strings.HasPrefix(d, "/api/docs/attachments/"):
@@ -750,28 +793,44 @@ func (l siteLinks) point(dest string) (string, bool, string) {
 	if !ok {
 		return "", false, "Links that climb above the space are shown as plain text"
 	}
-	if !l.pages[resolved] {
+	sitePath, ok := l.pages[resolved]
+	if !ok {
 		return "", false, "Links to pages that are not published are shown as plain text"
 	}
-	out := l.base + resolved
+	out := l.base + escapePath(sitePath)
 	if frag != "" {
 		out += "#" + url.PathEscape(frag)
 	}
 	return out, true, ""
 }
 
-// publicFiles are the files the site serves: those on published pages
-// that the malware scanner found clean.
+// attachmentRef finds the files a page's text shows.
+var attachmentRef = regexp.MustCompile(`/api/docs/attachments/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})`)
+
+// publicFiles are the files the site serves: those of published pages
+// that their published text shows and the malware scanner found clean. A
+// file added to a page after it was published waits for its next publish.
 func (m *Module) publicFiles(ctx context.Context, t int64, space string, pub map[string]published) map[string]string {
 	out := map[string]string{}
 	if len(pub) == 0 {
 		return out
 	}
 	ids := make([]string, 0, len(pub))
-	for id := range pub {
+	refs := map[string]bool{}
+	for id, p := range pub {
 		ids = append(ids, id)
+		for _, m := range attachmentRef.FindAllStringSubmatch(p.body, 500) {
+			refs[strings.ToLower(m[1])] = true
+		}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM docs_attachments WHERE tenant_id=$1 AND page_id=ANY($2::uuid[]) AND scan='clean'`, t, ids)
+	if len(refs) == 0 {
+		return out
+	}
+	shown := make([]string, 0, len(refs))
+	for id := range refs {
+		shown = append(shown, id)
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM docs_attachments WHERE tenant_id=$1 AND page_id=ANY($2::uuid[]) AND id=ANY($3::uuid[]) AND scan='clean'`, t, ids, shown)
 	if err != nil {
 		return out
 	}

@@ -2037,6 +2037,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	// Public Docs sites neither claim nor answer on a tenant's domain, a
+	// status page's, the File Share page's or a website preview's; those
+	// in turn never take a name a Docs site proved.
+	docsModule.HostTaken = func(ctx context.Context, host string) bool {
+		var taken bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT (to_regclass('tenant_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM tenant_domains WHERE domain=$1 AND status='verified'))
+ OR (to_regclass('uptime_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM uptime_domains WHERE hostname=$1))
+ OR (to_regclass('file_page_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>''))
+ OR (to_regclass('website_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM website_settings WHERE preview_domain<>'' AND ($1=preview_domain OR $1 LIKE '%.'||preview_domain)))`, host).Scan(&taken)
+		return err != nil || taken
+	}
+	if has("docs") {
+		uptimeModule.HostTaken = docsModule.HostVerified
+		fileshareModule.HostTaken = docsModule.HostVerified
+	}
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2873,6 +2888,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>'')`, host).Scan(&taken); err != nil || taken {
 				return true
 			}
+		}
+		if has("docs") && docsModule.HostVerified(ctx, host) {
+			return true
 		}
 		return false
 	}

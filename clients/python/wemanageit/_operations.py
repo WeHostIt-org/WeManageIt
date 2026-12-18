@@ -13753,7 +13753,7 @@ class Operations:
     def set_space_s_public_site(self, space: str, body: Any) -> Any:
         """Set a space's public site.
 
-        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a status page's or the File Share page's; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
 
         ``PUT /api/docs/spaces/{space}/site`` · requires any role.
         Body schema: ``DocsPublicSiteInput`` in the OpenAPI contract.
@@ -13763,7 +13763,7 @@ class Operations:
     def verify_public_site_s_host_name(self, space: str) -> Any:
         """Verify a public site's host name.
 
-        Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. Audited.
+        Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. 409 when the claim expired. A verified name is checked again daily and stops being served when its record is gone. Audited.
 
         ``POST /api/docs/spaces/{space}/site/verify`` · requires any role.
         """

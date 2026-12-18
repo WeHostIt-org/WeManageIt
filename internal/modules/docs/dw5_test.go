@@ -2,8 +2,8 @@ package docs
 
 import (
 	"context"
-	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,7 +17,7 @@ func (f fakeTXT) LookupTXT(_ context.Context, name string) ([]string, error) {
 	if v, ok := f[name]; ok {
 		return v, nil
 	}
-	return nil, errors.New("no such record")
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
 // site serves the public side as a browser without a session would reach

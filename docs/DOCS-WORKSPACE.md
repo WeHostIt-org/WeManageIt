@@ -242,23 +242,25 @@ Every export holds only what the person exporting may read: pages they may read,
 A space whose visibility is **Public** can have a site that anyone can read without signing in. Its administrators set it up with **Public Site** in the space's tools; a page's menu offers **Publish on Public Site**, which opens the same dialog.
 
 - **Address**: the site answers at `/pub/docs/<address>/` on this server. The address is 3 to 50 lowercase letters, digits and hyphens, and unique on the server.
-- **Own host name** (optional): give a name such as `docs.example.com`, add the TXT record the dialog shows (`_wemanageit-docs.<name>` holding the site's token) and choose **Verify Host Name**. Core only reads the DNS record and never fetches the name. Point the name at Core through your reverse proxy, which also handles certificates and, if you want it, bot protection in front of the site. Until it is verified, the name serves nothing. On the verified name only the site answers: the app, the API and sign-in are not found there. Core's own names, status page names and the File Share name cannot be taken.
-- **Look**: a site title, an accent colour from a palette that keeps links readable (4.5:1 or more on white), and an optional plain-text footer. Every page shows the navigation of the published pages and a search box.
-- **Readers**: anyone, or anyone with a password. The password is stored hashed; a reader who types it gets a signed cookie for that site for seven days, attempts are limited, and setting a new password signs every reader out.
+- **Own host name** (optional): give a name such as `docs.example.com`, add the TXT record the dialog shows (`_wemanageit-docs.<name>` holding the site's token) and choose **Verify Host Name**. Core only reads the DNS record and never fetches the name. Point the name at Core through your reverse proxy, which also handles certificates and, if you want it, bot protection in front of the site. Until it is verified, the name is left alone: requests for it go on to whatever else answers there. A name is only served while the site is online and the space is Public. On the verified name only the site answers: the app, the API and sign-in are not found there. Core's own names, a tenant's domain, status page names, the File Share name and names under the website preview domain cannot be taken, and once a site has verified a name, status pages, File Sharing and tenant domains cannot take it either. An unverified name blocks no other site: the first site to verify it keeps it. A claim not verified within a week expires (**Claim Expired**); save the name again for a new token. Core checks every verified name again each day and stops serving it as soon as its TXT record is gone; it then has a week to be verified again.
+- **Look**: a site title, an accent colour from a palette that keeps links readable (4.5:1 or more on white), and an optional plain-text footer. Every page shows the navigation of the published pages and a search box. Search finds only the text readers see on published pages, not what the site leaves out.
+- **Readers**: anyone, or anyone with a password. The password is stored hashed; a reader who types it gets a signed cookie for that site for seven days, attempts are limited per client and per site, and setting a new password signs every reader out.
 - **Search engines**: each page carries a description and, on a verified host name, its canonical address. `robots.txt` and `sitemap.xml` list only published pages. **Ask Search Engines Not to List the Site** (and a password) turns both off and marks every page noindex. On this server's own address, the server's robots rules still apply.
 - **Site Online** turns the whole site on or off at once.
 
 ### Publishing
 
-Pages are published one at a time, from the dialog's page list. **Publish** takes the page as it is now (stable); later edits are drafts that readers do not see until you publish again. If the page changed while you were reviewing it, publishing is refused, so you always publish what you checked. **Unpublish** takes a page off at once.
+Pages are published one at a time, from the dialog's page list. **Publish** takes the page as it is now (stable), with its title and address part; later edits are drafts that readers do not see until you publish again. If the page changed while you were reviewing it, publishing is refused, so you always publish what you checked. **Unpublish** takes a page off at once.
 
 The list shows, for each page, the link audit: what the site will leave out or show as plain text. These never reach a site:
 
 - links to pages that are not published, to other spaces, into WeManageIt (the app, the API or this server's names) and addresses with a user name or password: their text stays, the link goes;
 - live blocks and HTML written in the page;
-- files on pages that are not published, and files the malware scanner has not found clean.
+- files that the published revision of a page does not show, and files the malware scanner has not found clean.
 
 Images and files of a published page are served from the site itself, as Docs shows them (without where a photo was taken).
+
+A page's address on the site is made of its own address part and those of the published pages above it, as they were when each was published. A page above it that is not published is left out of the address, so its name never shows; a page renamed since it was published keeps its old address until it is published again.
 
 ### What Readers Never See
 
@@ -268,7 +270,7 @@ Each request checks the site, the space and the page again, so a change takes ef
 - pages in the trash, pages with a deny for anyone on them or above them, and every page once the space is no longer Public;
 - anything from search but published pages.
 
-Pages are rendered once per revision and kept until anything is published, unpublished or the pages readers may see change. Responses carry a validator for conditional requests and ask browsers and proxies to check back each time, so nothing stale is kept outside Core. Each client may make a limited number of requests a minute per site.
+Pages are rendered once per revision and kept until anything is published, unpublished or the pages readers may see change. Responses carry a validator for conditional requests and ask browsers and proxies to check back each time, so nothing stale is kept outside Core. Each client (an IPv6 /64 counts as one) may make a limited number of requests a minute per site. Search results are never listed by search engines.
 
 The site's pages run no scripts: they load styles of their own and images from the site only, and may not be framed.
 

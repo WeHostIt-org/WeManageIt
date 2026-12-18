@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 91 | 126 |
+| Platform | 93 | 126 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1251** | **447** |
+| **Total** | **1253** | **447** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2570,6 +2570,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
 - [ ] WMI-2307 — Single sign-on gate for a public site.
 - [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+- [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
+- [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**
 
 - [ ] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.

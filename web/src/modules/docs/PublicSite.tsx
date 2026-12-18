@@ -17,7 +17,7 @@ export type PublicSite = {
   footer: string;
   noIndex: boolean;
   hostname: string;
-  hostState: "none" | "pending" | "verified" | "failed";
+  hostState: "none" | "pending" | "verified" | "failed" | "expired";
   hostRecord?: string;
   hostToken?: string;
   hostError?: string;
@@ -58,6 +58,7 @@ const hostStates: Record<PublicSite["hostState"], string> = {
   pending: "Waiting for Verification",
   verified: "Verified",
   failed: "Not Verified",
+  expired: "Claim Expired",
 };
 
 /** slugOf is a site address from a space key. */
@@ -269,7 +270,7 @@ export function PublicSiteDialog({
               )}
             </p>
             {site.hostError && <p className="docs-muted">{site.hostError}</p>}
-            {site.hostState !== "verified" && (
+            {site.hostState !== "verified" && site.hostToken && (
               <dl className="docs-site-record">
                 <dt>TXT Record</dt>
                 <dd>

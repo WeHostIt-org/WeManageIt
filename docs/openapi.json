@@ -254021,7 +254021,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Space administrators. Enabled only for public spaces. slug is the address /pub/docs/\u003cslug\u003e/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a status page's or the File Share page's; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.",
+        "description": "Space administrators. Enabled only for public spaces. slug is the address /pub/docs/\u003cslug\u003e/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.",
         "operationId": "put_api_docs_spaces_space_site",
         "parameters": [
           {
@@ -254308,7 +254308,7 @@
     },
     "/api/docs/spaces/{space}/site/verify": {
       "post": {
-        "description": "Space administrators. Looks up the TXT record _wemanageit-docs.\u003chost\u003e for the site's token; Core never fetches the host itself. Audited.",
+        "description": "Space administrators. Looks up the TXT record _wemanageit-docs.\u003chost\u003e for the site's token; Core never fetches the host itself. 409 when the claim expired. A verified name is checked again daily and stops being served when its record is gone. Audited.",
         "operationId": "post_api_docs_spaces_space_site_verify",
         "parameters": [
           {
