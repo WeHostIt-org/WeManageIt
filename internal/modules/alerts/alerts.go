@@ -206,12 +206,17 @@ const (
 	// cleared; an unknown service resolves nothing.
 	RecoveryRPOBreach = "recovery_rpo_breach"
 	RecoveryUntested  = "recovery_untested"
+	// AIModelServerDown and AIModelGPUMemory are a model server of AI Local
+	// Models that stopped answering, and its loaded models' GPU memory
+	// past the alert an administrator set.
+	AIModelServerDown = "ai_model_server_down"
+	AIModelGPUMemory  = "ai_model_gpu_memory"
 
 	Test = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, AIModelServerDown, AIModelGPUMemory}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

@@ -1651,6 +1651,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// The assistant's retention and turns a stopped replica left running.
 		go aiModule.WatchAssistant(ctx)
 		go aiModule.WatchDigests(ctx)
+		go aiModule.WatchModelServers(ctx)
 		// Unused OAuth clients, spent codes and tokens, and old grants.
 		go aiModule.SweepOAuth(ctx)
 		return nil
@@ -1780,6 +1781,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind(firewall.CloudflareApprovalKind, approvals.Kind{Permit: firewallModule.CloudflareApprovalPermit, Resolved: firewallModule.CloudflareApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
+	metricsModule.Registry.Collect(aiModule.ModelSamples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
 	}
 	if has("fail2ban") {
@@ -2038,6 +2040,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return alertModule.SendThrough(ctx, a, alerts.Notification{Event: "ai_digest", Key: key, Title: title, Body: text,
 				Alert: alerts.Alert{Type: "ai_digest", Level: "info", Title: title, Message: text, StartedAt: time.Now()}})
+		}
+		aiModule.ModelAlert = func(ctx context.Context, key, typ, level, title, message string, resolved bool) error {
+			if resolved {
+				return alertModule.Resolve(ctx, key, message)
+			}
+			return alertModule.Raise(ctx, alerts.Event{Key: key, Type: typ, Level: level, ResourceKind: "ai_model_server", Title: title, Message: message})
+		}
+		aiModule.InstallOllama = func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error) {
+			id, err := addonModule.InstallFor(r, "ollama", environmentID, name, values)
+			if err != nil {
+				return "", ai.StatusError(templates.ErrorStatus(err), err.Error())
+			}
+			return id, nil
 		}
 	}
 	mcpModule.Register(route("mcp", private))

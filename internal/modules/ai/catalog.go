@@ -206,6 +206,7 @@ var pages = []Node{
 	{"ai/ai-policy", "AI policy"},
 	{"ai/ai-usage", "AI usage"},
 	{"ai/ai-evaluations", "AI evaluations"},
+	{"ai/ai-local-models", "AI local models"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},
 	{"overview/ai-overview", "AI overview"},

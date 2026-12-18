@@ -180,6 +180,16 @@ Cloud (read-only; see docs/CLOUD.md):
   cloud activity [--json]     Creates, destroys, resizes, stops and starts
   cloud findings [--json]     Billed servers that may not be needed
 
+AI (see docs/AI-EVALUATIONS.md and docs/AI-LOCAL-MODELS.md):
+  ai evals [--json]           Assistant and helper evaluations with their last run
+  ai evals run NAME|ID [--json]
+                              Run one as you and wait; exits 1 when a case fails
+  ai evals runs NAME|ID [--json]
+                              An evaluation's recent runs
+  ai models [--json]          Local model servers: state, models, speed, provider
+  ai models check NAME|ID [--json]
+                              Check one now; exits 1 when it is down
+
 Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security overview [--json]  Rule counts, hits in 24 hours and the latest hits
   security hits [--rule ID] [--severity S] [--server ID] [--status S] [--limit N] [--json]
@@ -354,6 +364,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.quickAccess(ctx, args[1:])
 	case "tenants", "tenant":
 		err = c.tenants(ctx, args[1:])
+	case "ai":
+		err = c.ai(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

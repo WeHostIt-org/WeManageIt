@@ -14,13 +14,16 @@
     "cpu": "4+ vCPU or a GPU",
     "memory": "8–16 GB",
     "disk": "5–50 GB of models",
-    "note": "8–16 GB covers 7–8B models; larger models need more. A GPU makes it practical: add an NVIDIA device reservation to the stack after installing."
+    "note": "8–16 GB covers 7–8B models; larger models need more. A GPU makes it practical: choose the NVIDIA runtime on a Server whose Docker has it."
   },
+  "limits": {"memory": "16g", "cpus": "4", "pids": 4096},
   "integration": {
-    "state": "planned",
-    "summary": "Not used by Core yet. Reserved for future AI features; there is no design for them yet.",
+    "state": "available",
+    "summary": "Connected: AI Local Models deploys it on a Server on a private address, registers it as a model server, shows its health, models and GPU memory, and pulls the chosen models. Use As Provider points the Ollama provider at it.",
+    "design": "docs/AI-LOCAL-MODELS.md",
     "usedBy": [
-      {"feature": "Future AI features (no design yet)", "state": "planned"}
+      {"feature": "AI Local Models: health, models, speed test, pull and remove", "state": "available"},
+      {"feature": "AI assistant, helpers and Flows through the Ollama provider", "state": "available"}
     ]
   },
   "connect": [
@@ -35,6 +38,14 @@
       {"label": "5 minutes", "value": "5m"},
       {"label": "1 hour", "value": "1h"},
       {"label": "Always", "value": "-1"}
+    ]},
+    {"name": "RUNTIME", "label": "Container runtime", "description": "nvidia uses the Server's NVIDIA GPUs; the Server's Docker must have the NVIDIA runtime.", "type": "select", "default": "runc", "required": true, "options": [
+      {"label": "Standard (CPU)", "value": "runc"},
+      {"label": "NVIDIA GPU", "value": "nvidia"}
+    ]},
+    {"name": "GPU_DEVICES", "label": "GPUs", "type": "select", "default": "none", "required": true, "options": [
+      {"label": "None", "value": "none"},
+      {"label": "All", "value": "all"}
     ]}
   ]
 }

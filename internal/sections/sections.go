@@ -328,6 +328,8 @@ var eventSections = map[string]string{
 	"alert.cost_budget":               "overview/cost",
 	"alert.cloud_provisioning":        "infrastructure/cloud",
 	"alert.ai_usage":                  "ai/ai-usage",
+	"alert.ai_model_server_down":      "ai/ai-local-models",
+	"alert.ai_model_gpu_memory":       "ai/ai-local-models",
 	"alert.run_blocked":               "automation",
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",

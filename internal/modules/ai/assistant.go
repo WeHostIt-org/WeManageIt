@@ -103,6 +103,8 @@ func (m *Module) registerAssistant(mux *http.ServeMux) {
 	m.registerHelpers(mux)
 	m.registerKnowledge(mux)
 	m.registerDigests(mux)
+	m.registerModels(mux)
+	m.registerEvals(mux)
 }
 
 // sealPurpose binds the assistant's sealed text to its tenant, person and

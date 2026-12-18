@@ -665,6 +665,10 @@ type turn struct {
 	available       map[string]bool
 	// extra is what the person shared for help, masked already.
 	extra string
+	// tier, when set, is the tier the turn runs at whatever the person's
+	// rights (evaluations run at read); feature is what its use is counted
+	// as (assistant when empty).
+	tier, feature string
 }
 
 // run is the reply's loop. It returns the reply to store.
@@ -676,6 +680,9 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	tier := "propose"
 	if t.policy.ActEnabled && m.HasRight != nil && m.HasRight(t.ctx, t.u.ID, RightAct) {
 		tier = "act"
+	}
+	if t.tier != "" {
+		tier = t.tier
 	}
 	t.principal = platform.AIPrincipal{Kind: "assistant", ID: t.convID, UserID: t.u.ID, Client: assistantClient, Tier: tier}
 	var tools []llm.Tool
@@ -840,7 +847,7 @@ func alternate(in []llm.Message) []llm.Message {
 // counted against the person.
 func (t *turn) call(msgs []llm.Message, tools []llm.Tool) (llm.Response, error) {
 	m := t.m
-	if _, err := m.authorize(t.ctx, Call{UserID: t.u.ID, Provider: t.provider, Model: t.model, Feature: "assistant"}); err != nil {
+	if _, err := m.authorize(t.ctx, Call{UserID: t.u.ID, Provider: t.provider, Model: t.model, Feature: orName(t.feature, "assistant")}); err != nil {
 		return llm.Response{}, err
 	}
 	release, err := m.Charge(t.ctx, t.u.ID, t.provider, t.priced)
@@ -894,7 +901,7 @@ func (t *turn) call(msgs []llm.Message, tools []llm.Tool) (llm.Response, error) 
 		micros = t.price.Cost(resp.Usage)
 	}
 	if resp.Usage.Total() > 0 || err == nil {
-		m.Record(context.WithoutCancel(t.ctx), t.u.ID, t.provider, t.model, "assistant", resp.Usage, micros, t.priced)
+		m.Record(context.WithoutCancel(t.ctx), t.u.ID, t.provider, t.model, orName(t.feature, "assistant"), resp.Usage, micros, t.priced)
 	}
 	t.usage.Add(resp.Usage)
 	t.micros += micros

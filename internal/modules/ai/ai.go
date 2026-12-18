@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -175,7 +175,16 @@ type Module struct {
 	// marked for digests; SendDigest sends a digest through one directly,
 	// with no row in the shared alerts list.
 	DigestAlerters func(ctx context.Context) ([]DigestAlerter, error)
-	SendDigest     func(ctx context.Context, alerterID, key, title, text string) error
+	// ModelAlert raises (or, with resolved, resolves) a model server's
+	// alert by key.
+	ModelAlert func(ctx context.Context, key, typ, level, title, message string, resolved bool) error
+	// InstallOllama installs the Ollama add-on on a Server as the request's
+	// administrator and answers the installation's ID.
+	InstallOllama func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error)
+	// ModelsSync waits for model pulls and EvalSync for evaluation runs
+	// (tests).
+	ModelsSync, EvalSync bool
+	SendDigest           func(ctx context.Context, alerterID, key, title, text string) error
 	// KnowledgeSync indexes the Knowledge store before answering (tests).
 	KnowledgeSync bool
 	// CloseApprovals cancels a request's waiting Approval (approvals.Close).
