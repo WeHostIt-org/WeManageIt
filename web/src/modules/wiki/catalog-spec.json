@@ -508,6 +508,10 @@
           "pages": ["Firewall"]
         },
         {
+          "file": "NETWORK-PATHS.md",
+          "label": "Network Paths"
+        },
+        {
           "file": "FIREWALL-ENGINES.md",
           "label": "Firewall Engines"
         },

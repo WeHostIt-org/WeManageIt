@@ -231,6 +231,49 @@ The token needs more than PVEAuditor for updates: **VM.Snapshot** and **VM.Snaps
 
 The cluster's **Provisioning** tab creates virtual machines and containers from profiles, builds templates from cloud images, keeps an address registry, and brings existing guests in line with a profile; each guest's **Onboarding** tab shows its checklist. See [Proxmox provisioning](PROXMOX-PROVISIONING.md).
 
+## Monitoring
+
+The **Monitoring** tab sets what WeManageIt watches on the cluster, and shows the **Node Checks**: per node, the pending updates and since when they wait, disk health (SMART and wear), ZFS pools, and certificate dates. The checks read Proxmox and each node's Server agent every 15 minutes by default; **Check Now** reads them at once. Nothing here changes the cluster.
+
+Each kind of finding is its own alert type, with the normal silences and incident rules:
+
+- **Guest stopped** (`proxmox_guest_stopped`): a guest set to start at boot, or under HA, stopped without an operation from WeManageIt or a planned reboot.
+- **Backup missing** (`proxmox_backup_missing`): a guest without a backup in the days you set (3 by default). Guests with the skip tag (`no-backup` by default) are left out.
+- **Node updates** (`proxmox_node_updates`): packages pending on a node for longer than the days you set (14 by default).
+- **Disk health** (`proxmox_disk_health`): a disk whose SMART check did not pass, or a ZFS pool that is not online.
+- **Certificate** (`proxmox_certificate`): a node certificate expiring within the days you set (21 by default).
+- **Template age** (`proxmox_template_age`): a template older than the days you set (180 by default), so it is rebuilt with current packages.
+- **Capacity** (`proxmox_capacity`): a node or storage over its overcommit limit, or forecast to fill within the days you set (below).
+- **Snapshots** (`proxmox_snapshots`) and **Drift** (`proxmox_drift`): old snapshots and onboarding drift, which were health alerts before.
+
+Set a value to 0 to turn its alert off. Settings changes are audited as `proxmox.monitor.settings`.
+
+### Metrics
+
+With **Record metrics in Observe** on (the default), each poll writes the cluster's numbers to [Observe](OBSERVABILITY.md)'s metrics store: per node `wmi_proxmox_node_*` (up, CPU, memory, root file system, load), per guest `wmi_proxmox_guest_*` (up, CPU, memory, disk, and network and disk throughput per second), per storage `wmi_proxmox_storage_*`, and ZFS pools `wmi_proxmox_zfs_*`. Each series carries `cluster_id`, `cluster` and `node`; guests also `vmid`, `guest` and `guest_type`. A guest's **Metrics** tab charts its CPU, memory, network and disk throughput, each opening in Explore; build your own dashboards from the same series.
+
+## Capacity
+
+The **Capacity** tab compares what the running guests are given against what the nodes and storages have:
+
+- **Nodes**: vCPUs per physical core, memory allocated and used, and when memory runs out at the current trend.
+- **Storage**: space used and the thin-provisioned space allocated, and when it fills at the current trend.
+- **Right-Sizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing.
+
+WeManageIt keeps an hourly sample of each node, storage and running guest for 35 days, and forecasts from a straight line through them. The limits are set under Monitoring: **vCPUs Per Core** (4), **Memory Overcommit** (1.2 times the node's memory), **Thin Disk Overcommit** (1.5 times the storage) and **Alert When Full Within** (30 days).
+
+**Will it fit**: the dialogs to create, clone and migrate a guest check the node chosen and say whether the guest fits, what the node would have allocated afterwards, and which limits it would pass. A guest that would need more memory than the node has (with no overcommit allowed) or more disk than the storage has free does not fit.
+
+## Costs
+
+The **Costs** tab splits each node's monthly cost over its guests. No price is built in: enter each node's cost in [Cost Tracking](COST.md) as a manual cost whose target is the **Proxmox Node**. Under Monitoring, choose how to share it:
+
+- **Allocated Cores and Memory** (the default): half by the guest's share of the node's cores, half by its share of memory;
+- **Average Use**: the same, from what the guest used over the month;
+- **Equal Shares**, or **Fixed Shares** you give per guest ID.
+
+A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. Choose the month to see an earlier one; `GET /api/proxmox/{id}/costs?format=csv` downloads the guests. Nodes without a cost are named.
+
 ## Administration
 
 The **Administration** tab manages the cluster itself. Everything here needs an administrator, is audited as `proxmox.<area>.<action>`, checks the [Change Calendar](CHANGE-CALENDAR.md), and is never given to others through rights or delegation, reads included. Destructive actions need the name typed and a recent sign-in.
