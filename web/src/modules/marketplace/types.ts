@@ -36,6 +36,10 @@ export type Field = {
   optionsArgs?: Record<string, unknown>;
   when?: Record<string, Scalar | Scalar[]>;
   fields?: Field[];
+  // API 13: on a connection field, the write handlers whose guards a
+  // change to it needs (Core asks for the name typed and may hold it for
+  // an approval).
+  guards?: string[];
   min?: number;
   max?: number;
   language?: string;

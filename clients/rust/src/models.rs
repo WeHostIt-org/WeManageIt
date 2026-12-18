@@ -50425,6 +50425,8 @@ pub struct MarketplaceInstalledItemManifestConsolesItem {
     pub open: ::std::string::String,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
     pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "portsField")]
+    pub ports_field: ::std::string::String,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -52141,6 +52143,8 @@ pub struct MarketplaceOffersItemManifestConsolesItem {
     pub open: ::std::string::String,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
     pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "portsField")]
+    pub ports_field: ::std::string::String,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -61792,6 +61796,8 @@ pub struct PluginCatalogInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PluginConnectionInput {
+    #[serde(rename = "confirmed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirmed: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revision")]
     pub revision: i64,
     #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
@@ -62289,6 +62295,8 @@ pub struct PluginManifestConsolesItem {
     pub open: ::std::string::String,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
     pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "portsField")]
+    pub ports_field: ::std::string::String,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -63754,6 +63762,8 @@ pub struct PluginNamedConnection {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PluginNamedConnectionInput {
+    #[serde(rename = "confirmed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirmed: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64287,6 +64297,8 @@ pub struct PluginUploadManifestConsolesItem {
     pub open: ::std::string::String,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
     pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "portsField")]
+    pub ports_field: ::std::string::String,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }

@@ -679,6 +679,9 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 type ConnectionInput struct {
 	Values   map[string]string `json:"values"`
 	Revision int               `json:"revision"`
+	// Confirmed is the connection's name typed, which a change to a
+	// guarded field needs (API 13).
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
@@ -706,8 +709,14 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = checkRoutes(&p.Manifest, values)
 	}
+	if err == nil {
+		err = p.Manifest.CheckConsolePorts(values)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.guardFields(w, r, &p, p.Manifest.Name, in.Confirmed, old, heldConnection{Revision: in.Revision, Values: values}) {
 		return
 	}
 	raw, _ := json.Marshal(values)

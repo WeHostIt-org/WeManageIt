@@ -232,6 +232,9 @@ type NamedConnectionInput struct {
 	Values    map[string]string `json:"values"`
 	Revision  int               `json:"revision"`
 	Workspace string            `json:"workspace,omitempty"`
+	// Confirmed is the connection's name typed, which a change to a
+	// guarded field needs (API 13).
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 // manages checks the caller may add, change or remove a connection owned
@@ -316,12 +319,18 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = checkRoutes(&p.Manifest, values)
 	}
+	if err == nil {
+		err = p.Manifest.CheckConsolePorts(values)
+	}
 	if err == nil && owner != "" {
 		_, private := m.enabled(ctx, p.ID, owner)
 		err = checkWorkspaceHosts(&p.Manifest, values, private)
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.guardFields(w, r, &p, in.Name, in.Confirmed, old, heldConnection{Named: true, ID: id, Name: in.Name, Workspace: owner, Revision: in.Revision, Values: values}) {
 		return
 	}
 	raw, _ := json.Marshal(values)
