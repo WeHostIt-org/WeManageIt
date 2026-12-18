@@ -605,6 +605,10 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []Eg
 	return paths, egress, sources, s, nil
 }
 
+// noOutbound is a Proxmox guest whose bridges all lack a physical port.
+// A guest whose bridges could not be read ("unknown") is not one.
+func noOutbound(e EgressRow) bool { return e.Kind == "proxmox-guest" && e.Path == "internal" }
+
 // evaluatePaths stores the findings and raises or resolves their alerts.
 func (m *Module) evaluatePaths(ctx context.Context) {
 	list, err := m.gather(ctx, nil)
@@ -626,7 +630,7 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		}
 	}
 	for _, e := range egress {
-		if e.Kind == "proxmox-guest" && e.Path == "internal" {
+		if noOutbound(e) {
 			key := "no_outbound:" + e.Name + ":" + e.Detail
 			found[key] = draft{e.EnvironmentID, e.Name, "no_outbound", findingTitles["no_outbound"] + ": " + e.Name, e.Detail + ". Declare it internal or give it a bridge with an uplink."}
 		}

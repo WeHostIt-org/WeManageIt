@@ -237,3 +237,18 @@ func TestMonitorSettingsAndAlertTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestGuestBridges: each card's bridge once, and the firewall counts only
+// when every card has it on.
+func TestGuestBridges(t *testing.T) {
+	b, fw := guestBridges(map[string]any{"net0": "virtio=AA:BB:CC:DD:EE:01,bridge=vmbr0,firewall=1", "net1": "virtio=AA:BB:CC:DD:EE:02,bridge=vmbr1", "net2": "bridge=vmbr0,firewall=1", "netx": "bridge=evil", "name": "web"})
+	if len(b) != 2 || b[0] != "vmbr0" || b[1] != "vmbr1" || fw {
+		t.Errorf("bridges %v %v", b, fw)
+	}
+	if _, fw := guestBridges(map[string]any{"net0": "bridge=vmbr0,firewall=1"}); !fw {
+		t.Error("firewall on every card")
+	}
+	if b, fw := guestBridges(map[string]any{}); len(b) != 0 || fw {
+		t.Error("no cards")
+	}
+}
