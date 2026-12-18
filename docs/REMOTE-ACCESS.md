@@ -57,9 +57,9 @@ Recording a desktop keeps what the screen showed: the drawing only. Clipboard te
 An **SFTP** connection reaches a host through a Server with an SSH Credential, like an SSH connection, and opens a **file browser** in the split view instead of a terminal. It goes through the same Connect access, access policies, approval, hours, recording, limits and live checks as a terminal, and ends the same way.
 
 - **Browse:** the browser starts in the login's home folder. **Up**, a folder name or a typed path moves around; up to 1,000 entries show, folders first. Names come from the host and are shown as text only.
-- **Download** and **Upload** need **Allow File Transfer** in the access policies, within its **Largest File (MB)**; without it the browser is read only. An upload refuses a file that exists (the CLI's `--overwrite` replaces it); a file over the limit or cut short is removed again. **New Folder** needs the same right.
-- **Blocked File Types** in a policy refuse transfers of those extensions both ways (every policy's list counts).
-- **Scan Files For Malware** in a policy sends each download to the installation's malware scanner (the one [Docs](DOCS.md) uses) before it leaves Core. A file the scanner flags, cannot scan or will not take (too large) is refused, and so is every download while no scanner is set up. Uploads are not scanned.
+- **Download** and **Upload** need **Allow File Transfer** in the access policies, within its **Largest File (MB)**; without it the browser is read only. An upload refuses a file that exists; a file over the limit or cut short is removed again. The CLI's `--overwrite` writes to a temporary name beside the file and replaces the file only once the upload arrived whole, so a failed overwrite leaves the file as it was. **New Folder** needs the same right.
+- **Blocked File Types** in a policy refuse transfers of those extensions both ways (every policy's list counts). Names are compared the way a Windows host or a browser saving the file reads them: in lower case, without trailing dots and spaces and cut at a `:`, and every part after a dot counts (`report.tar.gz` matches both `gz` and `tar.gz`). Names that end in a dot or a space, or hold a `:`, are refused for every transfer.
+- **Scan Files For Malware** in a policy sends each download to the installation's malware scanner (the one [Docs](DOCS.md) uses) before it leaves Core. A file the scanner flags or cannot scan is refused, and so is every download while no scanner is set up. A file larger than the scanner checks (its limit in MB, set in Docs) is refused before any of it is read, so Core never holds more than that. A download given up while it waits for the scanner is recorded in the audit trail too. Uploads are not scanned.
 - **Audit:** each transfer writes `remote.session.file` with the direction, path, size and SHA-256, and refusals with the reason; a new folder writes `remote.session.folder`.
 - **Recording:** a files session records its activity log, every folder listed and every file moved with its size and SHA-256, never the files. **Required** recording keeps the log like a terminal's output.
 
@@ -72,15 +72,17 @@ A **Port Forward** connection names a host and port that a Server can reach. Ope
 - **Always approved:** a port forward needs an approved [access request](#access-requests) every time, also for people with standing Connect access and for administrators. The request is temporary, and the forward ends when it ends or is revoked. Break-glass, where a policy allows it, opens one too.
 - **Only the requester:** each connection of the forward is a WebSocket (`wmi.forward.v1`) to Core from the person who opened it; Core refuses anyone else as if the forward did not exist. Up to 8 connections at once.
 - **Same rules:** every connection goes through the agent's jump rules and the host rules (no cloud metadata or loopback addresses), and the forward follows the access policies' hours, limits and live checks.
-- **Not recorded:** a forward carries the program's own traffic, which Core cannot record. A connection or policy that requires recording refuses forwards. The session's log (each connection opened and closed, with its byte counts) is recorded and audited like any launch.
-- **Use it from the CLI:** a browser cannot listen for a program, so **Open** shows the command: `wmi remote forward <connection> --listen 127.0.0.1:PORT`. The CLI listens on a loopback address only.
+- **Not recorded:** a forward carries the program's own traffic, which Core cannot record. A connection or policy that requires recording refuses forwards, and a forward already open ends at the next live check when a policy starts requiring it.
+- **Each connection** ends when the program or Core closes it, and frees its place among the 8 at once. The session's log (each connection opened and closed, with its byte counts) is recorded and audited like any launch.
+- **Use it from the CLI:** a browser cannot listen for a program, so **Open** shows the command: `wmi remote forward <connection> --listen 127.0.0.1:PORT`. The CLI listens on a loopback IP address only (`127.0.0.1` or `[::1]`, not a name).
+- **Approvers see the port:** the Approval for a port forward names the host and port it reaches, and the approval counts for that port only.
 
 ## Typing together
 
 The person who opens a terminal session from a connection can let others type in it: **Remote Sessions â†’ Share Typing** on their live session.
 
 - The other person needs **Watch** access to the connection and must be able to open it now themselves, and every access policy that covers either of them must have **Allow Shared Typing** (off by default). Up to three people.
-- They join through **Join And Type** on Remote Sessions. Everyone in the session sees a line when someone may start or stops typing, and Remote Sessions lists who may type. Only the owner's window sets the terminal size.
+- They join through **Join And Type** on Remote Sessions; their right is checked when they join and with every key they send, and they type only there (also administrators: attaching from the Terminals page stays read only). Everyone in the session sees a line when someone may start or stops typing, and Remote Sessions lists who may type. Only the owner's window sets the terminal size.
 - The recording marks who typed whenever the person typing changes (a marker in the replay's list of places), and command rules apply to each person's own line.
 - The owner takes typing back at once with **Stop Typing**; administrators can too. Typing also ends when the person loses Watch access, can no longer open the connection, or a policy stops allowing shared typing.
 - Desktops and service sessions (files, forwards) cannot be shared for typing.
@@ -88,13 +90,19 @@ The person who opens a terminal session from a connection can let others type in
 
 ## Command rules
 
-An access policy can hold up to 50 **command rules**, each an RE2 pattern (up to 300 characters) with an action, checked against each line typed in a terminal session the policy covers:
+An access policy can hold up to 50 **command rules**, each an RE2 pattern (up to 300 characters) with an action, checked against each line typed at a shell prompt in a terminal session the policy covers. A line is checked when its Enter is typed, and only when the terminal showed (echoed) what was typed: a line typed at a prompt that does not echo, such as a password for `sudo`, `ssh` or a database client, is never checked, refused or stored, and its Enter goes through. A line pasted with its Enter waits a moment for the echo.
 
 - **Deny** stops a matching line: Core sends Ctrl+C instead of its Enter, the session says the policy refused it, and the audit trail gets `remote.session.command` with outcome `denied`.
 - **Alert** lets the line run and writes `remote.session.command` with outcome `alert`.
 - **Allow** lists: when a policy has allow rules, a line must match one of them; with several such policies, it must match one in each.
 
-Lines in the audit entry are masked like the recording. Command rules follow the policies as they change in open sessions, and also hold terminals on a Server opened from the Terminals page. **They are a guard rail, not a security boundary:** Core sees typed keys, not what the shell runs, so a script, an editor, history, completion or pasted text with its own line breaks can run what a rule would deny.
+Lines in the audit entry are masked like the recording. Command rules follow the policies as they change in open sessions, and also hold terminals on a Server opened from the Terminals page; a command sent through the API is checked line by line, and a deny on any line refuses it.
+
+**They are a guard rail, not a security boundary.** Core sees typed keys, not what the shell runs:
+
+- **Allow lists can** keep people to the commands they are meant to type at a prompt, and make a slip (a command typed on the wrong Server) stop before it runs.
+- **Allow lists cannot** stop a person who means to get round them: anything typed where the terminal does not echo (after `stty -echo`, in a password prompt), run by a script, an alias or a function, recalled from history, completed with Tab, or typed inside a program such as an editor or a database client is not checked against them. `true; rm -rf /tmp/x` is one line, checked as a whole.
+- **Deny and alert rules** see the same lines, so a determined person can avoid them the same ways.
 ## Who can open what
 
 Opening a connection never gives more than you already have. A launch is a Server terminal on the connection's Server (`POST /api/terminals` with a `connectionId`), so everything that applies to terminals applies here too:
@@ -236,7 +244,7 @@ A policy has:
 | **Allow Shared Typing** | Owners of terminal sessions may let others type ([Typing together](#typing-together)). Off by default; every policy must allow it. |
 | **Command Rules** | Allow, deny and alert patterns for typed lines ([Command rules](#command-rules)). |
 | **Open During These Windows** | [Change Calendar](CHANGE-CALENDAR.md) freeze windows during which the covered connections open, together with the days and hours above when set. A window that is switched off or removed closes them. |
-| **Close Connections During Change Freezes** | While a freeze in block, approval or defer mode covers the connection's Server, the connections do not open and open sessions end at the next live check. Only break-glass passes. When the Change Calendar cannot answer, the connections stay closed. |
+| **Close Connections During Change Freezes** | While a freeze in block, approval or defer mode covers the connection's Server, the connections do not open and open sessions end at the next live check. On a Server's own connection this holds every way onto the Server: terminals from the Terminals page, the CLI, the desktop app and API keys, and container and pod terminals. Only break-glass passes. When the Change Calendar cannot answer, the connections stay closed. |
 
 When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, the clipboard, file transfer, a mapped drive and sound stay off unless every policy allows them (with the smallest limit), and the size is fixed when any policy fixes it. Shared typing needs every policy to allow it, blocked file types add up, a malware scan applies when any policy asks, every policy's change windows must be on, and change freezes close the connections when any policy asks. Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
 
@@ -246,7 +254,7 @@ The policies list shows a policy that names something that no longer exists: a p
 
 A policy that covers a Server's own connection (through the connection, the **Servers** folder or the Server's tags) holds every terminal on that Server, however it is opened: the Terminals page, the CLI, the desktop app, API keys, AI assistant tools, the agent shell, SSH logins and container and pod terminals. They are judged as that connection with every control: hours, protocol, approval, recent sign-in, recording, longest session and idle time. A refused terminal on the Terminals page offers **Request Access**, which asks for the Server's own connection; an approved request then opens terminals on the Server too.
 
-One-off container and pod commands, Kubernetes exec consoles and plugin consoles cannot keep these controls, so they are refused on a Server whose policies set hours, approval, recording, a recent sign-in or session limits.
+One-off container and pod commands, Kubernetes exec consoles and plugin consoles cannot keep these controls, so they are refused on a Server whose policies set hours, Change Calendar windows, change freezes, approval, recording, a recent sign-in or session limits.
 
 Not covered: environments that are not agent-managed (a Docker engine reached directly, or a Kubernetes cluster reached through its API without a Server) have no Server connection, so access policies do not apply to their terminals; their terminal rules and recording settings still do.
 

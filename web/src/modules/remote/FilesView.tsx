@@ -14,6 +14,7 @@ import { ErrorBox, TableWrap } from "../../components/ui";
 import type { ConnectionState } from "../terminals/TerminalView";
 import {
   blockedName,
+  oddName,
   downloadHref,
   joinPath,
   listFiles,
@@ -72,6 +73,12 @@ export default function FilesView({
   async function send(files: FileList | null) {
     if (!files?.length || !list) return;
     for (const file of Array.from(files)) {
+      if (oddName(file.name)) {
+        setError(
+          `Names that end in a dot or a space, or hold a ":", cannot be transferred: ${file.name}.`,
+        );
+        continue;
+      }
       if (blockedName(file.name, list.blocked)) {
         setError(`An access policy blocks files like ${file.name}.`);
         continue;
@@ -263,6 +270,7 @@ export default function FilesView({
                     {!e.dir &&
                       list.transfer &&
                       !blockedName(e.name, list.blocked) &&
+                      !oddName(e.name) &&
                       e.size <= list.limitMb * 1024 * 1024 && (
                         <a
                           className="button"

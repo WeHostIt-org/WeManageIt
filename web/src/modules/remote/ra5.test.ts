@@ -1,6 +1,7 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   blockedName,
+  oddName,
   forwardCommand,
   joinPath,
   parentPath,
@@ -19,7 +20,13 @@ test("service sessions by protocol", () => {
 test("file names and paths", () => {
   assert.equal(blockedName("setup.EXE", ["exe"]), true);
   assert.equal(blockedName("notes.txt", ["exe"]), false);
-  assert.equal(blockedName(".exe", ["exe"]), false);
+  assert.equal(blockedName("evil.exe. ", ["exe"]), true);
+  assert.equal(blockedName("/d/evil.EXE::$DATA", ["exe"]), true);
+  assert.equal(blockedName("x.tar.gz", ["tar.gz"]), true);
+  assert.equal(blockedName("a.exe.txt", ["exe"]), false);
+  assert.equal(oddName("a.txt."), true);
+  assert.equal(oddName("a:b"), true);
+  assert.equal(oddName("/dir.v2/a.txt"), false);
   assert.equal(blockedName("Makefile", ["exe"]), false);
   assert.equal(parentPath("/home/ops/logs"), "/home/ops");
   assert.equal(parentPath("/home"), "/");

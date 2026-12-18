@@ -66,7 +66,7 @@ Starting a Runbook run is refused only by blocking freezes. A step done by hand 
 
 ## Remote Access
 
-[Access policies](REMOTE-ACCESS.md#access-policies) can use the calendar in two ways. **Open During These Windows** names freeze windows during which the policy's connections may be opened, as their hours. **Close Connections During Change Freezes** keeps the connections closed while a freeze in block, approval or defer mode covers their Server (Remote Access asks the gate as the change kind `remote.session.open`, class Other), and ends open sessions at the next live check; only break-glass passes. Remote Access only asks: opening a session is not written to the change ledger.
+[Access policies](REMOTE-ACCESS.md#access-policies) can use the calendar in two ways. **Open During These Windows** names freeze windows during which the policy's connections may be opened, as their hours. **Close Connections During Change Freezes** keeps the connections closed while a freeze in block, approval or defer mode covers their Server (Remote Access asks the gate as the change kind `remote.session.open`, class Other), and ends open sessions at the next live check; only break-glass passes. On a Server's own connection this covers every way onto the Server (terminals from the Terminals page, the CLI, the desktop app, API keys, and container and pod terminals), and one-off container and pod commands and Kubernetes consoles, which cannot be ended when a freeze starts, are refused while a policy uses freezes or windows. Remote Access only asks: opening a session is not written to the change ledger.
 
 ## The calendar
 

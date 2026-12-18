@@ -382,12 +382,26 @@ export const uploadFile = (
 export const makeFolder = (terminal: string, path: string) =>
   api(files(terminal) + "/folders", "POST", { path });
 
+/** oddName reports a name ending in a dot or a space or holding a ":",
+ * which hosts read differently: Core refuses to transfer it. */
+export function oddName(name: string) {
+  const base = name.slice(name.lastIndexOf("/") + 1);
+  return base.includes(":") || /[. ]$/.test(base);
+}
+
 /** blockedName says whether a file name has an extension the policies
- * block (Core checks again). */
+ * block, read as Core reads it (Core checks again): in lower case, cut at
+ * a ":", without trailing dots and spaces, every part after a dot. */
 export function blockedName(name: string, blocked: string[]) {
-  const dot = name.lastIndexOf(".");
-  if (dot <= 0 || dot === name.length - 1) return false;
-  return blocked.includes(name.slice(dot + 1).toLowerCase());
+  let base = name.slice(name.lastIndexOf("/") + 1);
+  const colon = base.indexOf(":");
+  if (colon >= 0) base = base.slice(0, colon);
+  base = base.replace(/[. ]+$/, "").toLowerCase();
+  for (let i = base.indexOf("."); i >= 0; i = base.indexOf(".", i + 1)) {
+    const ext = base.slice(i + 1);
+    if (ext && blocked.includes(ext)) return true;
+  }
+  return false;
 }
 
 /** parentPath is the folder above a path ("/" stays "/"). */
