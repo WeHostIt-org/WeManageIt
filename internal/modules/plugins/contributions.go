@@ -28,7 +28,7 @@ type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	// Kind is containerPanel, identityTab, procedureStep, syncKind,
-	// containment, alert, flowStep or event.
+	// containment, alert, flowStep, event, publish or mesh.
 	Kind  string `json:"kind"`
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
@@ -118,6 +118,12 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		if c.Containment != nil {
 			add("containment", "", c.Containment.Label, c.Containment.Fields)
+		}
+		if c.Publish != nil && p.Manifest.API >= 13 {
+			add("publish", "", c.Publish.Label, nil)
+		}
+		if c.Mesh != nil && p.Manifest.API >= 13 {
+			add("mesh", "", "Mesh peers, routes and groups", nil)
 		}
 		for _, a := range c.Alerts {
 			add("alert", AlertType(p.ID, a.Type), a.Label, nil)
@@ -284,6 +290,11 @@ type Ingress struct {
 	Source string     `json:"source"`
 	AsOf   *time.Time `json:"asOf"`
 	Stale  bool       `json:"stale"`
+	// Target is the address the proxy sends to and Tunnel whether it
+	// reaches the workload through a tunnel agent (optional, for Network
+	// Paths).
+	Target string `json:"target,omitempty"`
+	Tunnel bool   `json:"tunnel,omitempty"`
 }
 
 var ingressRank = map[string]int{"unauthenticated": 3, "authenticated": 2, "private": 1}

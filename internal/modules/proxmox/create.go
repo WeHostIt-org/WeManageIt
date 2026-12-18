@@ -101,6 +101,9 @@ type CreateInput struct {
 	DryRun     bool       `json:"dryRun"`
 	// Confirm repeats the guest's name, as the plan gives it.
 	Confirm string `json:"confirm"`
+	// Expose publishes an app of the new guest through a proxy plugin once
+	// it exists (expose.go). Without it the guest is internal only.
+	Expose *ExposeInput `json:"expose,omitempty"`
 }
 
 // CreatePlan is what the wizard will do, shown before anything is made.
@@ -319,6 +322,26 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	expose := ExposeInput{Mode: "internal"}
+	if in.Expose != nil {
+		expose = *in.Expose
+	}
+	if msg := cleanExpose(&expose); msg != "" {
+		platform.Error(w, 400, msg)
+		return
+	}
+	if in.Expose != nil {
+		if status, msg := m.mayExpose(ctx, u, expose, ""); status != 0 {
+			platform.Error(w, status, msg)
+			return
+		}
+	}
+	if expose.Mode == "internal" {
+		p.Actions = append(p.Actions, "Record the guest as internal only in Network Paths")
+	} else {
+		p.Actions = append(p.Actions, fmt.Sprintf("Publish %s to port %d through %s (%s), then record the intent in Network Paths", expose.Hostname, expose.Port, expose.Plugin, expose.Mode))
+	}
+	in.Expose = &expose
 	if in.DryRun {
 		platform.JSON(w, 200, p)
 		return
@@ -394,6 +417,10 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil && addressID != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
+	}
+	if err == nil {
+		// Applied once the guest exists (ExposeDue).
+		_, _ = m.recordExposure(context.WithoutCancel(ctx), cluster, 0, p.Name, id, expose, u)
 	}
 	platform.Audit(m.DB, r, "proxmox.provisioning.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)

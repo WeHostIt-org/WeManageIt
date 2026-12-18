@@ -109,6 +109,14 @@ type Module struct {
 	History   func(ctx context.Context, b ingest.Batch) error
 	NodeCosts func(ctx context.Context, cluster string, month time.Time) (costs map[string]int64, currency string, err error)
 	metrics   metricState
+	// Expose (expose.go): Publishers and PublishCall reach the reverse
+	// proxy plugins; HoldsRight checks a person's own rights; MayDeclare and
+	// DeclareIntent are Network Paths' intent checks and records.
+	Publishers    func(ctx context.Context) ([]Publisher, error)
+	PublishCall   func(ctx context.Context, plugin, conn, which string, args map[string]any) (json.RawMessage, error)
+	HoldsRight    func(ctx context.Context, userID, right string) bool
+	MayDeclare    func(ctx context.Context, u platform.User, env string) bool
+	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error
 	// recheck spaces out Check Now on the node checks, per cluster.
 	recheck monitorState
 	monitor monitorState
@@ -275,7 +283,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -299,6 +307,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
 	m.registerOperate(mux)
+	m.registerExpose(mux)
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.update", m.runUpdate)
 		for _, kind := range []string{"proxmox.backup", "proxmox.restore", "proxmox.verify"} {

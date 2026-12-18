@@ -33,8 +33,10 @@ import (
 // Core-held credentials and a switch that lets a typed address be private
 // (see api10.go); version 11 adds guarded actions: plugin rights, a switch
 // per action, the Change Calendar, audited inputs and capped lists (see
-// api11.go).
-const API = 12
+// api11.go); version 12 adds live consoles (see api12.go); version 13 adds
+// publishing through a reverse proxy and mesh evidence for Network Paths
+// (see api13.go).
+const API = 13
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -611,6 +613,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
 	m.api12Problems(conn, bad)
+	m.api13Problems(handler, bad)
 	sort.Strings(out)
 	return out
 }

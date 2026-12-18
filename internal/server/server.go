@@ -1861,7 +1861,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		workloads, _, err := pluginModule.Exposure(ctx)
 		out := map[string]firewall.IngressRoute{}
 		for k, in := range workloads {
-			out[k] = firewall.IngressRoute{Level: in.Level, Detail: in.Detail, Source: in.Source}
+			out[k] = firewall.IngressRoute{Level: in.Level, Detail: in.Detail, Source: in.Source, Target: in.Target, Tunnel: in.Tunnel}
 		}
 		return out, err
 	}
@@ -2616,7 +2616,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		list, err := proxmoxModule.GuestPaths(ctx)
 		out := make([]firewall.GuestEgress, 0, len(list))
 		for _, g := range list {
-			out = append(out, firewall.GuestEgress{Cluster: g.Cluster, Name: g.Name, Node: g.Node, EnvironmentID: g.EnvironmentID, VMID: g.VMID, Bridges: g.Bridges, Egress: g.Egress, Firewall: g.Firewall})
+			out = append(out, firewall.GuestEgress{Cluster: g.Cluster, Name: g.Name, Node: g.Node, EnvironmentID: g.EnvironmentID, VMID: g.VMID, Bridges: g.Bridges, Egress: g.Egress, Firewall: g.Firewall, Expected: g.Expected, Profile: g.Profile})
+		}
+		return out, err
+	}
+	// Expose through the proxy (docs/PROXMOX.md#expose): reverse proxy
+	// plugins publish, Network Paths records the intent, and each module's
+	// rights apply to the person themselves.
+	proxmoxModule.Publishers = func(ctx context.Context) ([]proxmox.Publisher, error) {
+		list, err := pluginModule.Publishers(ctx)
+		out := make([]proxmox.Publisher, 0, len(list))
+		for _, p := range list {
+			conns := make([]proxmox.PublishConnection, 0, len(p.Connections))
+			for _, c := range p.Connections {
+				conns = append(conns, proxmox.PublishConnection{ID: c.ID, Name: c.Name})
+			}
+			out = append(out, proxmox.Publisher{Plugin: p.Plugin, Name: p.Name, Label: p.Label, Right: p.Right, Connections: conns})
+		}
+		return out, err
+	}
+	proxmoxModule.PublishCall = pluginModule.Publish
+	proxmoxModule.HoldsRight = a.UserHoldsRight
+	proxmoxModule.MayDeclare, proxmoxModule.DeclareIntent = firewallModule.MayDeclare, firewallModule.DeclareIntent
+	firewallModule.Mesh = func(ctx context.Context) ([]firewall.MeshReport, error) {
+		list, err := pluginModule.Mesh(ctx)
+		out := make([]firewall.MeshReport, 0, len(list))
+		for _, r := range list {
+			out = append(out, firewall.MeshReport{Source: r.Source, Raw: r.Raw})
 		}
 		return out, err
 	}

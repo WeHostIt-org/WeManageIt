@@ -769,11 +769,11 @@ type Onboarding struct {
 }
 
 func (m *Module) onboardingFor(ctx context.Context, cluster string, vmid int) Onboarding {
-	o := Onboarding{Checks: []Check{}, Exposure: map[string]any{"mode": "internal"}}
+	o := Onboarding{Checks: []Check{}, Exposure: map[string]any{"mode": m.exposureMode(ctx, cluster, vmid)}}
 	var token *string
-	err := m.DB.QueryRow(ctx, `SELECT g.profile_id::text,COALESCE(p.name,''),g.profile_version,g.adopted,g.checks,g.checked_at,g.token_id::text,g.exposure
+	err := m.DB.QueryRow(ctx, `SELECT g.profile_id::text,COALESCE(p.name,''),g.profile_version,g.adopted,g.checks,g.checked_at,g.token_id::text
  FROM proxmox_guest_profiles g LEFT JOIN proxmox_profiles p ON p.id=g.profile_id WHERE g.integration_id::text=$1 AND g.vmid=$2`, cluster, vmid).
-		Scan(&o.ProfileID, &o.Profile, &o.ProfileVersion, &o.Adopted, &o.Checks, &o.CheckedAt, &token, &o.Exposure)
+		Scan(&o.ProfileID, &o.Profile, &o.ProfileVersion, &o.Adopted, &o.Checks, &o.CheckedAt, &token)
 	o.Managed = err == nil
 	if token != nil {
 		if checks, err := m.tokenChecks(ctx, *token); err == nil && len(checks) > 0 {
