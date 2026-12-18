@@ -90,38 +90,23 @@ export function ProjectNotificationsPanel({ project }: { project: Project }) {
         person's channels, quiet hours and digests are their own, under
         Notifications.
       </p>
-      <TableWrap label="Notification rules">
-        <table className="work-table">
-          <thead>
-            <tr>
-              <th scope="col">Event</th>
-              {notifyRoles.map(([id, label]) => (
-                <th key={id} scope="col">
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {notifyEvents.map(([ev, label]) => (
-              <tr key={ev}>
-                <th scope="row">{label}</th>
-                {notifyRoles.map(([role, roleLabel]) => (
-                  <td key={role}>
-                    <input
-                      type="checkbox"
-                      aria-label={`${label}: ${roleLabel}`}
-                      checked={(data.rules[ev] ?? []).includes(role)}
-                      disabled={!data.canEdit}
-                      onChange={() => toggle(ev, role)}
-                    />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableWrap>
+      {notifyEvents.map(([ev, label]) => (
+        <fieldset key={ev} className="work-checks">
+          <legend>{label}</legend>
+          {notifyRoles.map(([role, roleLabel]) => (
+            <label key={role} className="check">
+              <input
+                type="checkbox"
+                aria-label={`${label}: ${roleLabel}`}
+                checked={(data.rules[ev] ?? []).includes(role)}
+                disabled={!data.canEdit}
+                onChange={() => toggle(ev, role)}
+              />
+              {roleLabel}
+            </label>
+          ))}
+        </fieldset>
+      ))}
       <div className="work-actions">
         {data.canEdit && (
           <>
@@ -273,7 +258,10 @@ export function AlertIntakePanel({
               ))}
           </select>
         </Field>
-        <Field label="Act As" hint="The person's ID; they must create issues.">
+        <Field
+          label="Act As"
+          hint="A person's ID; empty means you. They must create issues."
+        >
           <input
             value={data.actorId}
             onChange={(e) => set({ actorId: e.target.value.trim() })}
@@ -506,7 +494,7 @@ export function HooksPanel({ project }: { project: Project }) {
         ) : (
           <Field
             label="Act As"
-            hint="The person's ID; the webhook acts as them."
+            hint="A person's ID; empty means you. The webhook acts as them."
           >
             <input
               value={form.actorId}

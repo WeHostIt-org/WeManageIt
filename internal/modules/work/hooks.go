@@ -175,6 +175,10 @@ func (m *Module) createHook(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if in.Kind != "outbound" && in.ActorID == "" {
+		// Nobody chosen: the administrator adding it.
+		in.ActorID = m.viewer(r).UserID
+	}
 	in, err := m.checkHook(ctx, p, in)
 	if err != nil {
 		fail(w, err, "Webhook")

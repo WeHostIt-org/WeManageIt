@@ -363,6 +363,51 @@ try {
   await expect(page.getByRole("heading", { name: "Statistics" })).toBeVisible();
   await expect(page.locator(".work-gadgets svg").first()).toBeVisible();
   await shot("work-dashboards-1440");
+
+  // WK5: notification rules, alert intake, webhooks with a secret shown
+  // once, release notes and the Automation page.
+  const manage = async () => {
+    // The same address keeps an open project open: leave it first.
+    await page.goto(base + "/#Your%20work");
+    await page.goto(base + "/#Work%20projects");
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: key })
+      .getByRole("button", { name: "Manage" })
+      .click();
+  };
+  await manage();
+  await page.getByRole("tab", { name: "Notifications" }).click();
+  await page.getByLabel("Created: Watchers").check();
+  await page.getByRole("button", { name: "Save Rules" }).click();
+  await expect(page.getByText("Saved the notification rules.")).toBeVisible();
+  await shot("work-notifications-1440");
+  await page.getByRole("tab", { name: "Alert Intake" }).click();
+  await expect(page.getByLabel("Lowest Alert Level")).toBeVisible();
+  await shot("work-alert-intake-1440");
+  await page.getByRole("tab", { name: "Integrations" }).click();
+  await page.getByLabel(/^Name/).fill("GitLab " + key);
+  await page.getByRole("button", { name: "Add Webhook" }).click();
+  const secret = page.getByRole("dialog");
+  await expect(secret.getByLabel("Webhook secret")).not.toHaveValue("");
+  await shot("work-webhook-secret-1440");
+  await secret.getByRole("button", { name: /close/i }).click();
+  await expect(page.getByRole("cell", { name: "GitLab " + key })).toBeVisible();
+  await shot("work-integrations-1440");
+  await page.getByRole("tab", { name: "Versions" }).click();
+  await page.getByLabel("New Version").fill("1.0");
+  await page.getByRole("button", { name: "Add Version" }).click();
+  await page.getByRole("button", { name: "Release Notes" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Release notes" }),
+  ).toHaveValue(/# .*1\.0/);
+  await shot("work-release-notes-1440");
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#Work%20automation");
+  await expect(
+    page.getByRole("heading", { name: "Work Automation" }),
+  ).toBeVisible();
+  await shot("work-automation-1440");
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -398,6 +443,18 @@ try {
     ).toBeVisible();
     await noSidewaysScroll(`workflow at ${width}px`);
     if (width === 390) await shot("work-workflow-390");
+    await page.goto(base + "/#Work%20automation");
+    await page.waitForLoadState("networkidle");
+    await noSidewaysScroll(`automation at ${width}px`);
+    if (width === 390) await shot("work-automation-390");
+    for (const tab of ["Notifications", "Alert Intake", "Integrations"]) {
+      await manage();
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForLoadState("networkidle");
+      await noSidewaysScroll(`${tab} at ${width}px`);
+      if (width === 390)
+        await shot(`work-${tab.toLowerCase().replace(" ", "-")}-390`);
+    }
   }
   assert.deepEqual(errors, []);
   console.log("work: ok");

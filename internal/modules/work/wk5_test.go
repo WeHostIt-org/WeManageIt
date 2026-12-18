@@ -159,7 +159,10 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	if gen.Secret == "" || gl.Secret == "" {
 		t.Fatal("no secret")
 	}
-	if list := decode[[]Hook](t, h.call(admin, "GET", "/api/work/projects/OPS/hooks", nil, 200)); len(list) != 2 || list[0].Secret != "" {
+	if own := decode[Hook](t, h.call(admin, "POST", "/api/work/projects/OPS/hooks", HookInput{Name: "Mine", Kind: "gitlab"}, 201)); own.ActorID != admin.id {
+		t.Fatalf("a hook with nobody chosen acts as %q", own.ActorID)
+	}
+	if list := decode[[]Hook](t, h.call(admin, "GET", "/api/work/projects/OPS/hooks", nil, 200)); len(list) != 3 || list[0].Secret != "" {
 		t.Fatalf("hook list: %+v", list)
 	}
 	pub := http.NewServeMux()

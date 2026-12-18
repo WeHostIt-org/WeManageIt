@@ -146,6 +146,10 @@ func (m *Module) putIntake(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if in.Enabled && in.ActorID == "" {
+		// Nobody chosen: the administrator turning it on.
+		in.ActorID = m.viewer(r).UserID
+	}
 	if in, err = checkIntake(in); err != nil {
 		fail(w, err, "Alert intake")
 		return

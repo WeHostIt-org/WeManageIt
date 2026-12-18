@@ -526761,7 +526761,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Project administrators. Inbound hooks act as actorId, who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
+        "description": "Project administrators. Inbound hooks act as actorId (the caller when empty), who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
         "operationId": "post_api_work_projects_project_hooks",
         "parameters": [
           {

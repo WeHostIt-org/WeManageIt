@@ -15509,7 +15509,7 @@ impl Client {
 
     /// Add a webhook.
     ///
-    /// Project administrators. Inbound hooks act as actorId, who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+    /// Project administrators. Inbound hooks act as actorId (the caller when empty), who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
     ///
     /// `POST /api/work/projects/{project}/hooks` · requires any role.
     ///
