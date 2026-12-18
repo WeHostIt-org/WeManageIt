@@ -2909,8 +2909,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind(iac.ApprovalKind, approvals.Kind{StepUp: true, Permit: iacModule.ApprovalPermit, Resolved: iacModule.ApprovalResolved})
 	// Ansible runs reach their hosts with a short-lived SSH certificate
 	// step-ca signs for the person the run acts as.
-	iacModule.RunnerSSH = func(ctx context.Context, u platform.User, servers []string, login, keyID string) (iac.SSHAccess, error) {
-		g, err := stepcaModule.RunnerAccess(ctx, u, servers, login, keyID)
+	iacModule.SSHCertMax = stepca.RunnerCertMax
+	iacModule.RunnerSSH = func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (iac.SSHAccess, error) {
+		g, err := stepcaModule.RunnerAccess(ctx, u, servers, login, keyID, lifetime)
 		a := iac.SSHAccess{Hosts: map[string]iac.SSHHost{}, Skipped: g.Skipped, PrivateKey: g.PrivateKey, Certificate: g.Certificate, KnownHosts: g.KnownHosts}
 		for id, h := range g.Hosts {
 			a.Hosts[id] = iac.SSHHost{Address: h.Address, Port: h.Port}

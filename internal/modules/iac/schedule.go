@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -21,8 +23,9 @@ import (
 type schedule struct {
 	ownerID, owner string
 	next           *time.Time
-	// renewed clears a paused schedule's note.
+	// renewed replaces the schedule's note with note (empty: none).
 	renewed bool
+	note    string
 }
 
 // Bounds of scheduled runs.
@@ -33,23 +36,71 @@ const (
 
 // scheduleFor decides an environment's schedule as it is saved: off, kept
 // as it was, or set by the caller, who must be allowed to start plans of
-// the project and run on its runner.
+// the project and run on its runner. When someone other than its owner
+// changes where or on what the schedule runs (the runner, network,
+// Credential, Servers, tags or logins), the caller takes it over if they
+// may; otherwise it pauses until someone who may sets it again.
 func (m *Module) scheduleFor(ctx context.Context, p Project, before Environment, in EnvironmentInput) (schedule, error) {
 	if in.ScheduleHours == 0 {
 		return schedule{renewed: true}, nil
 	}
-	if in.ScheduleHours == before.ScheduleHours && before.ScheduleNote == "" && before.scheduleOwnerID != "" && before.ScheduleNext != nil {
-		return schedule{ownerID: before.scheduleOwnerID, owner: before.ScheduleOwner, next: before.ScheduleNext}, nil
-	}
 	u := caller(ctx)
+	if in.ScheduleHours == before.ScheduleHours && before.ScheduleNote == "" && before.scheduleOwnerID != "" && before.ScheduleNext != nil {
+		kept := schedule{ownerID: before.scheduleOwnerID, owner: before.ScheduleOwner, next: before.ScheduleNext}
+		if u.ID == before.scheduleOwnerID || !scheduleTargetChanged(before, in) {
+			return kept, nil
+		}
+		if s, err := m.takeSchedule(ctx, p, u, in.RunnerKind, in.RunnerID, in.ScheduleHours); err == nil {
+			return s, nil
+		}
+		kept.next, kept.renewed = nil, true
+		kept.note = clip("Paused: "+u.Username+" changed where or on what it runs. Someone who may plan this project sets the schedule again.", 300)
+		return kept, nil
+	}
+	return m.takeSchedule(ctx, p, u, in.RunnerKind, in.RunnerID, in.ScheduleHours)
+}
+
+// scheduleTargetChanged reports a change to where or on what an
+// environment's scheduled runs run.
+func scheduleTargetChanged(before Environment, in EnvironmentInput) bool {
+	return before.RunnerKind != in.RunnerKind || before.RunnerID != in.RunnerID || before.Network != in.Network || before.ProxyURL != in.ProxyURL ||
+		before.CredentialID != in.CredentialID || hostsChanged(before, in)
+}
+
+// takeSchedule makes u the owner of a schedule, when u may plan the
+// project and run on the runner.
+func (m *Module) takeSchedule(ctx context.Context, p Project, u platform.User, runnerKind, runnerID string, hours int) (schedule, error) {
 	if _, err := m.mayPlan(ctx, u.ID, p); err != nil {
 		return schedule{}, errors.New("Only someone who may start plans of this project sets its schedule")
 	}
-	if err := m.mayRunOn(ctx, u, in.RunnerKind, in.RunnerID); err != nil {
+	if err := m.mayRunOn(ctx, u, runnerKind, runnerID); err != nil {
 		return schedule{}, err
 	}
-	next := m.scheduleNow().Add(time.Duration(in.ScheduleHours) * time.Hour)
+	next := m.scheduleNow().Add(time.Duration(hours) * time.Hour)
 	return schedule{ownerID: u.ID, owner: u.Username, next: &next, renewed: true}, nil
+}
+
+// projectChanged pauses, or hands to the caller, the schedules of a
+// project's environments set by someone else, after the caller changed
+// what the project runs (its repository, folder, image or playbook).
+func (m *Module) projectChanged(ctx context.Context, tx pgx.Tx, p Project) error {
+	u := caller(ctx)
+	for _, e := range p.Environments {
+		if e.ScheduleHours == 0 || e.scheduleOwnerID == "" || e.scheduleOwnerID == u.ID || e.ScheduleNext == nil {
+			continue
+		}
+		if s, err := m.takeSchedule(ctx, p, u, e.RunnerKind, e.RunnerID, e.ScheduleHours); err == nil {
+			if _, err = tx.Exec(ctx, `UPDATE iac_environments SET schedule_owner_id=$2,schedule_owner=$3 WHERE id=$1`, e.ID, s.ownerID, s.owner); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE iac_environments SET schedule_next=NULL,schedule_note=$2 WHERE id=$1`, e.ID,
+			clip("Paused: "+u.Username+" changed what the project runs. Someone who may plan this project sets the schedule again.", 300)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runSchedules starts the scheduled runs that are due, across tenants.

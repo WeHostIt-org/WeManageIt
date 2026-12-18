@@ -3,8 +3,11 @@ package iac
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestInventoryJSON: hosts sorted and named safely, clashes suffixed,
@@ -41,7 +44,8 @@ func TestInventoryJSON(t *testing.T) {
 	if inv.All.Hosts["web_1"].Port != 2222 || len(inv.All.Children["tag_web"].Hosts) != 2 || len(inv.All.Children["docker"].Hosts) != 1 {
 		t.Fatalf("groups %s", got)
 	}
-	if inv.All.Vars["ansible_user"] != "deploy" || !strings.Contains(inv.All.Vars["ansible_ssh_common_args"], "StrictHostKeyChecking=yes") {
+	// Connection settings are forced as extra variables (connectionVars).
+	if inv.All.Vars["ansible_user"] != "deploy" || len(inv.All.Vars) != 1 {
 		t.Fatalf("vars %v", inv.All.Vars)
 	}
 }
@@ -133,9 +137,96 @@ func TestAnsibleFiles(t *testing.T) {
 		}
 	}
 	got := map[string]string{}
-	ansibleEnv(got, loaded{Project: Project{Playbook: "site.yml"}, Run: Run{Limit: "web-1", Tags: "nginx"}})
-	if got["ANSIBLE_CONFIG"] != "/wmi/ansible.cfg" || got["WMI_LIMIT"] != "web-1" || got["ANSIBLE_HOST_KEY_CHECKING"] != "True" {
+	cb := newCallbacks()
+	ansibleEnv(got, loaded{Project: Project{Playbook: "site.yml"}, Run: Run{Limit: "web-1", Tags: "nginx"}}, cb)
+	if got["ANSIBLE_CONFIG"] != "/wmi/ansible.cfg" || got["WMI_LIMIT"] != "web-1" || got["ANSIBLE_HOST_KEY_CHECKING"] != "True" ||
+		got["WMI_DIFF"] != "" || got["ANSIBLE_STDOUT_CALLBACK"] != cb.Output || got["ANSIBLE_CALLBACKS_ENABLED"] != cb.Results {
 		t.Fatalf("env %v", got)
+	}
+	// Callback names are new for each run.
+	if other := newCallbacks(); other.Results == cb.Results || !strings.HasPrefix(cb.Results, "wmi_r") || !strings.HasPrefix(cb.Output, "wmi_o") {
+		t.Fatalf("callbacks %v %v", cb, other)
+	}
+	if cfg := ansibleConfig(cb, false); !strings.Contains(cfg, "stdout_callback = "+cb.Output) || !strings.Contains(cfg, "callbacks_enabled = "+cb.Results) {
+		t.Fatalf("config %s", cfg)
+	}
+	if !strings.Contains(ansibleConfig(cb, true), "stdout_callback = default") || !strings.Contains(outputCallback(cb.Output), "CALLBACK_NAME = '"+cb.Output+"'") {
+		t.Fatal("diff config or output callback")
+	}
+	diffEnv := map[string]string{}
+	ansibleEnv(diffEnv, loaded{Environment: Environment{ShowDiff: true}}, cb)
+	if diffEnv["WMI_DIFF"] != "1" || diffEnv["ANSIBLE_STDOUT_CALLBACK"] != "default" {
+		t.Fatalf("diff env %v", diffEnv)
+	}
+}
+
+// TestHostAccess (IC3 review): a check connects only with the Check Login,
+// started by a person or with Automatic Checks On Hosts, or with the login
+// once a Check On Hosts is approved; otherwise it connects to nothing.
+func TestHostAccess(t *testing.T) {
+	e := Environment{SSHLogin: "deploy", CheckLogin: "check"}
+	cases := []struct {
+		name   string
+		l      loaded
+		apply  bool
+		access string
+		login  string
+	}{
+		{"apply", loaded{Environment: e}, true, "login", "deploy"},
+		{"manual with check login", loaded{Environment: e, Run: Run{Trigger: "manual", HostAccess: "check_login"}}, false, "check_login", "check"},
+		{"schedule without automatic", loaded{Environment: e, Run: Run{Trigger: "schedule", HostAccess: "check_login"}}, false, "none", ""},
+		{"flow without automatic", loaded{Environment: e, Run: Run{Trigger: "flow", HostAccess: "check_login"}}, false, "none", ""},
+		{"push with automatic", loaded{Environment: Environment{SSHLogin: "deploy", CheckLogin: "check", AutoHostChecks: true}, Run: Run{Trigger: "push", HostAccess: "check_login"}}, false, "check_login", "check"},
+		{"no check login", loaded{Environment: Environment{SSHLogin: "deploy"}, Run: Run{Trigger: "manual", HostAccess: "check_login"}}, false, "none", ""},
+		{"check on hosts approved", loaded{Environment: e, Run: Run{Trigger: "manual", HostAccess: "login", Approvers: []string{"a"}}}, false, "login", "deploy"},
+		{"check on hosts not approved", loaded{Environment: e, Run: Run{Trigger: "manual", HostAccess: "login"}}, false, "none", ""},
+		{"untrusted", loaded{Environment: e, Run: Run{Trigger: "manual", HostAccess: "login", Approvers: []string{"a"}, Untrusted: true}}, false, "none", ""},
+	}
+	for _, c := range cases {
+		if access, login := hostAccess(c.l, c.apply); access != c.access || login != c.login {
+			t.Errorf("%s: %s %s", c.name, access, login)
+		}
+	}
+}
+
+// TestRunCertificate (IC3 review): a run's SSH certificate lasts its time
+// limit and a margin, and a time limit longer than a certificate may last
+// is refused; each line of the private key is masked.
+func TestRunCertificate(t *testing.T) {
+	m := &Module{}
+	if d, err := m.certLifetime(Environment{TimeoutMinutes: 30}); err != nil || d != 35*time.Minute {
+		t.Fatalf("lifetime %v %v", d, err)
+	}
+	if _, err := m.certLifetime(Environment{TimeoutMinutes: 120}); err == nil || !strings.Contains(err.Error(), "55 minutes") {
+		t.Fatalf("long run %v", err)
+	}
+	key := "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\nAAAAMwAAAAtzc2gtZWQyNTUxOQAAACB\n-----END OPENSSH PRIVATE KEY-----\n"
+	got := keySecrets(key)
+	if len(got) != 3 || got[1] != "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ" || keySecrets("") != nil {
+		t.Fatalf("key secrets %q", got)
+	}
+	if masked := maskText("line: AAAAMwAAAAtzc2gtZWQyNTUxOQAAACB", got); strings.Contains(masked, "AAAAMwAAAAtzc2g") {
+		t.Fatalf("a key line was not masked: %s", masked)
+	}
+	// The connection settings win over the repository's: SSH only, strict
+	// host keys against the run's own known hosts.
+	var forced map[string]any
+	if err := json.Unmarshal(connectionVars("deploy"), &forced); err != nil {
+		t.Fatal(err)
+	}
+	if forced["ansible_connection"] != "ssh" || forced["ansible_user"] != "deploy" || forced["ansible_ssh_extra_args"] != "" ||
+		!strings.Contains(forced["ansible_ssh_common_args"].(string), "StrictHostKeyChecking=yes") || forced["ansible_host_key_checking"] != true {
+		t.Fatalf("forced %v", forced)
+	}
+	for _, s := range []string{"web-1.example.com", "192.0.2.4", "2001:db8::1"} {
+		if !validAddress(s) {
+			t.Errorf("%s refused", s)
+		}
+	}
+	for _, s := range []string{"-oProxyCommand=x", "a b", "", "web;rm"} {
+		if validAddress(s) {
+			t.Errorf("%q accepted", s)
+		}
 	}
 }
 
@@ -150,5 +241,65 @@ func TestPlaybookSource(t *testing.T) {
 	l.Playbook = true
 	if _, err := prepareSource(src(), &bytes.Buffer{}, ".", l); err != nil {
 		t.Errorf("a playbook was refused: %v", err)
+	}
+}
+
+// TestPlaybookExitCodes (IC3 review): ansible-core's exit statuses map so a
+// playbook that started tasks and failed is "failed partway" (14), and only
+// one that never started a task (16) ended before it ran; a check accepts
+// failed (2), unreachable (4, with results) and broken plays (8).
+func TestPlaybookExitCodes(t *testing.T) {
+	for _, want := range []string{
+		"0) echo \"WMI_APPLY_DONE\"; exit 0 ;;",
+		"4|5) [ -s /work/.wmi-out/plan.json ] && exit 14; exit 16 ;;",
+		"*) exit 14 ;;",
+		"0|2|8) ;;",
+		"4) [ -s /work/.wmi-out/plan.json ] || exit 12 ;;",
+		"-e @/work/.wmi-in/connection.json",
+		"--list-hosts --list-tasks",
+	} {
+		if !strings.Contains(runScript, want) {
+			t.Errorf("the script lacks %q", want)
+		}
+	}
+	if strings.Contains(runScript, "--check --diff") || strings.Contains(runScript, "0|2|3)") {
+		t.Error("the script still diffs by default or accepts exit 3")
+	}
+	if i, j := strings.Index(runScript, "extra.json"), strings.Index(runScript, "connection.json"); i < 0 || j < i {
+		t.Error("the connection settings do not come after the extra variables")
+	}
+	partway := containerResult{Started: true, Exited: true, ExitCode: 14}
+	never := containerResult{Started: true, Exited: true, ExitCode: 16}
+	if endedBeforeApply(partway) || !endedBeforeApply(never) || applyInterrupted(partway, errors.New("x")) || applyInterrupted(never, errors.New("x")) {
+		t.Error("exit 14 or 16 classified wrongly")
+	}
+	if !strings.Contains(exitError(16).Error(), "nothing ran") {
+		t.Error(exitError(16))
+	}
+}
+
+// TestSafeCoversHosts (IC3 review): changing an Ansible environment's
+// Servers, tags or logins is a change a Safe environment's administrator
+// did not see.
+func TestSafeCoversHosts(t *testing.T) {
+	before := Environment{Servers: []string{"a"}, ServerTags: []string{"web"}, SSHLogin: "deploy", CheckLogin: "check"}
+	same := EnvironmentInput{Servers: []string{"a"}, ServerTags: []string{"web"}, SSHLogin: "deploy", CheckLogin: "check"}
+	if safeTargetChanged(before, same) {
+		t.Fatal("no change reported as one")
+	}
+	for name, change := range map[string]func(*EnvironmentInput){
+		"servers": func(in *EnvironmentInput) { in.Servers = []string{"a", "b"} },
+		"tags":    func(in *EnvironmentInput) { in.ServerTags = []string{"db"} },
+		"login":   func(in *EnvironmentInput) { in.SSHLogin = "root" },
+		"check":   func(in *EnvironmentInput) { in.CheckLogin = "root" },
+		"auto":    func(in *EnvironmentInput) { in.AutoHostChecks = true },
+		"diff":    func(in *EnvironmentInput) { in.ShowDiff = true },
+	} {
+		in := same
+		in.Servers, in.ServerTags = slices.Clone(same.Servers), slices.Clone(same.ServerTags)
+		change(&in)
+		if !safeTargetChanged(before, in) || !scheduleTargetChanged(before, in) {
+			t.Errorf("%s: not a change", name)
+		}
 	}
 }

@@ -75,7 +75,7 @@ Secrets reach the container in one file that the script reads once and deletes b
 
 ## Runs
 
-Runs of one project run one at a time: a second run waits until the first ends. At most ten runs of a project may wait, whatever started them (429 otherwise). A run's states are Queued, Running, Changes Planned, No Changes, Failed and Cancelled. **Stop Run** removes a running plan's container.
+Runs of one project run one at a time: a second run waits until the first ends. At most ten runs of a project may wait, whatever started them (429 otherwise). A run's states are Queued, Running, Changes Planned (for an Ansible check, Changes Expected), No Changes, Failed and Cancelled. **Stop Run** removes a running plan's container.
 
 A run shows:
 
@@ -101,7 +101,7 @@ An apply that is waiting for Approvals, or approved but not yet started, can be 
 
 **Apply on merge.** With **Ask for an Apply When a Plan of the Branch Has Changes** on, a push plan of the branch (such as after a merge request is merged) asks for an apply by itself, acting as the webhook's person, who must hold the **Apply infrastructure changes** right; otherwise no apply is asked for. It still waits for its Approvals and the Change Calendar; plans that destroy resources are never asked for this way.
 
-Lowering an environment's approvals, changing its approver groups or marking it safe needs an administrator. When someone who is not an administrator changes where or how a **Safe** environment applies (its name, Credential, runner, network, proxy, backend or workspace) or a variable that holds a secret (sensitive, or a reference), the environment is no longer Safe until an administrator marks it again.
+Lowering an environment's approvals, changing its approver groups or marking it safe needs an administrator. When someone who is not an administrator changes where or how a **Safe** environment applies (its name, Credential, runner, network, proxy, backend or workspace, and for Ansible its Servers, tags, SSH Login, Check Login, Automatic Checks On Hosts or Show Diffs) or a variable that holds a secret (sensitive, or a reference), the environment is no longer Safe until an administrator marks it again.
 
 ## Built-In State
 
@@ -146,21 +146,36 @@ A project whose runner image is an Ansible image runs a playbook instead of plan
 
 - Servers they may not run commands on are left out, and so are Servers without [SSH certificates](ADDONS.md#step-ca) set up, or where no rule lets them log in as the login without a recent sign-in. The run's output lists who was left out and why; when no Server is left, the run fails.
 - Each host is named after its Server and grouped by tag (`tag_<tag>`), kind (`kind_<kind>`) and the Stacks it runs (`stack_<name>`). An inventory holds at most 500 Servers.
-- The run gets one new SSH key with a short-lived certificate for the login, signed by step-ca for that run only, and checks each host's key against the SSH host CA. The key reaches the run's container only, read-only, and is masked in its output.
+- A Server is also left out when the address Core knows for it is not a valid host name or IP address, or when another Server of the run has the same address and port.
+- The run gets one new SSH key with a certificate signed by step-ca for that run only, just before its container starts. The certificate lasts the environment's time limit plus five minutes, at most an hour: an environment whose time limit is longer than 55 minutes cannot run playbooks, and asking for such a run is refused with that reason. The certificate names one principal per Server, `login@<Server ID>`, which the agent lists for that Server only, so it is valid on the run's own Servers and nowhere else. Agents set up before this change list only the login: set SSH certificates up again on those Servers (**Server > SSH Certificates**) after updating the agent.
+- Each host's key is checked against the SSH host CA and the Server's own pinned key, under that Server's address only, never a wildcard. The key reaches the run's container only, read-only, and the key and each of its lines are masked in its output.
+- **Repository variables can override connection settings.** Inventory variables, `group_vars`, `host_vars`, play keywords and `set_fact` in the repository could change how Ansible connects. Core passes its connection settings last, as extra variables, which win over all of these: an SSH connection (never a local one) as the run's login, with the run's key and certificate, strict host key checking against the run's own known hosts, and no proxy command. A task that delegates to `localhost` therefore also connects over SSH, and fails.
 
-**Check, then run.** **Start Check** runs the playbook in check and diff mode (`--check --diff`): nothing on the hosts changes. Optionally limit it to **Hosts** (host or group names) and **Tags**, separated by commas. A check shows each host's counts (OK, changed, failed, unreachable, skipped) and groups failures and changes by task and message, failures first. Only a task's name, status and a short message are kept, never its data, and nothing from tasks marked `no_log`. A check with failures cannot be run.
+**A check is not read-only.** A check runs the playbook in check mode (`--check`). It connects to the hosts, gathers facts, runs lookups and delegated tasks, and runs tasks the playbook marks to run in check mode (`check_mode: false`) for real. So how a check reaches the hosts is set apart:
 
-On a check with changes, **Ask to Run Playbook** runs the playbook for real, on the same hosts with the same limit and tags, as an apply: through its [Approvals](#applies) and the Change Calendar, once. If the commit, a variable, the runner image or the inventory (the hosts, their addresses and groups) changed since the check, nothing runs and a new check is needed. A run that ends with failed or unreachable hosts is Failed, with its results; one that is interrupted is Outcome Unknown and never run again by itself.
+- **Check Login** (optional, on the environment) is the login checks connect as, meant to be an unprivileged account such as `ansible-check`. A check a person starts connects as the Check Login.
+- Without a Check Login, a check connects to no host: it checks the playbook's syntax and lists its hosts and tasks (`--syntax-check`, `--list-hosts --list-tasks`). The run shows **Not Checked On Hosts**, and its Approval says that what the playbook changes is not known.
+- **Check On Hosts** (in the Start Check dialog) connects with the environment's **SSH Login**. Only a person with the **Apply infrastructure changes** right asks for one, and it goes through the same [Approvals](#applies) and Change Calendar as a playbook run, once. AI clients and Flows cannot ask for one.
+- Webhooks, schedules and Flow nodes only ever use the Check Login, and only when an administrator turned on **Automatic Checks On Hosts** for the environment (off by default; it needs a Check Login). Otherwise their checks connect to no host. Only an administrator turns it on or changes its Check Login.
+- **Show Diffs in the Output** (off by default) adds `--diff`. Diffs can print the contents of files and templates, secrets included, into the run's output. Without it, Core's own output callback prints one line per task result (status, host, task and a failure's short message) and the recap.
+
+**Check, then run.** **Start Check** checks the playbook as above. Optionally limit it to **Hosts** (host or group names) and **Tags**, separated by commas. A check with changes shows **Changes Expected**. A check shows each host's counts (OK, changed, failed, unreachable, skipped) and groups failures and changes by task and message, failures first. Only a task's name, status and a short message are kept, never its data, and nothing from tasks marked `no_log`. A check with failures cannot be run. The results come from Core's results callback, which runs inside the playbook's own process; a playbook can write to the same results, so they are advisory, and the run's Approval says so. The callback's name is new for each run, so a repository's `callback_plugins` folder cannot stand in for it.
+
+On a check with changes, **Ask to Run Playbook** runs the playbook for real, on the same hosts with the same limit and tags, as an apply: through its [Approvals](#applies) and the Change Calendar, once. If the commit, a variable (Ansible variables and vault passwords included), the Credential, the runner image, the SSH Login, Show Diffs or the inventory (the hosts, their addresses and groups) changed since the check, nothing runs and a new check is needed. A check as the Check Login seals the same hosts as a run as the SSH Login.
+
+How a run ends follows ansible-core's exit statuses (checked against its 2.17 source): 0 ran; 2 hosts failed; 4 hosts were unreachable (or the playbook could not be parsed); 5 bad options; 8 a play stopped on failures; 1, 99 and 250 errors, an interrupt and an unexpected error. A run that started tasks and then failed, on any status, is **failed partway**, with its results showing failed and unreachable hosts: what it changed before it stopped stays changed. Only a run that never started a task (options or parse errors with no results) ended before it ran. One that is interrupted is Outcome Unknown and never run again by itself.
 
 **Variables.** **Ansible Variable** reaches the playbook as an extra variable; names starting `ansible_` (connection settings) or `wmi_` are refused. **Vault Password** opens files encrypted with Ansible Vault, by vault ID (`default` for files encrypted without one); it is always sensitive. **Environment Variable** reaches the run as for other tools; names starting `ANSIBLE_` and `PYTHON` are refused too. Core writes its own `ansible.cfg` and results callback: the repository's `ansible.cfg` is never read.
 
-**Untrusted commits** (merge requests, and commits not on the branch) are only checked for syntax (`--syntax-check`), with no hosts, no SSH key, no vault passwords and no Credentials.
+**Untrusted commits** (merge requests, and commits not on the branch) are only checked for syntax (`--syntax-check`), with no hosts, no SSH key, no vault passwords and no Credentials. A syntax check can still run repository code inside the run's sandboxed container (for example a repository's own plugins as they load), never on Core or on a host.
 
 ## Schedules
 
 **Plan Every (Hours)** (for Ansible, **Check Every (Hours)**) on an environment plans or checks the branch's newest commit every 1 to 168 hours; 0 turns it off. A scheduled run:
 
 - acts as the person who saved the schedule, with their rights checked again at each run. When they may no longer start plans of the project or run on its runner, the schedule pauses with the reason, shown on the environment, until someone who may saves the environment again;
+- is taken over by whoever else changes where or on what it runs (the runner, network, Credential, Servers, tags or logins, or the project's repository, folder, image or playbook) when they may plan the project and run on its runner; otherwise it pauses with a note naming who changed it. Server tags are checked against the rights of the person saving them, as named Servers are;
+- for Ansible, connects to hosts only as the Check Login and only with **Automatic Checks On Hosts**;
 - never applies or runs a playbook for real: applies are always asked for by a person;
 - waits when the project already has a run; each pass starts at most one scheduled run per project, five per tenant and 50 in all.
 

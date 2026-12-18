@@ -23,7 +23,7 @@ import (
 // TestInfrastructureAnsible covers phase IC3 (docs/IAC.md#ansible) with a
 // fake Docker engine, a fake ansible-playbook and a fake SSH certificate
 // signer: the inventory comes from Servers by tag and name, grouped, with
-// Servers the run may not reach left out; a check runs in check and diff
+// Servers the run may not reach left out; a check runs in check
 // mode with its results per host and task, masked; running the playbook
 // goes through Approvals and runs on the checked hosts only; an untrusted
 // commit only has its syntax checked, without hosts or SSH; and a schedule
@@ -95,9 +95,14 @@ func TestInfrastructureAnsible(t *testing.T) {
 	// step-ca's part: one key and certificate per run, for the hosts the
 	// actor may log in to as the login.
 	var signed []string
-	f.app.IaC.RunnerSSH = func(_ context.Context, u platform.User, servers []string, login, keyID string) (iac.SSHAccess, error) {
-		signed = append(signed, u.Username+"/"+login+"/"+keyID)
-		a := iac.SSHAccess{Hosts: map[string]iac.SSHHost{}, Skipped: map[string]string{}, PrivateKey: sshKey, Certificate: "ssh-ed25519-cert-v01@openssh.com AAAA fake", KnownHosts: "@cert-authority * ssh-ed25519 AAAA\n"}
+	var lifetimes []time.Duration
+	f.app.IaC.RunnerSSH = func(_ context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (iac.SSHAccess, error) {
+		a := iac.SSHAccess{Hosts: map[string]iac.SSHHost{}, Skipped: map[string]string{}, KnownHosts: "@cert-authority web.example.com ssh-ed25519 AAAA\n"}
+		if lifetime > 0 {
+			signed = append(signed, u.Username+"/"+login+"/"+keyID)
+			lifetimes = append(lifetimes, lifetime)
+			a.PrivateKey, a.Certificate = sshKey, "ssh-ed25519-cert-v01@openssh.com AAAA fake"
+		}
 		for _, s := range servers {
 			if s == noCert {
 				a.Skipped[s] = "SSH certificates are not set up on it"
@@ -135,11 +140,12 @@ func TestInfrastructureAnsible(t *testing.T) {
 	envInput["scheduleHours"] = 200
 	f.call(f.admin, "POST", "/api/iac/projects/"+project+"/environments", envInput, 400)
 	envInput["scheduleHours"] = 0
+	envInput["checkLogin"] = "ansible-check"
 	production := id(f.call(f.admin, "POST", "/api/iac/projects/"+project+"/environments", envInput, 201))
 
 	type runView struct {
 		ID, State, Error, Kind, ApprovalID, Tool, Limit, Tags, Trigger string
-		Output                                                         string
+		Output, HostAccess                                             string
 		Untrusted                                                      bool
 		Summary                                                        struct{ Change int }
 		Hosts                                                          []struct {
@@ -188,22 +194,34 @@ func TestInfrastructureAnsible(t *testing.T) {
 	if err := json.Unmarshal(last.Copied["work/.wmi-in/inventory.json"], &inv); err != nil {
 		t.Fatal(err)
 	}
-	if len(inv.All.Hosts) != 3 || inv.All.Hosts["web_2"].AnsibleHost == "" || len(inv.All.Children["tag_web"].Hosts) != 2 || len(inv.All.Children["tag_db"].Hosts) != 1 || inv.All.Vars["ansible_user"] != "deploy" {
+	if len(inv.All.Hosts) != 3 || inv.All.Hosts["web_2"].AnsibleHost == "" || len(inv.All.Children["tag_web"].Hosts) != 2 || len(inv.All.Children["tag_db"].Hosts) != 1 || inv.All.Vars["ansible_user"] != "ansible-check" {
 		t.Fatalf("inventory %s", last.Copied["work/.wmi-in/inventory.json"])
 	}
 	if _, ok := inv.All.Hosts["web-3"]; ok {
 		t.Fatal("a Server without SSH certificates is in the inventory")
 	}
-	if string(last.Copied["work/.wmi-in/vault/default"]) != vaultPassword || !bytes.Contains(last.Copied["work/.wmi-in/extra.json"], []byte("fail_host")) || len(last.Copied["wmi/callbacks/wmi_results.py"]) == 0 {
-		t.Fatal("the vault password, extra variables or callback were not copied in")
+	checkEnv := iactest.Env(last.Copied)
+	if string(last.Copied["work/.wmi-in/vault/default"]) != vaultPassword || !bytes.Contains(last.Copied["work/.wmi-in/extra.json"], []byte("fail_host")) ||
+		len(last.Copied["wmi/callbacks/"+checkEnv["ANSIBLE_CALLBACKS_ENABLED"]+".py"]) == 0 || len(last.Copied["wmi/callbacks/"+checkEnv["ANSIBLE_STDOUT_CALLBACK"]+".py"]) == 0 {
+		t.Fatal("the vault password, extra variables or callbacks were not copied in")
 	}
-	if env := iactest.Env(last.Copied); env["ANSIBLE_CONFIG"] != "/wmi/ansible.cfg" || env["WMI_MODE"] != "plan" || strings.Contains(string(last.Copied["wmi/env"]), vaultPassword) {
-		t.Fatalf("environment %v", env)
+	if checkEnv["ANSIBLE_CONFIG"] != "/wmi/ansible.cfg" || checkEnv["WMI_MODE"] != "plan" || checkEnv["WMI_DIFF"] != "" || strings.Contains(string(last.Copied["wmi/env"]), vaultPassword) {
+		t.Fatalf("environment %v", checkEnv)
+	}
+	// The repository cannot change how the run connects: Core's settings
+	// come as extra variables, which win.
+	if !bytes.Contains(last.Copied["work/.wmi-in/connection.json"], []byte(`"ansible_user":"ansible-check"`)) ||
+		!bytes.Contains(last.Copied["work/.wmi-in/connection.json"], []byte(`"ansible_connection":"ssh"`)) {
+		t.Fatalf("connection %s", last.Copied["work/.wmi-in/connection.json"])
+	}
+	// The certificate lasts the run's time limit and a margin.
+	if len(lifetimes) != 1 || lifetimes[0] < 5*time.Minute || lifetimes[0] > time.Hour {
+		t.Fatalf("lifetimes %v", lifetimes)
 	}
 	if !strings.Contains(c1.Output, "web-3") || strings.Contains(string(raw), "fake-ssh-key") {
 		t.Fatalf("log %s", c1.Output)
 	}
-	if len(signed) != 1 || !strings.HasPrefix(signed[0], "inc-admin/deploy/iac:") {
+	if len(signed) != 1 || !strings.HasPrefix(signed[0], "inc-admin/ansible-check/iac:") {
 		t.Fatalf("signed %v", signed)
 	}
 
@@ -214,8 +232,11 @@ func TestInfrastructureAnsible(t *testing.T) {
 	if r, raw := wait(a1); r.State != "applied" || len(r.Hosts) != 3 {
 		t.Fatalf("playbook run %+v %s", r, raw)
 	}
-	if env := iactest.Env(engine.Containers()[len(engine.Containers())-1].Copied); env["WMI_MODE"] != "apply" {
-		t.Fatalf("apply environment %v", env)
+	if ap := engine.Containers()[len(engine.Containers())-1].Copied; iactest.Env(ap)["WMI_MODE"] != "apply" || !bytes.Contains(ap["work/.wmi-in/connection.json"], []byte(`"ansible_user":"deploy"`)) {
+		t.Fatalf("apply environment %v", iactest.Env(ap))
+	}
+	if !strings.HasPrefix(signed[len(signed)-1], "inc-admin/deploy/") {
+		t.Fatalf("the playbook run signed %v", signed)
 	}
 
 	// Limits: hosts and tags are checked, and the run keeps them.
@@ -292,8 +313,9 @@ func TestInfrastructureAnsible(t *testing.T) {
 	}
 	var sid string
 	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT id::text FROM iac_runs WHERE environment_id=$1 AND trigger='schedule'`, production).Scan(&sid)
-	if r, raw := wait(sid); r.Kind == "apply" || r.Trigger != "schedule" {
-		t.Fatalf("scheduled run %s", raw)
+	signedBefore := len(signed)
+	if r, raw := wait(sid); r.Kind == "apply" || r.Trigger != "schedule" || r.HostAccess != "none" || len(signed) != signedBefore {
+		t.Fatalf("scheduled run without Automatic Checks On Hosts %s", raw)
 	}
 	// A schedule whose owner lost the right pauses, and runs nothing.
 	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_environments SET schedule_owner_id=$2 WHERE id=$1`, production, f.ids["inc-viewer"]); err != nil {
@@ -312,5 +334,51 @@ func TestInfrastructureAnsible(t *testing.T) {
 	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT schedule_note FROM iac_environments WHERE id=$1`, production).Scan(&note)
 	if note != "" {
 		t.Fatalf("renewed schedule %q", note)
+	}
+
+	// IC3 review: someone other than the schedule's owner changes the hosts:
+	// they take the schedule over when they may (here an administrator).
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_environments SET schedule_owner_id=$2,schedule_owner='inc-viewer' WHERE id=$1`, production, f.ids["inc-viewer"]); err != nil {
+		t.Fatal(err)
+	}
+	envInput["version"] = version()
+	envInput["servers"] = []string{db1, web1}
+	f.call(f.admin, "PUT", "/api/iac/environments/"+production, envInput, 200)
+	if err := f.app.Jobs.DB.QueryRow(f.ctx, `SELECT schedule_owner,schedule_note FROM iac_environments WHERE id=$1`, production).Scan(&owner, &note); err != nil || owner != "inc-admin" || note != "" {
+		t.Fatalf("schedule after a change by another person: %s %q %v", owner, note, err)
+	}
+	// Automatic Checks On Hosts: an administrator's choice; then a
+	// scheduled check connects as the Check Login.
+	envInput["version"] = version()
+	envInput["autoHostChecks"] = true
+	f.call(f.admin, "PUT", "/api/iac/environments/"+production, envInput, 200)
+	due()
+	f.app.IaC.Reap(f.ctx)
+	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT id::text FROM iac_runs WHERE environment_id=$1 AND trigger='schedule' ORDER BY created_at DESC LIMIT 1`, production).Scan(&sid)
+	if r, raw := wait(sid); r.HostAccess != "check_login" || !strings.HasPrefix(signed[len(signed)-1], "inc-admin/ansible-check/") {
+		t.Fatalf("automatic check %s", raw)
+	}
+
+	// Without a Check Login a check connects to nothing: it checks the
+	// syntax and lists the hosts. A Check On Hosts, approved as a run is,
+	// connects with the login.
+	stagingInput := map[string]any{"name": "staging", "runnerKind": "server", "runnerId": runner, "network": "none", "approvals": 1, "safe": true, "serverTags": []string{"web"}, "sshLogin": "deploy"}
+	staging := id(f.call(f.admin, "POST", "/api/iac/projects/"+project+"/environments", stagingInput, 201))
+	signedBefore = len(signed)
+	l1, raw := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/plan", map[string]any{}, 202)))
+	last = engine.Containers()[len(engine.Containers())-1]
+	if l1.State != "planned" || l1.HostAccess != "none" || len(signed) != signedBefore || len(last.Copied["work/.wmi-in/ssh/id"]) != 0 || iactest.Env(last.Copied)["WMI_MODE"] != "list" {
+		t.Fatalf("check without a Check Login %s", raw)
+	}
+	f.call(f.operator, "POST", "/api/iac/environments/"+staging+"/check-on-hosts", map[string]any{}, 403)
+	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/check-on-hosts", map[string]any{"commit": feature}, 400)
+	h1 := id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/check-on-hosts", map[string]any{}, 202))
+	hw, _ := read(h1)
+	if hw.State != "waiting" || hw.ApprovalID == "" || len(signed) != signedBefore {
+		t.Fatalf("check on hosts before its approval %+v", hw)
+	}
+	f.call(f.admin, "POST", "/api/approvals/"+hw.ApprovalID+"/approve", map[string]any{}, 200)
+	if r, raw := wait(h1); r.State != "planned" || r.HostAccess != "login" || len(r.Hosts) != 2 || !strings.HasPrefix(signed[len(signed)-1], "inc-admin/deploy/") {
+		t.Fatalf("check on hosts %s", raw)
 	}
 }

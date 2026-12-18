@@ -36,6 +36,7 @@ import {
   setWebhook,
   splitList,
   startPlan,
+  startCheckOnHosts,
   stateLabel,
   summaryText,
   updateEnvironment,
@@ -172,7 +173,7 @@ export default function IacProjects({ servers }: { servers: RunnerServer[] }) {
                   <td>
                     {p.lastRun ? (
                       <a href={runLink(p.lastRun.id)}>
-                        {stateLabel(p.lastRun.state)[0]}
+                        {stateLabel(p.lastRun.state, p.lastRun.tool)[0]}
                         {p.lastRun.state === "planned" &&
                           " · " + summaryText(p.lastRun.summary)}
                       </a>
@@ -911,6 +912,9 @@ function EnvironmentForm({
         serverTags: [],
         servers: [],
         sshLogin: "",
+        checkLogin: "",
+        autoHostChecks: false,
+        showDiff: false,
         scheduleHours: 0,
         version: 0,
       },
@@ -1131,7 +1135,60 @@ function EnvironmentForm({
                   onChange={(e) => set({ sshLogin: e.target.value.trim() })}
                 />
               </Field>
+              <Field
+                label="Check Login"
+                hint="Optional, meant to be an unprivileged account checks connect as, such as ansible-check. Without it a check connects to no host."
+              >
+                <input
+                  maxLength={32}
+                  spellCheck={false}
+                  value={form.checkLogin}
+                  onChange={(e) =>
+                    set({
+                      checkLogin: e.target.value.trim(),
+                      autoHostChecks:
+                        e.target.value.trim() === ""
+                          ? false
+                          : form.autoHostChecks,
+                    })
+                  }
+                />
+              </Field>
             </div>
+            <p>
+              A check is not read-only: it connects to the hosts, gathers facts
+              and runs tasks the playbook marks to run in check mode. A check
+              you start connects as the Check Login; webhooks, schedules and
+              Flows do so only with Automatic Checks On Hosts. Without a Check
+              Login, ask for a Check On Hosts, which waits for Approvals as a
+              playbook run does. Repository variables can try to change
+              connection settings; Core forces the login, key, host key checks
+              and SSH connection for every host.
+            </p>
+            <label className="iac-check">
+              <input
+                type="checkbox"
+                checked={form.autoHostChecks}
+                disabled={!form.checkLogin}
+                onChange={(e) => set({ autoHostChecks: e.target.checked })}
+              />
+              <span>Automatic Checks On Hosts (Administrators Only)</span>
+            </label>
+            <label className="iac-check">
+              <input
+                type="checkbox"
+                checked={form.showDiff}
+                onChange={(e) => set({ showDiff: e.target.checked })}
+              />
+              <span>Show Diffs in the Output</span>
+            </label>
+            {form.showDiff && (
+              <p className="iac-unknown" role="note">
+                Diffs can print the contents of files and templates, secrets
+                included, into the run&apos;s output, which everyone who sees
+                the project can read.
+              </p>
+            )}
             <div className="iac-server-list" role="group" aria-label="Servers">
               {servers.map((s) => (
                 <label key={s.id} className="iac-check">
@@ -1342,13 +1399,16 @@ function CheckDialog({
 }) {
   const [limit, setLimit] = useState(""),
     [tags, setTags] = useState(""),
+    [onHosts, setOnHosts] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const run = await startPlan(env.id, "", limit, tags);
+      const run = onHosts
+        ? await startCheckOnHosts(env.id, limit, tags)
+        : await startPlan(env.id, "", limit, tags);
       location.hash = runLink(run.id).slice(1);
     } catch (err) {
       setError(message(err));
@@ -1359,10 +1419,27 @@ function CheckDialog({
     <Modal title={`Start Check in ${env.name}`} onClose={onClose} medium>
       <form className="iac-form" onSubmit={submit}>
         <ErrorBox error={error} />
-        <p>
-          The playbook runs in check and diff mode: nothing on the hosts
-          changes. Leave both empty to check every host and task.
-        </p>
+        {env.checkLogin ? (
+          <p>
+            The check connects to the hosts as {env.checkLogin}. A check is not
+            read-only: it gathers facts and runs tasks marked to run in check
+            mode. Leave both empty to check every host and task.
+          </p>
+        ) : (
+          <p>
+            Without a Check Login this check connects to no host: it checks the
+            syntax and lists the hosts and tasks. A Check On Hosts connects as{" "}
+            {env.sshLogin} after its Approvals.
+          </p>
+        )}
+        <label className="iac-check">
+          <input
+            type="checkbox"
+            checked={onHosts}
+            onChange={(e) => setOnHosts(e.target.checked)}
+          />
+          <span>Check On Hosts as {env.sshLogin}, After Approval</span>
+        </label>
         <Field
           label="Hosts"
           hint="Optional host or group names, separated by commas, such as web-1, tag_db."
@@ -1388,7 +1465,7 @@ function CheckDialog({
           </button>
           <button className="primary" type="submit" disabled={busy}>
             <Play size={16} />
-            Start Check
+            {onHosts ? "Ask for Check On Hosts" : "Start Check"}
           </button>
         </div>
       </form>

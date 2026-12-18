@@ -37,6 +37,7 @@ import {
   showValue,
   stateLabel,
   triggerLabel,
+  hostAccessLabel,
   type Project,
   type Run,
   type Review,
@@ -191,7 +192,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
       setError(message(e));
     }
   }
-  const [label, tone] = run ? stateLabel(run.state) : ["", ""];
+  const [label, tone] = run ? stateLabel(run.state, run.tool) : ["", ""];
   const open = (next: string) => {
     history.replaceState(null, "", "#IaC%20runs?run=" + next);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -255,7 +256,30 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                 <Badge tone="good">Approved by {run.approvedBy}</Badge>
               )}
               {isApply && <Badge tone="neutral">{approvalText(run)}</Badge>}
+              {isPlaybook && !isApply && hostAccessLabel(run) && (
+                <Badge tone={run.hostAccess === "none" ? "warn" : "neutral"}>
+                  {hostAccessLabel(run)}
+                </Badge>
+              )}
             </span>
+            {isPlaybook && !isApply && run.hostAccess === "none" && (
+              <p>
+                This check connected to no host: it checked the playbook&apos;s
+                syntax and listed its hosts and tasks. What the playbook changes
+                is not known.
+              </p>
+            )}
+            {isPlaybook &&
+              !isApply &&
+              run.hostAccess === "login" &&
+              run.state === "waiting" && (
+                <p>
+                  This Check On Hosts waits for its Approvals on{" "}
+                  <a href="#Approvals">Approvals</a>. A check connects to the
+                  hosts, gathers facts and runs tasks marked to run in check
+                  mode.
+                </p>
+              )}
             {isApply && run.state === "waiting" && (
               <p>
                 This apply waits for its Approvals on{" "}
@@ -353,7 +377,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               </header>
               <ul className="iac-changes">
                 {run.applies!.map((a) => {
-                  const [l, t] = stateLabel(a.state);
+                  const [l, t] = stateLabel(a.state, a.tool);
                   return (
                     <li key={a.id}>
                       <Badge tone={t}>{l}</Badge>{" "}

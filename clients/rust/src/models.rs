@@ -37341,8 +37341,12 @@ pub struct IacEnvironment {
     pub approvals: i64,
     #[serde(rename = "approverGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approver_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoHostChecks")]
+    pub auto_host_checks: bool,
     #[serde(rename = "backend")]
     pub backend: ::std::string::String,
+    #[serde(rename = "checkLogin")]
+    pub check_login: ::std::string::String,
     #[serde(rename = "cpus")]
     pub cpus: f64,
     #[serde(rename = "credentialId")]
@@ -37385,6 +37389,8 @@ pub struct IacEnvironment {
     pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "showDiff")]
+    pub show_diff: bool,
     #[serde(rename = "sshLogin")]
     pub ssh_login: ::std::string::String,
     #[serde(rename = "timeoutMinutes")]
@@ -37405,8 +37411,12 @@ pub struct IacEnvironmentInput {
     pub approvals: ::std::option::Option<i64>,
     #[serde(rename = "approverGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approver_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoHostChecks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub auto_host_checks: ::std::option::Option<bool>,
     #[serde(rename = "backend", skip_serializing_if = "::std::option::Option::is_none")]
     pub backend: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "checkLogin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub check_login: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cpus", skip_serializing_if = "::std::option::Option::is_none")]
     pub cpus: ::std::option::Option<f64>,
     #[serde(rename = "credentialId", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37437,6 +37447,8 @@ pub struct IacEnvironmentInput {
     pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "showDiff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub show_diff: ::std::option::Option<bool>,
     #[serde(rename = "sshLogin", skip_serializing_if = "::std::option::Option::is_none")]
     pub ssh_login: ::std::option::Option<::std::string::String>,
     #[serde(rename = "timeoutMinutes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37549,6 +37561,8 @@ pub struct IacOverviewRecentItem {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostAccess")]
+    pub host_access: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
@@ -37679,8 +37693,12 @@ pub struct IacProjectEnvironmentsItem {
     pub approvals: i64,
     #[serde(rename = "approverGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approver_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoHostChecks")]
+    pub auto_host_checks: bool,
     #[serde(rename = "backend")]
     pub backend: ::std::string::String,
+    #[serde(rename = "checkLogin")]
+    pub check_login: ::std::string::String,
     #[serde(rename = "cpus")]
     pub cpus: f64,
     #[serde(rename = "credentialId")]
@@ -37723,6 +37741,8 @@ pub struct IacProjectEnvironmentsItem {
     pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
     pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "showDiff")]
+    pub show_diff: bool,
     #[serde(rename = "sshLogin")]
     pub ssh_login: ::std::string::String,
     #[serde(rename = "timeoutMinutes")]
@@ -37794,6 +37814,8 @@ pub struct IacProjectLastRun {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostAccess")]
+    pub host_access: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
@@ -37937,6 +37959,8 @@ pub struct IacRun {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostAccess")]
+    pub host_access: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
@@ -38009,6 +38033,8 @@ pub struct IacRunDetail {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostAccess")]
+    pub host_access: ::std::string::String,
     #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
     pub hosts: ::std::option::Option<::std::vec::Vec<IacRunDetailHostsItem>>,
     #[serde(rename = "id")]
@@ -38086,6 +38112,8 @@ pub struct IacRunDetailAppliesItem {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hostAccess")]
+    pub host_access: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]

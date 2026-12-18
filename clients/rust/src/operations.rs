@@ -21186,7 +21186,7 @@ impl Client {
 
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right. A change pauses the project's webhook.
+    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses. Server tags are checked against the caller's rights. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -21246,7 +21246,7 @@ impl Client {
 
     /// Start a plan.
     ///
-    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check and diff mode) on the environment's Servers; limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.
+    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check mode; --diff only with showDiff) on the environment's Servers. A check is not read-only: it connects as the environment's checkLogin when a person starts it, or when an administrator set autoHostChecks for webhooks, schedules and Flows; otherwise it connects to no host and only checks the syntax and lists the hosts and tasks (hostAccess none). limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.
     ///
     /// `POST /api/iac/environments/{id}/plan` · requires administrator.
     ///
@@ -21302,6 +21302,18 @@ impl Client {
     /// `POST /api/iac/runs/{id}/cancel` · requires administrator.
     pub async fn stop_plan_run(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/iac/runs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Ask for a Check On Hosts.
+    ///
+    /// An Ansible check that connects to the environment's Servers with its sshLogin: a check is not read-only (it gathers facts and runs tasks marked to run in check mode). Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients and Flows are refused. commit, when given, must be on the project's branch. The run waits (state waiting) for the environment's Approvals and then runs once inside the Change Calendar, with hostAccess login. Refused when the environment's time limit is longer than a run's SSH certificate may last (55 minutes).
+    ///
+    /// `POST /api/iac/environments/{id}/check-on-hosts` · requires administrator.
+    ///
+    /// Body schema: `IacPlanInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_check_on_hosts<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/environments/{id}/check-on-hosts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Ask for an apply of a plan.

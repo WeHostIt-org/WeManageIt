@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"strconv"
@@ -43,6 +44,10 @@ type trigger struct {
 	ApprovedFrom string
 	// Limit and Tags narrow an Ansible run.
 	Limit, Tags string
+	// HostAccess is how an Ansible check may reach its hosts (see
+	// Run.HostAccess); empty takes the environment's Check Login if it
+	// has one.
+	HostAccess string
 }
 
 // maxWaiting bounds the runs of one project waiting to start, whatever
@@ -72,8 +77,14 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 		return Run{}, jobs.Job{}, errTooMany
 	}
 	id := platform.ID()
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags); err != nil {
+	if p.Tool == "ansible" && t.HostAccess == "" {
+		t.HostAccess = "none"
+		if e.CheckLogin != "" {
+			t.HostAccess = "check_login"
+		}
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags,host_access)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags, t.HostAccess); err != nil {
 		return Run{}, jobs.Job{}, err
 	}
 	what := "plan"
@@ -135,6 +146,11 @@ func (m *Module) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := trigger{Kind: "manual", Commit: in.Commit, Limit: in.Limit, Tags: in.Tags}
+	// A Flow's run is automatic: it checks on hosts only as an
+	// administrator allowed.
+	if _, flow := platform.FlowRun(ctx); flow {
+		t.Kind = "flow"
+	}
 	if in.Commit != "" {
 		// A commit that is not on the project's branch is anyone's: it is
 		// planned without Credentials or secrets.
@@ -168,7 +184,7 @@ func fullSHA(s string) bool {
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
  r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at,
  r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version,
- COALESCE(i.tool,''),r.limit_hosts,r.run_tags`
+ COALESCE(i.tool,''),r.limit_hosts,r.run_tags,r.host_access`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
  LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now() LEFT JOIN iac_runner_images i ON i.id=p.image_id`
@@ -179,7 +195,7 @@ func scanRun(row pgx.Row) (Run, error) {
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
 		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires,
 		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion,
-		&r.Tool, &r.Limit, &r.Tags)
+		&r.Tool, &r.Limit, &r.Tags, &r.HostAccess)
 	r.PlanFile = r.PlanExpires != nil
 	return r, err
 }
@@ -505,7 +521,18 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	// allowed to plan (or apply), still seeing the project and running on
 	// its runner.
 	var actor platform.User
-	if apply {
+	ansible := l.Tool == "ansible"
+	access, login := "none", ""
+	if ansible {
+		access, login = hostAccess(l, apply)
+		if !apply {
+			l.Run.HostAccess = access
+		}
+	}
+	// A Check On Hosts connects with the run's login: it acts with the apply
+	// right and asks the Change Calendar, as a run does.
+	onHosts := !apply && access == "login"
+	if apply || onHosts {
 		actor, err = m.mayApply(ctx, l.StartedByID, l.Project, l.Environment)
 	} else {
 		actor, err = m.mayPlan(ctx, l.StartedByID, l.Project)
@@ -532,7 +559,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		}
 	} else {
 		fmt.Fprintf(out, "Plan of %s in %s with %s.\n", l.Project.Name, l.Environment.Name, l.Image)
-		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET image=$2 WHERE id=$1`, l.Run.ID, l.Image)
+		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET image=$2,host_access=$3 WHERE id=$1`, l.Run.ID, l.Image, access)
+		if onHosts && m.ChangeGate != nil {
+			if err = m.ChangeGate(ctx, actor, ApplyKind, "Check "+l.Project.Name+" on hosts in "+l.Environment.Name, false); err != nil {
+				return fmt.Errorf("The Change Calendar holds this check: %w", err)
+			}
+		}
 	}
 	if builtin && l.Run.Untrusted {
 		return errors.New("An untrusted plan does not run in an environment with built-in state, which holds secret values: approve the commit to plan it")
@@ -550,22 +582,8 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	// Ansible: the inventory, built now as the person the run acts as, with
-	// a short-lived SSH certificate. An untrusted run gets no hosts and no
-	// SSH access: only the playbook's syntax is checked.
-	ansible := l.Tool == "ansible"
-	var extra []extraFile
-	var inv inventoryRun
-	if ansible {
-		if l.Project.Playbook == "" {
-			return errors.New("The project names no playbook")
-		}
-		if !l.Run.Untrusted {
-			if inv, err = m.inventory(ctx, l, actor, "iac:"+l.Run.ID); err != nil {
-				return err
-			}
-			secrets = append(secrets, inv.Access.PrivateKey)
-		}
+	if ansible && l.Project.Playbook == "" {
+		return errors.New("The project names no playbook")
 	}
 	if len(secrets) > 0 {
 		m.Jobs.Mask(ctx, jobID, maskForms(secrets)...)
@@ -576,40 +594,19 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if given {
 		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET credentials_given=true WHERE id=$1`, l.Run.ID)
 	}
+	// Everything the run got is sealed into its fingerprint, the Ansible
+	// extra variables and vault passwords included, before they are split
+	// out into files.
+	sealed := maps.Clone(env)
+	var extra []extraFile
 	if ansible {
-		inventory := []byte(emptyInventory)
-		if !l.Run.Untrusted {
-			inventory = inv.JSON
-			extra = append(extra,
-				extraFile{Name: "work/.wmi-in/ssh/id", Mode: 0o400, Body: []byte(inv.Access.PrivateKey)},
-				extraFile{Name: "work/.wmi-in/ssh/id-cert.pub", Mode: 0o444, Body: []byte(inv.Access.Certificate)},
-				extraFile{Name: "work/.wmi-in/ssh/known_hosts", Mode: 0o444, Body: []byte(inv.Access.KnownHosts)})
-			fmt.Fprintf(out, "Inventory: %d hosts as %s.\n", inv.Hosts, l.Environment.SSHLogin)
-			for _, s := range inv.Skipped[:min(20, len(inv.Skipped))] {
-				fmt.Fprintf(out, "Left out %s.\n", s)
-			}
-		}
 		files, err := ansibleFiles(env)
 		if err != nil {
 			return err
 		}
 		extra = append(extra, files...)
-		extra = append(extra, extraFile{Name: "work/.wmi-in/inventory.json", Mode: 0o444, Body: inventory},
-			extraFile{Name: "wmi/ansible.cfg", Mode: 0o444, Body: []byte(ansibleConfig)},
-			extraFile{Name: "wmi/callbacks/wmi_results.py", Mode: 0o444, Body: []byte(resultsCallback)})
-		// What the check ran against seals its apply.
-		env["WMI_INVENTORY_DIGEST"] = inv.Digest
-		env["WMI_PLAYBOOK"], env["WMI_LIMIT"], env["WMI_TAGS"] = l.Project.Playbook, l.Run.Limit, l.Run.Tags
-		if l.Run.Limit != "" || l.Run.Tags != "" {
-			fmt.Fprintf(out, "Limited to hosts %q and tags %q.\n", l.Run.Limit, l.Run.Tags)
-		}
-	}
-	print := m.fingerprint(env, l)
-	if apply && print != l.Run.Fingerprint {
-		return errors.New("The variables, the Credential, the runner image or the folder " + errChanged.Error())
-	}
-	if !apply {
-		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET fingerprint=$2 WHERE id=$1`, l.Run.ID, print)
+	} else if err = m.checkFingerprint(ctx, l, apply, sealed); err != nil {
+		return err
 	}
 
 	// Built-in state: the newest version goes into the run. An apply holds
@@ -686,17 +683,16 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		env["WMI_MODE"] = "apply"
 	}
 	if ansible {
-		ansibleEnv(env, l)
-		if l.Run.Untrusted {
+		ansibleEnv(env, l, newCallbacks())
+		switch {
+		case l.Run.Untrusted:
 			env["WMI_MODE"] = "syntax"
+		case !apply && access == "none":
+			env["WMI_MODE"] = "list"
 		}
 	}
 	if l.Environment.Backend == "none" {
 		env["WMI_BACKEND_FLAG"] = "-backend=false"
-	}
-	files, err := runFiles(env, extra...)
-	if err != nil {
-		return err
 	}
 
 	// The runner: a Server, or one leased from a Build Runner pool.
@@ -742,6 +738,63 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	} else if l.Run.Untrusted && !forUntrusted {
 		fmt.Fprintln(out, "An untrusted plan runs with no network: its network is not allowed for untrusted plans.")
 		network = "none"
+	}
+	// Ansible: the inventory, built as late as possible as the person the
+	// run acts as, with an SSH certificate signed now for the hosts it may
+	// reach and lasting the run's time limit. A check without host access
+	// only lists the hosts; an untrusted run gets none and no SSH access:
+	// only the playbook's syntax is checked.
+	var inv inventoryRun
+	if ansible {
+		inventory := []byte(emptyInventory)
+		if !l.Run.Untrusted {
+			if inv, err = m.inventory(ctx, l, actor, "iac:"+l.Run.ID, login, access != "none"); err != nil {
+				return err
+			}
+			inventory = inv.JSON
+			if access != "none" {
+				keyForms := keySecrets(inv.Access.PrivateKey)
+				secrets = append(secrets, keyForms...)
+				m.Jobs.Mask(ctx, jobID, maskForms(keyForms)...)
+				keyRedact := sharedvalues.NewRedactor(out, maskForms(keyForms))
+				out = keyRedact
+				defer keyRedact.Finish(&runErr)
+				extra = append(extra,
+					extraFile{Name: "work/.wmi-in/ssh/id", Mode: 0o400, Body: []byte(inv.Access.PrivateKey)},
+					extraFile{Name: "work/.wmi-in/ssh/id-cert.pub", Mode: 0o444, Body: []byte(inv.Access.Certificate)},
+					extraFile{Name: "work/.wmi-in/ssh/known_hosts", Mode: 0o444, Body: []byte(inv.Access.KnownHosts)})
+				fmt.Fprintf(out, "Inventory: %d hosts as %s.\n", inv.Hosts, login)
+			} else {
+				fmt.Fprintf(out, "Inventory: %d hosts. This check connects to no host: it checks the syntax and lists the hosts and tasks.\n", inv.Hosts)
+			}
+			extra = append(extra, extraFile{Name: "work/.wmi-in/connection.json", Mode: 0o444, Body: connectionVars(login)})
+			for _, s := range inv.Skipped[:min(20, len(inv.Skipped))] {
+				fmt.Fprintf(out, "Left out %s.\n", s)
+			}
+		}
+		cb := callbacks{Results: env["ANSIBLE_CALLBACKS_ENABLED"], Output: env["ANSIBLE_STDOUT_CALLBACK"]}
+		if l.Environment.ShowDiff {
+			cb.Output = "wmi_unused"
+		}
+		extra = append(extra, extraFile{Name: "work/.wmi-in/inventory.json", Mode: 0o444, Body: inventory},
+			extraFile{Name: "wmi/ansible.cfg", Mode: 0o444, Body: []byte(ansibleConfig(cb, l.Environment.ShowDiff))},
+			extraFile{Name: "wmi/callbacks/" + cb.Results + ".py", Mode: 0o444, Body: []byte(resultsCallback(cb.Results))},
+			extraFile{Name: "wmi/callbacks/" + cb.Output + ".py", Mode: 0o444, Body: []byte(outputCallback(cb.Output))})
+		// What the check ran against seals its playbook run: the hosts, the
+		// login it runs as, the playbook, limits and diff output.
+		sealed["WMI_INVENTORY_DIGEST"] = inv.Digest
+		sealed["WMI_PLAYBOOK"], sealed["WMI_LIMIT"], sealed["WMI_TAGS"] = l.Project.Playbook, l.Run.Limit, l.Run.Tags
+		sealed["WMI_SSH_LOGIN"], sealed["WMI_DIFF"] = l.Environment.SSHLogin, env["WMI_DIFF"]
+		if l.Run.Limit != "" || l.Run.Tags != "" {
+			fmt.Fprintf(out, "Limited to hosts %q and tags %q.\n", l.Run.Limit, l.Run.Tags)
+		}
+		if err = m.checkFingerprint(ctx, l, apply, sealed); err != nil {
+			return err
+		}
+	}
+	files, err := runFiles(env, extra...)
+	if err != nil {
+		return err
 	}
 	var diff Diff
 	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
@@ -1115,6 +1168,33 @@ func (m *Module) record(ctx context.Context, id string, s Settings, d Diff, plan
 	fmt.Fprintf(out, "Plan: %d to add, %d to change, %d to destroy, %d to import. The plan file is kept sealed for %d hours.\n",
 		d.Summary.Add, d.Summary.Change, d.Summary.Destroy, d.Summary.Import, s.PlanFileHours)
 	return nil
+}
+
+// checkFingerprint seals what a plan got, or checks an apply got the same.
+func (m *Module) checkFingerprint(ctx context.Context, l loaded, apply bool, sealed map[string]string) error {
+	print := m.fingerprint(sealed, l)
+	if apply && print != l.Run.Fingerprint {
+		return errors.New("The variables, the Credential, the runner image, the folder or the hosts " + errChanged.Error())
+	}
+	if !apply {
+		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET fingerprint=$2 WHERE id=$1`, l.Run.ID, print)
+	}
+	return nil
+}
+
+// keySecrets is a private key as secrets to mask: the whole key and each of
+// its lines, so a line printed alone is masked too.
+func keySecrets(key string) []string {
+	if key == "" {
+		return nil
+	}
+	out := []string{key}
+	for _, line := range strings.Split(key, "\n") {
+		if line = strings.TrimSpace(line); len(line) >= 8 && !strings.HasPrefix(line, "-----") {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // finish records how a run ended when it did not record a plan: failed

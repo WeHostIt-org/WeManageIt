@@ -81,7 +81,7 @@ func groupName(prefix, s string) string {
 // run things on each Server named.
 func (m *Module) checkHosts(ctx context.Context, p Project, in EnvironmentInput) error {
 	if p.Tool != "ansible" {
-		if len(in.ServerTags) > 0 || len(in.Servers) > 0 || in.SSHLogin != "" {
+		if len(in.ServerTags) > 0 || len(in.Servers) > 0 || in.SSHLogin != "" || in.CheckLogin != "" || in.AutoHostChecks || in.ShowDiff {
 			return errors.New("Only an Ansible project's environment names Servers and a login")
 		}
 		return nil
@@ -102,20 +102,96 @@ func (m *Module) checkHosts(ctx context.Context, p Project, in EnvironmentInput)
 			return fmt.Errorf("You may not run things on the Server %s", name)
 		}
 	}
+	// Tags reach Servers too: the person saving them must be allowed to run
+	// things on each Server they reach today.
+	if u.Role != "admin" && len(in.ServerTags) > 0 {
+		rows, err := m.DB.Query(ctx, `SELECT x.id::text,x.name FROM environments x WHERE x.tags && $1::text[]`+m.ownedBy(ctx, "environments", "x", 2)+
+			` ORDER BY lower(x.name) LIMIT `+itoa(maxInventory+1), in.ServerTags, tenantArg(ctx))
+		if err != nil {
+			return err
+		}
+		type server struct{ id, name string }
+		var tagged []server
+		for rows.Next() {
+			var s server
+			if rows.Scan(&s.id, &s.name) == nil {
+				tagged = append(tagged, s)
+			}
+		}
+		rows.Close()
+		if len(tagged) > maxInventory {
+			return fmt.Errorf("The tags reach more than %d Servers; narrow them", maxInventory)
+		}
+		for _, s := range tagged {
+			if m.CanExecute == nil || !m.CanExecute(ctx, u.ID, "server", s.id) {
+				return fmt.Errorf("The tags reach the Server %s, where you may not run things", s.name)
+			}
+		}
+	}
 	return nil
 }
 
+// certMargin is how much longer than a run's time limit its SSH
+// certificate lasts: the container starts after the certificate is signed.
+const certMargin = 5 * time.Minute
+
+// certLifetime is how long a run's SSH certificate lasts: its time limit
+// and a margin, refused when that is longer than a certificate may last.
+func (m *Module) certLifetime(e Environment) (time.Duration, error) {
+	most := m.SSHCertMax
+	if most <= 0 {
+		most = time.Hour
+	}
+	need := time.Duration(e.TimeoutMinutes)*time.Minute + certMargin
+	if need > most {
+		return 0, fmt.Errorf("The environment's time limit (%d minutes) is longer than an SSH certificate for a run may last: lower it to %d minutes or less",
+			e.TimeoutMinutes, int((most-certMargin)/time.Minute))
+	}
+	return need, nil
+}
+
+// hostAccess decides how an Ansible run reaches its hosts, and as which
+// login: a playbook run (an apply) and an approved Check On Hosts with the
+// environment's login; a check with the Check Login when there is one and
+// a person started it, or an administrator allowed automatic checks on
+// hosts; otherwise none (syntax and the inventory only).
+func hostAccess(l loaded, apply bool) (string, string) {
+	e := l.Environment
+	switch {
+	case l.Run.Untrusted:
+		return "none", ""
+	case apply:
+		return "login", e.SSHLogin
+	case l.Run.HostAccess == "login" && len(l.Run.Approvers) > 0:
+		return "login", e.SSHLogin
+	case l.Run.HostAccess == "check_login" && e.CheckLogin != "" && (l.Run.Trigger == "manual" || e.AutoHostChecks):
+		return "check_login", e.CheckLogin
+	}
+	return "none", ""
+}
+
 // inventory builds a run's inventory as actor: the Servers the environment
-// names or tags, those actor may run things on and log in to as the
-// environment's login, grouped by tag, kind and the Stacks they run.
-func (m *Module) inventory(ctx context.Context, l loaded, actor platform.User, keyID string) (inventoryRun, error) {
+// names or tags, those actor may run things on and log in to as login,
+// grouped by tag, kind and the Stacks they run. With sign, it carries a
+// short-lived SSH certificate for those Servers; without, it only lists them.
+func (m *Module) inventory(ctx context.Context, l loaded, actor platform.User, keyID, login string, sign bool) (inventoryRun, error) {
 	var inv inventoryRun
 	e := l.Environment
-	if e.SSHLogin == "" || (len(e.Servers) == 0 && len(e.ServerTags) == 0) {
+	if login == "" {
+		login = e.SSHLogin
+	}
+	if login == "" || (len(e.Servers) == 0 && len(e.ServerTags) == 0) {
 		return inv, errors.New("The environment names no Servers or no SSH login")
 	}
 	if m.RunnerSSH == nil {
 		return inv, errors.New("SSH certificates are unavailable: set up step-ca for SSH (Core Add-ons)")
+	}
+	var lifetime time.Duration
+	if sign {
+		var err error
+		if lifetime, err = m.certLifetime(e); err != nil {
+			return inv, err
+		}
 	}
 	rows, err := m.DB.Query(ctx, `SELECT x.id::text,x.name,x.tags,x.kind FROM environments x WHERE (x.id::text=ANY($1) OR x.tags && $2::text[])`+
 		m.ownedBy(ctx, "environments", "x", 3)+` ORDER BY lower(x.name) LIMIT `+itoa(maxInventory+1), e.Servers, e.ServerTags, tenantArg(ctx))
@@ -178,7 +254,7 @@ func (m *Module) inventory(ctx context.Context, l loaded, actor platform.User, k
 		}
 	}
 	if len(ids) > 0 {
-		if inv.Access, err = m.RunnerSSH(ctx, actor, ids, e.SSHLogin, keyID); err != nil {
+		if inv.Access, err = m.RunnerSSH(ctx, actor, ids, login, keyID, lifetime); err != nil {
 			return inv, fmt.Errorf("SSH certificates: %w", err)
 		}
 	}
@@ -193,20 +269,59 @@ func (m *Module) inventory(ctx context.Context, l loaded, actor platform.User, k
 			inv.Skipped = append(inv.Skipped, h.Name+": "+why)
 			continue
 		}
+		if !validAddress(addr.Address) {
+			inv.Skipped = append(inv.Skipped, h.Name+": its address is not a valid host name or IP address")
+			continue
+		}
 		h.SSHHost = addr
 		reachable = append(reachable, h)
 	}
 	if len(reachable) == 0 {
-		msg := "No Server of this environment can be reached over SSH as " + e.SSHLogin
+		msg := "No Server of this environment can be reached over SSH as " + login
 		if len(inv.Skipped) > 0 {
 			msg += " (" + strings.Join(inv.Skipped[:min(5, len(inv.Skipped))], "; ") + ")"
 		}
 		return inv, errors.New(msg)
 	}
-	inv.JSON, inv.Hosts = inventoryJSON(reachable, e.SSHLogin), len(reachable)
-	sum := sha256.Sum256(inv.JSON)
+	if !sign {
+		inv.Access.PrivateKey, inv.Access.Certificate = "", ""
+	}
+	if sign && inv.Access.PrivateKey == "" {
+		return inv, errors.New("SSH certificates: no certificate was signed")
+	}
+	// The digest seals the hosts and their addresses, whatever the login:
+	// a check as the Check Login seals the hosts its playbook run reaches.
+	sum := sha256.Sum256(inventoryJSON(reachable, ""))
 	inv.Digest = hex.EncodeToString(sum[:])
+	inv.JSON, inv.Hosts = inventoryJSON(reachable, login), len(reachable)
 	return inv, nil
+}
+
+var addressPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.:-]{0,251}[A-Za-z0-9])?$`)
+
+// validAddress checks an address a run connects to: letters, digits, dots,
+// hyphens and colons (IPv6), never starting with "-".
+func validAddress(s string) bool { return addressPattern.MatchString(s) }
+
+// connectionVars are the connection settings a run forces as extra
+// variables, which win over anything the repository sets (inventory
+// variables, group_vars, host_vars, play keywords or set_fact): SSH only,
+// as the run's login, with its key and certificate, checking host keys
+// against the run's own known hosts and nothing else.
+func connectionVars(login string) []byte {
+	b, _ := json.Marshal(map[string]any{
+		"ansible_connection":           "ssh",
+		"ansible_user":                 login,
+		"ansible_ssh_executable":       "ssh",
+		"ansible_ssh_private_key_file": "/work/.wmi-in/ssh/id",
+		"ansible_ssh_args":             "-o ControlMaster=auto -o ControlPersist=60s",
+		"ansible_ssh_common_args": "-o CertificateFile=/work/.wmi-in/ssh/id-cert.pub -o UserKnownHostsFile=/work/.wmi-in/ssh/known_hosts " +
+			"-o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ProxyCommand=none -o ProxyJump=none",
+		"ansible_ssh_extra_args":        "",
+		"ansible_host_key_checking":     true,
+		"ansible_ssh_host_key_checking": true,
+	})
+	return b
 }
 
 // inventoryJSON writes hosts in Ansible's YAML inventory format (as JSON),
@@ -248,9 +363,7 @@ func inventoryJSON(hosts []inventoryHost, login string) []byte {
 		"hosts":    all,
 		"children": children,
 		"vars": map[string]any{
-			"ansible_user":                 login,
-			"ansible_ssh_private_key_file": "/work/.wmi-in/ssh/id",
-			"ansible_ssh_common_args":      "-o CertificateFile=/work/.wmi-in/ssh/id-cert.pub -o UserKnownHostsFile=/work/.wmi-in/ssh/known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes",
+			"ansible_user": login,
 		},
 	}}
 	b, _ := json.Marshal(doc) // map keys are sorted
@@ -261,23 +374,79 @@ func inventoryJSON(hosts []inventoryHost, login string) []byte {
 // checked.
 const emptyInventory = `{"all":{"hosts":{}}}`
 
+// callbacks are a run's Ansible callback names: new for each run, so a
+// repository's own callback_plugins folder cannot stand in for them.
+type callbacks struct{ Results, Output string }
+
+func newCallbacks() callbacks {
+	id := strings.ReplaceAll(platform.ID(), "-", "")
+	return callbacks{Results: "wmi_r" + id, Output: "wmi_o" + id}
+}
+
 // ansibleConfig is Core's Ansible configuration: the repository's own
-// ansible.cfg is never read.
-const ansibleConfig = `[defaults]
-host_key_checking = True
-retry_files_enabled = False
-interpreter_python = auto_silent
-nocolor = True
-stdout_callback = default
-callbacks_enabled = wmi_results
-[ssh_connection]
-pipelining = True
+// ansible.cfg is never read. Output goes through Core's minimal callback
+// (a line per result, no diffs and no result data), or Ansible's default
+// one when the environment shows diffs.
+func ansibleConfig(cb callbacks, diff bool) string {
+	out := cb.Output
+	if diff {
+		out = "default"
+	}
+	return "[defaults]\nhost_key_checking = True\nretry_files_enabled = False\ninterpreter_python = auto_silent\nnocolor = True\n" +
+		"stdout_callback = " + out + "\ncallbacks_enabled = " + cb.Results + "\n[ssh_connection]\npipelining = True\n"
+}
+
+// outputCallback is Core's minimal output callback: one line per task
+// result with its status, host and task, and a failure's short message.
+func outputCallback(name string) string {
+	return `# WeManageIt output callback, written by Core.
+from ansible.plugins.callback import CallbackBase
+
+
+class CallbackModule(CallbackBase):
+    CALLBACK_VERSION = 2.0
+    CALLBACK_TYPE = 'stdout'
+    CALLBACK_NAME = '` + name + `'
+
+    def _line(self, status, result, message=False):
+        data = result._result if isinstance(result._result, dict) else {}
+        text = '%s: %s | %s' % (status, result._host.get_name(), result._task.get_name())
+        if message and not (data.get('_ansible_no_log') or result._task.no_log):
+            msg = data.get('msg', '')
+            if isinstance(msg, str) and msg:
+                text += ' | ' + msg.replace('\n', ' ')[:300]
+        self._display.display(text)
+
+    def v2_playbook_on_play_start(self, play):
+        self._display.display('PLAY %s' % play.get_name())
+
+    def v2_runner_on_ok(self, result):
+        self._line('changed' if result._result.get('changed') else 'ok', result)
+
+    def v2_runner_on_failed(self, result, ignore_errors=False):
+        self._line('ignored' if ignore_errors else 'failed', result, True)
+
+    def v2_runner_on_skipped(self, result):
+        self._line('skipped', result)
+
+    def v2_runner_on_unreachable(self, result):
+        self._line('unreachable', result, True)
+
+    def v2_playbook_on_stats(self, stats):
+        for h in sorted(stats.processed.keys()):
+            s = stats.summarize(h)
+            self._display.display('%s: ok=%d changed=%d unreachable=%d failed=%d skipped=%d' % (
+                h, s['ok'], s['changed'], s['unreachable'], s['failures'], s['skipped']))
 `
+}
 
 // resultsCallback is Core's Ansible callback: one JSON line per task result
 // with the host, task, status and a short message, never a result's data.
-// Results of tasks marked no_log keep no message.
-const resultsCallback = `# WeManageIt results callback, written by Core.
+// Results of tasks marked no_log keep no message. The results are the
+// playbook's own report: a playbook can write to the same file, so they
+// are advisory.
+func resultsCallback(name string) string {
+	return `# WeManageIt results callback, written by Core.
 import json
 import os
 
@@ -287,7 +456,7 @@ from ansible.plugins.callback import CallbackBase
 class CallbackModule(CallbackBase):
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = 'aggregate'
-    CALLBACK_NAME = 'wmi_results'
+    CALLBACK_NAME = '` + name + `'
     CALLBACK_NEEDS_ENABLED = True
 
     def __init__(self):
@@ -322,17 +491,26 @@ class CallbackModule(CallbackBase):
     def v2_runner_on_unreachable(self, result):
         self._write('unreachable', result)
 `
+}
 
 // ansibleEnv is Core's Ansible settings for a run; they win over any
 // variable (and names starting ANSIBLE_ are refused for variables).
-func ansibleEnv(env map[string]string, l loaded) {
+func ansibleEnv(env map[string]string, l loaded, cb callbacks) {
+	env["WMI_DIFF"] = ""
+	if l.Environment.ShowDiff {
+		env["WMI_DIFF"] = "1"
+	}
+	env["ANSIBLE_STDOUT_CALLBACK"] = cb.Output
+	if l.Environment.ShowDiff {
+		env["ANSIBLE_STDOUT_CALLBACK"] = "default"
+	}
 	env["WMI_PLAYBOOK"] = l.Project.Playbook
 	env["WMI_LIMIT"] = l.Run.Limit
 	env["WMI_TAGS"] = l.Run.Tags
 	env["WMI_RESULTS"] = "/work/.wmi-out/plan.json"
 	env["ANSIBLE_CONFIG"] = "/wmi/ansible.cfg"
 	env["ANSIBLE_CALLBACK_PLUGINS"] = "/wmi/callbacks"
-	env["ANSIBLE_CALLBACKS_ENABLED"] = "wmi_results"
+	env["ANSIBLE_CALLBACKS_ENABLED"] = cb.Results
 	env["ANSIBLE_LOCAL_TEMP"] = "/tmp/.ansible-local"
 	env["ANSIBLE_REMOTE_TEMP"] = "~/.ansible/tmp"
 	env["ANSIBLE_NOCOLOR"] = "1"
@@ -529,7 +707,9 @@ func (m *Module) recordCheck(ctx context.Context, l loaded, s Settings, d Diff, 
 	}
 	id := l.Run.ID
 	state, msg := "no_changes", ""
-	if d.Summary.Change > 0 {
+	// A check that connected to no host found nothing either way: it may
+	// still be run, through its Approval, which says so.
+	if d.Summary.Change > 0 || (l.Run.HostAccess == "none" && !l.Run.Untrusted) {
 		state = "planned"
 	}
 	if failed+unreachable > 0 {

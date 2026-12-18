@@ -474,12 +474,21 @@ func FakeApply(files map[string][]byte) Outcome {
 // untrusted run only checks syntax; a check or a run gives every host in
 // the inventory one changed task, and fails the host named by the extra
 // variable fail_host with a message that holds the vault password (so
-// masking is tested). Hosts are unreachable without Core's SSH key.
+// masking is tested). Hosts are unreachable without Core's SSH key. A list
+// run connects to nothing: it names the hosts and writes no results. A run
+// whose results callback Core did not write fails as Ansible would.
 func FakeAnsible(files map[string][]byte) Outcome {
 	env := Env(files)
 	mode := env["WMI_MODE"]
 	if mode == "syntax" {
 		return Outcome{Logs: "WMI_STEP syntax-check\nplaybook: " + env["WMI_PLAYBOOK"] + "\nWMI_PLAYBOOK_EXIT 0\n", Files: map[string][]byte{"/work/.wmi-out/plan.bin": {}, "/work/.wmi-out/plan.json": {}}}
+	}
+	if len(files["wmi/callbacks/"+env["ANSIBLE_CALLBACKS_ENABLED"]+".py"]) == 0 {
+		return Outcome{Logs: "ERROR! Invalid callback " + env["ANSIBLE_CALLBACKS_ENABLED"] + "\n", Exit: 12}
+	}
+	if mode == "list" {
+		return Outcome{Logs: "WMI_STEP syntax-check\nWMI_STEP list\nplaybook: " + env["WMI_PLAYBOOK"] + "\n  hosts listed\nWMI_PLAYBOOK_EXIT 0\n",
+			Files: map[string][]byte{"/work/.wmi-out/plan.bin": {}, "/work/.wmi-out/plan.json": {}}}
 	}
 	var inv struct {
 		All struct {

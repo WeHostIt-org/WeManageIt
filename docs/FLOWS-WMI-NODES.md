@@ -63,7 +63,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |
 | [Search Inventory](flow-nodes/search-inventory.md) | Search assets (text, kinds, tag, other filters), Get one, its Relationships (to depth 4), or the Impact of an operation such as stop or reboot. | One per asset or relationship, or the impact |
 | [Run Plan](flow-nodes/run-plan.md) | Starts a plan of an infrastructure-as-code environment as the Flow's owner. Never applies. | `{run, link}` |
-| [Run Playbook](flow-nodes/run-playbook.md) | Starts a check (check and diff mode) of an Ansible environment's playbook, optionally limited to hosts and tags. Never runs it for real. | `{run, link}` |
+| [Run Playbook](flow-nodes/run-playbook.md) | Starts a check (check mode) of an Ansible environment's playbook, optionally limited to hosts and tags; it connects to hosts only as the Check Login with Automatic Checks On Hosts. Never runs it for real. | `{run, link}` |
 
 **Choosing targets.** Procedures, Stacks and Servers can be named by name or ID, and names can come from expressions. If a name matches more than one, the node fails and asks for the ID.
 

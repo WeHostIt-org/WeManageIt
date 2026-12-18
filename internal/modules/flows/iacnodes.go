@@ -39,7 +39,7 @@ type iacPlaybookNode struct{}
 
 func (iacPlaybookNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.iac.playbook", Version: 1, Title: "Run Playbook", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/run-playbook.md",
-		Description: "Starts a check (check and diff mode) of an Ansible environment's playbook, optionally limited to hosts and tags. It never runs the playbook for real: that is asked for and approved in the web app.",
+		Description: "Starts a check (check mode) of an Ansible environment's playbook, optionally limited to hosts and tags. It connects to the hosts only as the Check Login, when an administrator allowed automatic checks on hosts. It never runs the playbook for real: that is asked for and approved in the web app.",
 		Parameters: []ParamSpec{
 			{Name: "environment", Label: "Environment", Type: "string", Required: true, Description: "The environment's ID, from IaC Projects."},
 			{Name: "commit", Label: "Commit", Type: "string", Description: "A full commit SHA; empty for the branch's newest."},

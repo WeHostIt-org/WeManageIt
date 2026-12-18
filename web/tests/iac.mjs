@@ -216,6 +216,9 @@ const production = {
   serverTags: ["web"],
   servers: ["e3"],
   sshLogin: "deploy",
+  checkLogin: "",
+  autoHostChecks: false,
+  showDiff: false,
   scheduleHours: 6,
   scheduleOwner: "pat",
   scheduleNext: "2026-12-01T16:00:00Z",
@@ -269,6 +272,7 @@ const check = run("run6", "planned", {
   limit: "tag_web,db-1",
   tags: "nginx",
   stateSerial: -1,
+  hostAccess: "login",
   summary: { add: 0, change: 3, destroy: 0, import: 0 },
 });
 const checkDetail = {
@@ -775,8 +779,29 @@ assert.equal(
 await page.getByRole("button", { name: "Edit production" }).click();
 const ansibleEnv = page.getByRole("dialog", { name: "Edit Environment" });
 await ansibleEnv.waitFor();
-for (const label of ["Server Tags", "SSH Login", "Check Every (Hours)"])
+for (const label of [
+  "Server Tags",
+  "SSH Login",
+  "Check Login",
+  "Check Every (Hours)",
+])
   assert.ok(await ansibleEnv.getByLabel(label).first().isVisible(), label);
+// Automatic checks need a Check Login; diffs warn what they print.
+assert.ok(
+  await ansibleEnv
+    .getByRole("checkbox", {
+      name: "Automatic Checks On Hosts (Administrators Only)",
+    })
+    .isDisabled(),
+);
+await ansibleEnv
+  .getByRole("checkbox", { name: "Show Diffs in the Output" })
+  .check();
+assert.ok(
+  await ansibleEnv
+    .getByText("Diffs can print the contents of files")
+    .isVisible(),
+);
 assert.equal(await ansibleEnv.getByLabel("State", { exact: true }).count(), 0);
 assert.equal(
   await ansibleEnv.getByRole("checkbox", { name: "web-1" }).isChecked(),
@@ -806,6 +831,18 @@ const checkDialog = page.getByRole("dialog", {
   name: "Start Check in production",
 });
 await checkDialog.waitFor();
+// IC3 review: without a Check Login the check connects to no host; a
+// Check On Hosts is asked for, through Approvals.
+assert.ok(
+  await checkDialog
+    .getByText("Without a Check Login this check connects to no host")
+    .isVisible(),
+);
+assert.ok(
+  await checkDialog
+    .getByRole("checkbox", { name: "Check On Hosts as deploy, After Approval" })
+    .isVisible(),
+);
 await checkDialog.getByRole("textbox", { name: "Hosts" }).fill("tag_web, db-1");
 await checkDialog.getByRole("textbox", { name: "Tags" }).fill("nginx");
 await fits(390);
@@ -829,6 +866,14 @@ await open("#IaC%20runs?run=run6", "ops");
 await page.getByRole("heading", { name: "Hosts", exact: true }).waitFor();
 assert.ok(await page.getByText("tag_web,db-1").isVisible());
 assert.ok(await page.getByText("3 changes expected").isVisible());
+assert.ok(
+  await page.getByText("Changes Expected", { exact: true }).isVisible(),
+);
+assert.ok(
+  await page
+    .getByText("Checked On Hosts, Approved", { exact: true })
+    .isVisible(),
+);
 assert.ok(await page.getByRole("cell", { name: "web_2" }).isVisible());
 assert.ok(
   await page

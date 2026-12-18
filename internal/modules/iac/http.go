@@ -89,14 +89,14 @@ const environmentColumns = `e.id::text,e.project_id::text,e.name,e.runner_kind,e
  COALESCE((SELECT x.name FROM environments x WHERE x.id::text=e.runner_id),(SELECT b.name FROM builders b WHERE b.id::text=e.runner_id),''),
  e.network,e.proxy_url,e.cpus::float8,e.memory_mb,e.disk_mb,e.pids,e.timeout_minutes,e.disk_quota,e.backend,e.workspace_name,e.credential_id,
  e.approvals,e.approver_groups,e.safe,e.apply_on_merge,e.server_tags,e.servers,e.ssh_login,
- e.schedule_hours,e.schedule_owner,e.schedule_next,e.schedule_note,e.version,e.schedule_owner_id`
+ e.schedule_hours,e.schedule_owner,e.schedule_next,e.schedule_note,e.version,e.schedule_owner_id,e.check_login,e.auto_host_checks,e.show_diff`
 
 func scanEnvironment(row pgx.Row) (Environment, error) {
 	var e Environment
 	err := row.Scan(&e.ID, &e.ProjectID, &e.Name, &e.RunnerKind, &e.RunnerID, &e.RunnerName, &e.Network, &e.ProxyURL, &e.CPUs, &e.MemoryMB,
 		&e.DiskMB, &e.Pids, &e.TimeoutMinutes, &e.DiskQuota, &e.Backend, &e.WorkspaceName, &e.CredentialID,
 		&e.Approvals, &e.ApproverGroups, &e.Safe, &e.ApplyOnMerge, &e.ServerTags, &e.Servers, &e.SSHLogin,
-		&e.ScheduleHours, &e.ScheduleOwner, &e.ScheduleNext, &e.ScheduleNote, &e.Version, &e.scheduleOwnerID)
+		&e.ScheduleHours, &e.ScheduleOwner, &e.ScheduleNext, &e.ScheduleNote, &e.Version, &e.scheduleOwnerID, &e.CheckLogin, &e.AutoHostChecks, &e.ShowDiff)
 	if e.ApproverGroups == nil {
 		e.ApproverGroups = []string{}
 	}
@@ -344,6 +344,10 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if runsDifferently(before, in) {
+		if err = m.projectChanged(ctx, tx, before); err != nil {
+			platform.Error(w, 500, "Could not save the project")
+			return
+		}
 		if err = pauseWebhook(ctx, tx, before.ID); err != nil {
 			platform.Error(w, 500, "Could not save the project")
 			return
@@ -547,10 +551,11 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	id := platform.ID()
 	_, err = tx.Exec(ctx, `INSERT INTO iac_environments(id,project_id,name,runner_kind,runner_id,network,proxy_url,cpus,memory_mb,disk_mb,pids,timeout_minutes,disk_quota,backend,workspace_name,credential_id,tenant_id,
- approvals,approver_groups,safe,apply_on_merge,server_tags,servers,ssh_login,schedule_hours,schedule_owner_id,schedule_owner,schedule_next,schedule_note)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,'')`, id, p.ID, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB,
+ approvals,approver_groups,safe,apply_on_merge,server_tags,servers,ssh_login,schedule_hours,schedule_owner_id,schedule_owner,schedule_next,schedule_note,check_login,auto_host_checks,show_diff)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,'',$29,$30,$31)`, id, p.ID, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB,
 		in.DiskMB, in.Pids, in.TimeoutMinutes, in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx),
-		in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge, in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next)
+		in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge, in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next,
+		in.CheckLogin, in.AutoHostChecks, in.ShowDiff)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return
@@ -610,11 +615,12 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE iac_environments SET name=$3,runner_kind=$4,runner_id=$5,network=$6,proxy_url=$7,cpus=$8,memory_mb=$9,disk_mb=$10,pids=$11,
  timeout_minutes=$12,disk_quota=$13,backend=$14,workspace_name=$15,credential_id=$16,approvals=$18,approver_groups=$19,safe=$20,apply_on_merge=$21,
- server_tags=$22,servers=$23,ssh_login=$24,schedule_hours=$25,schedule_owner_id=$26,schedule_owner=$27,schedule_next=$28,schedule_note=CASE WHEN $29 THEN '' ELSE schedule_note END,
- version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$17`,
+ server_tags=$22,servers=$23,ssh_login=$24,schedule_hours=$25,schedule_owner_id=$26,schedule_owner=$27,schedule_next=$28,schedule_note=CASE WHEN $29 THEN $30 ELSE schedule_note END,
+ check_login=$31,auto_host_checks=$32,show_diff=$33,version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$17`,
 		before.ID, in.Version, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB, in.DiskMB, in.Pids, in.TimeoutMinutes,
 		in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx), in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge,
-		in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next, sched.renewed)
+		in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next, sched.renewed, sched.note,
+		in.CheckLogin, in.AutoHostChecks, in.ShowDiff)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return

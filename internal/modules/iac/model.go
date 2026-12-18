@@ -126,6 +126,15 @@ type Environment struct {
 	ServerTags []string `json:"serverTags"`
 	Servers    []string `json:"servers"`
 	SSHLogin   string   `json:"sshLogin"`
+	// CheckLogin is the login checks connect as, meant to be an unprivileged
+	// one; without it a check connects to no host unless a person asks for
+	// a Check On Hosts, approved as a run is. AutoHostChecks (set by an
+	// administrator) lets webhooks, schedules and Flows check on the hosts
+	// as CheckLogin. ShowDiff runs Ansible with --diff, which can print file
+	// contents into the run's output.
+	CheckLogin     string `json:"checkLogin"`
+	AutoHostChecks bool   `json:"autoHostChecks"`
+	ShowDiff       bool   `json:"showDiff"`
 	// ScheduleHours plans (or checks) the environment every so many hours,
 	// as ScheduleOwner, who set it; never an apply. ScheduleNote says why a
 	// schedule is paused.
@@ -161,6 +170,9 @@ type EnvironmentInput struct {
 	ServerTags     []string `json:"serverTags"`
 	Servers        []string `json:"servers"`
 	SSHLogin       string   `json:"sshLogin"`
+	CheckLogin     string   `json:"checkLogin"`
+	AutoHostChecks bool     `json:"autoHostChecks"`
+	ShowDiff       bool     `json:"showDiff"`
 	ScheduleHours  int      `json:"scheduleHours"`
 	Version        int      `json:"version"`
 }
@@ -266,6 +278,10 @@ type Run struct {
 	Tool  string `json:"tool"`
 	Limit string `json:"limit,omitempty"`
 	Tags  string `json:"tags,omitempty"`
+	// HostAccess is how an Ansible check reached the hosts: none (syntax and
+	// inventory only), check_login (the environment's Check Login) or login
+	// (a Check On Hosts, approved as a run is, with the run's login).
+	HostAccess string `json:"hostAccess,omitempty"`
 	// Fingerprint, image and StateVersion seal what a plan was made from.
 	Fingerprint  string `json:"-"`
 	StateVersion string `json:"-"`
@@ -522,6 +538,13 @@ func (in *EnvironmentInput) check() error {
 	in.SSHLogin = strings.TrimSpace(in.SSHLogin)
 	if in.SSHLogin != "" && !loginPattern.MatchString(in.SSHLogin) {
 		return errors.New("Give the SSH login as a Unix user name, such as deploy")
+	}
+	in.CheckLogin = strings.TrimSpace(in.CheckLogin)
+	if in.CheckLogin != "" && !loginPattern.MatchString(in.CheckLogin) {
+		return errors.New("Give the Check Login as a Unix user name, such as ansible-check")
+	}
+	if in.AutoHostChecks && in.CheckLogin == "" {
+		return errors.New("Automatic Checks On Hosts need a Check Login")
 	}
 	if in.ScheduleHours < 0 || in.ScheduleHours > 168 {
 		return errors.New("Plan on a schedule every 1 to 168 hours, or turn the schedule off")

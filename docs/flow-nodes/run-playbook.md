@@ -1,6 +1,6 @@
 # Run Playbook
 
-Run Playbook starts a check of an Ansible environment's playbook (check and diff mode), as the Flow's owner, with their rights. Its results show what the playbook would change on each host.
+Run Playbook starts a check of an Ansible environment's playbook (check mode), as the Flow's owner, with their rights. A check is not read-only: it connects to the hosts, gathers facts and runs tasks marked to run in check mode. A Flow's check connects to the hosts only as the environment's Check Login, and only when an administrator turned on **Automatic Checks On Hosts** for it; otherwise it checks the syntax and lists the hosts and tasks, connecting to nothing. A Flow never asks for a Check On Hosts.
 
 The node only starts the check and does not wait for it. It never runs the playbook for real: that is asked for on the check and approved by people in the web app ([Infrastructure as Code](../IAC.md#ansible)).
 

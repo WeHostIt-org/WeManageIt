@@ -30,7 +30,7 @@ export function RunTable({
         </thead>
         <tbody>
           {runs.map((r) => {
-            const [label, tone] = stateLabel(r.state);
+            const [label, tone] = stateLabel(r.state, r.tool);
             return (
               <tr key={r.id}>
                 <td>

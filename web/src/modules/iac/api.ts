@@ -30,7 +30,7 @@ export type Run = {
   environmentId: string;
   environment: string;
   jobId: string;
-  trigger: "manual" | "push" | "merge_request" | "merge" | "schedule";
+  trigger: "manual" | "push" | "merge_request" | "merge" | "schedule" | "flow";
   commit: string;
   mergeRequest: string;
   untrusted: boolean;
@@ -58,6 +58,9 @@ export type Run = {
   /** An Ansible run's host limit and tags, comma-separated. */
   limit?: string;
   tags?: string;
+  /** How an Ansible check reached its hosts: none (syntax and inventory
+   * only), check_login or login (an approved Check On Hosts). */
+  hostAccess?: "" | "none" | "check_login" | "login";
 };
 
 /** One host's task counts in an Ansible run. */
@@ -140,6 +143,13 @@ export type Environment = {
   serverTags: string[] | null;
   servers: string[] | null;
   sshLogin: string;
+  /** Ansible: the login checks connect as (meant to be unprivileged; empty:
+   * checks connect to no host), whether webhooks, schedules and Flows may
+   * check on the hosts as it (an administrator's choice), and whether runs
+   * show diffs, which can print file contents into the output. */
+  checkLogin: string;
+  autoHostChecks: boolean;
+  showDiff: boolean;
   /** Plans or checks every so many hours (0: off), as scheduleOwner. */
   scheduleHours: number;
   scheduleOwner?: string;
@@ -363,6 +373,13 @@ export const startPlan = (env: string, commit = "", limit = "", tags = "") =>
     limit,
     tags,
   });
+/** Asks for a Check On Hosts: an Ansible check with the environment's
+ * login, which waits for Approvals as a playbook run does. */
+export const startCheckOnHosts = (env: string, limit = "", tags = "") =>
+  api<Run>("/iac/environments/" + id(env) + "/check-on-hosts", "POST", {
+    limit,
+    tags,
+  });
 export const loadRuns = (project = "", limit = 50) =>
   api<Run[]>(
     "/iac/runs?limit=" + limit + (project ? "&projectId=" + id(project) : ""),
@@ -458,15 +475,19 @@ export const loadSettings = () => api<Settings>("/iac/settings");
 export const saveSettings = (s: Settings) =>
   api<Settings>("/iac/settings", "PUT", s);
 
-/** The words a run's state is shown with, and its badge tone. */
-export function stateLabel(state: RunState): [string, string] {
+/** The words a run's state is shown with, and its badge tone. An Ansible
+ * check expects changes; it plans none. */
+export function stateLabel(state: RunState, tool = ""): [string, string] {
   switch (state) {
     case "queued":
       return ["Queued", "neutral"];
     case "running":
       return ["Running", "info"];
     case "planned":
-      return ["Changes Planned", "warn"];
+      return [
+        tool === "ansible" ? "Changes Expected" : "Changes Planned",
+        "warn",
+      ];
     case "no_changes":
       return ["No Changes", "good"];
     case "failed":
@@ -537,8 +558,24 @@ export function triggerLabel(r: Run): string {
       return "Apply on Merge";
     case "schedule":
       return "Schedule";
+    case "flow":
+      return "Flow, as " + (r.startedBy || "someone");
     default:
       return "Started by " + (r.startedBy || "someone");
+  }
+}
+
+/** How an Ansible check reached its hosts, in words. */
+export function hostAccessLabel(r: Run): string {
+  switch (r.hostAccess) {
+    case "none":
+      return "Not Checked On Hosts";
+    case "check_login":
+      return "Checked as the Check Login";
+    case "login":
+      return "Checked On Hosts, Approved";
+    default:
+      return "";
   }
 }
 

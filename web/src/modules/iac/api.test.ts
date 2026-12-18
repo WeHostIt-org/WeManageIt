@@ -12,6 +12,7 @@ import {
   stateLabel,
   summaryText,
   triggerLabel,
+  hostAccessLabel,
   type Run,
 } from "./api";
 
@@ -54,6 +55,10 @@ test("summaryText counts changes and adds imports only when there are some", () 
 
 test("stateLabel and finished agree on every state", () => {
   assert.deepEqual(stateLabel("planned"), ["Changes Planned", "warn"]);
+  assert.deepEqual(stateLabel("planned", "ansible"), [
+    "Changes Expected",
+    "warn",
+  ]);
   assert.deepEqual(stateLabel("failed"), ["Failed", "bad"]);
   assert.equal(finished(run({ state: "running" })), false);
   assert.equal(finished(run({ state: "no_changes" })), true);
@@ -121,5 +126,15 @@ test("Ansible runs: checks count changes, schedules are named", () => {
   );
   assert.equal(runSummary(run({})), "0 to add, 0 to change, 0 to destroy");
   assert.equal(triggerLabel(run({ trigger: "schedule" })), "Schedule");
+  assert.equal(triggerLabel(run({ trigger: "flow" })), "Flow, as alex");
+  assert.equal(
+    hostAccessLabel(run({ hostAccess: "none" })),
+    "Not Checked On Hosts",
+  );
+  assert.equal(
+    hostAccessLabel(run({ hostAccess: "login" })),
+    "Checked On Hosts, Approved",
+  );
+  assert.equal(hostAccessLabel(run({})), "");
   assert.deepEqual(splitList("web, db\n tag_x ,,"), ["web", "db", "tag_x"]);
 });

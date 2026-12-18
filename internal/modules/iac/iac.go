@@ -102,8 +102,12 @@ type Module struct {
 	// ChangeGate asks the Change Calendar whether an apply may go ahead now.
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, automatic bool) error
 	// RunnerSSH signs a run's short-lived SSH certificate for a login on
-	// Servers as the person the run acts as (stepca.Module.RunnerAccess).
-	RunnerSSH func(ctx context.Context, u platform.User, servers []string, login, keyID string) (SSHAccess, error)
+	// Servers as the person the run acts as (stepca.Module.RunnerAccess),
+	// valid for lifetime; a lifetime of zero signs nothing and only reports
+	// the Servers the run would reach. SSHCertMax is the longest a
+	// certificate may last (an hour when unset).
+	RunnerSSH  func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (SSHAccess, error)
+	SSHCertMax time.Duration
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -244,6 +248,10 @@ ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_next timestamptz;
 ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_note text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS limit_hosts text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS run_tags text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS check_login text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS auto_host_checks boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS show_diff boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS host_access text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass) THEN
@@ -331,6 +339,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/iac/variables/{id}", m.updateVariable)
 	mux.HandleFunc("DELETE /api/iac/variables/{id}", m.removeVariable)
 	mux.HandleFunc("POST /api/iac/environments/{id}/plan", m.plan)
+	mux.HandleFunc("POST /api/iac/environments/{id}/check-on-hosts", m.checkOnHosts)
 	mux.HandleFunc("GET /api/iac/runs", m.listRuns)
 	mux.HandleFunc("GET /api/iac/runs/{id}", m.getRun)
 	mux.HandleFunc("POST /api/iac/runs/{id}/cancel", m.cancelRun)

@@ -65,6 +65,19 @@ func TestSSHInstall(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "user_cas.pub")); strings.TrimSpace(string(b)) != userCA {
 		t.Fatalf("user CAs: %q", b)
 	}
+	// A run certificate's principal names this Server: login@ServerID.
+	in.ServerID = "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
+	if err := sshInstall(in, hostLine); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "principals", "deploy")); string(b) != "deploy\ndeploy@"+in.ServerID+"\n" {
+		t.Fatalf("principals with the Server ID: %q", b)
+	}
+	bad := in
+	bad.ServerID = "x\nroot"
+	if err := sshInstall(bad, hostLine); err == nil {
+		t.Fatal("an invalid Server ID was accepted")
+	}
 	// A login no rule allows any more loses its principals file.
 	in.Logins = []string{"deploy"}
 	if err := sshInstall(in, hostLine); err != nil {

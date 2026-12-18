@@ -1251,7 +1251,7 @@ Lives in the plugins repository.
 - [x] WMI-2182 — Interrupted applies end as Outcome Unknown with what is known, are never run again by themselves and keep the state locked until someone unlocks it.
 - [x] WMI-2340 — State tokens with a set lifetime that renew and stop working when their creator loses the right, and the state of an interrupted apply read back from its stopped container and kept as a marked version.
 - [x] WMI-1456 — Ansible dynamic inventory from WeManageIt Inventory, grouped by tag, kind and Stack, run over step-ca SSH certificates.
-- [x] WMI-1457 — Playbook runs in check and diff mode first, then apply, with host and tag limits per run.
+- [x] WMI-1457 — Playbook runs in check mode first, then apply, with host and tag limits per run; checks connect only as an optional Check Login or through an approved Check On Hosts, and diffs are an opt-in per environment.
 - [x] WMI-1458 — Vault secrets through OpenBao or Shared Configuration.
 - [x] WMI-1459 — Results per host and task, with failures grouped.
 - [x] WMI-1460 — Schedules, and Flow nodes Run Playbook and Run Plan.
