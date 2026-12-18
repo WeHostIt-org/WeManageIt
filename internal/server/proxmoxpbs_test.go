@@ -55,6 +55,8 @@ func fakePBS(t *testing.T, token string) (*httptest.Server, func() []string) {
 			data(w, []map[string]any{})
 		case p == "/nodes/localhost/tasks":
 			data(w, []map[string]any{{"upid": "UPID:pbs:2", "worker_type": "backup", "worker_id": `store1:vm\x2f100`, "starttime": now - 200, "endtime": now - 100, "status": "error: connection reset", "user": "root@pam"}})
+		case p == "/nodes/localhost/report":
+			data(w, "pbs system report: hostname pbs1")
 		case p == "/nodes/localhost/certificates/info":
 			data(w, []map[string]any{{"filename": "proxy.pem", "notafter": now + 10*86400, "subject": "CN=pbs.example.org", "fingerprint": "AA:BB"}})
 		case p == "/admin/datastore/store1/gc" && r.Method == "POST":
@@ -137,7 +139,29 @@ func TestProxmoxBackupServer(t *testing.T) {
 	forget := map[string]any{"store": "store1", "snapshot": "vm/100/2026-10-11T02:00:00Z"}
 	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/forgetSnapshot", map[string]any{"args": forget}, 400)
 	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/forgetSnapshot", map[string]any{"args": forget, "confirm": "vm/100"}, 400)
-	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/forgetSnapshot", map[string]any{"args": forget, "confirm": "vm/100/2026-10-11T02:00:00Z"}, 200)
+	// The confirmation names the datastore too (review 15).
+	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/forgetSnapshot", map[string]any{"args": forget, "confirm": "vm/100/2026-10-11T02:00:00Z"}, 400)
+	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/forgetSnapshot", map[string]any{"args": forget, "confirm": "vm/100/2026-10-11T02:00:00Z in store1"}, 200)
+	// The API console confirms a change as METHOD path (review 2).
+	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/apiConsole", map[string]any{"args": map[string]any{"method": "POST", "path": "/admin/datastore/store1/gc"}}, 400)
+	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/apiConsole", map[string]any{"args": map[string]any{"method": "DELETE", "path": "/access/users/wemanageit@pbs/token/ops"},
+		"confirm": "DELETE /access/users/wemanageit@pbs/token/ops"}, 403)
+	// A download leaves Core: audited with what and how large, never its
+	// contents (review 3).
+	f.call(admin, "POST", "/api/proxmox-pbs/"+id+"/call/report", map[string]any{}, 200)
+	var reportAudit string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='proxmox.pbs.report' ORDER BY id DESC LIMIT 1`).Scan(&reportAudit)
+	if !strings.Contains(reportAudit, `"bytes"`) || strings.Contains(reportAudit, "hostname pbs1") {
+		t.Fatalf("report audit %q", reportAudit)
+	}
+	// Moving a server needs its secret again (review 4); a pin cannot be
+	// checked through an agent (review 9); the agent's Server must exist.
+	f.call(admin, "PUT", "/api/proxmox-pbs/"+id, map[string]any{"name": "backup-1", "url": "https://pbs-elsewhere.example.org:8007", "tokenId": "wemanageit@pbs!ops", "fingerprint": fingerprint,
+		"allowChanges": true, "version": created.Version + 1}, 400)
+	f.call(admin, "PUT", "/api/proxmox-pbs/"+id, map[string]any{"name": "backup-1", "url": pbs.URL, "tokenId": "wemanageit@pbs!ops", "tokenSecret": "secret", "fingerprint": fingerprint,
+		"viaServer": platform.ID(), "allowChanges": true, "version": created.Version + 1}, 400)
+	f.call(admin, "PUT", "/api/proxmox-pbs/"+id, map[string]any{"name": "backup-1", "url": pbs.URL, "tokenId": "wemanageit@pbs!ops", "tokenSecret": "secret",
+		"viaServer": platform.ID(), "allowChanges": true, "version": created.Version + 1}, 400)
 	got := strings.Join(changes(), "\n")
 	when, _ := time.Parse(time.RFC3339, "2026-10-11T02:00:00Z")
 	if !strings.Contains(got, "POST /admin/datastore/store1/gc") || !strings.Contains(got, "DELETE /admin/datastore/store1/snapshots backup-id=100&backup-time="+strconv.FormatInt(when.Unix(), 10)+"&backup-type=vm") {
@@ -212,8 +236,14 @@ func TestProxmoxBackupServer(t *testing.T) {
 	pveSum := sha256.Sum256(pve.Certificate().Raw)
 	cluster := idFrom(f.call(admin, "POST", "/api/proxmox", map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!ops", "tokenSecret": "pve-secret",
 		"fingerprint": hex.EncodeToString(pveSum[:])}, 200))
+	f.call(admin, "POST", "/api/proxmox/"+cluster+"/discover", nil, 200)
+	// A cluster's address cannot move without its secret (review 4).
+	f.call(admin, "PUT", "/api/proxmox/"+cluster, map[string]any{"name": "lab", "url": "https://pve-elsewhere.example.org:8006", "tokenId": "wemanageit@pve!ops", "version": 1}, 400)
 	f.call(admin, "PUT", "/api/proxmox-pbs/"+id, map[string]any{"name": "backup-1", "url": pbs.URL, "tokenId": "wemanageit@pbs!ops", "fingerprint": fingerprint,
-		"allowChanges": true, "clusterId": cluster, "version": created.Version + 1}, 200)
+		"allowChanges": true, "clusterId": cluster, "clusterStore": "store1", "version": created.Version + 1}, 200)
+	// Protection comes from the health poll's cache (review 5).
+	_, _ = f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_pbs_servers SET polled_at=NULL`)
+	f.app.Proxmox.PollPBS(f.ctx)
 	var protection struct {
 		Groups []struct {
 			VMID      int
@@ -306,6 +336,17 @@ func TestProxmoxBackupServer(t *testing.T) {
 		t.Fatalf("read-only step: %v", err)
 	}
 	hook("/hooks/plugin-events/wemanageit.pbs/notifications/"+pluginConn, "plugin-hook-secret", 200)
+	// The old address takes the bearer word in any case (review 13).
+	{
+		b, _ := json.Marshal(map[string]any{"title": "Sync done", "severity": "info", "timestamp": time.Now().Unix() + 1})
+		req, _ := http.NewRequest("POST", f.srv.URL+"/hooks/plugin-events/wemanageit.pbs/notifications/"+pluginConn, bytes.NewReader(b))
+		req.Header.Set("Authorization", "  bearer   plugin-hook-secret ")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatalf("lower-case bearer: %v %v", err, res)
+		}
+		res.Body.Close()
+	}
 	// The plugin's call route answers with the built-in operation.
 	var compat struct {
 		Result []map[string]any `json:"result"`
@@ -314,8 +355,21 @@ func TestProxmoxBackupServer(t *testing.T) {
 	if len(compat.Result) != 1 || compat.Result[0]["store"] != "store1" {
 		t.Fatalf("compat %+v", compat)
 	}
-	f.call(admin, "POST", "/api/plugins/wemanageit.pbs/call/startGc", map[string]any{"connection": "old-pbs", "args": map[string]any{"store": "store1"}}, 403)
-	f.call(f.operator, "POST", "/api/plugins/wemanageit.pbs/call/datastores", map[string]any{"connection": "old-pbs"}, 403)
+	f.call(f.operator, "POST", "/api/plugins/wemanageit.pbs/call/datastores", map[string]any{"connection": pluginConn}, 403)
+	// A carried server that is removed never comes back (review 1): not by
+	// the button, nor by a later start.
+	f.call(admin, "DELETE", "/api/proxmox-pbs/"+legacyID, nil, 200)
+	f.decode(f.call(admin, "POST", "/api/proxmox-pbs-migration", nil, 200), &carried)
+	if carried.Carried != 0 {
+		t.Fatalf("a removed server came back %+v", carried)
+	}
+	if _, n, err := f.app.Proxmox.CarryOverPBS(f.ctx); err != nil || n != 0 {
+		t.Fatalf("carry-over after removal: %d %v", n, err)
+	}
+	f.decode(f.call(admin, "GET", "/api/proxmox-pbs-migration", nil, 200), &state)
+	if state.Waiting != 0 {
+		t.Fatalf("a removed server waits to be carried over %+v", state)
+	}
 	var audits int
 	db.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action IN ('proxmox.pbs.startGc','proxmox.pbs.forgetSnapshot','proxmox.pbs.save','proxmox.pbs.carry_over')`).Scan(&audits)
 	if audits < 5 {

@@ -719,7 +719,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// edition without the Proxmox page.
 	lead("proxmox", func(ctx context.Context) error { proxmoxModule.Start(ctx); proxmoxModule.StartPBS(ctx); return nil })
 	if !has("proxmox") {
-		lead("recovery", func(ctx context.Context) error { proxmoxModule.StartPBS(ctx); return nil })
+		// WeRecoverIt serves the clusters' vzdump backups and Proxmox
+		// Backup Server without the Proxmox area: the inventory poll runs
+		// too, as the backups read the guests and storages it finds.
+		lead("recovery", func(ctx context.Context) error { proxmoxModule.Start(ctx); proxmoxModule.StartPBS(ctx); return nil })
 	}
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
@@ -1379,6 +1382,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.Operations = func() []auth.Operation { return apimodule.AuthOperationsFor(opts.Edition) }
 	// API key scopes come from the catalog (one model for every module).
 	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScopeFor(opts.Edition)
+	proxmoxModule.ScopeOf, proxmoxModule.ExplicitScopes, proxmoxModule.CanExecute = apimodule.ScopeOf, apimodule.ExplicitScopes, a.CanExecute
 	// GET /api/auth/status names the edition before sign-in.
 	a.Edition = opts.Edition
 	// Executions queued through a permission or right are checked again

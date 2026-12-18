@@ -1378,7 +1378,7 @@ function Editor({
   const set = (p: Partial<PBSInput>) => setV({ ...v, ...p });
   async function save(e: FormEvent) {
     e.preventDefault();
-    const problem = inputProblem(v, !server);
+    const problem = inputProblem(v, !server, server ?? undefined);
     if (problem) return setError(problem);
     setBusy(true);
     try {
@@ -1429,7 +1429,7 @@ function Editor({
           required={!server}
           hint={
             server
-              ? "Leave empty to keep the saved secret."
+              ? "Leave empty to keep the saved secret. A new address, Server or fingerprint needs it again."
               : "Shown once when the token is made."
           }
         >
@@ -1465,6 +1465,28 @@ function Editor({
             ))}
           </select>
         </Field>
+        {v.clusterId && (
+          <>
+            <Field
+              label="Cluster Datastore"
+              hint="The datastore the cluster backs up to. Empty reads every datastore."
+            >
+              <input
+                value={v.clusterStore}
+                onChange={(e) => set({ clusterStore: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Cluster Namespace"
+              hint="The namespace in that datastore, such as cluster1. Empty is the root."
+            >
+              <input
+                value={v.clusterNs}
+                onChange={(e) => set({ clusterNs: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
         <Field
           label="Reach Through"
           hint="A Server whose agent reaches the backup server when WeManageIt cannot. Leave the fingerprint empty then."

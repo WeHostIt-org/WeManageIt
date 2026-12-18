@@ -303,18 +303,24 @@ type Protected = {
   last: string | null;
 };
 
+type ProtectionLink = { server: string; covers: string };
+
 // Protection lists the backup groups the cluster's linked Proxmox Backup
-// Servers hold for its guests.
+// Servers hold for its guests, as their last health poll read them.
 function Protection({ cluster }: { cluster: string }) {
   const [groups, setGroups] = useState<Protected[] | null>(null),
-    [problems, setProblems] = useState<string[]>([]);
+    [problems, setProblems] = useState<string[]>([]),
+    [links, setLinks] = useState<ProtectionLink[]>([]);
   useEffect(() => {
-    api<{ groups: Protected[]; problems: string[] }>(
-      `/proxmox/${cluster}/pbs-protection`,
-    )
+    api<{
+      groups: Protected[];
+      problems: string[];
+      links?: ProtectionLink[] | null;
+    }>(`/proxmox/${cluster}/pbs-protection`)
       .then((r) => {
         setGroups(r.groups);
         setProblems(r.problems);
+        setLinks(r.links ?? []);
       })
       .catch(() => setGroups(null));
   }, [cluster]);
@@ -323,6 +329,12 @@ function Protection({ cluster }: { cluster: string }) {
     <>
       <h3>Proxmox Backup Server</h3>
       <ErrorBox error={problems.join("; ")} />
+      {links.length > 0 && (
+        <p className="help-text">
+          Read from {links.map((l) => `${l.server} (${l.covers})`).join(", ")},
+          every five minutes.
+        </p>
+      )}
       {groups.length === 0 ? (
         <p className="help-text">
           No backup server linked to this cluster holds its guests. Link one in

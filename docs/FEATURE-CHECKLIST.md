@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 106 | 16 |
+| Backup & recovery | 107 | 16 |
 | Security & access | 176 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1212** | **472** |
+| **Total** | **1213** | **472** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1344,6 +1344,7 @@ Lives in the plugins repository.
 - [x] WMI-2604 — Which guests a cluster's linked Proxmox Backup Servers protect, with their snapshot count and latest backup, on the cluster's Backups tab.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
 - [x] WMI-2606 — Every connection to Proxmox VE and Proxmox Backup Server passes the outbound address guard: private addresses an administrator typed are allowed, cloud metadata never.
+- [x] WMI-2607 — Proxmox Backup Server safety: typed confirmations name the datastore and namespace, API Console changes are confirmed as method and path and never touch WeManageIt's own token, downloads are recorded without their contents, moving a server or cluster needs its secret again, and a removed server is never carried over again.
 
 #### Recovery orchestration
 

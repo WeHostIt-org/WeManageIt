@@ -63310,6 +63310,10 @@ pub struct ProxmoxPBSInput {
     pub allow_changes: ::std::option::Option<bool>,
     #[serde(rename = "clusterId", skip_serializing_if = "::std::option::Option::is_none")]
     pub cluster_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clusterNs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster_ns: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clusterStore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster_store: ::std::option::Option<::std::string::String>,
     #[serde(rename = "fingerprint", skip_serializing_if = "::std::option::Option::is_none")]
     pub fingerprint: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
@@ -63352,6 +63356,8 @@ pub struct ProxmoxPBSMigration {
 pub struct ProxmoxPBSProtection {
     #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
     pub groups: ::std::option::Option<::std::vec::Vec<ProxmoxPBSProtectionGroupsItem>>,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<ProxmoxPBSProtectionLinksItem>>,
     #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
     pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
@@ -63361,6 +63367,8 @@ pub struct ProxmoxPBSProtection {
 pub struct ProxmoxPBSProtectionGroupsItem {
     #[serde(rename = "group")]
     pub group: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
     pub last: ::std::option::Option<::std::string::String>,
     #[serde(rename = "ns")]
@@ -63375,6 +63383,21 @@ pub struct ProxmoxPBSProtectionGroupsItem {
     pub store: ::std::string::String,
     #[serde(rename = "vmid")]
     pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSProtectionLinksItem {
+    #[serde(rename = "covers")]
+    pub covers: ::std::string::String,
+    #[serde(rename = "ns")]
+    pub ns: ::std::string::String,
+    #[serde(rename = "readAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "store")]
+    pub store: ::std::string::String,
 }
 
 /// `ProxmoxPBSServer` in the OpenAPI contract.
@@ -63393,6 +63416,10 @@ pub struct ProxmoxPBSServer {
     pub checked_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "clusterId")]
     pub cluster_id: ::std::string::String,
+    #[serde(rename = "clusterNs")]
+    pub cluster_ns: ::std::string::String,
+    #[serde(rename = "clusterStore")]
+    pub cluster_store: ::std::string::String,
     #[serde(rename = "fingerprint")]
     pub fingerprint: ::std::string::String,
     #[serde(rename = "hasSecret")]

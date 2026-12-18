@@ -3,10 +3,6 @@ package proxmox
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +18,6 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/probe"
 )
 
 // Proxmox Backup Server (PBS) is part of the Proxmox area: servers linked
@@ -40,7 +35,14 @@ CREATE TABLE IF NOT EXISTS proxmox_pbs_events(id uuid PRIMARY KEY,server_id uuid
  dedupe text NOT NULL DEFAULT '',title text NOT NULL DEFAULT '',message text NOT NULL DEFAULT '',resolve boolean NOT NULL DEFAULT false,data jsonb,
  outcome text NOT NULL DEFAULT '',at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX IF NOT EXISTS proxmox_pbs_events_dedupe ON proxmox_pbs_events(server_id,dedupe) WHERE dedupe<>'';
-CREATE INDEX IF NOT EXISTS proxmox_pbs_events_at ON proxmox_pbs_events(server_id,at DESC);`
+CREATE INDEX IF NOT EXISTS proxmox_pbs_events_at ON proxmox_pbs_events(server_id,at DESC);
+ALTER TABLE proxmox_pbs_servers ADD COLUMN IF NOT EXISTS cluster_store text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_pbs_servers ADD COLUMN IF NOT EXISTS cluster_ns text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_pbs_servers ADD COLUMN IF NOT EXISTS protection jsonb;
+ALTER TABLE proxmox_pbs_servers ADD COLUMN IF NOT EXISTS protection_at timestamptz;
+CREATE TABLE IF NOT EXISTS proxmox_pbs_carried(id uuid PRIMARY KEY,source text NOT NULL,name text NOT NULL DEFAULT '',at timestamptz NOT NULL DEFAULT now());
+INSERT INTO proxmox_pbs_carried(id,source,name,at) SELECT id,carried_from,name,COALESCE(carried_at,now()) FROM proxmox_pbs_servers WHERE carried_from<>'' ON CONFLICT (id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS proxmox_pbs_carry_runs(id bigserial PRIMARY KEY,trigger text NOT NULL,carried integer NOT NULL DEFAULT 0,at timestamptz NOT NULL DEFAULT now());`
 
 // PBSServer is a Proxmox Backup Server as the API shows it; the token's
 // secret and the webhook's secret are never returned.
@@ -53,6 +55,8 @@ type PBSServer struct {
 	AllowChanges bool       `json:"allowChanges"`
 	ClusterID    string     `json:"clusterId"`
 	ViaServer    string     `json:"viaServer"`
+	ClusterStore string     `json:"clusterStore"`
+	ClusterNS    string     `json:"clusterNs"`
 	HasSecret    bool       `json:"hasSecret"`
 	CarriedFrom  string     `json:"carriedFrom"`
 	CarriedAt    *time.Time `json:"carriedAt"`
@@ -78,18 +82,25 @@ type PBSInput struct {
 	AllowChanges bool   `json:"allowChanges"`
 	ClusterID    string `json:"clusterId"`
 	ViaServer    string `json:"viaServer"`
+	// ClusterStore and ClusterNS name the datastore and namespace the
+	// linked cluster backs up to; its guests' protection is read there.
+	ClusterStore string `json:"clusterStore"`
+	ClusterNS    string `json:"clusterNs"`
 	Version      int    `json:"version"`
 }
 
-const pbsColumns = `id::text,name,url,token_id,fingerprint,allow_changes,COALESCE(cluster_id::text,''),via_server,token_secret<>'',carried_from,carried_at,version,
+const pbsColumns = `id::text,name,url,token_id,fingerprint,allow_changes,COALESCE(cluster_id::text,''),via_server,cluster_store,cluster_ns,token_secret<>'',carried_from,carried_at,version,
  checked_at,check_error,polled_at,poll_error,webhook_secret<>'',webhook_at,webhook_events,webhook_rejected`
 
 func scanPBS(row pgx.Row) (PBSServer, error) {
 	var s PBSServer
-	err := row.Scan(&s.ID, &s.Name, &s.URL, &s.TokenID, &s.Fingerprint, &s.AllowChanges, &s.ClusterID, &s.ViaServer, &s.HasSecret, &s.CarriedFrom, &s.CarriedAt,
+	err := row.Scan(&s.ID, &s.Name, &s.URL, &s.TokenID, &s.Fingerprint, &s.AllowChanges, &s.ClusterID, &s.ViaServer, &s.ClusterStore, &s.ClusterNS, &s.HasSecret, &s.CarriedFrom, &s.CarriedAt,
 		&s.Version, &s.CheckedAt, &s.CheckError, &s.PolledAt, &s.PollError, &s.Webhook, &s.WebhookAt, &s.WebhookCount, &s.Rejected)
 	return s, err
 }
+
+// pbsNamespace is a namespace path: up to seven levels.
+var pbsNamespace = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,30}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,30}){0,6}$`)
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
@@ -178,11 +189,35 @@ func (m *Module) savePBS(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose a Server whose agent reaches the backup server, or none")
 		return
 	}
+	if in.ViaServer != "" && in.Fingerprint != "" {
+		// The agent's relay checks the certificate against the system's
+		// authorities; it cannot pin one.
+		platform.Error(w, 400, "A pinned fingerprint cannot be checked through a Server's agent. Give the backup server a certificate the agent's system trusts and clear the fingerprint, or reach it directly")
+		return
+	}
+	in.ClusterStore, in.ClusterNS = strings.TrimSpace(in.ClusterStore), strings.Trim(strings.TrimSpace(in.ClusterNS), "/")
+	if (in.ClusterStore != "" && !pbsName.MatchString(in.ClusterStore)) || (in.ClusterNS != "" && !pbsNamespace.MatchString(in.ClusterNS)) || (in.ClusterNS != "" && in.ClusterStore == "") {
+		platform.Error(w, 400, "Name the datastore (and optionally the namespace) the cluster backs up to, as Proxmox Backup Server shows them")
+		return
+	}
 	if in.ClusterID != "" {
 		var ok bool
 		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM proxmox_integrations WHERE id::text=$1)`, in.ClusterID).Scan(&ok)
 		if !ok {
 			platform.Error(w, 400, "That Proxmox cluster does not exist")
+			return
+		}
+	}
+	user := platform.CurrentUser(r)
+	if in.ViaServer != "" {
+		var ok bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1)`, in.ViaServer).Scan(&ok)
+		if !ok {
+			platform.Error(w, 400, "That Server does not exist")
+			return
+		}
+		if m.CanExecute != nil && !m.CanExecute(r.Context(), user.ID, "server", in.ViaServer) {
+			platform.Error(w, 403, "You may not run things on that Server, so you cannot reach a backup server through it")
 			return
 		}
 	}
@@ -193,22 +228,51 @@ func (m *Module) savePBS(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	version := 1
 	var err error
+	// What changed, for the audit record: a new address, agent or pin drops
+	// the saved secret, so a token is never sent somewhere it was not
+	// entered for; these and turning on Allow changes need a recent sign-in.
+	changes := map[string]any{}
+	if id != "" {
+		var old PBSInput
+		if m.DB.QueryRow(r.Context(), `SELECT url,via_server,fingerprint,allow_changes,token_id FROM proxmox_pbs_servers WHERE id::text=$1`, id).
+			Scan(&old.URL, &old.ViaServer, &old.Fingerprint, &old.AllowChanges, &old.TokenID) != nil {
+			platform.Error(w, 404, "Backup server not found")
+			return
+		}
+		moved := old.URL != address || old.ViaServer != in.ViaServer || old.Fingerprint != in.Fingerprint
+		if moved && in.TokenSecret == "" {
+			platform.Error(w, 400, "The address, the Server it is reached through or the fingerprint changed: enter the token's secret again")
+			return
+		}
+		for _, c := range [][3]any{{"url", old.URL, address}, {"viaServer", old.ViaServer, in.ViaServer}, {"fingerprint", old.Fingerprint, in.Fingerprint},
+			{"allowChanges", old.AllowChanges, in.AllowChanges}, {"tokenId", old.TokenID, in.TokenID}} {
+			if c[1] != c[2] {
+				changes[c[0].(string)] = map[string]any{"old": c[1], "new": c[2]}
+			}
+		}
+		if (moved || (in.AllowChanges && !old.AllowChanges)) && m.Recent != nil && !m.Recent(w, r) {
+			return
+		}
+	} else if (in.AllowChanges || in.ViaServer != "") && m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
 	if id == "" {
 		if in.TokenSecret == "" {
 			platform.Error(w, 400, "Enter the token's secret")
 			return
 		}
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO proxmox_pbs_servers(id,name,url,token_id,token_secret,fingerprint,allow_changes,cluster_id,via_server) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			id, in.Name, address, in.TokenID, m.Vault.Seal(in.TokenSecret), in.Fingerprint, in.AllowChanges, cluster, in.ViaServer)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO proxmox_pbs_servers(id,name,url,token_id,token_secret,fingerprint,allow_changes,cluster_id,via_server,cluster_store,cluster_ns) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			id, in.Name, address, in.TokenID, m.Vault.Seal(in.TokenSecret), in.Fingerprint, in.AllowChanges, cluster, in.ViaServer, in.ClusterStore, in.ClusterNS)
+		changes = map[string]any{"url": address, "viaServer": in.ViaServer, "fingerprint": in.Fingerprint, "allowChanges": in.AllowChanges, "tokenId": in.TokenID}
 	} else {
 		secret := ""
 		if in.TokenSecret != "" {
 			secret = m.Vault.Seal(in.TokenSecret)
 		}
 		err = m.DB.QueryRow(r.Context(), `UPDATE proxmox_pbs_servers SET name=$3,url=$4,token_id=$5,token_secret=CASE WHEN $6='' THEN token_secret ELSE $6 END,fingerprint=$7,
- allow_changes=$8,cluster_id=$9,via_server=$10,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
-			id, in.Version, in.Name, address, in.TokenID, secret, in.Fingerprint, in.AllowChanges, cluster, in.ViaServer).Scan(&version)
+ allow_changes=$8,cluster_id=$9,via_server=$10,cluster_store=$11,cluster_ns=$12,protection=NULL,version=version+1 WHERE id::text=$1 AND version=$2 RETURNING version`,
+			id, in.Version, in.Name, address, in.TokenID, secret, in.Fingerprint, in.AllowChanges, cluster, in.ViaServer, in.ClusterStore, in.ClusterNS).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "This backup server changed or was removed; reload it")
 			return
@@ -222,7 +286,7 @@ func (m *Module) savePBS(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the backup server")
 		return
 	}
-	platform.Audit(m.DB, r, "proxmox.pbs.save", id, "success")
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.pbs.save", id, "success", map[string]any{"changes": changes}))
 	m.publish(r.Context())
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
@@ -238,6 +302,7 @@ func (m *Module) removePBS(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its events go with it; the audit trail keeps what happened.
 	_, _ = m.DB.Exec(r.Context(), `DELETE FROM proxmox_pbs_events WHERE server_id::text=$1`, r.PathValue("id"))
+	forgetTransport("pbs:" + r.PathValue("id"))
 	platform.Audit(m.DB, r, "proxmox.pbs.delete", r.PathValue("id"), "success")
 	m.publish(r.Context())
 	platform.JSON(w, 200, map[string]bool{"ok": true})
@@ -266,6 +331,8 @@ type pbsClient struct {
 type pbsError struct {
 	status int
 	msg    string
+	// ours marks WeManageIt's own refusal, answered with its status.
+	ours bool
 }
 
 func (e *pbsError) Error() string { return e.msg }
@@ -310,23 +377,9 @@ func (m *Module) pbsConnect(ctx context.Context, id string) (*pbsClient, error) 
 		}
 		return c, nil
 	}
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if fingerprint != "" {
-		tlsConfig.InsecureSkipVerify = true
-		tlsConfig.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
-				return errors.New("no certificate")
-			}
-			sum := sha256.Sum256(raw[0])
-			if hex.EncodeToString(sum[:]) != fingerprint {
-				return errors.New("The backup server's certificate does not match the pinned fingerprint")
-			}
-			return nil
-		}
-	}
-	// An address an administrator typed may be private; metadata never.
-	dialer := probe.GuardedDialer(true, 10*time.Second)
-	c.http = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, DialContext: dialer.DialContext},
+	// An address an administrator typed may be private; metadata never
+	// (the guarded dialer in transport.go).
+	c.http = &http.Client{Timeout: 60 * time.Second, Transport: sharedTransport("pbs:"+id, address, fingerprint, "The backup server's certificate does not match the pinned fingerprint"),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return c, nil
 }
@@ -433,7 +486,7 @@ func (c *pbsClient) send(ctx context.Context, method, p string, params map[strin
 		if detail != "" {
 			msg += " (" + detail + ")"
 		}
-		return nil, &pbsError{status: 403, msg: msg + ". Give it a role on that path under Configuration → Access Control → Permissions in Proxmox Backup Server."}
+		return nil, &pbsError{status: 403, msg: msg + ". Give it a role on that path under Configuration â†’ Access Control â†’ Permissions in Proxmox Backup Server."}
 	case res.StatusCode >= 300 && res.StatusCode < 400:
 		return nil, &pbsError{status: res.StatusCode, msg: "The backup server answered with a redirect; enter its address directly"}
 	}
@@ -471,7 +524,7 @@ func truncate(s string, n int) string {
 	for cut > 0 && !utf8Start(s[cut]) {
 		cut--
 	}
-	return s[:cut] + "…"
+	return s[:cut] + "â€¦"
 }
 
 func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
@@ -724,7 +777,7 @@ func pbsTest(ctx context.Context, c *pbsClient) (map[string]any, error) {
 func pbsFail(w http.ResponseWriter, err error) {
 	var e *pbsError
 	switch {
-	case errors.As(err, &e) && (e == errPBSNotFound || e == errReadOnly || e.status == 409):
+	case errors.As(err, &e) && (e == errPBSNotFound || e == errReadOnly || e.status == 409 || e.ours):
 		// Ours: the server is missing, only reads, or the Change
 		// Calendar refused.
 		platform.Error(w, e.status, e.msg)

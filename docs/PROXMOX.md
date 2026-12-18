@@ -24,7 +24,9 @@ In **Infrastructure → Proxmox**, **Add Cluster**:
 
 The desktop app has the same **Add Cluster** form, on the Proxmox page.
 
-Every connection to the cluster passes WeManageIt's outbound address guard: the address you typed may be on a private network, a cloud metadata address never.
+Every connection to the cluster passes WeManageIt's outbound address guard: the address you typed may be on a private network, a cloud metadata address never. Each cluster keeps one set of connections, closed when its address or fingerprint changes or it is removed.
+
+Changing a cluster's address or fingerprint drops its saved token secret, so enter the secret again; the change needs a recent sign-in and an administrator (permissions and rights never raise someone to it), and Activity records the old and new values.
 
 ## Polling and health
 

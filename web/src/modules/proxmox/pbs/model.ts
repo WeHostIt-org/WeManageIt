@@ -12,6 +12,8 @@ export type PBSServer = {
   allowChanges: boolean;
   clusterId: string;
   viaServer: string;
+  clusterStore: string;
+  clusterNs: string;
   hasSecret: boolean;
   carriedFrom: "" | "plugin" | "core";
   carriedAt: string | null;
@@ -35,6 +37,8 @@ export type PBSInput = {
   allowChanges: boolean;
   clusterId: string;
   viaServer: string;
+  clusterStore: string;
+  clusterNs: string;
   version?: number;
 };
 
@@ -99,6 +103,8 @@ export const emptyInput = (): PBSInput => ({
   allowChanges: false,
   clusterId: "",
   viaServer: "",
+  clusterStore: "",
+  clusterNs: "",
 });
 
 export const inputOf = (s: PBSServer): PBSInput => ({
@@ -110,12 +116,19 @@ export const inputOf = (s: PBSServer): PBSInput => ({
   allowChanges: s.allowChanges,
   clusterId: s.clusterId,
   viaServer: s.viaServer,
+  clusterStore: s.clusterStore ?? "",
+  clusterNs: s.clusterNs ?? "",
   version: s.version,
 });
 
 /** inputProblem is what is wrong with a server's settings before saving,
- * as the server checks it too. */
-export function inputProblem(i: PBSInput, adding: boolean): string {
+ * as the server checks it too. was is the server as saved, when editing:
+ * a new address, agent or fingerprint needs the token's secret again. */
+export function inputProblem(
+  i: PBSInput,
+  adding: boolean,
+  was?: PBSServer,
+): string {
   if (!i.name.trim()) return "Enter a name.";
   if (!/^https:\/\/[^/\s]+\/?$/.test(i.url.trim()))
     return "Enter the server's HTTPS address without a path, such as https://pbs.example.org:8007.";
@@ -127,6 +140,18 @@ export function inputProblem(i: PBSInput, adding: boolean): string {
   const f = i.fingerprint.replace(/:/g, "").trim();
   if (f && !/^[0-9a-fA-F]{64}$/.test(f))
     return "Enter the certificate's SHA-256 fingerprint, 64 hexadecimal digits.";
+  if (f && i.viaServer)
+    return "A pinned fingerprint cannot be checked through a Server's agent: clear the fingerprint or reach the server directly.";
+  if (i.clusterNs.trim() && !i.clusterStore.trim())
+    return "Name the datastore the namespace is in.";
+  if (
+    was &&
+    !i.tokenSecret &&
+    (i.url.trim().replace(/\/$/, "") !== was.url ||
+      i.viaServer !== was.viaServer ||
+      f.toLowerCase() !== was.fingerprint)
+  )
+    return "The address, the Server it is reached through or the fingerprint changed: enter the token's secret again.";
   return "";
 }
 
@@ -184,11 +209,32 @@ export function text(v: unknown): string {
 }
 
 /** confirmFor is what a person types to confirm an operation, or "" when
- * it needs no confirmation (a read, or a dry run). */
+ * it needs no confirmation (a read, or a dry run). It names the datastore
+ * and namespace what it removes is in, and for the API console a change is
+ * confirmed as "METHOD path". Core checks the same text. */
 export function confirmFor(h: PBSHandler | undefined, args: Row): string {
-  if (!h || !h.write || !h.confirm) return "";
+  if (!h || !h.write) return "";
+  if (h.name === "apiConsole") {
+    const method = String(args.method ?? "")
+      .trim()
+      .toUpperCase();
+    const path = String(args.path ?? "")
+      .trim()
+      .replace(/^\/?api2\/json/, "");
+    if (method === "" || method === "GET" || path === "") return "";
+    return `${method} ${path}`;
+  }
+  if (!h.confirm) return "";
   if (h.dryRun && args[h.dryRun] !== false) return "";
-  return String(args[h.confirm] ?? "");
+  const value = String(args[h.confirm] ?? "");
+  if (value === "") return "";
+  const store = String(args.store ?? "");
+  const ns = String(args.ns ?? "").replace(/^\/+|\/+$/g, "");
+  if (h.confirm === "store") return ns ? `${store}/${ns}` : store;
+  if (h.confirm === "ns" && store) return `${store}/${value}`;
+  if (store && ns) return `${value} in ${store}/${ns}`;
+  if (store) return `${value} in ${store}`;
+  return value;
 }
 
 /** rows reads an operation's answer as table rows. */
