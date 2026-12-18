@@ -352,6 +352,19 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 	// may type stops typing when they may no longer open the connection or
 	// the policies stop allowing shared typing.
 	who := person(r)
+	// A person the owner lets type is checked as they join, before any key
+	// of theirs can reach the session.
+	if m.Typing != nil && m.Typing(s.TerminalID, who.ID) {
+		if err := m.mayType(ctx, who, s); err != nil {
+			if errors.Is(err, platform.ErrCheckUnavailable) {
+				platform.Error(w, 503, "Could not check your access")
+				return
+			}
+			if m.Uninvite != nil {
+				_ = m.Uninvite(s.TerminalID, "", who.ID)
+			}
+		}
+	}
 	check := func(ctx context.Context) error {
 		ctx = tenant.With(ctx, tenant.Of(r.Context()))
 		now, err := m.watchScope(ctx, who)

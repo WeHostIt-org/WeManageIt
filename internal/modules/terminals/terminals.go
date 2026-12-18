@@ -403,6 +403,9 @@ type session struct {
 	lastTypist string
 	lines      map[string]*lineBuf
 	commands   []CommandRule
+	// echo follows the terminal's output line while a command policy
+	// applies, so only echoed lines are judged.
+	echo echoLine
 }
 
 // input passes typed input to the session's recording.
@@ -1144,6 +1147,9 @@ func (m *Module) pump(s *session) {
 			// replayed to a second browser, so only one ever attaches.
 			if s.info.Graphical == "" {
 				s.scroll = append(s.scroll, chunk...)
+				if len(s.commands) > 0 {
+					s.echo.write(chunk)
+				}
 				if len(s.scroll) > 2*scrollback {
 					s.scroll = append([]byte(nil), s.scroll[len(s.scroll)-scrollback:]...)
 				}

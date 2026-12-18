@@ -168,16 +168,20 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 				// In a session Remote Access launched or records, only its
 				// owner and the people they let type may type; everyone
 				// else sees it read only.
-				s.mu.Lock()
-				may := s.mayType(me.ID)
-				s.mu.Unlock()
-				if may {
-					_ = m.typed(s, me.ID, me.Username, data)
-				}
+				// The right is checked inside typed, under the session's lock.
+				_ = m.typed(s, me.ID, me.Username, data, false)
 				continue
 			}
 			var c terminal.Control
 			if json.Unmarshal(data, &c) == nil && c.Type == "resize" {
+				// Only the owner's window sizes a session others watch or
+				// type in.
+				s.mu.Lock()
+				may := s.mayResize(me.ID)
+				s.mu.Unlock()
+				if !may {
+					continue
+				}
 				cols, rows := terminal.Size(c.Cols, c.Rows)
 				s.resize(cols, rows)
 				_ = backend.Resize(cols, rows)
@@ -296,13 +300,8 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 			if kind != websocket.MessageBinary {
 				continue
 			}
-			s.mu.Lock()
-			_, typist := s.typists[me.ID]
-			running := s.info.State == "running"
-			s.mu.Unlock()
-			if typist && running {
-				_ = m.typed(s, me.ID, me.Username, data)
-			}
+			// typed checks the right under the session's lock.
+			_ = m.typed(s, me.ID, me.Username, data, true)
 		}
 	}()
 	for {
@@ -377,10 +376,10 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	}
 	me := platform.CurrentUser(r)
 	s.mu.Lock()
-	may, rules, rec, graphical := s.mayType(me.ID), s.commands, s.rec, s.info.Graphical != ""
+	may, rules, rec, graphical := s.typingAllowed(me.ID, false), s.commands, s.rec, s.info.Graphical != ""
 	s.mu.Unlock()
 	if !may || graphical {
-		platform.Error(w, 403, "Only the person who opened this session, and those they let type, may run commands in it")
+		platform.Error(w, 403, "Only the person who opened this session may run commands in it")
 		return
 	}
 	if action, pattern := CheckCommand(rules, in.Command); action != "" {
