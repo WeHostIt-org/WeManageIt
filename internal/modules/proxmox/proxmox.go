@@ -109,7 +109,9 @@ type Module struct {
 	History   func(ctx context.Context, b ingest.Batch) error
 	NodeCosts func(ctx context.Context, cluster string, month time.Time) (costs map[string]int64, currency string, err error)
 	metrics   metricState
-	monitor   monitorState
+	// recheck spaces out Check Now on the node checks, per cluster.
+	recheck monitorState
+	monitor monitorState
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -445,6 +447,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	forgetTransport("pve:" + r.PathValue("id"))
 	m.forgetGuests(r.Context(), r.PathValue("id"), 0)
+	// Per-process state about the cluster goes with it.
+	m.metrics.forget(r.PathValue("id"))
+	m.monitor.forget(r.PathValue("id"))
+	m.recheck.forget(r.PathValue("id"))
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

@@ -16,8 +16,9 @@ package proxmox
 //   - proxmox_snapshots and proxmox_drift: old snapshots and onboarding
 //     drift (snapshots.go, bootstrap.go), which were health alerts.
 //
-// The node checks read Proxmox every MonitorMinutes; nothing here changes
-// the cluster.
+// The node checks read each node through the Proxmox API (no Server agent)
+// every MonitorMinutes; a part that cannot be read keeps its previous facts
+// and alerts. Nothing here changes the cluster.
 
 import (
 	"context"
@@ -185,6 +186,10 @@ func (m *Module) putMonitorSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone else changed these settings; reload them")
 		return
 	}
+	// Turning an alert off hides trouble: it needs a recent sign-in.
+	if alertsTurnedOff(old, in) && m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
 	in.Version = 0
 	raw, _ := json.Marshal(in)
 	tag, err := m.DB.Exec(ctx, `INSERT INTO proxmox_monitor_settings(integration_id,settings,version,updated_at) VALUES($1,$2,1,now())
@@ -197,10 +202,27 @@ func (m *Module) putMonitorSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone else changed these settings; reload them")
 		return
 	}
-	m.networkAudit(r, "proxmox.monitor.settings", cluster, nil, map[string]any{"metrics": in.Metrics, "backupDays": in.BackupDays, "costRule": in.CostRule})
+	m.networkAudit(r, "proxmox.monitor.settings", cluster, nil, map[string]any{"before": old, "after": in})
 	m.monitor.forget(cluster)
 	platform.JSON(w, 200, m.monitorSettings(ctx, cluster))
 }
+
+// alertsTurnedOff reports a change that turns an alert off: a switch
+// turned off, a day count or limit set to 0 (off) from a number, or a new
+// tag that leaves guests out of the backup alert.
+func alertsTurnedOff(old, in MonitorSettings) bool {
+	off := func(was, now int) bool { return was > 0 && now == 0 }
+	offF := func(was, now float64) bool { return was > 0 && now == 0 }
+	return old.StoppedAlert && !in.StoppedAlert || old.DiskAlert && !in.DiskAlert || old.RightSizing && !in.RightSizing ||
+		off(old.BackupDays, in.BackupDays) || off(old.UpdateDays, in.UpdateDays) || off(old.CertDays, in.CertDays) ||
+		off(old.TemplateDays, in.TemplateDays) || off(old.ForecastDays, in.ForecastDays) ||
+		offF(old.CPUOvercommit, in.CPUOvercommit) || offF(old.MemoryOvercommit, in.MemoryOvercommit) || offF(old.DiskOvercommit, in.DiskOvercommit) ||
+		in.BackupSkipTag != old.BackupSkipTag && in.BackupSkipTag != ""
+}
+
+// recheckCoolDown is the pause between two Check Now requests for one
+// cluster.
+const recheckCoolDown = time.Minute
 
 // monitorState remembers, per process, when each cluster's nodes were
 // last checked.
@@ -301,6 +323,9 @@ type NodeFacts struct {
 	Certificates []CertificateDate `json:"certificates"`
 	Errors       []string          `json:"errors"`
 	CheckedAt    time.Time         `json:"checkedAt"`
+	// failed are the parts (updates, disks, zfs, certificates) that could
+	// not be read: their previous facts and alerts stay.
+	failed map[string]bool
 }
 
 type DiskHealth struct {
@@ -319,11 +344,15 @@ type CertificateDate struct {
 // readNodeFacts reads one node's updates, disks, ZFS pools and
 // certificates; a part Proxmox refuses is noted, not fatal.
 func readNodeFacts(ctx context.Context, c *Client, node string) NodeFacts {
-	f := NodeFacts{Node: node, Disks: []DiskHealth{}, ZFS: []ZFSPool{}, Certificates: []CertificateDate{}, Errors: []string{}}
+	f := NodeFacts{Node: node, Disks: []DiskHealth{}, ZFS: []ZFSPool{}, Certificates: []CertificateDate{}, Errors: []string{}, failed: map[string]bool{}}
 	base := "/nodes/" + url.PathEscape(node)
+	fail := func(part string, err error) {
+		f.failed[part] = true
+		f.Errors = append(f.Errors, part+": "+clean(err.Error(), 200))
+	}
 	var apt []map[string]any
 	if err := c.Get(ctx, base+"/apt/update", &apt); err != nil {
-		f.Errors = append(f.Errors, "updates: "+clean(err.Error(), 200))
+		fail("updates", err)
 	}
 	f.Updates = len(apt)
 	var disks []struct {
@@ -333,7 +362,7 @@ func readNodeFacts(ctx context.Context, c *Client, node string) NodeFacts {
 		Wear   any    `json:"wearout"`
 	}
 	if err := c.Get(ctx, base+"/disks/list", &disks); err != nil {
-		f.Errors = append(f.Errors, "disks: "+clean(err.Error(), 200))
+		fail("disks", err)
 	}
 	for i, d := range disks {
 		if i >= 200 {
@@ -353,7 +382,9 @@ func readNodeFacts(ctx context.Context, c *Client, node string) NodeFacts {
 		Free   number `json:"free"`
 		Frag   number `json:"frag"`
 	}
-	if c.Get(ctx, base+"/disks/zfs", &pools) == nil {
+	if err := c.Get(ctx, base+"/disks/zfs", &pools); err != nil {
+		fail("zfs", err)
+	} else {
 		for i, p := range pools {
 			if i >= 50 {
 				break
@@ -367,7 +398,7 @@ func readNodeFacts(ctx context.Context, c *Client, node string) NodeFacts {
 		NotAfter number `json:"notafter"`
 	}
 	if err := c.Get(ctx, base+"/certificates/info", &certs); err != nil {
-		f.Errors = append(f.Errors, "certificates: "+clean(err.Error(), 200))
+		fail("certificates", err)
 	}
 	for i, x := range certs {
 		if i >= 20 {
@@ -420,8 +451,12 @@ func (m *Module) checkNodesNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Cluster not found")
 		return
 	}
+	if !m.recheck.due(id, m.now(), recheckCoolDown) {
+		platform.Error(w, 429, "The nodes were checked less than a minute ago; try again shortly")
+		return
+	}
 	if err := m.checkNodes(ctx, id, name, m.monitorSettings(ctx, id)); err != nil {
-		platform.Error(w, 502, err.Error())
+		platform.Error(w, 502, "Could not read the cluster; see its connection on the Proxmox page")
 		return
 	}
 	m.getNodeFacts(w, r)
@@ -441,43 +476,73 @@ func (m *Module) checkNodes(ctx context.Context, id, name string, s MonitorSetti
 	}
 	now := m.now()
 	updates, disks, certs := map[string]condition{}, map[string]condition{}, map[string]condition{}
+	// Keys a failed or skipped part could not judge: they stay as they are.
+	keepUpdates, keepDisks, keepCerts := []string{}, []string{}, []string{}
 	pools := map[string][]ZFSPool{}
 	for _, n := range inv.Nodes {
 		if n.Status != "online" {
+			keepUpdates, keepDisks, keepCerts = append(keepUpdates, n.Name), append(keepDisks, n.Name), append(keepCerts, n.Name)
 			continue
 		}
 		f := readNodeFacts(ctx, c, n.Name)
 		f.CheckedAt = now
+		// A part that failed keeps the facts it had.
+		var prev NodeFacts
+		var prevRaw []byte
+		if m.DB.QueryRow(ctx, `SELECT facts FROM proxmox_node_facts WHERE integration_id::text=$1 AND node=$2`, id, n.Name).Scan(&prevRaw) == nil {
+			_ = json.Unmarshal(prevRaw, &prev)
+		}
+		if f.failed["updates"] {
+			f.Updates = prev.Updates
+			keepUpdates = append(keepUpdates, n.Name)
+		}
+		if f.failed["disks"] {
+			f.Disks = append([]DiskHealth{}, prev.Disks...)
+			keepDisks = append(keepDisks, n.Name+":disk")
+		}
+		if f.failed["zfs"] {
+			f.ZFS = append([]ZFSPool{}, prev.ZFS...)
+			keepDisks = append(keepDisks, n.Name+":zfs")
+		}
+		if f.failed["certificates"] {
+			f.Certificates = append([]CertificateDate{}, prev.Certificates...)
+			keepCerts = append(keepCerts, n.Name)
+		}
 		raw, _ := json.Marshal(f)
 		var since *time.Time
-		_ = m.DB.QueryRow(ctx, `INSERT INTO proxmox_node_facts(integration_id,node,updates,updates_since,facts,checked_at) VALUES($1,$2,$3,CASE WHEN $3>0 THEN $5::timestamptz END,$4,$5)
- ON CONFLICT (integration_id,node) DO UPDATE SET updates=EXCLUDED.updates,facts=EXCLUDED.facts,checked_at=EXCLUDED.checked_at,
- updates_since=CASE WHEN EXCLUDED.updates=0 THEN NULL ELSE COALESCE(proxmox_node_facts.updates_since,EXCLUDED.checked_at) END
- RETURNING updates_since`, id, n.Name, f.Updates, raw, now).Scan(&since)
-		if s.UpdateDays > 0 && f.Updates > 0 && since != nil && now.Sub(*since) >= time.Duration(s.UpdateDays)*24*time.Hour {
+		// The update clock moves only on a successful read of the updates.
+		_ = m.DB.QueryRow(ctx, `INSERT INTO proxmox_node_facts(integration_id,node,updates,updates_since,facts,checked_at) VALUES($1,$2,$3,CASE WHEN $3>0 AND $6 THEN $5::timestamptz END,$4,$5)
+ ON CONFLICT (integration_id,node) DO UPDATE SET updates=CASE WHEN $6 THEN EXCLUDED.updates ELSE proxmox_node_facts.updates END,facts=EXCLUDED.facts,checked_at=EXCLUDED.checked_at,
+ updates_since=CASE WHEN NOT $6 THEN proxmox_node_facts.updates_since WHEN EXCLUDED.updates=0 THEN NULL ELSE COALESCE(proxmox_node_facts.updates_since,EXCLUDED.checked_at) END
+ RETURNING updates_since`, id, n.Name, f.Updates, raw, now, !f.failed["updates"]).Scan(&since)
+		if !f.failed["updates"] && s.UpdateDays > 0 && f.Updates > 0 && since != nil && now.Sub(*since) >= time.Duration(s.UpdateDays)*24*time.Hour {
 			updates[n.Name] = condition{"warning", fmt.Sprintf("%d updates pending on Proxmox node %s", f.Updates, n.Name),
 				fmt.Sprintf("%s: updates have been pending on %s since %s.", name, n.Name, since.Format("2006-01-02"))}
 		}
 		if s.DiskAlert {
-			for _, d := range f.Disks {
-				if !healthyDisk(d.Health) {
-					disks[n.Name+":"+d.Path] = condition{"warning", fmt.Sprintf("Disk %s on Proxmox node %s reports %s", d.Path, n.Name, d.Health),
-						fmt.Sprintf("%s: SMART on %s (%s) did not pass.", name, d.Path, d.Model)}
+			if !f.failed["disks"] {
+				for _, d := range f.Disks {
+					if !healthyDisk(d.Health) {
+						disks[n.Name+":disk:"+d.Path] = condition{"warning", fmt.Sprintf("Disk %s on Proxmox node %s reports %s", d.Path, n.Name, d.Health),
+							fmt.Sprintf("%s: SMART on %s (%s) did not pass.", name, d.Path, d.Model)}
+					}
 				}
 			}
-			for _, p := range f.ZFS {
-				if p.Health != "ONLINE" {
-					level := "warning"
-					if p.Health == "FAULTED" || p.Health == "UNAVAIL" || p.Health == "SUSPENDED" {
-						level = "critical"
+			if !f.failed["zfs"] {
+				for _, p := range f.ZFS {
+					if p.Health != "ONLINE" {
+						level := "warning"
+						if p.Health == "FAULTED" || p.Health == "UNAVAIL" || p.Health == "SUSPENDED" {
+							level = "critical"
+						}
+						disks[n.Name+":zfs:"+p.Name] = condition{level, fmt.Sprintf("ZFS pool %s on Proxmox node %s is %s", p.Name, n.Name, firstNonEmpty(p.Health, "unknown")),
+							name + ": replace or bring back the pool's failed devices."}
 					}
-					disks[n.Name+":zfs:"+p.Name] = condition{level, fmt.Sprintf("ZFS pool %s on Proxmox node %s is %s", p.Name, n.Name, firstNonEmpty(p.Health, "unknown")),
-						name + ": replace or bring back the pool's failed devices."}
 				}
+				pools[n.Name] = f.ZFS
 			}
 		}
-		pools[n.Name] = f.ZFS
-		if s.CertDays > 0 {
+		if s.CertDays > 0 && !f.failed["certificates"] {
 			for _, x := range f.Certificates {
 				if x.NotAfter == 0 || !strings.HasPrefix(x.File, "pveproxy") && !strings.HasPrefix(x.File, "pve-ssl") {
 					continue
@@ -494,9 +559,9 @@ func (m *Module) checkNodes(ctx context.Context, id, name string, s MonitorSetti
 			}
 		}
 	}
-	m.applyAt(ctx, keyUpdates+id+":", id, name, updates, false)
-	m.applyAt(ctx, keyDisk+id+":", id, name, disks, false)
-	m.applyAt(ctx, keyCert+id+":", id, name, certs, false)
+	m.applyAt(ctx, keyUpdates+id+":", id, name, updates, false, keepUpdates...)
+	m.applyAt(ctx, keyDisk+id+":", id, name, disks, false, keepDisks...)
+	m.applyAt(ctx, keyCert+id+":", id, name, certs, false, keepCerts...)
 	if s.Metrics && m.History != nil && len(pools) > 0 {
 		_ = m.History(ctx, zfsBatch(id, name, now, pools))
 	}

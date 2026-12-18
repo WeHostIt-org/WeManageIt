@@ -8,6 +8,7 @@ package proxmox
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"sort"
 	"strconv"
@@ -68,49 +69,150 @@ type GuestPath struct {
 type bridgeCache struct {
 	mu   sync.Mutex
 	at   map[string]time.Time
-	upl  map[string]map[string]bool // cluster/node -> bridge -> has uplink
+	upl  map[string]map[string]string // cluster/node -> bridge -> uplink, internal or unknown
 	fail map[string]bool
 }
 
 var bridges bridgeCache
 
-// uplinks reads which of a node's bridges have a physical way out.
-func uplinks(ctx context.Context, c *Client, node string) (map[string]bool, error) {
-	var ifaces []struct {
-		Iface  string `json:"iface"`
-		Type   string `json:"type"`
-		Ports  string `json:"bridge_ports"`
-		Slaves string `json:"slaves"`
-		Raw    string `json:"vlan-raw-device"`
-	}
-	if err := c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/network", &ifaces); err != nil {
-		return nil, err
+// netIface is one entry of a node's network.
+type netIface struct {
+	Iface    string `json:"iface"`
+	Type     string `json:"type"`
+	Ports    string `json:"bridge_ports"`
+	OVSPorts string `json:"ovs_ports"`
+	OVSBonds string `json:"ovs_bonds"`
+	Slaves   string `json:"slaves"`
+	Raw      string `json:"vlan-raw-device"`
+	Address  string `json:"address"`
+	CIDR     string `json:"cidr"`
+	Comments string `json:"comments"`
+	Options  []any  `json:"options"`
+}
+
+// bridgeEgress says, for each bridge of a node, how a guest on it reaches
+// out: "uplink" when a physical port (an Ethernet port, or a Linux or OVS
+// bond or VLAN on one) is in the bridge, or when the bridge masquerades
+// (its settings name MASQUERADE or SNAT); "unknown" for a bridge without
+// ports that has an address of its own (the node may route it); otherwise
+// "internal". Answers are hostile: names and lists are bounded.
+func bridgeEgress(ifaces []netIface) map[string]string {
+	if len(ifaces) > 1000 {
+		ifaces = ifaces[:1000]
 	}
 	physical := map[string]bool{}
 	for _, i := range ifaces {
-		if i.Type == "eth" || i.Type == "bond" {
+		if i.Type == "eth" {
 			physical[i.Iface] = true
 		}
 	}
-	for _, i := range ifaces {
-		if i.Type == "vlan" && physical[i.Raw] || i.Type == "vlan" && physical[strings.Split(i.Iface, ".")[0]] {
-			physical[i.Iface] = true
-		}
-	}
-	out := map[string]bool{}
-	for _, i := range ifaces {
-		if i.Type != "bridge" && i.Type != "OVSBridge" {
-			continue
-		}
-		up := false
-		for _, p := range strings.Fields(i.Ports) {
-			if physical[p] {
-				up = true
+	slaves := func(i netIface) []string { return strings.Fields(i.Slaves + " " + i.OVSBonds) }
+	// Bonds and VLANs on physical ports, twice for a VLAN on a bond.
+	for range 2 {
+		for _, i := range ifaces {
+			switch i.Type {
+			case "bond", "OVSBond":
+				for _, s := range slaves(i) {
+					if physical[s] {
+						physical[i.Iface] = true
+					}
+				}
+			case "vlan":
+				if physical[i.Raw] || physical[strings.Split(i.Iface, ".")[0]] {
+					physical[i.Iface] = true
+				}
 			}
 		}
-		out[i.Iface] = up
 	}
-	return out, nil
+	out := map[string]string{}
+	for _, i := range ifaces {
+		if i.Type != "bridge" && i.Type != "OVSBridge" || len(i.Iface) > 64 {
+			continue
+		}
+		state := "internal"
+		ports := strings.Fields(i.Ports + " " + i.OVSPorts)
+		for _, p := range ports {
+			if physical[p] || physical[strings.Split(p, ".")[0]] {
+				state = "uplink"
+			}
+		}
+		if state == "internal" {
+			text := strings.ToUpper(i.Comments + " " + fmt.Sprint(i.Options...))
+			switch {
+			case strings.Contains(text, "MASQUERADE") || strings.Contains(text, "SNAT"):
+				state = "uplink"
+			case len(ports) == 0 && (i.Address != "" || i.CIDR != ""):
+				state = "unknown"
+			}
+		}
+		out[i.Iface] = state
+	}
+	return out
+}
+
+// uplinks reads how each of a node's bridges reaches out.
+func uplinks(ctx context.Context, c *Client, node string) (map[string]string, error) {
+	var ifaces []netIface
+	if err := c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/network", &ifaces); err != nil {
+		return nil, err
+	}
+	return bridgeEgress(ifaces), nil
+}
+
+// sdnEgress reads the cluster's SDN VNets and how each reaches out: a
+// VNet of a simple zone through a subnet with SNAT is "uplink", one
+// without is "internal"; a VLAN or QinQ VNet takes its zone bridge's way
+// out on each node ("bridge:<name>"); VXLAN and EVPN VNets are "unknown"
+// (their exit is outside what one node shows). No SDN, or SDN that cannot
+// be read, gives nothing.
+func sdnEgress(ctx context.Context, c *Client) map[string]string {
+	out := map[string]string{}
+	var zones []struct {
+		Zone   string `json:"zone"`
+		Type   string `json:"type"`
+		Bridge string `json:"bridge"`
+	}
+	var vnets []struct {
+		VNet string `json:"vnet"`
+		Zone string `json:"zone"`
+	}
+	if c.Get(ctx, "/cluster/sdn/zones", &zones) != nil || c.Get(ctx, "/cluster/sdn/vnets", &vnets) != nil {
+		return out
+	}
+	byZone := map[string]int{}
+	for i, z := range zones {
+		byZone[z.Zone] = i
+	}
+	for i, v := range vnets {
+		if i >= 500 || len(v.VNet) > 64 {
+			break
+		}
+		zi, ok := byZone[v.Zone]
+		if !ok {
+			continue
+		}
+		switch z := zones[zi]; z.Type {
+		case "simple":
+			state := "internal"
+			var subnets []struct {
+				SNAT any `json:"snat"`
+			}
+			if c.Get(ctx, "/cluster/sdn/vnets/"+url.PathEscape(v.VNet)+"/subnets", &subnets) != nil {
+				state = "unknown"
+			}
+			for _, s := range subnets {
+				if fmt.Sprint(s.SNAT) == "1" || s.SNAT == true {
+					state = "uplink"
+				}
+			}
+			out[v.VNet] = state
+		case "vlan", "qinq":
+			out[v.VNet] = "bridge:" + z.Bridge
+		default:
+			out[v.VNet] = "unknown"
+		}
+	}
+	return out
 }
 
 // GuestPaths lists every cluster's guests and their way out.
@@ -136,11 +238,12 @@ func (m *Module) GuestPaths(ctx context.Context) ([]GuestPath, error) {
 		}
 		servers := m.servers(ctx, cl.id)
 		var c *Client
+		sdn := map[string]string{}
 		for _, n := range inv.Nodes {
 			key := cl.id + "/" + n.Name
 			bridges.mu.Lock()
 			if bridges.at == nil {
-				bridges.at, bridges.upl, bridges.fail = map[string]time.Time{}, map[string]map[string]bool{}, map[string]bool{}
+				bridges.at, bridges.upl, bridges.fail = map[string]time.Time{}, map[string]map[string]string{}, map[string]bool{}
 			}
 			fresh := time.Since(bridges.at[key]) < 15*time.Minute
 			bridges.mu.Unlock()
@@ -154,6 +257,14 @@ func (m *Module) GuestPaths(ctx context.Context) ([]GuestPath, error) {
 				}
 			}
 			up, err := uplinks(ctx, c, n.Name)
+			if len(sdn) == 0 {
+				sdn = sdnEgress(ctx, c)
+			}
+			for k, v := range sdn {
+				if _, ok := up[k]; !ok && err == nil {
+					up[k] = v
+				}
+			}
 			bridges.mu.Lock()
 			bridges.at[key], bridges.upl[key], bridges.fail[key] = time.Now(), up, err != nil
 			bridges.mu.Unlock()
@@ -171,15 +282,33 @@ func (m *Module) GuestPaths(ctx context.Context) ([]GuestPath, error) {
 			failed := bridges.fail[cl.id+"/"+g.Node]
 			bridges.mu.Unlock()
 			if ok && !failed && len(g.Bridges) > 0 {
-				p.Egress = "internal"
-				for _, b := range g.Bridges {
-					if up[b] {
-						p.Egress = "uplink"
-					}
-				}
+				p.Egress = guestEgress(up, g.Bridges)
 			}
 			out = append(out, p)
 		}
 	}
 	return out, nil
+}
+
+// guestEgress is a guest's way out from its bridges: an uplink on any of
+// them wins; a bridge the node does not show (or one it cannot judge)
+// makes the guest unknown rather than internal.
+func guestEgress(up map[string]string, list []string) string {
+	out := "internal"
+	for _, b := range list {
+		state, ok := up[b]
+		if t, isBridge := strings.CutPrefix(state, "bridge:"); isBridge {
+			state, ok = up[t]
+			if strings.HasPrefix(state, "bridge:") {
+				state = "unknown"
+			}
+		}
+		switch {
+		case ok && state == "uplink":
+			return "uplink"
+		case !ok || state == "unknown":
+			out = "unknown"
+		}
+	}
+	return out
 }

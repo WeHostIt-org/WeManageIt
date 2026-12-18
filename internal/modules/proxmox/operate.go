@@ -612,7 +612,10 @@ func (m *Module) apply(ctx context.Context, id, name string, conds map[string]co
 
 // applyAt is apply for the alerts whose keys start with prefix; each
 // prefix (an alert type, monitor.go) resolves only its own alerts.
-func (m *Module) applyAt(ctx context.Context, prefix, id, name string, conds map[string]condition, only bool) {
+// keep names keys (under prefix) a failed or skipped check could not
+// judge: they stay as they are. A keep entry matches the key itself and
+// keys below it ("pve1" keeps "pve1" and "pve1:...").
+func (m *Module) applyAt(ctx context.Context, prefix, id, name string, conds map[string]condition, only bool, keep ...string) {
 	if m.Alert == nil {
 		return
 	}
@@ -643,7 +646,8 @@ func (m *Module) applyAt(ctx context.Context, prefix, id, name string, conds map
 	if !only {
 		for k, level := range m.alerts.known {
 			if level != "" && strings.HasPrefix(k, prefix) {
-				if _, ok := conds[strings.TrimPrefix(k, prefix)]; !ok {
+				rest := strings.TrimPrefix(k, prefix)
+				if _, ok := conds[rest]; !ok && !kept(rest, keep) {
 					changes = append(changes, change{key: k})
 				}
 			}
@@ -663,6 +667,15 @@ func (m *Module) applyAt(ctx context.Context, prefix, id, name string, conds map
 			m.alerts.mu.Unlock()
 		}
 	}
+}
+
+func kept(key string, keep []string) bool {
+	for _, k := range keep {
+		if key == k || strings.HasPrefix(key, k+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {

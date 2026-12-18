@@ -279,7 +279,9 @@ var (
 	// configuration backups (which hold secrets), the notification webhook,
 	// and each node's packages, services, logs, disks, certificates, system
 	// settings and power.
-	raisedNeverAdmin = regexp.MustCompile(`^/api/proxmox/[^/]+/((access|rotate-token|admin-settings|backup-jobs|cluster-admin|host-backups|notifications)|nodes/[^/]+/(apt|services|syslog|disks|certificates|system|power))(/.*)?$`)
+	// Monitoring settings (which turn alerts off), the node checks and the
+	// costs (money) are never raised either.
+	raisedNeverAdmin = regexp.MustCompile(`^/api/proxmox/[^/]+/((access|rotate-token|admin-settings|backup-jobs|cluster-admin|host-backups|notifications|monitor-settings|node-facts|costs)|nodes/[^/]+/(apt|services|syslog|disks|certificates|system|power))(/.*)?$`)
 )
 
 // neverRaised reports a path under raisedNever. It reads the raw path and

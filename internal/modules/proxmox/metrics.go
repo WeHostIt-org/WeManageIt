@@ -46,6 +46,29 @@ func (s *metricState) rate(key string, at time.Time, v int64) (float64, bool) {
 	return float64(v-p.v) / secs, true
 }
 
+// prune forgets a cluster's counters that were not read at at: guests
+// that are gone or stopped.
+func (s *metricState) prune(cluster string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, p := range s.prev {
+		if strings.HasPrefix(k, cluster+"/") && !p.at.Equal(at) {
+			delete(s.prev, k)
+		}
+	}
+}
+
+// forget drops every counter of a cluster.
+func (s *metricState) forget(cluster string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.prev {
+		if strings.HasPrefix(k, cluster+"/") {
+			delete(s.prev, k)
+		}
+	}
+}
+
 // metaCreated reads a guest's creation time from its meta setting
 // ("creation-qemu=9.0.2,ctime=1730000000").
 func metaCreated(config map[string]any) int64 {
@@ -156,6 +179,7 @@ func (m *Module) writeMetrics(id, name string, inv Inventory, st Status, at time
 		return
 	}
 	b := metricsBatch(id, name, inv, st, at, m.metrics.rate)
+	m.metrics.prune(id, at)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

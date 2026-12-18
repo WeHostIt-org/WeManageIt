@@ -34,12 +34,15 @@ func (m *Module) registerCapacity(mux *http.ServeMux) {
 // sampleCapacity keeps an hourly sample of each node, storage and running
 // guest, for trends, forecasts, right-sizing and used-resource costs.
 func (m *Module) sampleCapacity(ctx context.Context, id string, inv Inventory, st Status, now time.Time) {
-	var last *time.Time
-	if m.DB.QueryRow(ctx, `SELECT max(at) FROM proxmox_capacity_samples WHERE integration_id::text=$1 AND kind='node'`, id).Scan(&last) != nil {
-		return
-	}
-	if last != nil && now.Sub(*last) < 55*time.Minute {
-		return
+	// Each kind is sampled at most hourly on its own, so a cluster with no
+	// node online does not sample storage and guests at every poll.
+	due := map[string]bool{}
+	for _, kind := range []string{"node", "storage", "guest"} {
+		var last *time.Time
+		if m.DB.QueryRow(ctx, `SELECT max(at) FROM proxmox_capacity_samples WHERE integration_id::text=$1 AND kind=$2`, id, kind).Scan(&last) != nil {
+			return
+		}
+		due[kind] = last == nil || now.Sub(*last) >= 55*time.Minute
 	}
 	type row struct {
 		kind, name      string
@@ -66,6 +69,9 @@ func (m *Module) sampleCapacity(ctx context.Context, id string, inv Inventory, s
 		}
 	}
 	for _, r := range rows {
+		if !due[r.kind] {
+			continue
+		}
 		_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_capacity_samples(integration_id,at,kind,name,used,total,cpu) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, now, r.kind, r.name, r.used, r.total, r.cp)
 	}
 	_, _ = m.DB.Exec(ctx, `DELETE FROM proxmox_capacity_samples WHERE integration_id::text=$1 AND at<$2`, id, now.Add(-capacityKeep))
@@ -95,7 +101,7 @@ func volumeBytes(size string) int64 {
 		f = 1
 	}
 	v, err := strconv.ParseFloat(num, 64)
-	if err != nil || v < 0 {
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v*f > 1<<60 {
 		return 0
 	}
 	return int64(v * f)
@@ -496,22 +502,67 @@ func (m *Module) getFit(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Discover the cluster first")
 		return
 	}
-	n := func(k string) int64 {
-		v, _ := strconv.ParseInt(q.Get(k), 10, 64)
-		if v < 0 {
+	// Bounded inputs: whole numbers only, no NaN or infinity, and sizes a
+	// cluster can have.
+	bad := false
+	n := func(k string, limit int64) int64 {
+		s := q.Get(k)
+		if s == "" {
+			return 0
+		}
+		v, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || v < 0 || v > limit {
+			bad = true
 			return 0
 		}
 		return v
 	}
-	cores, memory, disk, moving := int(n("cores")), n("memory")<<20, n("disk")<<30, int(n("vmid"))
+	cores, memory, disk, moving := int(n("cores", 4096)), n("memory", 64<<20)<<20, n("disk", 1<<20)<<30, int(n("vmid", 999999999))
+	node, storage := q.Get("node"), q.Get("storage")
+	if bad || len(node) > 64 || len(storage) > 64 {
+		platform.Error(w, 400, "Give whole numbers: up to 4096 cores, 64 TiB of memory in MiB and 1 PiB of disk in GiB")
+		return
+	}
 	if moving > 0 {
-		for _, g := range inv.Guests {
-			if g.VMID == moving {
-				cores, memory = g.MaxCPU, g.MaxMem
+		// A migration is judged on a fresh read of the cluster, not the
+		// last poll: the guest and the target may have changed since. A read
+		// from the last 30 seconds is fresh enough.
+		if m.now().Sub(inv.DiscoveredAt) > 30*time.Second {
+			if fresh, err := m.PollCluster(ctx, id, false); err == nil {
+				inv = fresh
 			}
 		}
+		found := false
+		for _, g := range inv.Guests {
+			if g.VMID != moving {
+				continue
+			}
+			found = true
+			cores, memory = g.MaxCPU, g.MaxMem
+			// Its disks on storage that is not shared are copied over.
+			shared := map[string]bool{}
+			for _, s := range inv.Storage {
+				if s.Shared {
+					shared[s.Name] = true
+				}
+			}
+			if disk == 0 {
+				for _, v := range g.Volumes {
+					if !shared[v.Storage] {
+						disk += volumeBytes(v.Size)
+						if storage == "" {
+							storage = v.Storage
+						}
+					}
+				}
+			}
+		}
+		if !found {
+			platform.Error(w, 404, "Guest not found")
+			return
+		}
 	}
-	f, ok := fitCheck(inv, m.monitorSettings(ctx, id), q.Get("node"), cores, memory, disk, q.Get("storage"), moving)
+	f, ok := fitCheck(inv, m.monitorSettings(ctx, id), node, cores, memory, disk, storage, moving)
 	if !ok {
 		platform.Error(w, 400, "Choose a node of the cluster")
 		return
@@ -557,6 +608,9 @@ type Costs struct {
 	Total       int64       `json:"total"`
 	Unallocated int64       `json:"unallocated"`
 	Missing     []string    `json:"missing"`
+	// Note explains a split that could not use samples, such as a month
+	// whose samples are no longer kept.
+	Note string `json:"note"`
 }
 
 // use is a guest's average use over the month: cores and memory bytes.
@@ -649,12 +703,13 @@ func (m *Module) getCosts(w http.ResponseWriter, r *http.Request) {
 	month := time.Date(m.now().Year(), m.now().Month(), 1, 0, 0, 0, 0, time.UTC)
 	if v := r.URL.Query().Get("month"); v != "" {
 		t, err := time.Parse("2006-01", v)
-		if err != nil {
-			platform.Error(w, 400, "Give the month as 2026-12")
+		if err != nil || t.Year() < 2000 || t.After(month) {
+			platform.Error(w, 400, "Give a month from 2000-01 to this month, as 2026-12")
 			return
 		}
 		month = t
 	}
+	end := month.AddDate(0, 1, 0)
 	inv, err := m.Inventory(ctx, id)
 	if err != nil {
 		platform.Error(w, 409, "Discover the cluster first")
@@ -666,7 +721,7 @@ func (m *Module) getCosts(w http.ResponseWriter, r *http.Request) {
 	}
 	costs, currency, err := m.NodeCosts(ctx, id, month)
 	if err != nil {
-		platform.Error(w, 500, "Could not read the node costs: "+err.Error())
+		platform.Error(w, 500, "Could not read the node costs")
 		return
 	}
 	s := m.monitorSettings(ctx, id)
@@ -679,18 +734,31 @@ func (m *Module) getCosts(w http.ResponseWriter, r *http.Request) {
 		for k, xs := range list {
 			v, _ := strconv.Atoi(k)
 			var u use
+			count := 0
+			// The month is bounded at both ends, in the sum and the count.
 			for _, x := range xs {
-				if x.at.Before(month.AddDate(0, 1, 0)) {
+				if !x.at.Before(month) && x.at.Before(end) {
 					u.cores += x.cpu * float64(maxCPU[v])
 					u.memory += x.used
+					count++
 				}
 			}
-			if len(xs) > 0 {
-				u.cores /= float64(len(xs))
-				u.memory /= float64(len(xs))
+			if count == 0 {
+				continue
 			}
+			u.cores /= float64(count)
+			u.memory /= float64(count)
 			used[v] = u
 		}
+	}
+	// Samples are kept for capacityKeep: an older month has none or only
+	// part of them left.
+	note := ""
+	if month.Before(m.now().Add(-capacityKeep)) {
+		note = fmt.Sprintf("Samples are kept for %d days, so %s has none or only part of them left: used-resource shares and idle guests cannot be worked out in full for it.",
+			int(capacityKeep.Hours()/24), month.Format("January 2006"))
+	} else if len(used) == 0 && s.CostRule == "used" {
+		note = "No samples for this month yet: used-resource shares start after the first hourly sample."
 	}
 	oversized := map[int]bool{}
 	if c, err := m.capacity(ctx, id, inv, s); err == nil {
@@ -717,7 +785,7 @@ func (m *Module) getCosts(w http.ResponseWriter, r *http.Request) {
 		return "Untagged"
 	}
 	out := splitCosts(inv, s, costs, used, group, oversized)
-	out.Month, out.Currency = month.Format("2006-01"), currency
+	out.Month, out.Currency, out.Note = month.Format("2006-01"), currency, note
 	if r.URL.Query().Get("format") == "csv" {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="proxmox-costs-`+out.Month+`.csv"`)
@@ -728,6 +796,7 @@ func (m *Module) getCosts(w http.ResponseWriter, r *http.Request) {
 				strconv.FormatFloat(float64(g.Cost)/1e6, 'f', 2, 64), out.Currency, strconv.FormatBool(g.Idle), strconv.FormatBool(g.Oversized)})
 		}
 		cw.Flush()
+		m.networkAudit(r, "proxmox.costs.export", id, nil, map[string]any{"month": out.Month, "rows": len(out.Guests)})
 		return
 	}
 	platform.JSON(w, 200, out)

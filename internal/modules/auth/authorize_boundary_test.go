@@ -118,6 +118,16 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 			t.Errorf("%s can be raised", p)
 		}
 	}
+	// Monitoring settings, the node checks and costs (PX6 review) too;
+	// capacity and fit stay raisable.
+	for _, p := range []string{"/api/proxmox/c1/monitor-settings", "/api/proxmox/c1/node-facts", "/api/proxmox/c1/costs"} {
+		if !neverRaised(p) {
+			t.Errorf("%s can be raised", p)
+		}
+	}
+	if neverRaised("/api/proxmox/c1/capacity") || neverRaised("/api/proxmox/c1/fit") {
+		t.Error("capacity and fit are raisable reads")
+	}
 	if neverRaised("/api/proxmox/c1/nodes/pve1/storage") || neverRaised("/api/proxmox/c1/guests") {
 		t.Error("reads outside administration are never raised")
 	}
