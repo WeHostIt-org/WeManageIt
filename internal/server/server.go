@@ -2784,6 +2784,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
+	// Cutover steps need the plugins that switch traffic; an edition without
+	// plugins (WeRecoverIt) offers neither cutover nor maintenance steps.
+	if has("plugins") {
+		wireRecoveryCutover(recoveryModule, pluginModule)
+	} else {
+		wireRecoveryCutover(recoveryModule, nil)
+	}
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)

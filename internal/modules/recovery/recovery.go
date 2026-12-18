@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"slices"
 	"sort"
 	"strings"
@@ -34,6 +35,10 @@ type Seer struct {
 // Module serves Recovery.
 type Module struct {
 	DB *pgxpool.Pool
+	// cutReads caches what DNS and route providers answered for previews
+	// (cutoverReads), so opening Start Run does not call them each time.
+	cutMu    sync.Mutex
+	cutReads map[string]cutRead
 	// Hosts reads the backup coverage of every Server with the agent; nil
 	// in editions without backup policies.
 	Hosts func(ctx context.Context, testDays int) ([]HostData, error)
@@ -117,6 +122,13 @@ type Module struct {
 	// target.
 	BackupSource func(ctx context.Context, serverID string) bool
 
+	// Cutover (RO5) reaches the DNS and route providers that plugins offer;
+	// nil where none is served, and cutover and maintenance steps cannot
+	// run. Lookup asks one public DNS server for a name, to check a
+	// cutover from outside.
+	Cutover CutoverHooks
+	Lookup  func(ctx context.Context, server, name, typeName string) ([]string, error)
+
 	now        func() time.Time
 	collecting sync.Mutex
 	wake       chan struct{}
@@ -154,7 +166,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/recovery/objectives", m.saveObjectives)
 	mux.HandleFunc("POST /api/recovery/evaluate", m.evaluate)
 	mux.HandleFunc("GET /api/recovery/settings", m.getSettings)
-	mux.HandleFunc("PUT /api/recovery/settings", m.putSettings)
+	mux.HandleFunc("PUT /api/recovery/settings", noAI(m.putSettings))
 	mux.HandleFunc("GET /api/recovery/plans", m.listPlans)
 	mux.HandleFunc("POST /api/recovery/plans", m.createPlan)
 	mux.HandleFunc("POST /api/recovery/plans/import", m.importPlan)
@@ -193,6 +205,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/recovery/plans/{id}/drill-preview", m.drillPreview)
 	mux.HandleFunc("POST /api/recovery/plans/{id}/drills", noAI(m.startDrill))
 	mux.HandleFunc("GET /api/recovery/drill-results", m.drillResults)
+	mux.HandleFunc("GET /api/recovery/cutover-providers", m.listCutoverProviders)
+	mux.HandleFunc("GET /api/recovery/cutover-providers/{id}/records", m.listCutoverRecords)
+	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/revert", noAI(m.revertStep))
+	mux.HandleFunc("POST /api/recovery/plans/{id}/failback", noAI(m.failbackPlan))
 }
 
 // Settings say what Recovery judges and how strictly.
@@ -229,16 +245,66 @@ type Settings struct {
 	// MaxDrillMinutes ends a drill that runs longer, and cleans it up.
 	MaxDrillMinutes int `json:"maxDrillMinutes"`
 	// NotifyDrills sends notifications when drills fail or leave leftovers.
-	NotifyDrills bool      `json:"notifyDrills"`
-	Version      int       `json:"version"`
-	UpdatedBy    string    `json:"updatedBy"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	NotifyDrills bool `json:"notifyDrills"`
+	// CutoverResolvers are the public DNS servers a cutover asks, from
+	// outside, whether its change shows yet.
+	CutoverResolvers []string  `json:"cutoverResolvers"`
+	Version          int       `json:"version"`
+	UpdatedBy        string    `json:"updatedBy"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Kinds: slices.Clone(Kinds), IntervalMinutes: 30, TestDays: 90, AlertRPO: true, AlertUntested: true,
 		LocationSites: map[string]string{}, ApprovalGroups: []string{}, MaxPlans: 500, MaxActiveRuns: 20, NotifyRuns: true,
-		DrillTag: "recovery-drill", MaxDrillMinutes: 240, NotifyDrills: true}
+		DrillTag: "recovery-drill", MaxDrillMinutes: 240, NotifyDrills: true, CutoverResolvers: slices.Clone(defaultResolvers)}
+}
+
+// defaultResolvers are public DNS servers run by different organisations,
+// so one cache does not decide what "outside" sees.
+var defaultResolvers = []string{"1.1.1.1", "8.8.8.8", "9.9.9.9"}
+
+// notPublic are address ranges that are not on the public internet, or
+// that lead somewhere other than the address they name (translation and
+// tunnel prefixes): shared address space, protocol assignments,
+// documentation, benchmarking, reserved, NAT64, 6to4, Teredo, ORCHIDv2 and
+// unique-local addresses.
+var notPublic = func() []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, p := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24",
+		"203.0.113.0/24", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:2::/48", "2001:10::/28", "2001:20::/28",
+		"2001:db8::/32", "2002::/16", "3fff::/20", "fc00::/7"} {
+		out = append(out, netip.MustParsePrefix(p))
+	}
+	return out
+}()
+
+// publicAddress reports an address on the public internet that names
+// itself: global unicast, not private, not mapped from IPv4, and outside
+// every range in notPublic.
+func publicAddress(a netip.Addr) bool {
+	if a.Is4In6() || a.Zone() != "" || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsMulticast() {
+		return false
+	}
+	return !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
+// resolversValid checks the cutover resolvers: 1 to 5 public IP addresses.
+func resolversValid(list []string) ([]string, error) {
+	out := []string{}
+	for _, v := range list {
+		a, err := netip.ParseAddr(strings.TrimSpace(v))
+		if err != nil || !publicAddress(a) {
+			return nil, errors.New("Each cutover resolver is a public IP address")
+		}
+		if !slices.Contains(out, a.String()) {
+			out = append(out, a.String())
+		}
+	}
+	if len(out) < 1 || len(out) > 5 {
+		return nil, errors.New("Check cutovers with 1 to 5 public DNS servers")
+	}
+	return out, nil
 }
 
 // settings reads a tenant's settings, or the defaults.
@@ -246,10 +312,10 @@ func (m *Module) settings(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, tenantID int64) (Settings, error) {
 	s := defaultSettings()
-	var sites []byte
+	var sites, resolvers []byte
 	err := q.QueryRow(ctx, `SELECT kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,publish_approval,approval_groups,self_approval,
- max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
-		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.MaxPlans, &s.RunApproval, &s.MaxActiveRuns, &s.NotifyRuns, &s.DrillTag, &s.MaxDrillMinutes, &s.NotifyDrills, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+ max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,cutover_resolvers,version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
+		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.MaxPlans, &s.RunApproval, &s.MaxActiveRuns, &s.NotifyRuns, &s.DrillTag, &s.MaxDrillMinutes, &s.NotifyDrills, &resolvers, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -258,6 +324,9 @@ func (m *Module) settings(ctx context.Context, q interface {
 	}
 	if err := json.Unmarshal(sites, &s.LocationSites); err != nil || s.LocationSites == nil {
 		s.LocationSites = map[string]string{}
+	}
+	if err := json.Unmarshal(resolvers, &s.CutoverResolvers); err != nil || len(s.CutoverResolvers) == 0 {
+		s.CutoverResolvers = slices.Clone(defaultResolvers)
 	}
 	return s, nil
 }
@@ -919,6 +988,17 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	if in.MaxDrillMinutes == 0 {
 		in.MaxDrillMinutes = 240
 	}
+	// Clients from before cutovers send no resolvers: they keep the
+	// defaults.
+	if in.CutoverResolvers == nil {
+		in.CutoverResolvers = slices.Clone(defaultResolvers)
+	}
+	resolvers, err := resolversValid(in.CutoverResolvers)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	in.CutoverResolvers = resolvers
 	switch {
 	case in.IntervalMinutes < 5 || in.IntervalMinutes > 1440:
 		platform.Error(w, 400, "The interval is 5 to 1440 minutes")
@@ -970,6 +1050,7 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	raw, _ := json.Marshal(sites)
+	rawResolvers, _ := json.Marshal(in.CutoverResolvers)
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
 	u := platform.CurrentUser(r)
@@ -990,17 +1071,17 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	var version int
 	err = tx.QueryRow(ctx, `INSERT INTO recovery_settings(tenant_id,kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,
- publish_approval,approval_groups,self_approval,max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,version,updated_by,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,1,$8,$9)
+ publish_approval,approval_groups,self_approval,max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,cutover_resolvers,version,updated_by,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,1,$8,$9)
  ON CONFLICT (tenant_id) DO UPDATE SET kinds=EXCLUDED.kinds,interval_minutes=EXCLUDED.interval_minutes,test_days=EXCLUDED.test_days,alert_rpo=EXCLUDED.alert_rpo,
  alert_untested=EXCLUDED.alert_untested,location_sites=EXCLUDED.location_sites,publish_approval=EXCLUDED.publish_approval,
  approval_groups=EXCLUDED.approval_groups,self_approval=EXCLUDED.self_approval,max_plans=EXCLUDED.max_plans,
  run_approval=EXCLUDED.run_approval,max_active_runs=EXCLUDED.max_active_runs,notify_runs=EXCLUDED.notify_runs,
- drill_tag=EXCLUDED.drill_tag,max_drill_minutes=EXCLUDED.max_drill_minutes,notify_drills=EXCLUDED.notify_drills,
+ drill_tag=EXCLUDED.drill_tag,max_drill_minutes=EXCLUDED.max_drill_minutes,notify_drills=EXCLUDED.notify_drills,cutover_resolvers=EXCLUDED.cutover_resolvers,
  version=recovery_settings.version+1,updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at
  WHERE recovery_settings.version=$10 RETURNING version`,
 		t, in.Kinds, in.IntervalMinutes, in.TestDays, in.AlertRPO, in.AlertUntested, raw, u.Username, m.now(), in.Version,
-		in.PublishApproval, in.ApprovalGroups, in.SelfApproval, in.MaxPlans, in.RunApproval, in.MaxActiveRuns, in.NotifyRuns, in.DrillTag, in.MaxDrillMinutes, in.NotifyDrills).Scan(&version)
+		in.PublishApproval, in.ApprovalGroups, in.SelfApproval, in.MaxPlans, in.RunApproval, in.MaxActiveRuns, in.NotifyRuns, in.DrillTag, in.MaxDrillMinutes, in.NotifyDrills, rawResolvers).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "Someone else changed the settings; reload and try again")
 		return

@@ -155,6 +155,7 @@ test("settings problems", () => {
     drillTag: "recovery-drill",
     maxDrillMinutes: 240,
     notifyDrills: true,
+    cutoverResolvers: ["1.1.1.1"],
     version: 0,
     updatedBy: "",
     updatedAt: "",

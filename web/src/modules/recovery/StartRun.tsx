@@ -7,8 +7,8 @@ import { Play } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import type { Run, RunPreview } from "./runModel";
-import { runsLink } from "./runModel";
+import type { CutoverPreview, Run, RunPreview } from "./runModel";
+import { runsLink, ttlText } from "./runModel";
 
 export default function StartRun({
   planID,
@@ -54,6 +54,9 @@ export default function StartRun({
           breakGlass,
           snapshots: Object.fromEntries(
             preview.restores.map((r) => [r.stepId, r.snapshot]),
+          ),
+          cutovers: Object.fromEntries(
+            (preview.cutovers ?? []).map((c) => [c.stepId, c.key]),
           ),
         },
       );
@@ -145,6 +148,9 @@ export default function StartRun({
                 </ul>
               </section>
             )}
+            {(preview.cutovers ?? []).length > 0 && (
+              <CutoverChanges cutovers={preview.cutovers ?? []} />
+            )}
             {preview.frozen && (
               <p className="notice warning" role="status">
                 The Change Calendar freezes this run: {preview.frozenReason}.
@@ -208,5 +214,76 @@ export default function StartRun({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// CutoverChanges shows every record each cutover and maintenance step
+// changes, with the value the run saves and the one it gets.
+function CutoverChanges({ cutovers }: { cutovers: CutoverPreview[] }) {
+  return (
+    <section aria-label="Traffic this run switches">
+      <p>
+        These steps switch production traffic. The run saves each record&apos;s
+        value now; Revert puts it back. They need the run&apos;s Approval and an
+        administrator.
+      </p>
+      {cutovers.map((c) => (
+        <div key={c.stepId} className="recovery-cutover">
+          <p>
+            <strong>{c.title}</strong>
+            {c.providerName && (
+              <span className="muted"> · {c.providerName}</span>
+            )}
+            {c.type === "maintenance" &&
+              ` · ${c.maintenance === "off" ? "takes the maintenance page away" : "shows a maintenance page"}`}
+          </p>
+          {c.problem ? (
+            <p className="notice warning" role="status">
+              {c.problem}
+            </p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <caption className="sr-only">Records {c.title} changes</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Record</th>
+                    <th scope="col">Now</th>
+                    {c.type === "cutover" && <th scope="col">Becomes</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.records.map((r) => (
+                    <tr key={r.zone + "/" + r.id}>
+                      <td className="recovery-wrap">
+                        <strong>{r.type}</strong> {r.name}
+                      </td>
+                      <td className="recovery-wrap">
+                        <code>{r.from}</code>{" "}
+                        <span className="muted">({ttlText(r.fromTtl)})</span>
+                      </td>
+                      {c.type === "cutover" && (
+                        <td className="recovery-wrap">
+                          <code>{r.to}</code>{" "}
+                          <span className="muted">
+                            ({r.ttl ? ttlText(r.ttl) : "TTL kept"})
+                          </span>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {c.type === "cutover" && !c.problem && (
+            <p className="muted">
+              Checked from outside for up to {c.minutes} minutes, as long as
+              caches may keep the old values.
+            </p>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }

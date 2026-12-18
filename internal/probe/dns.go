@@ -383,3 +383,42 @@ func dnsRecord(p *dnsmessage.Parser, t dnsmessage.Type) (string, string, error) 
 	}
 	return "", "", fmt.Errorf("unsupported type %s", t)
 }
+
+// LookupDNS asks one DNS server (host or host:port, port 53 by default)
+// for a name's records of a type and returns their values, as conditions
+// see them. Nothing is cached, so the answer is the server's own now. It
+// dials through the outbound guard like every check.
+func LookupDNS(ctx context.Context, server, name, typeName string) ([]string, error) {
+	qtype, known := dnsTypeByName(typeName)
+	if !known {
+		return nil, fmt.Errorf("unknown record type %q", typeName)
+	}
+	if !strings.HasSuffix(name, ".") {
+		name += "."
+	}
+	qname, err := dnsmessage.NewName(name)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a DNS name", strings.TrimSuffix(name, "."))
+	}
+	addr := server
+	if _, _, err := net.SplitHostPort(server); err != nil {
+		addr = net.JoinHostPort(strings.Trim(server, "[]"), "53")
+	}
+	query, id, err := dnsQuery(qname, qtype)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := dnsExchange(ctx, nil, "udp", addr, query, id)
+	if err == nil {
+		var h dnsmessage.Header
+		var p dnsmessage.Parser
+		if h, err = p.Start(resp); err == nil && h.Truncated {
+			resp, err = dnsExchange(ctx, nil, "tcp", addr, query, id)
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("DNS server %s: %s", addr, netErrText(err))
+	}
+	_, values, err := dnsAnswers(resp, qtype)
+	return values, err
+}

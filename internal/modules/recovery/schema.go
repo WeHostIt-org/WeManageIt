@@ -292,13 +292,20 @@ CREATE TABLE recovery_drill_results(
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 INSERT INTO module_migrations VALUES('recovery',4);`
 
+// schemaV5 is RO5: cutover state per step (the records it changes, the
+// values they held when the run started, when they were changed and put
+// back) and the DNS servers that check a cutover from outside.
+const schemaV5 = `ALTER TABLE recovery_run_steps ADD COLUMN cutover jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE recovery_settings ADD COLUMN cutover_resolvers jsonb NOT NULL DEFAULT '["1.1.1.1","8.8.8.8","9.9.9.9"]';
+INSERT INTO module_migrations VALUES('recovery',5);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
 	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

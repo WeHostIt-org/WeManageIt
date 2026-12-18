@@ -751,6 +751,11 @@ func (m *Manifest) coreRuns() map[string]string {
 		add(x.Apply, "containment")
 		add(x.Release, "containment")
 	}
+	if x := c.Cutover; x != nil {
+		add(x.Records, "cutover")
+		add(x.Apply, "cutover")
+		add(x.Maintenance, "cutover")
+	}
 	for _, a := range c.Apps {
 		add(a.Releases, "app "+a.ID)
 	}

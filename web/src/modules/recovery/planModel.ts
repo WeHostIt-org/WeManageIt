@@ -13,7 +13,21 @@ export type StepType =
   | "check"
   | "wait"
   | "approval"
-  | "notify";
+  | "notify"
+  | "cutover"
+  | "maintenance";
+
+// RecordChange is one DNS record or route a cutover or maintenance step
+// names (docs/RECOVERY.md#cutover).
+export type RecordChange = {
+  zone: string;
+  zoneName?: string;
+  id: string;
+  type: string;
+  name: string;
+  to?: string;
+  ttl?: number;
+};
 
 export type Step = {
   id: string;
@@ -36,6 +50,9 @@ export type Step = {
   restoreMode?: "" | "alongside" | "replace";
   destructive?: boolean;
   replaces?: string;
+  provider?: string;
+  records?: RecordChange[];
+  maintenance?: "" | "on" | "off";
 };
 
 export type Stage = {
@@ -152,6 +169,8 @@ export const stepTypeLabels: Record<StepType, string> = {
   wait: "Wait",
   approval: "Approval",
   notify: "Notify",
+  cutover: "Cutover",
+  maintenance: "Maintenance",
 };
 
 // stepFields says which fields each step type takes (the server refuses
@@ -167,7 +186,14 @@ export const stepFields: Record<StepType, string[]> = {
   wait: ["minutes"],
   approval: ["service", "target", "instructions"],
   notify: ["service", "target", "instructions"],
+  cutover: ["service", "provider", "records"],
+  maintenance: ["service", "provider", "records"],
 };
+
+// switchesTraffic says a step changes DNS records or routes.
+export function switchesTraffic(type: StepType) {
+  return type === "cutover" || type === "maintenance";
+}
 
 // retryable step types take retries: their failure is known.
 export const retryable: StepType[] = [
@@ -190,6 +216,7 @@ export const mayBeDestructive: StepType[] = [
 ];
 
 export function isDestructive(s: Step) {
+  if (switchesTraffic(s.type)) return true;
   return s.type === "restore"
     ? s.restoreMode === "replace"
     : !!s.destructive && mayBeDestructive.includes(s.type);
@@ -215,7 +242,25 @@ export function cleanStep(s: Step): Step {
     );
     if (Object.keys(args).length) out.arguments = args;
   }
-  if (s.instructions?.trim()) out.instructions = s.instructions;
+  if (f.includes("provider") && s.provider) out.provider = s.provider;
+  if (f.includes("records") && s.records?.length)
+    out.records = s.records.map((r) => {
+      const x: RecordChange = {
+        zone: r.zone,
+        id: r.id,
+        type: r.type,
+        name: r.name,
+      };
+      if (r.zoneName) x.zoneName = r.zoneName;
+      if (s.type === "cutover") {
+        x.to = (r.to ?? "").trim();
+        if (r.ttl) x.ttl = r.ttl;
+      }
+      return x;
+    });
+  if (s.type === "maintenance") out.maintenance = s.maintenance || "on";
+  if (s.instructions?.trim() && !switchesTraffic(s.type))
+    out.instructions = s.instructions;
   if (s.type === "wait") out.minutes = s.minutes ?? 5;
   if (s.timeoutMinutes) out.timeoutMinutes = s.timeoutMinutes;
   if (s.dependsOn?.length) out.dependsOn = [...s.dependsOn];
@@ -384,7 +429,11 @@ export function refName(
 
 // variablesIn lists the {{vars.name}} a step uses.
 export function variablesIn(s: Step) {
-  const texts = [s.instructions ?? "", ...Object.values(s.arguments ?? {})];
+  const texts = [
+    s.instructions ?? "",
+    ...Object.values(s.arguments ?? {}),
+    ...(s.records ?? []).map((r) => r.to ?? ""),
+  ];
   const out = new Set<string>();
   for (const t of texts)
     for (const m of t.matchAll(/\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}/g))
@@ -413,6 +462,17 @@ export function stepProblems(s: Step) {
     out.push("A notify step needs a message.");
   if ((s.instructions?.length ?? 0) > 2000 && s.type === "notify")
     out.push("A message is up to 2000 characters.");
+  if (switchesTraffic(s.type)) {
+    if (!s.provider) out.push("Choose the DNS or route provider.");
+    if (!s.records?.length || s.records.length > 50)
+      out.push("Choose 1 to 50 records.");
+    for (const r of s.records ?? []) {
+      if (s.type === "cutover" && !r.to?.trim())
+        out.push(`Give ${r.name} its new value.`);
+      if (r.ttl && (r.ttl < 30 || r.ttl > 86400))
+        out.push(`The TTL of ${r.name} is 30 to 86400 seconds, or empty.`);
+    }
+  }
   if (s.owner && !/^[A-Za-z0-9._@+-]{1,100}$/.test(s.owner.trim()))
     out.push("An owner is a user name.");
   if ((s.retries ?? 0) < 0 || (s.retries ?? 0) > 5)

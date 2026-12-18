@@ -1062,14 +1062,15 @@ func personOnly(path string) bool {
 }
 
 // recoveryWorkPath says whether an API path starts, works or schedules a
-// recovery run or drill, or sets a Server apart as a drill target.
+// recovery run or drill, reverts a cutover, generates a failback plan, or
+// sets a Server apart as a drill target.
 func recoveryWorkPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	if !strings.HasPrefix(p, "/api/recovery/") {
 		return false
 	}
 	return strings.HasPrefix(p, "/api/recovery/runs/") || strings.HasPrefix(p, "/api/recovery/drill-schedules") || strings.HasPrefix(p, "/api/recovery/drill-targets") ||
-		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills")))
+		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills") || strings.HasSuffix(p, "/failback")))
 }
 
 // sessionPath says whether an API path opens an interactive session.
