@@ -26,9 +26,4 @@ func workInbox(db *pgxpool.Pool) func(ctx context.Context, n work.Notice) error 
 	}
 }
 
-func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
-}
+func clip(s string, n int) string { return work.Cut(s, n) }

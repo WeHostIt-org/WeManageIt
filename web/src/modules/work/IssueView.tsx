@@ -1241,7 +1241,12 @@ function InfrastructurePanel({
           {r.title || r.ref}
         </a>
       ) : (
-        <span className="work-summary">{r.title || r.ref}</span>
+        <span className="work-summary">
+          {r.title || r.ref}
+          {!r.available && (
+            <span className="work-muted"> (not available to you)</span>
+          )}
+        </span>
       )}
       {editable && (
         <Button onClick={() => remove(r.kind, r.ref)}>Remove</Button>

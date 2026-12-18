@@ -273,9 +273,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		cond = append(cond, "i.deleted_at IS NULL")
 	}
 	if text := strings.TrimSpace(q.Get("q")); text != "" {
-		if len(text) > 200 {
-			text = text[:200]
-		}
+		text = Cut(text, 200)
 		if issueKeyPat.MatchString(strings.ToUpper(text)) {
 			add("i.key=?", strings.ToUpper(text))
 		} else {
@@ -385,7 +383,7 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 		return is, err
 	}
 	if is.ParentID != "" {
-		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, is.ParentID)); err == nil {
+		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`, t, is.ParentID)); err == nil {
 			is.Parent = &par
 		}
 	}
@@ -556,7 +554,7 @@ func (m *Module) fieldValues(ctx context.Context, r *http.Request, p projectRow,
 			return nil, nil, refuse(400, "Unknown field "+id)
 		}
 		f := fields[i]
-		if !f.editable(can) {
+		if !f.settable(can, create) {
 			return nil, nil, refuse(403, "You may not change "+f.Name)
 		}
 		s, err := f.normalize(raw)
@@ -585,7 +583,7 @@ func (m *Module) fieldValues(ctx context.Context, r *http.Request, p projectRow,
 					continue
 				}
 			}
-			if f.Required && f.editable(can) {
+			if f.Required && f.settable(can, true) {
 				return nil, nil, refuse(400, f.Name+" is required")
 			}
 		}
@@ -800,12 +798,7 @@ func writeValue(ctx context.Context, tx pgx.Tx, issueID, fieldID string, s *stor
 }
 
 func historyTx(ctx context.Context, tx pgx.Tx, issueID string, v Viewer, field, from, to string) error {
-	clip := func(s string) string {
-		if len(s) > 4000 {
-			return s[:4000]
-		}
-		return s
-	}
+	clip := func(s string) string { return Cut(s, 4000) }
 	_, err := tx.Exec(ctx, `INSERT INTO work_history(tenant_id,issue_id,field,from_value,to_value,actor_id,actor_name) VALUES($1,$2,$3,$4,$5,$6,$7)`,
 		tenantOf(ctx), issueID, field, clip(from), clip(to), v.UserID, v.Name)
 	return err
@@ -1010,8 +1003,51 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
+	held := map[string]string{}
+	if typeID != cur.TypeID {
+		// A new type brings its own fields: values of fields that do not
+		// apply to it are cleared (their history keeps them), its defaults
+		// are given, and its required fields must have a value.
+		rows, err := m.DB.Query(ctx, `SELECT field_id::text,value::text FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2`, tenantOf(ctx), x.id)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		for rows.Next() {
+			var id, val string
+			if rows.Scan(&id, &val) == nil {
+				held[id] = val
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		for _, f := range fields {
+			_, given := values[f.ID]
+			_, has := held[f.ID]
+			switch {
+			case !f.appliesTo(p.ID, typeID):
+				if has {
+					values[f.ID] = nil
+				}
+			case given || has || f.Archived:
+			case len(f.Default) > 0:
+				if s, err := f.normalize(f.Default); err == nil && s != nil {
+					values[f.ID] = s
+				}
+			case f.Required && f.settable(can, false):
+				platform.Error(w, 400, f.Name+" is required for this type")
+				return
+			}
+		}
+	}
 	for fid, s := range values {
 		before := string(cur.Fields[fid])
+		if v, ok := held[fid]; ok {
+			before = v
+		}
 		after := ""
 		if s != nil {
 			after = string(s.value)
@@ -1228,6 +1264,14 @@ func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
 			}
 			_, err = tx.Exec(ctx, `UPDATE work_issues SET deleted_at=now(),deleted_by=$3,revision=revision+1 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, v.Name)
 		} else {
+			var parentTrashed bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues c JOIN work_issues p ON p.id=c.parent_id AND p.tenant_id=c.tenant_id
+ WHERE c.tenant_id=$1 AND c.id::text=$2 AND p.deleted_at IS NOT NULL)`, tenantOf(ctx), x.id).Scan(&parentTrashed); err != nil {
+				return err
+			}
+			if parentTrashed {
+				return refuse(409, "The parent issue is in the trash; restore it first")
+			}
 			_, err = tx.Exec(ctx, `UPDATE work_issues SET deleted_at=NULL,deleted_by='',revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id)
 		}
 		if err != nil {
@@ -1270,7 +1314,26 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []Change{}
+	keys := map[string]string{}
+	// keyOf names a linked issue only to a reader who may browse it.
+	keyOf := func(id string) string {
+		if id == "" || !uuidPattern.MatchString(id) {
+			return id
+		}
+		if k, ok := keys[id]; ok {
+			return k
+		}
+		k := "a hidden issue"
+		if o, _, _, err := m.issue(ctx, v, id); err == nil && !o.deleted {
+			k = o.key
+		}
+		keys[id] = k
+		return k
+	}
 	for _, c := range list {
+		if c.Field == "link" {
+			c.From, c.To = keyOf(c.From), keyOf(c.To)
+		}
 		// Values of fields the caller may not see are left out.
 		if rest, ok := strings.CutPrefix(c.Field, "cf:"); ok {
 			id, _, _ := strings.Cut(rest, ":")

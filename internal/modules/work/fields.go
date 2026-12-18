@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -90,6 +91,12 @@ func (f Field) editable(can Can) bool {
 	return (f.EditAccess == "administer" && can["administer"]) || (f.EditAccess != "administer" && can["edit"])
 }
 
+// settable says whether a person may give the field a value: when
+// creating, Create Issues is enough for fields anyone may edit.
+func (f Field) settable(can Can, create bool) bool {
+	return f.editable(can) || (create && f.EditAccess != "administer" && can["create"])
+}
+
 func (m *Module) fields(ctx context.Context) ([]Field, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,description,type,options,COALESCE((SELECT array_agg(x::text) FROM unnest(project_ids) x),'{}'),
  COALESCE((SELECT array_agg(x::text) FROM unnest(type_ids) x),'{}'),default_value,required,validation,view_access,edit_access,position,archived,version
@@ -130,7 +137,47 @@ func (m *Module) listFields(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Fields")
 		return
 	}
-	platform.JSON(w, 200, list)
+	v := m.viewer(r)
+	if v.Admin {
+		platform.JSON(w, 200, list)
+		return
+	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Fields")
+		return
+	}
+	platform.JSON(w, 200, readable(list, cans))
+}
+
+// readable keeps the fields of projects the reader may browse, naming only
+// those projects, and leaves out the default of a field whose values the
+// reader may not see in any of them.
+func readable(list []Field, cans map[string]Can) []Field {
+	out := []Field{}
+	for _, f := range list {
+		projects := []string{}
+		seen := false
+		for id, can := range cans {
+			if len(f.ProjectIDs) > 0 && !slices.Contains(f.ProjectIDs, id) {
+				continue
+			}
+			if len(f.ProjectIDs) > 0 {
+				projects = append(projects, id)
+			}
+			seen = seen || f.visible(can)
+		}
+		if len(f.ProjectIDs) > 0 && len(projects) == 0 {
+			continue
+		}
+		slices.Sort(projects)
+		f.ProjectIDs = projects
+		if !seen {
+			f.Default = nil
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 var (
@@ -391,8 +438,8 @@ func (f Field) normalize(raw json.RawMessage) (*stored, error) {
 			}
 		}
 		out = v
-		if len(v) > 255 {
-			text(v[:255])
+		if utf8.RuneCountInString(v) > 255 {
+			text(Cut(v, 255))
 		} else {
 			text(v)
 		}

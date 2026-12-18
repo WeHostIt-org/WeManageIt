@@ -354,6 +354,7 @@ export type Ref = {
   url: string;
   createdBy: string;
   createdAt: string;
+  available: boolean;
 };
 
 export type Infrastructure = {

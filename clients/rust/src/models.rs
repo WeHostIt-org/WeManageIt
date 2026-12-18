@@ -85041,6 +85041,8 @@ pub struct WorkInfrastructureAssetsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkInfrastructureDeploymentsItem {
+    #[serde(rename = "available")]
+    pub available: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
@@ -85058,6 +85060,8 @@ pub struct WorkInfrastructureDeploymentsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkInfrastructureDevelopmentItem {
+    #[serde(rename = "available")]
+    pub available: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
@@ -85075,6 +85079,8 @@ pub struct WorkInfrastructureDevelopmentItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkInfrastructureRunbooksItem {
+    #[serde(rename = "available")]
+    pub available: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
@@ -85804,6 +85810,8 @@ pub struct WorkReactionInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkRef {
+    #[serde(rename = "available")]
+    pub available: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]

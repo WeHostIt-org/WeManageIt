@@ -17,7 +17,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -129,6 +131,9 @@ type Ref struct {
 	URL       string    `json:"url"`
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Available is false for an asset, alert or Runbook the reader may
+	// not read (or that is gone): only its ID is shown.
+	Available bool `json:"available"`
 }
 
 // RefInput adds a reference.
@@ -616,8 +621,13 @@ var (
 	extPattern = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
 	// blockedTypes are never accepted, whatever the settings say: files a
 	// browser or desktop would run or render as a page.
-	blockedTypes = []string{"html", "htm", "xhtml", "svg", "js", "mjs", "exe", "bat", "cmd", "com", "msi", "ps1", "sh", "vbs", "jar", "scr", "hta", "xml"}
-	nameClean    = regexp.MustCompile(`[^\p{L}\p{N} ._()+-]+`)
+	blockedTypes = []string{"html", "htm", "xhtml", "xht", "shtml", "shtm", "mht", "mhtml", "svg", "svgz", "xml", "xsl", "xslt",
+		"js", "mjs", "cjs", "jse", "vbs", "vbe", "wsf", "wsh", "ws", "hta", "php", "phtml", "php3", "php4", "php5", "phar", "asp", "aspx", "jsp", "cgi", "pl", "py", "rb",
+		"exe", "dll", "sys", "drv", "ocx", "cpl", "pif", "scr", "com", "bat", "cmd", "msi", "msp", "mst", "msc", "appx", "msix", "application", "gadget",
+		"ps1", "psm1", "psd1", "ps1xml", "sh", "bash", "zsh", "csh", "ksh", "command", "jar", "class", "apk", "app", "deb", "rpm", "dmg", "pkg",
+		"lnk", "url", "website", "inf", "reg", "scf", "settingcontent-ms", "library-ms", "search-ms", "iso", "img", "vhd", "vhdx",
+		"docm", "dotm", "xlsm", "xltm", "xlam", "xla", "pptm", "potm", "ppam", "ppsm", "sldm", "accdb", "mdb", "accde", "ade", "adp", "mda", "mde", "one"}
+	nameClean = regexp.MustCompile(`[^\p{L}\p{N} ._()+-]+`)
 )
 
 // cleanName keeps the last part of a file name, without characters that
@@ -627,8 +637,9 @@ func cleanName(name string) string {
 	name = path.Base(name)
 	name = strings.TrimSpace(nameClean.ReplaceAllString(name, ""))
 	name = strings.Trim(name, ".")
-	if len(name) > 200 {
-		name = name[len(name)-200:]
+	name = strings.ToValidUTF8(name, "")
+	if n := utf8.RuneCountInString(name); n > 200 {
+		name = string([]rune(name)[n-200:])
 	}
 	if name == "" {
 		return "file"
@@ -690,19 +701,83 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 415, "Files of this type are not allowed here")
 		return
 	}
+	release, ok := m.transfers.take(v.UserID)
+	if !ok {
+		platform.Error(w, 429, "Too many file transfers at once; try again shortly")
+		return
+	}
+	defer release()
 	max := int64(s.MaxAttachmentMb) << 20
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max+1))
-	var tooBig *http.MaxBytesError
-	if errors.As(err, &tooBig) || int64(len(data)) > max {
-		platform.Error(w, 413, "The file is larger than the limit in the settings")
+	body := http.MaxBytesReader(w, r.Body, max)
+	id := platform.ID()
+	h := sha256.New()
+	var size int64
+	ctype := ""
+	t := tenantOf(ctx)
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		// The body is read and stored a chunk at a time, never held whole.
+		buf := make([]byte, chunkSize)
+		for n := 0; ; n++ {
+			k, rerr := io.ReadFull(body, buf)
+			if k > 0 {
+				if ctype == "" {
+					ctype = sniff(buf[:k])
+				}
+				h.Write(buf[:k])
+				size += int64(k)
+				if _, err := tx.Exec(ctx, `INSERT INTO work_attachment_chunks(tenant_id,attachment_id,n,data) VALUES($1,$2,$3,$4)`, t, id, n, buf[:k]); err != nil {
+					return err
+				}
+			}
+			if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
+				break
+			}
+			var tooBig *http.MaxBytesError
+			if errors.As(rerr, &tooBig) {
+				return refuse(413, "The file is larger than the limit in the settings")
+			}
+			if rerr != nil {
+				return refuse(400, "The file could not be read")
+			}
+		}
+		if size == 0 {
+			return refuse(400, "The file is empty")
+		}
+		// The issue's row is locked before counting, so two uploads at once
+		// cannot both pass the limit.
+		if err := lockIssue(ctx, tx, x.id); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL`, t, x.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= 100 {
+			return refuse(409, "An issue holds at most 100 files")
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"name": name, "size": size})
+	})
+	if err != nil {
+		fail(w, err, "Attachment")
 		return
 	}
-	if err != nil || len(data) == 0 {
-		platform.Error(w, 400, "The file is empty")
-		return
-	}
-	// The type is read from the bytes, never taken from the request.
-	ctype := http.DetectContentType(data)
+	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now()})
+}
+
+// chunkSize is how much of a file is read, stored and sent at a time.
+const chunkSize = 256 << 10
+
+// sniff reads a file's type from its first bytes, never from the request:
+// images (not SVG), PDF, zip and plain text keep theirs, the rest are bytes.
+func sniff(head []byte) string {
+	ctype := http.DetectContentType(head)
 	if t, _, err := mime.ParseMediaType(ctype); err == nil {
 		ctype = t
 	}
@@ -711,32 +786,50 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 			ctype = "application/octet-stream"
 		}
 	}
-	sum := sha256.Sum256(data)
-	id := platform.ID()
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), x.id).Scan(&n); err != nil {
-			return err
-		}
-		if n >= 100 {
-			return refuse(409, "An issue holds at most 100 files")
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,data,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-			tenantOf(ctx), id, x.id, name, ctype, len(data), hex.EncodeToString(sum[:]), data, v.UserID, v.Name); err != nil {
-			return err
-		}
-		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
-			return err
-		}
-		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"name": name, "size": len(data)})
-	})
-	if err != nil {
-		fail(w, err, "Attachment")
-		return
-	}
-	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: len(data), SHA256: hex.EncodeToString(sum[:]), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now()})
+	return ctype
 }
 
+// lockIssue locks an issue's row for the rest of the transaction, so
+// counted limits (files, links, references) hold under concurrent requests.
+func lockIssue(ctx context.Context, tx pgx.Tx, id string) error {
+	var one int
+	return tx.QueryRow(ctx, `SELECT 1 FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, tenantOf(ctx), id).Scan(&one)
+}
+
+// Transfer limits: file uploads and downloads at once, per person and in
+// all, so large files cannot tie up the server.
+const (
+	transfersPerPerson = 3
+	transfersInAll     = 12
+)
+
+type transfers struct {
+	mu    sync.Mutex
+	all   int
+	byWho map[string]int
+}
+
+// take reserves a transfer for a person; release gives it back.
+func (t *transfers) take(who string) (func(), bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.byWho == nil {
+		t.byWho = map[string]int{}
+	}
+	if t.all >= transfersInAll || t.byWho[who] >= transfersPerPerson {
+		return nil, false
+	}
+	t.all++
+	t.byWho[who]++
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.all--
+		if t.byWho[who]--; t.byWho[who] <= 0 {
+			delete(t.byWho, who)
+		}
+	}, true
+}
 func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRow, Can, error) {
 	ctx := r.Context()
 	id := r.PathValue("id")
@@ -759,11 +852,12 @@ func (m *Module) download(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Attachment")
 		return
 	}
-	var data []byte
-	if err := m.DB.QueryRow(ctx, `SELECT data FROM work_attachments WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID).Scan(&data); err != nil {
-		fail(w, err, "Attachment")
+	release, ok := m.transfers.take(platform.CurrentUser(r).ID)
+	if !ok {
+		platform.Error(w, 429, "Too many file transfers at once; try again shortly")
 		return
 	}
+	defer release()
 	h := w.Header()
 	h.Set("Content-Type", a.ContentType)
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -774,8 +868,18 @@ func (m *Module) download(w http.ResponseWriter, r *http.Request) {
 		disposition = "inline"
 	}
 	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": a.Name}))
+	h.Set("Content-Length", strconv.Itoa(a.Size))
 	w.WriteHeader(200)
-	_, _ = w.Write(data)
+	// A chunk at a time, each its own short query.
+	for n := 0; ; n++ {
+		var data []byte
+		if err := m.DB.QueryRow(ctx, `SELECT data FROM work_attachment_chunks WHERE tenant_id=$1 AND attachment_id::text=$2 AND n=$3`, tenantOf(ctx), a.ID, n).Scan(&data); err != nil {
+			return
+		}
+		if _, err := w.Write(data); err != nil {
+			return
+		}
+	}
 }
 
 func (m *Module) deleteAttachment(w http.ResponseWriter, r *http.Request) {
@@ -912,6 +1016,9 @@ func (m *Module) addLink(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockIssue(ctx, tx, x.id); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_links WHERE tenant_id=$1 AND (source_id::text=$2 OR target_id::text=$2)`, tenantOf(ctx), x.id).Scan(&n); err != nil {
 			return err
@@ -922,7 +1029,9 @@ func (m *Module) addLink(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO work_links(tenant_id,id,type_id,source_id,target_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`, tenantOf(ctx), id, in.TypeID, source, target, v.UserID); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "link", "", other.key); err != nil {
+		// The other issue is kept by ID: history names it only to readers
+		// who may browse it (history).
+		if err := historyTx(ctx, tx, x.id, v, "link", "", other.id); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.link.create", x.key, "success", nil, map[string]string{"other": other.key, "type": in.TypeID})
@@ -961,7 +1070,11 @@ func (m *Module) removeLink(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `DELETE FROM work_links WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "link", id, ""); err != nil {
+		otherID := target
+		if x.id == target {
+			otherID = source
+		}
+		if err := historyTx(ctx, tx, x.id, v, "link", otherID, ""); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.link.delete", x.key, "success", nil, map[string]string{"link": id})
@@ -1100,11 +1213,52 @@ func (m *Module) refs(ctx context.Context, issueID string) ([]Ref, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Ref])
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Ref, error) {
+		var x Ref
+		err := row.Scan(&x.Kind, &x.Ref, &x.Title, &x.URL, &x.CreatedBy, &x.CreatedAt)
+		x.Available = true
+		return x, err
+	})
 	if list == nil {
 		list = []Ref{}
 	}
 	return list, err
+}
+
+// infraKinds are references to the rest of Core, whose names are read as
+// the reader each time and never stored.
+var infraKinds = []string{"asset", "alert", "runbook"}
+
+// resolve names the asset, alert and Runbook references the reader may
+// read; the others keep only their ID, with available false.
+func (m *Module) resolve(ctx context.Context, r *http.Request, list []Ref) []Ref {
+	var alerts map[string]string
+	for i := range list {
+		x := &list[i]
+		if !slices.Contains(infraKinds, x.Kind) {
+			continue
+		}
+		x.Title, x.URL, x.Available = "", "", false
+		if m.API == nil {
+			continue
+		}
+		if x.Kind == "alert" {
+			if alerts == nil {
+				alerts = map[string]string{}
+				for _, a := range m.alerts(ctx, r, "") {
+					alerts[strconv.FormatInt(a.ID, 10)] = a.Title
+				}
+			}
+			if t, ok := alerts[x.Ref]; ok {
+				x.Title, x.Available = t, true
+			}
+			continue
+		}
+		if name, ok := m.reference(ctx, r, x.Kind, x.Ref); ok {
+			x.Title, x.Available = name, true
+		}
+	}
+	return list
 }
 
 func (m *Module) listRefs(w http.ResponseWriter, r *http.Request) {
@@ -1119,7 +1273,7 @@ func (m *Module) listRefs(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "References")
 		return
 	}
-	platform.JSON(w, 200, list)
+	platform.JSON(w, 200, m.resolve(ctx, r, list))
 }
 
 func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
@@ -1155,12 +1309,12 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 	case slices.Contains([]string{"asset", "alert", "runbook"}, in.Kind):
 		// Checked as the person adding it: one answer for anything they
 		// may not see.
-		title, ok := m.reference(ctx, r, in.Kind, in.Ref)
-		if !ok {
+		if _, ok := m.reference(ctx, r, in.Kind, in.Ref); !ok {
 			platform.Error(w, 404, "Not found")
 			return
 		}
-		in.Title, in.URL = title, ""
+		// The name is read for each reader, never stored (resolve).
+		in.Title, in.URL = "", ""
 	case slices.Contains(devKinds, in.Kind):
 		if in.URL != "" {
 			u, err := url.Parse(in.URL)
@@ -1174,6 +1328,9 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockIssue(ctx, tx, x.id); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_refs WHERE tenant_id=$1 AND issue_id::text=$2`, tenantOf(ctx), x.id).Scan(&n); err != nil {
 			return err
@@ -1199,7 +1356,7 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "References")
 		return
 	}
-	platform.JSON(w, 201, list)
+	platform.JSON(w, 201, m.resolve(ctx, r, list))
 }
 
 func (m *Module) removeRef(w http.ResponseWriter, r *http.Request) {
@@ -1371,6 +1528,7 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Infrastructure")
 		return
 	}
+	refs = m.resolve(ctx, r, refs)
 	out := Infrastructure{Assets: []AssetState{}, Alerts: []AlertState{}, Runbooks: []Ref{}, Deployments: []Ref{}, Development: []Ref{}}
 	alertIDs := map[string]bool{}
 	assetRefs := map[string]bool{}
@@ -1380,7 +1538,7 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 			if len(out.Assets) >= 50 {
 				continue
 			}
-			a := AssetState{ID: ref.Ref, Name: ref.Title}
+			a := AssetState{ID: ref.Ref}
 			if m.API != nil && m.read(ctx, r, "/api/inventory/assets/"+url.PathEscape(ref.Ref), &a) == nil && a.ID != "" {
 				a.Available = true
 				if _, id, ok := strings.Cut(a.Key, ":"); ok {

@@ -747,9 +747,7 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	if len(q) > 64 {
-		q = q[:64]
-	}
+	q = Cut(q, 64)
 	out := Principals{People: []Principal{}, Groups: []Principal{}}
 	type person struct {
 		id, name, role string

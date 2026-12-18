@@ -149,9 +149,14 @@ func (c *CLI) workIssue(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Stdout, "%s  %s\n%s · %s · %s\nReporter: %s  Assignee: %s\n", is.Key, is.Summary, is.TypeName, is.StatusName, is.Priority, is.ReporterName, orNone(is.AssigneeName))
+	t := termSafe
+	fmt.Fprintf(c.Stdout, "%s  %s\n%s · %s · %s\nReporter: %s  Assignee: %s\n", t(is.Key), t(is.Summary), t(is.TypeName), t(is.StatusName), t(is.Priority), t(is.ReporterName), t(orNone(is.AssigneeName)))
 	if is.Description != "" {
-		fmt.Fprintln(c.Stdout, "\n"+is.Description)
+		// Line by line, each line stripped of what could steer the terminal.
+		fmt.Fprintln(c.Stdout)
+		for _, l := range strings.Split(is.Description, "\n") {
+			fmt.Fprintln(c.Stdout, termSafe(l))
+		}
 	}
 	return nil
 }
@@ -193,7 +198,7 @@ func (c *CLI) workCreate(ctx context.Context, args []string) error {
 	if err := c.api(ctx, "POST", "/api/work/issues", map[string]any{"projectId": *project, "typeId": typeID, "summary": *summary, "description": *description, "priority": *priority}, &is); err != nil {
 		return err
 	}
-	fmt.Fprintln(c.Stdout, is.Key)
+	fmt.Fprintln(c.Stdout, termSafe(is.Key))
 	return nil
 }
 
@@ -251,6 +256,6 @@ func (c *CLI) workMove(ctx context.Context, args []string) error {
 	if err := c.api(ctx, "POST", "/api/work/issues/"+url.PathEscape(is.Key)+"/transition", map[string]any{"statusId": id, "resolution": *resolution, "revision": is.Revision}, &out); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Stdout, "%s is %s\n", out.Key, out.StatusName)
+	fmt.Fprintf(c.Stdout, "%s is %s\n", termSafe(out.Key), termSafe(out.StatusName))
 	return nil
 }

@@ -296,6 +296,12 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		}
 		return platform.AuditTx(ctx, tx, r, "work.project.create", id, "success", nil, in)
 	})
+	if isUnique(err) {
+		// One answer whether the project using the key is one the caller
+		// may see or not: keys are reserved, projects are not confirmed.
+		platform.Error(w, 409, "This key is not available; choose another")
+		return
+	}
 	if err != nil {
 		fail(w, err, "Project")
 		return

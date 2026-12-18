@@ -168678,6 +168678,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
@@ -168713,6 +168716,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
@@ -168748,6 +168754,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "format": "date-time",
                       "type": "string"
@@ -170402,6 +170411,9 @@
       "WorkRef": {
         "additionalProperties": false,
         "properties": {
+          "available": {
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"

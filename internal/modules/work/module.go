@@ -43,7 +43,7 @@ import (
 // Tables lists the module's tables, all tenant-owned.
 var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
-	"work_reactions", "work_worklogs", "work_attachments", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent"}
+	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -231,12 +231,16 @@ CREATE TABLE work_attachments(
  content_type text NOT NULL,
  size integer NOT NULL,
  sha256 text NOT NULL,
- data bytea NOT NULL,
  created_by text NOT NULL DEFAULT '',
  created_by_name text NOT NULL DEFAULT '',
  created_at timestamptz NOT NULL DEFAULT now(),
  deleted_at timestamptz,
  deleted_by text NOT NULL DEFAULT '');
+CREATE TABLE work_attachment_chunks(
+ attachment_id uuid NOT NULL,
+ n integer NOT NULL CHECK(n>=0),
+ data bytea NOT NULL,
+ PRIMARY KEY(attachment_id,n));
 CREATE TABLE work_links(
  id uuid PRIMARY KEY,
  type_id uuid NOT NULL REFERENCES work_link_types(id) ON DELETE RESTRICT,
@@ -324,6 +328,8 @@ type Module struct {
 	// Inbox puts a notice in a person's notification inbox after the
 	// change that caused it has committed. Nil sends none.
 	Inbox func(ctx context.Context, n Notice) error
+	// transfers limits file uploads and downloads at once.
+	transfers transfers
 	// seeded remembers the tenants whose defaults exist.
 	seeded sync.Map
 }
@@ -527,4 +533,14 @@ func line(s string, max int, what string) (string, error) {
 		return "", refuse(400, what+" must be one line")
 	}
 	return s, err
+}
+
+// Cut keeps at most n characters of s, cutting on character boundaries
+// (never inside a UTF-8 sequence); invalid bytes are dropped.
+func Cut(s string, n int) string {
+	s = strings.ToValidUTF8(s, "")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }

@@ -83,11 +83,13 @@ You watch the issues you create. Anyone who may browse an issue can watch it or 
 
 ## Files
 
-Files attach to an issue up to the size set in **Work Settings** (10 MB by default), and only of the types listed there. Pages, scripts and programs (such as `.html`, `.svg`, `.js` and `.exe`) are never accepted. A file's type is read from its bytes, and files always download; they never open as a page in the browser. At most 100 files an issue. A removed file is hidden, not erased.
+Files attach to an issue up to the size set in **Work Settings** (10 MB by default), and only of the types listed there. Pages, scripts, programs, shortcuts and Office files with macros (such as `.html`, `.mhtml`, `.svg`, `.js`, `.php`, `.exe`, `.dll`, `.lnk`, `.reg` and `.docm`) are never accepted, whatever the list says. A file's type is read from its bytes, and files always download; they never open as a page in the browser. At most 100 files an issue. A person moves at most three files at once (uploads and downloads), and the server a dozen; past that, try again shortly. A removed file is hidden, not erased.
 
 ## Links and the Infrastructure Panel
 
 **Linked Issues** connects issues with a link type: Blocks, Relates, Duplicates and Clones exist, and administrators add more. Linking needs Edit Issues on this issue and Browse on the other.
+
+The names of linked assets, alerts and Runbooks are read for each reader with their own rights; someone who may not read one sees only its ID, marked not available. History names a linked issue only to readers who may browse it. 
 
 The **Infrastructure** panel shows what the issue is about, live and as you are allowed to see it:
 
@@ -115,7 +117,7 @@ Administrators add fields under **Work Settings**, **Custom Fields**. A field ha
 | Inventory Asset, Alert, Runbook | Something the person setting it may see |
 | Money | An amount and a three-letter currency |
 
-Each field applies to the projects and issue types you choose, or to all. It can be **required** when an issue is created, have a default, and be visible or changeable only by project administrators. Options are never deleted: disable them instead, and archive a field to hide it from forms while issues keep their values.
+Each field applies to the projects and issue types you choose, or to all. It can be **required** when an issue is created (Create Issues is enough to fill it in then), have a default, and be visible or changeable only by project administrators. Changing an issue's type brings the new type's fields: its required fields need a value, its defaults are filled in, and values of fields that do not apply to the new type are cleared (the history keeps them). Options are never deleted: disable them instead, and archive a field to hide it from forms while issues keep their values.
 
 ## Screens
 
