@@ -2,8 +2,6 @@ package perfcache
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"sync"
 	"time"
@@ -31,12 +29,6 @@ const SearchArea = "search"
 
 func (l *Layer) genKey(area string) string { return l.Prefix + "perf:v1:gen:" + area }
 
-func newToken() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
 // tokens reads the current tokens of areas, creating those that do not
 // exist yet. It reports false when they cannot be trusted: Valkey does not
 // answer, or this Core has a replacement it could not write yet.
@@ -61,7 +53,7 @@ func (l *Layer) tokens(ctx context.Context, areas []string) ([]string, bool) {
 			_, err := l.Data.Do(c, "SET", keys[i], newToken(), "NX")
 			cancel()
 			if err != nil {
-				l.failed(err)
+				l.failed(ctx, err)
 				return nil, false
 			}
 			if s, _ = l.get(ctx, l.Data, keys[i]); s == "" {
@@ -99,7 +91,7 @@ func (l *Layer) writeTokens(ctx context.Context, areas []string) bool {
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 	_, err := l.Data.Do(c, args...)
-	l.failed(err)
+	l.failed(context.Background(), err)
 	if err == nil {
 		l.stats.bumps.Add(int64(len(areas)))
 	}
@@ -231,11 +223,3 @@ func sameTokens(a, b []string) bool {
 
 // MaxPermissionLifetime bounds how long a person's permissions are kept.
 const MaxPermissionLifetime = 30
-
-// lifetimeBound is the most a kind's lifetime may be.
-func lifetimeBound(k Kind) int {
-	if k == Permissions {
-		return MaxPermissionLifetime
-	}
-	return MaxLifetime
-}

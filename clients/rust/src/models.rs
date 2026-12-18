@@ -60755,12 +60755,16 @@ pub struct PerformanceStatusStats {
     pub sample_buffered: i64,
     #[serde(rename = "sampleDirect")]
     pub sample_direct: i64,
+    #[serde(rename = "sampleDropped")]
+    pub sample_dropped: i64,
     #[serde(rename = "sampleFlushed")]
     pub sample_flushed: i64,
     #[serde(rename = "seenBuffered")]
     pub seen_buffered: i64,
     #[serde(rename = "seenDirect")]
     pub seen_direct: i64,
+    #[serde(rename = "seenFailed")]
+    pub seen_failed: i64,
     #[serde(rename = "seenFlushed")]
     pub seen_flushed: i64,
 }

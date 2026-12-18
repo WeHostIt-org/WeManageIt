@@ -1,8 +1,10 @@
 // Package valkeytest is an in-memory fake of the Valkey commands Core uses,
 // for tests: AUTH (with or without a username), PING, CLIENT SETNAME and
 // LIST, INFO (and INFO all), the rate limit script, SELECT, the string
-// commands GET, MGET, SET (EX, PX, NX, XX), DEL, INCR, INCRBY, EXPIRE, TTL,
-// KEYS and SCAN, PUBLISH, SUBSCRIBE and PSUBSCRIBE, and the monitoring
+// commands GET, MGET, SET (EX, PX, NX, XX), MSET, DEL, INCR, INCRBY, EXPIRE,
+// PEXPIRE, TTL, KEYS and SCAN (COUNT is how many keys a call looks at, as in
+// Valkey, so a call may return none), the set commands SADD, SREM, SMEMBERS
+// and SCARD, PUBLISH, SUBSCRIBE and PSUBSCRIBE, and the monitoring
 // commands SLOWLOG GET and LEN, LATENCY LATEST and PUBSUB CHANNELS, NUMSUB
 // and NUMPAT.
 package valkeytest
@@ -171,6 +173,7 @@ func (s *Server) pubsub(args []string) any {
 
 type entry struct {
 	value   string
+	set     map[string]bool // a set's members (SADD); nil for a string
 	expires time.Time
 }
 
@@ -367,7 +370,7 @@ func (s *Server) serve(c net.Conn, cl *client) {
 				}
 			}
 			continue
-		case "SELECT", "GET", "SET", "DEL", "INCR", "INCRBY", "EXPIRE", "TTL", "KEYS", "SCAN", "MGET", "MSET":
+		case "SELECT", "GET", "SET", "DEL", "INCR", "INCRBY", "EXPIRE", "PEXPIRE", "TTL", "KEYS", "SCAN", "MGET", "MSET", "SADD", "SREM", "SMEMBERS", "SCARD":
 			out = s.serveData(cl, args)
 		default:
 			out = valkey.Error("ERR unknown command '" + args[0] + "'")
@@ -540,7 +543,7 @@ func (s *Server) serveData(cl *client, args []string) any {
 		e.value = strconv.FormatInt(cur+by, 10)
 		db[args[1]] = e
 		return cur + by
-	case "EXPIRE":
+	case "EXPIRE", "PEXPIRE":
 		n, err := strconv.ParseInt(cmdArg(args, 2), 10, 64)
 		if err != nil || len(args) != 3 {
 			return valkey.Error("ERR value is not an integer or out of range")
@@ -549,7 +552,11 @@ func (s *Server) serveData(cl *client, args []string) any {
 		if !ok {
 			return 0
 		}
-		e.expires = now.Add(time.Duration(n) * time.Second)
+		unit := time.Second
+		if cmd == "PEXPIRE" {
+			unit = time.Millisecond
+		}
+		e.expires = now.Add(time.Duration(n) * unit)
 		db[args[1]] = e
 		return 1
 	case "TTL":
@@ -585,13 +592,22 @@ func (s *Server) serveData(cl *client, args []string) any {
 				return valkey.Error("ERR syntax error")
 			}
 		}
-		keys := matching(db, pattern)
-		end := min(cursor+count, len(keys))
+		// As in Valkey, COUNT is how many keys one call looks at, not how
+		// many it returns: a call may return none of the matching keys and
+		// a cursor to go on with.
+		all := matching(db, "*")
+		end := min(cursor+count, len(all))
 		next := "0"
-		if end < len(keys) {
+		if end < len(all) {
 			next = strconv.Itoa(end)
 		}
-		return []any{next, anyList(keys[min(cursor, len(keys)):end])}
+		found := []string{}
+		for _, k := range all[min(cursor, len(all)):end] {
+			if ok, _ := path.Match(pattern, k); ok {
+				found = append(found, k)
+			}
+		}
+		return []any{next, anyList(found)}
 	case "MSET":
 		if len(args) < 3 || len(args)%2 != 1 {
 			return wrong
@@ -599,7 +615,49 @@ func (s *Server) serveData(cl *client, args []string) any {
 		for i := 1; i < len(args); i += 2 {
 			db[args[i]] = entry{value: args[i+1]}
 		}
-		return "OK"
+		return valkey.Status("OK")
+	case "SADD", "SREM":
+		if len(args) < 3 {
+			return wrong
+		}
+		e := db[args[1]]
+		if e.set == nil {
+			if e.value != "" {
+				return valkey.Error("WRONGTYPE Operation against a key holding the wrong kind of value")
+			}
+			e.set = map[string]bool{}
+		}
+		n := int64(0)
+		for _, m := range args[2:] {
+			if cmd == "SADD" && !e.set[m] {
+				e.set[m] = true
+				n++
+			} else if cmd == "SREM" && e.set[m] {
+				delete(e.set, m)
+				n++
+			}
+		}
+		if len(e.set) == 0 {
+			delete(db, args[1])
+		} else {
+			db[args[1]] = e
+		}
+		return n
+	case "SMEMBERS":
+		if len(args) != 2 {
+			return wrong
+		}
+		members := []string{}
+		for m := range db[args[1]].set {
+			members = append(members, m)
+		}
+		sort.Strings(members)
+		return anyList(members)
+	case "SCARD":
+		if len(args) != 2 {
+			return wrong
+		}
+		return int64(len(db[args[1]].set))
 	case "MGET":
 		if len(args) < 2 {
 			return wrong

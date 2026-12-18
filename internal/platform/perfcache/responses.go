@@ -233,7 +233,10 @@ func (b *bumpWriter) WriteHeader(code int) {
 	b.ResponseWriter.WriteHeader(code)
 }
 
-func (b *bumpWriter) Write(p []byte) (int, error) { b.once(http.StatusOK); return b.ResponseWriter.Write(p) }
+func (b *bumpWriter) Write(p []byte) (int, error) {
+	b.once(http.StatusOK)
+	return b.ResponseWriter.Write(p)
+}
 
 func (b *bumpWriter) Flush() {
 	b.once(http.StatusOK)

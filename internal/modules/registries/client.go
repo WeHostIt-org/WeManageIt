@@ -2,8 +2,10 @@ package registries
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"wemanageit/internal/probe"
@@ -478,8 +481,12 @@ func (m *Module) listTags(ctx context.Context, c *credential, repo string) ([]st
 // remember answers a read of a registry from the cache for pages, or with
 // fn, whose answer is kept (docs/PERFORMANCE.md). The scope is the
 // credential (or anonymous access to its host); no secret is part of it.
+//
+// The parts start with the credential's version (its saved version, when
+// it was saved and a hash of the secret in use), so answers read with an
+// earlier secret, address or certificate are not served.
 func (m *Module) remember(ctx context.Context, kind perfcache.Kind, c *credential, parts []string, out any, fn func(context.Context) (any, error)) error {
-	raw, err := m.Perf.Remember(ctx, kind, "registry:"+c.ID+"@"+c.Address, parts, func(ctx context.Context) ([]byte, error) {
+	raw, err := m.Perf.Remember(ctx, kind, cacheScope(c), append([]string{c.cacheVersion()}, parts...), func(ctx context.Context) ([]byte, error) {
 		v, err := fn(ctx)
 		if err != nil {
 			return nil, err
@@ -530,4 +537,19 @@ func (m *Module) remoteDigest(ctx context.Context, c *credential, host, repo, ta
 		return "", fmt.Errorf("%s did not report a digest", host)
 	}
 	return digest, nil
+}
+
+// cacheScope is the performance layer's scope of a credential's answers:
+// the saved registry, or anonymous access to a host.
+func cacheScope(c *credential) string {
+	if c.ID != "" {
+		return "registry:" + c.ID
+	}
+	return "registry:@" + c.Address
+}
+
+// cacheVersion names what answers were read with, without holding it.
+func (c *credential) cacheVersion() string {
+	h := sha256.Sum256([]byte(strings.Join([]string{strconv.Itoa(c.Version), c.UpdatedAt.UTC().Format(time.RFC3339Nano), c.Address, c.Username, c.password, c.accessKey, c.secretKey, c.ca}, "\x00")))
+	return hex.EncodeToString(h[:8])
 }

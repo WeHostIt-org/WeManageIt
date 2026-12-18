@@ -4,6 +4,8 @@ package proxmox
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -377,6 +379,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the integration")
 		return
 	}
+	// Answers read with the previous token or address are not served.
+	m.Perf.Forget(r.Context(), perfcache.Proxmox, Scope(id))
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.save", id, "success", map[string]any{"changes": changes}))
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
@@ -391,6 +395,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forgetTransport("pve:" + r.PathValue("id"))
+	m.Perf.Forget(r.Context(), perfcache.Proxmox, Scope(r.PathValue("id")))
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -400,9 +405,21 @@ type Client struct {
 	base, token string
 	http        *http.Client
 	// id is the integration; cache, when set, keeps its read answers for
-	// pages (docs/PERFORMANCE.md).
-	id    string
-	cache *perfcache.Layer
+	// pages (docs/PERFORMANCE.md). version names the credential and address
+	// the client uses, so answers read with an earlier token are not
+	// served.
+	id, version string
+	cache       *perfcache.Layer
+}
+
+// Scope is the performance layer's scope of an integration's answers.
+func Scope(id string) string { return "pve:" + id }
+
+// credentialVersion names the token and address an answer was read with,
+// without holding them: a hash of the sealed secret and the rest.
+func credentialVersion(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(h[:8])
 }
 
 // Connect makes a client for an integration.
@@ -416,7 +433,7 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf,
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf, version: credentialVersion(address, tokenID, sealed, fingerprint),
 		// Every connection passes the outbound address guard (transport.go):
 		// the address an administrator typed may be private, cloud
 		// metadata never.
@@ -434,9 +451,27 @@ func (c *Client) Delete(ctx context.Context, p string, out any) error {
 // except a task's progress and what an operation needs current.
 func (c *Client) Get(ctx context.Context, p string, out any) error {
 	if c.cache == nil || !cacheablePath(p) {
-		return c.do(ctx, "GET", p, nil, out)
+		if c.cache == nil || !taskStatus(p) {
+			return c.do(ctx, "GET", p, nil, out)
+		}
+		// A task that finished changed the cluster (a guest started, a
+		// backup made): the next page reads it live.
+		var data json.RawMessage
+		if err := c.do(ctx, "GET", p, nil, &data); err != nil {
+			return err
+		}
+		var st struct {
+			Status string `json:"status"`
+		}
+		if json.Unmarshal(data, &st) == nil && st.Status == "stopped" {
+			c.cache.Forget(ctx, perfcache.Proxmox, Scope(c.id))
+		}
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal(data, out)
 	}
-	raw, err := c.cache.Remember(ctx, perfcache.Proxmox, "pve:"+c.id, []string{c.base, p}, func(ctx context.Context) ([]byte, error) {
+	raw, err := c.cache.Remember(ctx, perfcache.Proxmox, Scope(c.id), []string{c.version, p}, func(ctx context.Context) ([]byte, error) {
 		var data json.RawMessage
 		if err := c.do(ctx, "GET", p, nil, &data); err != nil {
 			return nil, err
@@ -452,6 +487,11 @@ func (c *Client) Get(ctx context.Context, p string, out any) error {
 // cacheablePath reports whether a read may be cached: not a task's status
 // or log, a guest agent command's status, the next free ID or a migration
 // check, which follow an operation as it runs.
+// taskStatus reports whether p reads a task's status.
+func taskStatus(p string) bool {
+	return strings.Contains(p, "/tasks/") && strings.HasSuffix(strings.SplitN(p, "?", 2)[0], "/status")
+}
+
 func cacheablePath(p string) bool {
 	for _, live := range []string{"/tasks/", "exec-status", "/cluster/nextid", "/migrate"} {
 		if strings.Contains(p, live) {
@@ -472,7 +512,7 @@ func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) e
 func (c *Client) change(ctx context.Context, method, p string, form url.Values, out any) error {
 	err := c.do(ctx, method, p, form, out)
 	if c.cache != nil {
-		c.cache.Forget(ctx, perfcache.Proxmox, "pve:"+c.id)
+		c.cache.Forget(ctx, perfcache.Proxmox, Scope(c.id))
 	}
 	return err
 }

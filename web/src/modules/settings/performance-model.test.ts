@@ -2,6 +2,7 @@ import { assert, test } from "../observe/lib/testing";
 import {
   answerKinds,
   formatBytes,
+  maxLifetime,
   memoryShare,
   sameSettings,
   type PerformanceSettings,
@@ -55,4 +56,9 @@ test("memory reads in plain units and shares", () => {
   assert.equal(formatBytes(268435456), "256.0 MB");
   assert.equal(memoryShare({ used: 128, limit: 256 }), "50%");
   assert.equal(memoryShare({ used: 128, limit: 0 }), "no limit set");
+});
+
+test("Proxmox answers are kept at most two minutes", () => {
+  assert.equal(maxLifetime("proxmox"), 120);
+  assert.equal(maxLifetime("registry"), 3600);
 });

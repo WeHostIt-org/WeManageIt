@@ -95,17 +95,40 @@ func TestSeenBatching(t *testing.T) {
 	}
 	signed(t, mux, one, priv, "lease", map[string]string{"ID": "missing"}, 401)
 
-	// Another tenant's batch does not touch this agent.
+	// A time ahead of the database's clock is written as the database's
+	// now, not dropped and not in the future.
+	layer.Seen(ctx, 1, two.ID, time.Now().Add(time.Hour))
+	if n, err := layer.FlushSeen(ctx, m.WriteSeen); err != nil || n != 1 {
+		t.Fatalf("future time: %d %v", n, err)
+	}
+	var ahead bool
+	m.DB.QueryRow(ctx, `SELECT last_seen>now() FROM agents WHERE id=$1`, two.ID).Scan(&ahead)
+	if ahead {
+		t.Fatal("a time ahead of the database's clock was written")
+	}
+
+	// Another tenant's batch does not touch this agent (as when it moved
+	// between tenants), and the agent's next request is written in full.
 	layer.Seen(ctx, 7, two.ID, time.Now())
 	at := lastSeen(two.ID)
-	layer.FlushSeen(ctx, m.WriteSeen)
+	if n, _ := layer.FlushSeen(ctx, m.WriteSeen); n != 0 {
+		t.Fatalf("a skipped time counted as written (%d)", n)
+	}
 	if !lastSeen(two.ID).Equal(at) {
 		t.Fatal("a batch for another tenant wrote this tenant's agent")
 	}
+	time.Sleep(20 * time.Millisecond)
+	signedWith(t, mux, two, priv2, map[string]string{"X-WMI-Agent-Version": "9.9.9"})
+	if !lastSeen(two.ID).After(at) {
+		t.Fatal("an agent whose batched time was not written did not get a full write")
+	}
+	if fullSeenWrite > 20*time.Second {
+		t.Fatalf("full writes every %v come too close to the 60-second online window", fullSeenWrite)
+	}
+	at = lastSeen(two.ID)
 
 	// Valkey gone: every request writes the row again.
 	srv.Close()
-	at = lastSeen(two.ID)
 	time.Sleep(20 * time.Millisecond)
 	signedWith(t, mux, two, priv2, map[string]string{"X-WMI-Agent-Version": "9.9.9"})
 	if !lastSeen(two.ID).After(at) {

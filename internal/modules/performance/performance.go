@@ -70,13 +70,18 @@ type Module struct {
 	Connection Connection
 	// WriteSeen and WriteSamples write a batch to PostgreSQL (the agents
 	// and monitoring modules).
-	WriteSeen, WriteSamples func(ctx context.Context, p perfcache.Pending) error
+	// WriteSeen returns the agents it wrote.
+	WriteSeen    func(ctx context.Context, p perfcache.Pending) ([]string, error)
+	WriteSamples func(ctx context.Context, p perfcache.Pending) error
 	// Changed is told after the settings changed (the live channel).
 	Changed func(ctx context.Context)
 
-	mu        sync.Mutex
-	cached    *View
-	cachedAt  time.Time
+	mu       sync.Mutex
+	cached   *View
+	cachedAt time.Time
+	loading  chan struct{} // closed when the reload under way ends
+	// reload replaces load in tests.
+	reload    func(ctx context.Context) (View, error)
 	lastFlush time.Time
 }
 
@@ -113,21 +118,36 @@ func (m *Module) load(ctx context.Context) (View, error) {
 }
 
 // Settings are the current settings, read from the database at most every
-// few seconds; the layer calls it on every use. When the database does not
-// answer, the last known settings stay (the defaults before any).
+// few seconds; the layer calls it on every use. One caller reloads them
+// while the others keep the previous settings (only the very first load is
+// waited for). When the database does not answer, the last known settings
+// stay (the defaults before any).
 func (m *Module) Settings() perfcache.Settings {
 	m.mu.Lock()
-	if m.cached != nil && time.Since(m.cachedAt) < 5*time.Second {
+	if m.cached != nil && (m.loading != nil || time.Since(m.cachedAt) < 5*time.Second) {
 		s := m.cached.Settings
 		m.mu.Unlock()
 		return s
 	}
+	if wait := m.loading; wait != nil {
+		m.mu.Unlock()
+		<-wait
+		return m.Settings()
+	}
+	done := make(chan struct{})
+	m.loading = done
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	v, err := m.load(ctx)
+	load := m.load
+	if m.reload != nil {
+		load = m.reload
+	}
+	v, err := load(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.loading = nil
+	defer close(done)
 	if err != nil {
 		m.cachedAt = time.Now()
 		if m.cached == nil {
@@ -140,9 +160,10 @@ func (m *Module) Settings() perfcache.Settings {
 	return v.Settings
 }
 
+// forget makes the next caller reload the settings.
 func (m *Module) forget() {
 	m.mu.Lock()
-	m.cached = nil
+	m.cachedAt = time.Time{}
 	m.mu.Unlock()
 }
 
@@ -218,29 +239,43 @@ func (m *Module) Run(ctx context.Context) {
 	if m.Layer == nil {
 		return
 	}
+	// Last-seen times and samples flush on their own tickers, so a slow
+	// sample insert never holds back last-seen times.
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		m.every(ctx, func(s perfcache.Settings) int { return s.SeenBatchSeconds }, m.flushSeen)
+	}()
+	// Generations a change could not replace while Valkey failed are
+	// written as soon as it answers again.
+	go func() {
+		defer wg.Done()
+		m.every(ctx, func(perfcache.Settings) int { return 1 }, m.Layer.RetryBumps)
+	}()
+	m.every(ctx, func(s perfcache.Settings) int { return s.SampleBatchSeconds }, m.flushSamples)
+	wg.Wait()
+}
+
+// every runs flush on the interval seconds reads from the settings (at
+// least every second), and once more as ctx ends.
+func (m *Module) every(ctx context.Context, seconds func(perfcache.Settings) int, flush func(context.Context)) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var seenAt, samplesAt time.Time
+	var at time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			// What is kept is written before Core goes.
 			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			m.Flush(final)
+			flush(final)
 			cancel()
 			return
 		case <-tick.C:
 		}
-		m.Layer.RetryBumps(ctx)
-		s := m.Layer.Current()
-		now := time.Now()
-		if now.Sub(seenAt) >= time.Duration(max(s.SeenBatchSeconds, 1))*time.Second {
-			seenAt = now
-			m.flushSeen(ctx)
-		}
-		if now.Sub(samplesAt) >= time.Duration(max(s.SampleBatchSeconds, 1))*time.Second {
-			samplesAt = now
-			m.flushSamples(ctx)
+		if now := time.Now(); now.Sub(at) >= time.Duration(max(seconds(m.Layer.Current()), 1))*time.Second {
+			at = now
+			flush(ctx)
 		}
 	}
 }
@@ -258,7 +293,7 @@ func (m *Module) flushSeen(ctx context.Context) {
 	c, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if _, err := m.Layer.FlushSeen(c, m.WriteSeen); err != nil && !errors.Is(err, context.Canceled) {
-		slog.Warn("Performance: writing last-seen times failed; they are kept for the next try", "error", err)
+		slog.Warn("Performance: writing some last-seen times failed; they are kept for the next try", "error", err)
 		return
 	}
 	m.flushed()
@@ -271,7 +306,7 @@ func (m *Module) flushSamples(ctx context.Context) {
 	c, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if _, err := m.Layer.FlushSamples(c, m.WriteSamples); err != nil && !errors.Is(err, context.Canceled) {
-		slog.Warn("Performance: writing usage samples failed; they are kept for the next try", "error", err)
+		slog.Warn("Performance: writing a tenant's usage samples at once failed; they were written one by one and those refused were dropped", "error", err)
 		return
 	}
 	m.flushed()

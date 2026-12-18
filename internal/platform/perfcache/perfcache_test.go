@@ -36,6 +36,20 @@ func layer(t *testing.T, settings Settings) (*Layer, *valkeytest.Server, *valkey
 	return l, srv, client
 }
 
+// keysOf lists the fake's keys matching pattern.
+func keysOf(t *testing.T, client *valkey.Client, pattern string) []string {
+	t.Helper()
+	v, err := client.Do(context.Background(), "KEYS", pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, k := range v.([]any) {
+		out = append(out, k.(string))
+	}
+	return out
+}
+
 func answer(calls *atomic.Int64, v string) func(context.Context) ([]byte, error) {
 	return func(context.Context) ([]byte, error) {
 		calls.Add(1)
@@ -160,7 +174,7 @@ func TestMovedOrForgedValuesAreIgnored(t *testing.T) {
 	page := Page(tenant.With(ctx, 1))
 	var calls atomic.Int64
 	l.Remember(page, Proxmox, "pve:1", []string{"/version"}, answer(&calls, "tenant one"))
-	keys, _ := l.scan(ctx, client, "wmi:test:perf:v1:ans:*", 10)
+	keys := keysOf(t, client, "wmi:test:perf:v1:ans:*")
 	if len(keys) != 1 {
 		t.Fatalf("keys: %v", keys)
 	}
@@ -191,8 +205,13 @@ func TestKeysAndValuesHoldNoSecretsAndExpire(t *testing.T) {
 	l.Seen(ctx, 1, "11111111-1111-1111-1111-111111111111", time.Now())
 	l.Sample(ctx, 1, "22222222-2222-2222-2222-222222222222", time.Now(), []byte(`{"cpuPercent":12}`))
 	l.PutLive(ctx, 1, "usage", "22222222-2222-2222-2222-222222222222", time.Now(), []byte(`{"cpu":12}`), time.Minute)
-	keys, _ := l.scan(ctx, client, "wmi:test:*", 100)
-	if len(keys) != 4 {
+	// Waiting lists get their expiry from each flush.
+	l.FlushSeen(ctx, func(_ context.Context, p Pending) ([]string, error) { return nil, nil })
+	l.collect(ctx, "sample")
+	keys := keysOf(t, client, "wmi:test:*")
+	// An answer and its scope's generation, a last-seen time, a sample,
+	// their two waiting lists and a live value.
+	if len(keys) != 7 {
 		t.Fatalf("keys: %v", keys)
 	}
 	for _, k := range keys {
@@ -201,9 +220,18 @@ func TestKeysAndValuesHoldNoSecretsAndExpire(t *testing.T) {
 				t.Fatalf("key %q holds %q", k, secret)
 			}
 		}
-		v, _ := client.Do(ctx, "GET", k)
-		if s := v.(string); strings.Contains(s, "visible-name") || strings.Contains(s, "cpu") {
-			t.Fatalf("value of %q is readable: %q", k, s)
+		if strings.Contains(k, ":pending:") {
+			v, _ := client.Do(ctx, "SMEMBERS", k)
+			for _, m := range v.([]any) {
+				if s := m.(string); strings.Contains(s, "secret") || strings.Contains(s, "cpu") {
+					t.Fatalf("waiting list %q holds %q", k, s)
+				}
+			}
+		} else {
+			v, _ := client.Do(ctx, "GET", k)
+			if s := v.(string); strings.Contains(s, "visible-name") || strings.Contains(s, "cpu") {
+				t.Fatalf("value of %q is readable: %q", k, s)
+			}
 		}
 		ttl, _ := client.Do(ctx, "TTL", k)
 		if n, _ := ttl.(int64); n <= 0 {
@@ -244,7 +272,7 @@ func TestSeenBatchesAndFlushesOnce(t *testing.T) {
 		t.Fatalf("another tenant read the time: %v", got)
 	}
 	var written []Pending
-	write := func(_ context.Context, p Pending) error { written = append(written, p); return nil }
+	write := func(_ context.Context, p Pending) ([]string, error) { written = append(written, p); return p.IDs, nil }
 	if n, err := l.FlushSeen(ctx, write); err != nil || n != 1 {
 		t.Fatalf("flush: %d %v", n, err)
 	}
@@ -261,11 +289,33 @@ func TestSeenBatchesAndFlushesOnce(t *testing.T) {
 	}
 	// A failed write keeps the time for the next flush.
 	l.Seen(ctx, 4, agent, at.Add(2*time.Second))
-	if _, err := l.FlushSeen(ctx, func(context.Context, Pending) error { return errors.New("database down") }); err == nil {
+	if _, err := l.FlushSeen(ctx, func(context.Context, Pending) ([]string, error) { return nil, errors.New("database down") }); err == nil {
 		t.Fatal("the failure was lost")
 	}
 	if n, _ := l.FlushSeen(ctx, write); n != 1 {
 		t.Fatal("a time whose write failed was not kept for the next flush")
+	}
+	// A time the write skipped (the agent moved to another tenant, or was
+	// revoked) is not marked written: it is offered again.
+	l.Seen(ctx, 4, agent, at.Add(3*time.Second))
+	if n, _ := l.FlushSeen(ctx, func(context.Context, Pending) ([]string, error) { return nil, nil }); n != 0 {
+		t.Fatalf("a skipped time counted as written (%d)", n)
+	}
+	if n, _ := l.FlushSeen(ctx, write); n != 1 {
+		t.Fatal("a skipped time was marked written")
+	}
+	// One tenant's failure does not hold back another's.
+	other := "55555555-5555-5555-5555-555555555555"
+	l.Seen(ctx, 4, agent, at.Add(4*time.Second))
+	l.Seen(ctx, 6, other, at.Add(4*time.Second))
+	n, err := l.FlushSeen(ctx, func(_ context.Context, p Pending) ([]string, error) {
+		if p.Tenant == 4 {
+			return nil, errors.New("tenant 4 failed")
+		}
+		return p.IDs, nil
+	})
+	if err == nil || n != 1 || l.Stats().SeenFailed == 0 {
+		t.Fatalf("one tenant's failure: %d %v %+v", n, err, l.Stats())
 	}
 	off := Defaults()
 	off.SeenBatchSeconds = 0
@@ -287,15 +337,50 @@ func TestSamplesFlushAndLeave(t *testing.T) {
 	if err != nil || n != 2 || len(got) != 1 || got[0].Tenant != 2 || len(got[0].Values) != 2 {
 		t.Fatalf("flush: %d %v %+v", n, err, got)
 	}
-	if keys, _ := l.scan(ctx, client, "wmi:test:perf:v1:sample:*", 10); len(keys) != 0 {
+	if keys := keysOf(t, client, "wmi:test:perf:v1:sample:*"); len(keys) != 0 {
 		t.Fatalf("flushed samples stayed: %v", keys)
 	}
-	l.Sample(ctx, 2, server, now.Add(2*time.Second), []byte(`{"n":3}`))
-	if _, err := l.FlushSamples(ctx, func(context.Context, Pending) error { return errors.New("down") }); err == nil {
-		t.Fatal("failure lost")
+	if v, _ := client.Do(ctx, "SCARD", "wmi:test:perf:v1:pending:sample"); v.(int64) != 0 {
+		t.Fatalf("flushed samples are still listed as waiting: %v", v)
 	}
-	if keys, _ := l.scan(ctx, client, "wmi:test:perf:v1:sample:*", 10); len(keys) != 1 {
-		t.Fatal("a sample whose insert failed was dropped")
+	// One bad sample in a tenant's batch: the batch fails, its samples are
+	// written one by one, the bad one is dropped and counted, and the next
+	// tenant is written as well.
+	l.Sample(ctx, 2, server, now.Add(2*time.Second), []byte(`{"n":3}`))
+	l.Sample(ctx, 2, server, now.Add(3*time.Second), []byte(`bad`))
+	l.Sample(ctx, 3, server, now.Add(2*time.Second), []byte(`{"n":4}`))
+	var stored []string
+	n, err = l.FlushSamples(ctx, func(_ context.Context, p Pending) error {
+		for _, v := range p.Values {
+			if string(v) == "bad" {
+				return errors.New("invalid sample")
+			}
+		}
+		for _, v := range p.Values {
+			stored = append(stored, string(v))
+		}
+		return nil
+	})
+	if err == nil || n != 2 || len(stored) != 2 || l.Stats().SampleDropped != 1 {
+		t.Fatalf("bad sample: %d %v %v %+v", n, err, stored, l.Stats())
+	}
+	if keys := keysOf(t, client, "wmi:test:perf:v1:sample:*"); len(keys) != 0 {
+		t.Fatalf("samples stayed after the flush: %v", keys)
+	}
+}
+
+func TestPendingListsSurviveExpiredValues(t *testing.T) {
+	l, _, client := layer(t, Defaults())
+	ctx := context.Background()
+	agent := "66666666-6666-6666-6666-666666666666"
+	l.Seen(ctx, 1, agent, time.Now())
+	// The value expired (or was evicted); its listing goes at the next flush.
+	client.Do(ctx, "DEL", keysOf(t, client, "wmi:test:perf:v1:seen:*")[0])
+	if n, err := l.FlushSeen(ctx, func(_ context.Context, p Pending) ([]string, error) { return p.IDs, nil }); n != 0 || err != nil {
+		t.Fatalf("flush: %d %v", n, err)
+	}
+	if v, _ := client.Do(ctx, "SCARD", "wmi:test:perf:v1:pending:seen"); v.(int64) != 0 {
+		t.Fatal("a gone value stayed listed")
 	}
 }
 
@@ -306,16 +391,35 @@ func TestLiveValues(t *testing.T) {
 	if !l.PutLive(ctx, 1, "usage", "a", now, []byte("1"), time.Minute) {
 		t.Fatal("not kept")
 	}
-	got := l.Live(ctx, 1, "usage", []string{"a", "b"})
+	got := l.Live(ctx, 1, "usage", []string{"a", "b"}, time.Minute)
 	if len(got) != 1 || string(got["a"].Value) != "1" || !got["a"].At.Equal(now) {
 		t.Fatalf("live: %+v", got)
 	}
-	if len(l.Live(ctx, 2, "usage", []string{"a"})) != 0 {
+	if len(l.Live(ctx, 2, "usage", []string{"a"}, time.Minute)) != 0 {
 		t.Fatal("another tenant read a live value")
 	}
+	// A value taken longer ago than it may be served (written late) is not.
+	l.PutLive(ctx, 1, "usage", "old", now.Add(-time.Hour), []byte("1"), time.Minute)
+	if len(l.Live(ctx, 1, "usage", []string{"old"}, time.Minute)) != 0 {
+		t.Fatal("a value older than its lifetime was served")
+	}
 	l.DropLive(ctx, 1, "usage", "a")
-	if len(l.Live(ctx, 1, "usage", []string{"a"})) != 0 {
+	if len(l.Live(ctx, 1, "usage", []string{"a"}, time.Minute)) != 0 {
 		t.Fatal("dropped value still served")
+	}
+	// A list read before a change and written after it lands under the
+	// old generation, where nobody reads.
+	gen, ok := l.LiveGeneration(ctx, 1, "alerts")
+	if !ok || gen == "" {
+		t.Fatal("no generation")
+	}
+	if !l.NewLiveGeneration(ctx, 1, "alerts") {
+		t.Fatal("generation not replaced")
+	}
+	l.PutLive(ctx, 1, "alerts", "active:"+gen, time.Now(), []byte("stale"), time.Minute)
+	next, _ := l.LiveGeneration(ctx, 1, "alerts")
+	if next == gen || len(l.Live(ctx, 1, "alerts", []string{"active:" + next}, time.Minute)) != 0 {
+		t.Fatal("a late write brought back an old list")
 	}
 	off := Defaults()
 	off.LiveState = false
@@ -336,7 +440,7 @@ func TestBudgetStopsCacheWritesNearTheLimit(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Fatal("an answer was cached above the cache's memory share")
 	}
-	if keys, _ := l.scan(context.Background(), client, "wmi:test:perf:v1:ans:*", 10); len(keys) != 0 {
+	if keys := keysOf(t, client, "wmi:test:perf:v1:ans:*"); len(keys) != 0 {
 		t.Fatalf("cache keys written: %v", keys)
 	}
 	// Batched writes are not cache entries: they still go to Valkey.
@@ -397,5 +501,108 @@ func TestSettingsValidate(t *testing.T) {
 	n := Settings{Lifetimes: map[Kind]int{DNS: 5, "gone": 1}}.Normalize()
 	if n.Lifetimes[DNS] != 5 || n.Lifetimes[Proxmox] != 15 || len(n.Lifetimes) != len(Kinds) || n.CacheMemoryPercent != 50 {
 		t.Fatalf("normalize: %+v", n)
+	}
+}
+
+func TestForgetCoversEveryTenantAndLooksForNoKeys(t *testing.T) {
+	l, srv, _ := layer(t, Defaults())
+	var calls atomic.Int64
+	one, two := Page(tenant.With(context.Background(), 1)), Page(tenant.With(context.Background(), 2))
+	l.Remember(one, Proxmox, "pve:1", []string{"/a"}, answer(&calls, "1"))
+	l.Remember(two, Proxmox, "pve:1", []string{"/a"}, answer(&calls, "2"))
+	// A job forgets from the platform's context.
+	before := srv.Commands["SCAN"] + srv.Commands["KEYS"]
+	if !l.Forget(context.Background(), Proxmox, "pve:1") {
+		t.Fatal("Forget failed")
+	}
+	if srv.Commands["SCAN"]+srv.Commands["KEYS"] != before {
+		t.Fatal("Forget looked through the keyspace")
+	}
+	l.Remember(one, Proxmox, "pve:1", []string{"/a"}, answer(&calls, "1b"))
+	l.Remember(two, Proxmox, "pve:1", []string{"/a"}, answer(&calls, "2b"))
+	if calls.Load() != 4 {
+		t.Fatalf("an answer survived Forget in some tenant (%d calls)", calls.Load())
+	}
+}
+
+func TestCancelledPageDoesNotMarkValkeyDown(t *testing.T) {
+	l, _, _ := layer(t, Defaults())
+	ctx, cancel := context.WithCancel(Page(context.Background()))
+	cancel()
+	var calls atomic.Int64
+	l.Remember(ctx, Proxmox, "pve:1", []string{"/a"}, answer(&calls, "a"))
+	if st := l.Stats(); st.Down || st.Errors != 0 {
+		t.Fatalf("a closed page marked Valkey down: %+v", st)
+	}
+}
+
+func TestSharedReadOutlivesItsFirstCaller(t *testing.T) {
+	l, _, _ := layer(t, Defaults())
+	release := make(chan struct{})
+	slow := func(ctx context.Context) ([]byte, error) {
+		select {
+		case <-release:
+			return []byte("done"), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	first, cancel := context.WithCancel(Page(context.Background()))
+	firstDone := make(chan error, 1)
+	go func() { _, err := l.Remember(first, Proxmox, "pve:1", []string{"/slow"}, slow); firstDone <- err }()
+	time.Sleep(50 * time.Millisecond)
+	second := make(chan string, 1)
+	go func() {
+		v, _ := l.Remember(Page(context.Background()), Proxmox, "pve:1", []string{"/slow"}, slow)
+		second <- string(v)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	// The first caller leaves: it stops waiting, the read goes on.
+	cancel()
+	select {
+	case err := <-firstDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("first caller: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first caller kept waiting after it left")
+	}
+	close(release)
+	select {
+	case v := <-second:
+		if v != "done" {
+			t.Fatalf("the second caller got %q", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the second caller never got the shared read")
+	}
+	// The entry was released: a later miss reads again.
+	l.Forget(context.Background(), Proxmox, "pve:1")
+	var calls atomic.Int64
+	if v, _ := l.Remember(Page(context.Background()), Proxmox, "pve:1", []string{"/slow"}, answer(&calls, "again")); string(v) != "again" {
+		t.Fatalf("after: %q", v)
+	}
+}
+
+func TestErrorCategoriesHoldNoAddress(t *testing.T) {
+	l, srv, _ := layer(t, Defaults())
+	srv.Close()
+	var calls atomic.Int64
+	l.Remember(Page(context.Background()), Proxmox, "pve:1", []string{"/a"}, answer(&calls, "a"))
+	st := l.Stats()
+	if st.LastError == "" || strings.ContainsAny(st.LastError, ":.") || strings.Contains(st.LastError, "127") {
+		t.Fatalf("last error: %q", st.LastError)
+	}
+}
+
+func TestProxmoxLifetimeBound(t *testing.T) {
+	s := Defaults()
+	s.Lifetimes[Proxmox] = MaxProxmoxLifetime + 1
+	if s.Validate() == nil {
+		t.Fatal("a Proxmox lifetime above the bound was accepted")
+	}
+	s.Lifetimes[Proxmox] = MaxProxmoxLifetime
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

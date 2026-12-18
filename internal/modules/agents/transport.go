@@ -204,7 +204,11 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 // fullSeenWrite is how often what an agent reports is written although it
 // did not change: it keeps the times that come with it (when it last used
 // mutual TLS, and from where) current, and clears a reported trust problem.
-const fullSeenWrite = time.Minute
+// It stays well below the 60-second online window, so the agents table's
+// last_seen, which task dispatch, running-task supervision and host
+// scripts read, never lets that window pass while an agent is connected,
+// even when Valkey loses every batched time.
+const fullSeenWrite = 20 * time.Second
 
 // seenWrite is what this Core last wrote to the agents table for an agent.
 type seenWrite struct {
@@ -252,12 +256,32 @@ func (m *Module) seenBatched(ctx context.Context, id, report string) bool {
 }
 
 // WriteSeen writes a batch of last-seen times kept in Valkey
-// (perfcache.Layer.FlushSeen): only later times than the row's, never for
-// a revoked agent, and only for agents of the batch's tenant.
-func (m *Module) WriteSeen(ctx context.Context, p perfcache.Pending) error {
-	_, err := m.DB.Exec(ctx, `UPDATE agents a SET last_seen=v.at FROM unnest($1::uuid[],$2::timestamptz[]) v(id,at)
- WHERE a.id=v.id AND a.tenant_id=$3 AND NOT a.revoked AND a.last_seen<v.at AND v.at<=now()+interval '5 seconds'`, p.IDs, p.At, int64(p.Tenant))
-	return err
+// (perfcache.Layer.FlushSeen): never earlier than the row's time, never
+// later than the database's clock (a time ahead of it is written as now),
+// never for a revoked agent, and only for agents of the batch's tenant. It
+// returns the agents it wrote. An agent it did not write (moved to another
+// tenant, revoked or removed since) gets a full write at its next request.
+func (m *Module) WriteSeen(ctx context.Context, p perfcache.Pending) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `UPDATE agents a SET last_seen=GREATEST(a.last_seen,LEAST(v.at,now())) FROM unnest($1::uuid[],$2::timestamptz[]) v(id,at)
+ WHERE a.id=v.id AND a.tenant_id=$3 AND NOT a.revoked RETURNING a.id::text`, p.IDs, p.At, int64(p.Tenant))
+	if err != nil {
+		return nil, err
+	}
+	written, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	done := map[string]bool{}
+	for _, id := range written {
+		done[strings.ToLower(id)] = true
+	}
+	for _, id := range p.IDs {
+		if !done[strings.ToLower(id)] {
+			m.seenWrites.Delete(strings.ToLower(id))
+			m.seenWrites.Delete(id)
+		}
+	}
+	return written, nil
 }
 
 // errBusy is a verified request Core could not finish checking because its

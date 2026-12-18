@@ -239,7 +239,7 @@ func (m *Module) overlay(ctx context.Context, out []ServerState, tenants map[str
 		seen := m.Perf.LastSeen(ctx, t, agents)
 		var latest map[string]perfcache.LiveValue
 		if live {
-			latest = m.Perf.Live(ctx, t, liveUsage, ids)
+			latest = m.Perf.Live(ctx, t, liveUsage, ids, liveUsageFor)
 		}
 		for _, i := range list {
 			s := &out[i]
@@ -297,18 +297,25 @@ func (m *Module) overlay(ctx context.Context, out []ServerState, tenants map[str
 
 // activeAlerts are the active usage alerts the request's tenant sees: from
 // Valkey when live state is on and it holds them, otherwise from
-// PostgreSQL (and then kept in Valkey for a few seconds). Every change of
-// an alert forgets them (record).
+// PostgreSQL (and then kept in Valkey for a few seconds). The list is kept
+// under the alerts' generation read before PostgreSQL was, and every change
+// of an alert replaces the generation (record), so a list read before a
+// change and kept after it is never served.
 func (m *Module) activeAlerts(ctx context.Context, live bool) ([]Alert, error) {
 	t := tenant.Of(ctx)
+	gen := ""
 	if live {
-		if v, ok := m.Perf.Live(ctx, t, liveAlerts, []string{"active"})["active"]; ok {
+		gen, live = m.Perf.LiveGeneration(ctx, t, liveAlerts)
+	}
+	if live {
+		if v, ok := m.Perf.Live(ctx, t, liveAlerts, []string{"active:" + gen}, liveAlertsFor)["active:"+gen]; ok {
 			var out []Alert
 			if json.Unmarshal(v.Value, &out) == nil {
 				return out, nil
 			}
 		}
 	}
+	taken := time.Now()
 	rows, err := m.DB.Query(ctx, `SELECT `+alertColumns+` FROM monitoring_alerts a JOIN environments e ON e.id=a.environment_id WHERE a.resolved_at IS NULL ORDER BY a.started_at`)
 	if err != nil {
 		return nil, err
@@ -327,7 +334,7 @@ func (m *Module) activeAlerts(ctx context.Context, live bool) ([]Alert, error) {
 	}
 	if live {
 		if raw, err := json.Marshal(out); err == nil {
-			m.Perf.PutLive(ctx, t, liveAlerts, "active", time.Now(), raw, 15*time.Second)
+			m.Perf.PutLive(ctx, t, liveAlerts, "active:"+gen, taken, raw, liveAlertsFor)
 		}
 	}
 	return out, nil
