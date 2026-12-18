@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform"
@@ -207,9 +208,32 @@ func observeQuery(m *Module, r *http.Request, a map[string]any) (any, error) {
 	if to == "" {
 		to = "now"
 	}
-	query, _ := json.Marshal(map[string]any{"refId": "A", "datasource": map[string]any{"uid": ds}, "expr": q, "query": q})
+	spec := map[string]any{"refId": "A", "datasource": map[string]any{"uid": ds}, "expr": q, "query": q}
+	// A logs source is a log read for AI like any other: the policy's
+	// switch, lines and window, the hourly limit and ai.logs.read.
+	var done func(error)
+	if logs, err := m.logsSource(r, ds); err != nil {
+		return nil, err
+	} else if logs {
+		if m.AI == nil {
+			return nil, errors.New("logs cannot be read for AI in this edition")
+		}
+		p, _ := platform.AIPrincipalFrom(r.Context())
+		g, err := m.AI.GrantObserveLogs(r.Context(), platform.CurrentUser(r), p, ds, from, to)
+		if err != nil {
+			return nil, err
+		}
+		from, to = g.From.Format(time.RFC3339), g.To.Format(time.RFC3339)
+		spec["maxLines"] = g.Lines
+		done = g.Done
+	}
+	query, _ := json.Marshal(spec)
 	var out any
-	if err := m.api(r, "POST", "/api/observe/query", map[string]any{"from": from, "to": to, "queries": []json.RawMessage{query}}, &out); err != nil {
+	err := m.api(r, "POST", "/api/observe/query", map[string]any{"from": from, "to": to, "queries": []json.RawMessage{query}}, &out)
+	if done != nil {
+		done(err)
+	}
+	if err != nil {
 		return nil, err
 	}
 	// Log lines, rows and labels can hold secrets: they are masked like
@@ -237,6 +261,21 @@ func observePlaces(m *Module, r *http.Request, a map[string]any) ([]place, error
 		return nil, errors.New("no data source " + arg(a, "datasource") + " you may query")
 	}
 	return sourcePlaces(src.Kind, src.QueryLanguage, src.Capabilities.Metrics, src.Capabilities.Logs, src.Capabilities.Traces, src.Capabilities.Tables), nil
+}
+
+// logsSource says whether a data source holds logs, as observePlaces
+// decides it.
+func (m *Module) logsSource(r *http.Request, ds string) (bool, error) {
+	places, err := observePlaces(m, r, map[string]any{"datasource": ds})
+	if err != nil {
+		return false, err
+	}
+	for _, p := range places {
+		if p.Cap == "logs" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // sourcePlaces are what a data source of a kind reaches.

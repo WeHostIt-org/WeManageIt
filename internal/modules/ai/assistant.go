@@ -240,7 +240,7 @@ type AssistantState struct {
 	Digests bool `json:"digests"`
 	// Knowledge says the Knowledge store is on, for search by meaning.
 	Knowledge bool `json:"knowledge"`
-	Admin   bool `json:"admin"`
+	Admin     bool `json:"admin"`
 	// Limits and Groups are for administrators.
 	Limits []GroupLimit `json:"limits,omitempty"`
 	Groups []GroupInfo  `json:"groups,omitempty"`

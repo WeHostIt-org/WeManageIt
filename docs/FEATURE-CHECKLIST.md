@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
-| Artificial intelligence | 51 | 8 |
-| **Total** | **1253** | **434** |
+| Artificial intelligence | 53 | 8 |
+| **Total** | **1255** | **434** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2710,6 +2710,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2221 — What Will Be Shared bound to the provider, model and masking it was previewed for, used once only when the reply starts, capped per person and swept when expired.
 - [x] WMI-2222 — Secret scanning of error text and details for every provider, and masking of OAuth codes, tokens and request signatures in addresses.
 - [x] WMI-2223 — AI policy changes keep the fields they leave out, and raising a log limit or retention asks for a recent sign-in.
+- [x] WMI-2224 — Run output read by AI clients (get_run) decided for the run itself, so a rule on one execution applies.
+- [x] WMI-2225 — Observe log queries by AI clients and the assistant bounded by the AI policy's logs switch, lines, window and hourly limit, and audited as ai.logs.read.
 
 **Artificial Intelligence: AI5**
 

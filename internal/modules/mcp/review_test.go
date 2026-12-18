@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform"
@@ -25,11 +27,13 @@ type fakeAI struct {
 	mu                       sync.Mutex
 	asked                    []platform.AIPrincipal
 	requestErr               error
+	logGrants, logLimit      int
+	logAudits                int
 }
 
 func (f *fakeAI) DecideFor(ctx context.Context, userID string) func(ai.Question) ai.Decision {
 	return func(q ai.Question) ai.Decision {
-		if f.deny[q.Capability] {
+		if f.deny[q.Capability] || (q.ItemKind != "" && f.deny[q.ItemKind+"/"+q.ItemID]) {
 			return ai.Decision{Reason: "denied " + q.Capability}
 		}
 		return ai.Decision{Allowed: true}
@@ -44,6 +48,16 @@ func (f *fakeAI) AllowCall(ctx context.Context, p *platform.AIPrincipal, userID 
 }
 func (f *fakeAI) ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error) {
 	return ai.LogResult{}, errors.New("no logs here")
+}
+func (f *fakeAI) GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, ds, from, to string) (ai.LogGrant, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logGrants++
+	if f.logLimit > 0 && f.logGrants > f.logLimit {
+		return ai.LogGrant{}, errors.New("limit reached")
+	}
+	end := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	return ai.LogGrant{Lines: 7, From: end.Add(-time.Hour), To: end, Done: func(error) { f.logAudits++ }}, nil
 }
 func (f *fakeAI) AuditCall(r *http.Request, p platform.AIPrincipal, tool, outcome, reason string) {}
 func (f *fakeAI) OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error) {
@@ -183,9 +197,29 @@ func TestObserveQueryBySourceKind(t *testing.T) {
 	if _, err := m.clientCall(aiRequest(scoped, nil), scoped, "wmi_observe_query", args); err == nil {
 		t.Fatal("a client without the logs domain read logs")
 	}
-	out, err := m.clientCall(req, p, "wmi_observe_query", args)
+	var posted string
+	inner := m.API
+	m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			b, _ := io.ReadAll(r.Body)
+			posted = string(b)
+			r.Body = io.NopCloser(strings.NewReader(posted))
+		}
+		inner.ServeHTTP(w, r)
+	})
+	wide := map[string]any{"datasource": "loki", "query": `{job="app"} |= "password"`, "from": "now-30d"}
+	out, err := m.clientCall(req, p, "wmi_observe_query", wide)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A logs query is bounded by the AI policy (the grant's lines and
+	// window), counted and audited.
+	if !strings.Contains(posted, `"maxLines":7`) || !strings.Contains(posted, `"from":"2026-12-17T09:00:00Z"`) || fake.logAudits != 1 {
+		t.Fatalf("a logs query was not bounded: %s (audits %d)", posted, fake.logAudits)
+	}
+	fake.logLimit = 1
+	if _, err := m.clientCall(req, p, "wmi_observe_query", args); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("the hourly limit did not stop a logs query: %v", err)
 	}
 	b, _ := json.Marshal(out)
 	if strings.Contains(string(b), "hunter2abc") || strings.Contains(string(b), "AKIAABCDEFGHIJKLMNOP") {
@@ -424,5 +458,27 @@ func TestAIClientsOpenNoSessions(t *testing.T) {
 	}
 	if len(hit) > 0 {
 		t.Fatalf("tools reached session routes: %v", hit)
+	}
+}
+
+// AI4 gap: a run's output is read only where the rules allow that run.
+func TestGetRunDecidedByRun(t *testing.T) {
+	m := &Module{API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"r1","state":"failed","label":"x","output":"RUN-OUTPUT-LINE"}`))
+	})}
+	fake := &fakeAI{deny: map[string]bool{"execution/r1": true}}
+	m.AI = fake
+	p := reviewKey
+	p.Tier = "read"
+	out, err := m.clientCall(aiRequest(p, nil), p, "get_run", map[string]any{"id": "r1"})
+	b, _ := json.Marshal(out)
+	if err == nil || strings.Contains(string(b), "RUN-OUTPUT-LINE") {
+		t.Fatalf("a denied run's output was read: %s %v", b, err)
+	}
+	fake.deny = nil
+	out, err = m.clientCall(aiRequest(p, nil), p, "get_run", map[string]any{"id": "r1"})
+	b, _ = json.Marshal(out)
+	if err != nil || !strings.Contains(string(b), "RUN-OUTPUT-LINE") {
+		t.Fatalf("an allowed run: %s %v", b, err)
 	}
 }
