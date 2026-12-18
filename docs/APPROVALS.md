@@ -66,7 +66,9 @@ Where the [Recovery settings](RECOVERY.md#settings) ask for one, starting a reco
 
 ## Work
 
-A [Work workflow](WORK.md#workflows) transition with an approval waits here (kind `work`) as **Work status change** and the transition's name. It names no issue, since whoever lists Approvals may not see it; the issue's page links here. It is answered only by someone who may see the issue (and, where the transition names approver groups, belongs to one), never by whoever asked unless the transition allows it. Approving makes the change with the rights of whoever asked, checked again then; rejecting or letting it expire leaves the issue where it is, and the issue's history says so.
+A [Work workflow](WORK.md#workflows) transition with an approval waits here (kind `work`) as **Work status change** and the transition's name. It names no issue and no project, and it lists only for people who may browse the issue now, in the issue's own tenant, administrators included; the issue's page links here. It raises no approval Event for Flows, since a Flow's owner may not see the issue. It is answered only by someone who may see the issue (and, where the transition names approver groups, belongs to one), never by whoever asked unless the transition allows it.
+
+Approving makes the change as whoever asked, as they are now: still active, still a member of the tenant, with the rights their tenant role gives them. It happens only if nothing it was asked for has changed: the issue's workflow and its published version, the transition as it was defined, the status it leaves and the one it leads to, and the issue itself (any edit while it waits). Otherwise the change closes as failed with a short note and nothing moves; ask again. Rejecting, letting it expire, or withdrawing it leaves the issue where it is, and the issue's history says so. An approval that expired or was withdrawn closes its change as soon as the issue is read, and a sweeper closes the rest every half minute.
 
 ## Teleport access requests
 

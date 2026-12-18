@@ -45,7 +45,7 @@ import (
 var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
-	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions"}
+	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -382,6 +382,38 @@ CREATE INDEX work_pending_issue ON work_pending_transitions(tenant_id,issue_id,s
 CREATE INDEX work_pending_approval ON work_pending_transitions(approval_id);
 INSERT INTO module_migrations VALUES('work',2);`
 
+// schemaV3 binds a waiting transition to what was asked for (workflow
+// version, transition, statuses and issue revision), allows one open
+// change per issue, and queues transition webhooks and Flows (WK2 review).
+const schemaV3 = `
+ALTER TABLE work_pending_transitions DROP CONSTRAINT IF EXISTS work_pending_transitions_state_check;
+UPDATE work_pending_transitions SET state='cancelled',message='Closed by an update: ask again',decided_at=now() WHERE state='waiting';
+ALTER TABLE work_pending_transitions ADD CONSTRAINT work_pending_transitions_state_check CHECK(state IN ('waiting','applying','applied','rejected','expired','failed','cancelled')),
+ ADD COLUMN workflow_version integer NOT NULL DEFAULT 0,
+ ADD COLUMN transition_hash text NOT NULL DEFAULT '',
+ ADD COLUMN issue_revision bigint NOT NULL DEFAULT 0,
+ ADD COLUMN chain text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN claimed_at timestamptz;
+CREATE TABLE work_actions(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ actor_id text NOT NULL,
+ actor_name text NOT NULL DEFAULT '',
+ kind text NOT NULL,
+ step jsonb NOT NULL,
+ event jsonb NOT NULL,
+ chain text[] NOT NULL DEFAULT '{}',
+ state text NOT NULL DEFAULT 'queued',
+ message text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ done_at timestamptz);`
+
+const indexesV3 = `
+CREATE UNIQUE INDEX work_pending_open ON work_pending_transitions(tenant_id,issue_id) WHERE state IN ('waiting','applying');
+CREATE INDEX work_actions_queued ON work_actions(created_at) WHERE state='queued';
+CREATE INDEX work_actions_done ON work_actions(tenant_id,done_at);
+INSERT INTO module_migrations VALUES('work',3);`
+
 // Module serves the Work workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -398,6 +430,19 @@ type Module struct {
 	// approval step wait in it. Nil refuses those transitions.
 	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
 	CloseApproval func(ctx context.Context, kind, run string)
+	// ApprovalByID reads an approval, to close a change whose approval
+	// expired or was cancelled. Nil leaves those to Resolved.
+	ApprovalByID func(ctx context.Context, id string) (approvals.Approval, error)
+	// ActiveUser is a person as they are now (auth.ActiveUser): active,
+	// not expired, with an active elevation. Nil reads the users table.
+	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
+	// FlowChain and WithFlowChain read and carry the Flows that led to a
+	// call (flows.ChainOf, flows.WithChain), so a transition's Flow never
+	// starts itself again. Nil knows only the calling Flow.
+	FlowChain     func(ctx context.Context) []string
+	WithFlowChain func(ctx context.Context, chain []string) context.Context
+	// wake starts the sweeper early when a transition queued actions.
+	wake chan struct{}
 	// transfers limits file uploads and downloads at once.
 	transfers transfers
 	// seeded remembers the tenants whose defaults exist.
@@ -440,6 +485,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV3 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=3)`).Scan(&appliedV3); err != nil {
+		return nil, err
+	}
+	if !appliedV3 {
+		if _, err = tx.Exec(ctx, schemaV3); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -463,10 +517,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV3 {
+		if _, err = tx.Exec(ctx, indexesV3); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Now: time.Now}, nil
+	return &Module{DB: db, Now: time.Now, wake: make(chan struct{}, 1)}, nil
 }
 
 // Register adds the Work API to the private mux.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
 
@@ -185,11 +183,12 @@ func allows(c Step, s issueState, v Viewer, can Can, lead string) bool {
 }
 
 // leaves says whether a transition leaves from a status: its own list,
-// any status when global, and any transition from a status the workflow
-// does not have (so issues are never stuck).
+// any status when global. From a status the workflow does not have, only
+// transitions into its first status leave (so issues are never stuck,
+// and never skip the workflow's steps).
 func leaves(t Transition, def Definition, status string) bool {
 	if !slices.Contains(def.Statuses, status) {
-		return t.To != status
+		return t.To == def.Initial && t.To != status
 	}
 	return t.Global && t.To != status || slices.Contains(t.From, status)
 }
@@ -273,10 +272,16 @@ func (m *Module) listTransitions(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
+	fields, err := m.fields(ctx)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	m.settleIssue(ctx, x.id)
 	out := Transitions{Transitions: []AvailableTransition{}}
 	if writable(x, p) == nil {
 		for _, t := range usable(def, x.statusID, s, v, can, p.LeadID) {
-			a := AvailableTransition{ID: t.ID, Name: t.Name, ToID: t.To, Approval: t.Approval != nil, Missing: missing(t, s)}
+			a := AvailableTransition{ID: t.ID, Name: t.Name, ToID: t.To, Approval: t.Approval != nil, Missing: shownMissing(missing(t, s), fields, can)}
 			if i := slices.IndexFunc(statuses, func(st Status) bool { return st.ID == t.To }); i >= 0 {
 				a.ToName, a.ToCategory = statuses[i].Name, statuses[i].Category
 			}
@@ -361,32 +366,38 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tr.Approval != nil {
-		m.requestApproval(w, r, v, x, p, wf, *tr, in, s)
+		m.requestApproval(w, r, v, x, p, wf, *tr, in, s, can)
 		return
 	}
-	after, err := m.apply(ctx, r, v, can, x, p, *tr, in, values, "")
+	after, err := m.apply(ctx, r, v, can, x, p, *tr, in, values, "", m.chainOf(ctx))
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	m.runAfter(ctx, r, v, x, p, after)
+	m.runAfter(ctx, x, p, after)
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
 // afterCommit is work a transition does once it has committed: notices,
-// webhooks and Flows.
+// and whether webhooks or Flows wait in the queue.
 type afterCommit struct {
 	notices []Notice
-	steps   []Step
 	event   map[string]any
+	// chain is the Flows that led to the transition; queued actions carry it.
+	chain  []string
+	queued bool
 }
 
 // apply makes a transition in one transaction: field values from the
 // request, validators, the status and resolution, in-database actions,
 // the comment, history and audit.
-func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, x issueRef, p projectRow, tr Transition, in TransitionInput, values map[string]*stored, approvedBy string) (afterCommit, error) {
+func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, x issueRef, p projectRow, tr Transition, in TransitionInput, values map[string]*stored, approvedBy string, chain []string) (afterCommit, error) {
 	var after afterCommit
 	statuses, err := m.statuses(ctx)
+	if err != nil {
+		return after, err
+	}
+	fields, err := m.fields(ctx)
 	if err != nil {
 		return after, err
 	}
@@ -411,12 +422,27 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 	t := tenantOf(ctx)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var status string
+		var wf *string
 		var revision int
-		if err := tx.QueryRow(ctx, `SELECT status_id::text,revision FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL FOR UPDATE`, t, x.id).Scan(&status, &revision); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT status_id::text,workflow_id::text,revision FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL FOR UPDATE`, t, x.id).Scan(&status, &wf, &revision); err != nil {
 			return errNotFound
 		}
 		if status != x.statusID || (in.Revision != 0 && in.Revision != revision) {
 			return refuse(409, "Someone changed this issue; reload it and try again")
+		}
+		// The workflow is read again under the lock: a version published
+		// meanwhile decides whether the transition still exists.
+		if wf == nil {
+			return refuse(409, "The workflow changed; reload the issue and try again")
+		}
+		def, err := definition(ctx, tx, *wf)
+		if err != nil {
+			return err
+		}
+		def = normalized(def)
+		i := slices.IndexFunc(def.Transitions, func(c Transition) bool { return c.ID == tr.ID })
+		if i < 0 || transitionHash(def.Transitions[i]) != transitionHash(tr) || !leaves(def.Transitions[i], def, status) {
+			return refuse(409, "The workflow changed; reload the issue and try again")
 		}
 		for fid, s := range values {
 			if s == nil {
@@ -434,7 +460,7 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 		if err != nil {
 			return err
 		}
-		if err := validate(ctx, tx, tr, s, x.id); err != nil {
+		if err := validate(ctx, tx, tr, s, x.id, fields, can); err != nil {
 			return err
 		}
 		resolution := ""
@@ -473,7 +499,7 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 			}
 		}
 		event := map[string]any{"event": "work.transition", "issue": x.key, "summary": s.summary, "transition": tr.Name, "from": from.Name, "to": to.Name, "actor": v.Name}
-		after = afterCommit{event: event}
+		after = afterCommit{event: event, chain: chain}
 		for _, a := range tr.Actions {
 			if err := m.act(ctx, tx, r, v, can, x, p, s, a, &after); err != nil {
 				return err
@@ -485,11 +511,17 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 	return after, err
 }
 
-// validate runs a transition's validators other than freeze.
-func validate(ctx context.Context, tx pgx.Tx, tr Transition, s issueState, issueID string) error {
+// validate runs a transition's validators other than freeze. Custom
+// fields the person may not see are never named.
+func validate(ctx context.Context, tx pgx.Tx, tr Transition, s issueState, issueID string, fields []Field, can Can) error {
 	if m := missing(tr, s); len(m) > 0 {
-		return refuse(400, "Fill in first: "+strings.Join(m, ", "))
+		return refuse(400, "Fill in first: "+missingText(m, fields, can))
 	}
+	return relations(ctx, tx, tr, issueID)
+}
+
+// relations runs a transition's link and child validators.
+func relations(ctx context.Context, tx pgx.Tx, tr Transition, issueID string) error {
 	t := tenantOf(ctx)
 	for _, val := range tr.Validators {
 		var open bool
@@ -701,7 +733,8 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 			}
 		}
 	case "webhook", "flow":
-		after.steps = append(after.steps, a)
+		// They run after the response, from a bounded queue.
+		return queueAction(ctx, tx, x, v, a, after)
 	}
 	return nil
 }
@@ -731,23 +764,14 @@ func (m *Module) newIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectR
 	return key, historyTx(ctx, tx, id, v, "created", "", key)
 }
 
-// runAfter sends notices and runs webhooks and Flows once a transition
-// has committed. Failures are noted in the issue's history.
-func (m *Module) runAfter(ctx context.Context, r *http.Request, v Viewer, x issueRef, p projectRow, a afterCommit) {
+// runAfter sends notices once a transition has committed, and wakes the
+// queue for its webhooks and Flows: the response never waits for them.
+func (m *Module) runAfter(ctx context.Context, _ issueRef, p projectRow, a afterCommit) {
 	m.send(ctx, p, a.notices)
-	for _, s := range a.steps {
-		var err error
-		switch s.Type {
-		case "webhook":
-			err = postWebhook(ctx, s.URL, a.event)
-		case "flow":
-			err = m.runFlow(ctx, r, s.FlowID, a.event)
-		}
-		if err != nil {
-			slog.Warn("work: transition action failed", "issue", x.key, "action", s.Type, "error", err)
-			_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-				return historyTx(ctx, tx, x.id, v, "automation", "", Cut(s.Type+" failed: "+err.Error(), 300))
-			})
+	if a.queued && m.wake != nil {
+		select {
+		case m.wake <- struct{}{}:
+		default:
 		}
 	}
 }
@@ -782,62 +806,86 @@ func postWebhook(ctx context.Context, address string, event map[string]any) erro
 	return nil
 }
 
-// runFlow starts a Flow as the person who used the transition: their
-// rights decide whether it may run.
-func (m *Module) runFlow(ctx context.Context, r *http.Request, id string, event map[string]any) error {
+// runFlow starts a Flow as the person who used the transition: it runs
+// only if they may run it themself, and is skipped otherwise. It answers
+// done, failed or skipped with a fixed note.
+func (m *Module) runFlow(ctx context.Context, r *http.Request, id string, event map[string]any) (string, string) {
 	var flow struct {
 		Version int `json:"version"`
 	}
 	if err := m.read(ctx, r, "/api/flows/"+url.PathEscape(id), &flow); err != nil {
-		return errors.New("the Flow is not available to this person")
+		return "skipped", "flow skipped: the person who used the transition may not run it"
 	}
-	code, body, err := m.callJSON(ctx, r, "POST", "/api/flows/"+url.PathEscape(id)+"/run", map[string]any{"version": flow.Version, "input": event})
-	if err != nil {
-		return err
+	code, _, err := m.callJSON(ctx, r, "POST", "/api/flows/"+url.PathEscape(id)+"/run", map[string]any{"version": flow.Version, "input": event})
+	switch {
+	case err != nil:
+		return "failed", "flow failed: it could not be started"
+	case code == 401 || code == 403 || code == 404:
+		return "skipped", "flow skipped: the person who used the transition may not run it"
+	case code >= 300:
+		return "failed", "flow failed: it did not start"
 	}
-	if code >= 300 {
-		var e struct{ Error string }
-		_ = json.Unmarshal(body, &e)
-		return errors.New("the Flow did not start: " + Cut(e.Error, 200))
-	}
-	return nil
+	return "done", ""
 }
 
-// Approvals.
+// Approvals. A waiting change is bound to what was asked for: the
+// workflow and its version, the transition as defined, both statuses and
+// the issue's revision (applyApproved, in pending.go, checks them all).
 
 // requestApproval checks a transition as if it happened now, then holds
-// it for an approval.
-func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, v Viewer, x issueRef, p projectRow, wf string, tr Transition, in TransitionInput, s issueState) {
+// it for an approval keyed by the waiting change.
+func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, v Viewer, x issueRef, p projectRow, wf string, tr Transition, in TransitionInput, s issueState, can Can) {
 	ctx := r.Context()
 	if m.OpenApproval == nil {
 		platform.Error(w, 409, "Approvals are not available")
 		return
 	}
 	if ms := missing(tr, s); len(ms) > 0 && len(in.Fields) == 0 {
-		platform.Error(w, 400, "Fill in first: "+strings.Join(ms, ", "))
+		fields, err := m.fields(ctx)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		platform.Error(w, 400, "Fill in first: "+missingText(ms, fields, can))
+		return
+	}
+	m.settleIssue(ctx, x.id)
+	t := tenantOf(ctx)
+	var version int
+	if err := m.DB.QueryRow(ctx, `SELECT published FROM work_workflows WHERE tenant_id=$1 AND id::text=$2`, t, wf).Scan(&version); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	// Links and children are checked now too, not only once approved.
+	if err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error { return relations(ctx, tx, tr, x.id) }); err != nil {
+		fail(w, err, "Issue")
 		return
 	}
 	var open bool
-	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_pending_transitions WHERE tenant_id=$1 AND issue_id::text=$2 AND state='waiting')`, tenantOf(ctx), x.id).Scan(&open)
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_pending_transitions WHERE tenant_id=$1 AND issue_id::text=$2 AND state IN ('waiting','applying'))`, t, x.id).Scan(&open)
 	if open {
 		platform.Error(w, 409, "A status change of this issue already waits for an approval")
 		return
 	}
 	id := platform.ID()
 	a := tr.Approval
-	approval, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: defaultWorkspace, Kind: ApprovalKind, RunID: x.id, Key: id, SourceID: x.id, SourceName: x.key,
-		// The title names no issue: not everyone who lists approvals may see it.
-		// Approvers who may see it find it from the issue's page.
+	// The approval names neither the issue nor its project, and lists only
+	// for people who may browse the issue (ApprovalHidden).
+	approval, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: defaultWorkspace, Kind: ApprovalKind, RunID: id, Key: "change",
 		Title: Cut("Work status change: "+tr.Name, 200), Description: Cut("Requested by "+v.Name+". The issue shows on its own page, to those who may see it, with a link here.", 2000), RequireAuth: true, DisallowSelf: !a.AllowSelf,
 		Roles: a.Roles, Timeout: time.Duration(a.Hours) * time.Hour, StartedBy: platform.CurrentUser(r)})
 	if err != nil {
-		platform.Error(w, 400, Cut(err.Error(), 300))
+		platform.Error(w, 400, "The approval could not be opened; check the transition's approval settings")
 		return
 	}
 	raw, _ := json.Marshal(in)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_pending_transitions(tenant_id,id,issue_id,workflow_id,transition,transition_name,from_status,to_status,input,approver_groups,approval_id,requested_by,requested_name)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, tenantOf(ctx), id, x.id, wf, tr.ID, tr.Name, x.statusID, tr.To, raw, a.Groups, approval.ID, v.UserID, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_pending_transitions(tenant_id,id,issue_id,workflow_id,transition,transition_name,from_status,to_status,input,approver_groups,approval_id,requested_by,requested_name,
+ workflow_version,transition_hash,issue_revision,chain) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+			t, id, x.id, wf, tr.ID, tr.Name, x.statusID, tr.To, raw, a.Groups, approval.ID, v.UserID, v.Name, version, transitionHash(tr), x.revision, m.chainOf(ctx)); err != nil {
+			if isUnique(err) {
+				return refuse(409, "A status change of this issue already waits for an approval")
+			}
 			return err
 		}
 		if err := historyTx(ctx, tx, x.id, v, "approval", "", "requested for "+tr.Name); err != nil {
@@ -847,7 +895,7 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, v Viewe
 	})
 	if err != nil {
 		if m.CloseApproval != nil {
-			m.CloseApproval(ctx, ApprovalKind, x.id)
+			m.CloseApproval(ctx, ApprovalKind, id)
 		}
 		fail(w, err, "Issue")
 		return
@@ -866,9 +914,9 @@ func (m *Module) cancelPending(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
 	id := r.PathValue("id")
-	var issueID, by, state string
-	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT issue_id::text,requested_by,state FROM work_pending_transitions WHERE tenant_id=$1 AND id::text=$2`,
-		tenantOf(ctx), id).Scan(&issueID, &by, &state) != nil {
+	var issueID, by string
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT issue_id::text,requested_by FROM work_pending_transitions WHERE tenant_id=$1 AND id::text=$2`,
+		tenantOf(ctx), id).Scan(&issueID, &by) != nil {
 		fail(w, errNotFound, "Pending change")
 		return
 	}
@@ -881,13 +929,13 @@ func (m *Module) cancelPending(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only the person who asked or a project administrator withdraws it")
 		return
 	}
-	if state != "waiting" {
-		platform.Error(w, 409, "It is no longer waiting")
-		return
-	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE work_pending_transitions SET state='cancelled',decided_by=$3,decided_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='waiting'`, tenantOf(ctx), id, v.Name); err != nil {
+		tag, err := tx.Exec(ctx, `UPDATE work_pending_transitions SET state='cancelled',message='Withdrawn',decided_by=$3,decided_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='waiting'`, tenantOf(ctx), id, v.Name)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return refuse(409, "It is no longer waiting")
 		}
 		if err := historyTx(ctx, tx, x.id, v, "approval", "", "withdrawn"); err != nil {
 			return err
@@ -899,115 +947,7 @@ func (m *Module) cancelPending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.CloseApproval != nil {
-		m.CloseApproval(ctx, ApprovalKind, x.id)
+		m.CloseApproval(ctx, ApprovalKind, id)
 	}
 	w.WriteHeader(204)
-}
-
-// pendingFor finds the pending transition of an approval, in its tenant.
-func (m *Module) pendingFor(ctx context.Context, a approvals.Approval) (context.Context, string, []string, error) {
-	var t int64
-	var id string
-	var groups []string
-	if err := m.DB.QueryRow(ctx, `SELECT tenant_id,id::text,approver_groups FROM work_pending_transitions WHERE approval_id=$1 AND id::text=$2`, a.ID, a.Key).Scan(&t, &id, &groups); err != nil {
-		return ctx, "", nil, err
-	}
-	return tenant.With(ctx, tenant.ID(t)), id, groups, nil
-}
-
-// PermitApproval lets someone approve only when they may browse the
-// issue's project, and are in the transition's approver groups if it
-// names any.
-func (m *Module) PermitApproval(ctx context.Context, a approvals.Approval, u platform.User) (bool, string) {
-	ctx, _, groups, err := m.pendingFor(ctx, a)
-	if err != nil {
-		return false, "This request is gone"
-	}
-	v := m.viewerOf(ctx, u)
-	if _, _, _, err := m.issue(ctx, v, a.RunID); err != nil {
-		return false, "You may not see this issue"
-	}
-	if len(groups) > 0 && !slices.ContainsFunc(groups, func(g string) bool { return v.Groups[g] }) {
-		return false, "Only members of the transition's approver groups may respond"
-	}
-	return true, ""
-}
-
-// ApprovalResolved makes an approved transition happen, as the person who
-// asked and with their rights at that time; a refused or expired one is
-// closed.
-func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
-	ctx, id, _, err := m.pendingFor(ctx, a)
-	if err != nil {
-		return
-	}
-	var issueID, trID, fromStatus, by string
-	var raw []byte
-	if err := m.DB.QueryRow(ctx, `SELECT issue_id::text,transition,from_status::text,requested_by,input FROM work_pending_transitions WHERE tenant_id=$1 AND id::text=$2 AND state='waiting'`,
-		tenantOf(ctx), id).Scan(&issueID, &trID, &fromStatus, &by, &raw); err != nil {
-		return
-	}
-	finish := func(state, message string) {
-		_, _ = m.DB.Exec(ctx, `UPDATE work_pending_transitions SET state=$3,message=$4,decided_by=$5,decided_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='waiting'`,
-			tenantOf(ctx), id, state, Cut(message, 500), a.Responder)
-		_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-			return historyTx(ctx, tx, issueID, Viewer{Name: a.Responder}, "approval", "", Cut(state+": "+message, 300))
-		})
-	}
-	if a.State != "approved" {
-		finish(map[string]string{"rejected": "rejected", "expired": "expired"}[a.State]+"", a.State)
-		return
-	}
-	var u platform.User
-	if err := m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active'`, by).Scan(&u.ID, &u.Username, &u.Role); err != nil {
-		finish("failed", "The person who asked is no longer active")
-		return
-	}
-	r, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "POST", "http://core/api/approvals", nil)
-	v := m.viewerOf(ctx, u)
-	x, p, can, err := m.issue(r.Context(), v, issueID)
-	if err != nil || writable(x, p) != nil || !can["transition"] {
-		finish("failed", "The person who asked may no longer change this issue's status")
-		return
-	}
-	if x.statusID != fromStatus {
-		finish("failed", "The issue's status changed while it waited")
-		return
-	}
-	var in TransitionInput
-	_ = json.Unmarshal(raw, &in)
-	in.Revision = 0
-	s, err := readState(r.Context(), m.DB, x.id)
-	if err != nil {
-		finish("failed", "The issue could not be read")
-		return
-	}
-	_, def, err := m.issueWorkflow(r.Context(), v, x, s)
-	if err != nil {
-		finish("failed", "The workflow could not be read")
-		return
-	}
-	var tr *Transition
-	for _, t := range usable(def, x.statusID, s, v, can, p.LeadID) {
-		if t.ID == trID {
-			tr = &t
-			break
-		}
-	}
-	if tr == nil {
-		finish("failed", "The transition is no longer available")
-		return
-	}
-	values, _, err := m.fieldValues(r.Context(), r, p, x.typeID, can, in.Fields, false)
-	if err != nil {
-		finish("failed", err.Error())
-		return
-	}
-	after, err := m.apply(r.Context(), r, v, can, x, p, *tr, in, values, a.Responder)
-	if err != nil {
-		finish("failed", err.Error())
-		return
-	}
-	_, _ = m.DB.Exec(ctx, `UPDATE work_pending_transitions SET state='applied',decided_by=$3,decided_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id, a.Responder)
-	m.runAfter(r.Context(), r, v, x, p, after)
 }

@@ -139,7 +139,7 @@ func TestWorkflows(t *testing.T) {
 	if err := h.m.DB.QueryRow(ctx, `SELECT approval_id FROM work_pending_transitions WHERE id::text=$1`, p.ID).Scan(&approvalID); err != nil {
 		t.Fatal(err)
 	}
-	a := approvals.Approval{ID: approvalID, Key: p.ID, RunID: shipped.ID, State: "approved", Responder: "ada"}
+	a := approvals.Approval{ID: approvalID, Kind: ApprovalKind, Key: "change", RunID: p.ID, State: "approved", Responder: "ada"}
 	if ok, _ := h.m.PermitApproval(ctx, a, platform.User{ID: platform.ID(), Username: "nobody", Role: "operator"}); ok {
 		t.Fatal("someone who may not browse the project may approve")
 	}

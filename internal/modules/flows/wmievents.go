@@ -63,6 +63,16 @@ func chainOf(ctx context.Context) []string {
 	return c
 }
 
+// ChainOf is the chain of Flow runs that led to a call, for modules that
+// start Flows themselves (Work transitions).
+func ChainOf(ctx context.Context) []string { return slices.Clone(chainOf(ctx)) }
+
+// WithChain carries a chain to a run another module starts in process:
+// the run's own events and calls continue it (see run).
+func WithChain(ctx context.Context, chain []string) context.Context {
+	return withChain(ctx, slices.Clone(chain))
+}
+
 // eventTrigger is the WeManageIt Event trigger node.
 type eventTrigger struct{}
 

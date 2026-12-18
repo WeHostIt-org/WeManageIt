@@ -453,9 +453,12 @@ function Transition({
       .filter((m) => m.startsWith("cf:"))
       .map((m) => fields.find((f) => "cf:" + f.id === m))
       .filter((f): f is WorkField => !!f);
+  // A field the person may not see comes as "unavailable", never named.
+  const hiddenMissing = (t: AvailableTransition) =>
+    t.missing.includes("unavailable");
   const systemMissing = (t: AvailableTransition) =>
     t.missing
-      .filter((m) => !m.startsWith("cf:"))
+      .filter((m) => !m.startsWith("cf:") && m !== "unavailable")
       .map((m) => systemFieldLabels[m] ?? m);
   return (
     <>
@@ -480,7 +483,12 @@ function Transition({
       </select>
       {chosen && (
         <Modal title={chosen.name} onClose={() => setChosen(null)}>
-          {systemMissing(chosen).length > 0 ? (
+          {hiddenMissing(chosen) ? (
+            <p className="help-text">
+              This change needs a field that is not available to you. Ask a
+              project administrator.
+            </p>
+          ) : systemMissing(chosen).length > 0 ? (
             <p>
               Fill in {systemMissing(chosen).join(", ")} first: choose Edit,
               then try again.
@@ -530,7 +538,7 @@ function Transition({
             <button type="button" onClick={() => setChosen(null)}>
               Cancel
             </button>
-            {systemMissing(chosen).length === 0 && (
+            {systemMissing(chosen).length === 0 && !hiddenMissing(chosen) && (
               <Button className="primary" onClick={() => move(chosen)}>
                 {chosen.approval ? "Ask for Approval" : chosen.name}
               </Button>

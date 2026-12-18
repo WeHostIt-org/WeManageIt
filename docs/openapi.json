@@ -515298,7 +515298,7 @@
     },
     "/api/work/issues/{issue}/transition": {
       "post": {
-        "description": "Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights. A transition with an approval answers 202 with the pending change (WorkPending) and happens when someone approves it. A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.",
+        "description": "Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.",
         "operationId": "post_api_work_issues_issue_transition",
         "parameters": [
           {
@@ -515450,7 +515450,7 @@
     },
     "/api/work/issues/{issue}/transitions": {
       "get": {
-        "description": "Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing), and the status changes waiting for an approval.",
+        "description": "Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:\u003cid\u003e, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.",
         "operationId": "get_api_work_issues_issue_transitions",
         "parameters": [
           {

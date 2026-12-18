@@ -1056,6 +1056,14 @@ function StepEditor({
     ...fields.filter((f) => !f.archived).map((f) => ["cf:" + f.id, f.name]),
   ];
   const set = (p: Partial<Step>) => onChange({ ...s, ...p });
+  // Fields only project administrators see: others are never told why.
+  const restricted = fields
+    .filter((f) => f.viewAccess === "administer")
+    .map((f) => "cf:" + f.id);
+  const usesRestricted =
+    (s.type === "field" && restricted.includes(s.field ?? "")) ||
+    (s.type === "required" &&
+      (s.fields ?? []).some((f) => restricted.includes(f)));
   const list = (v: string) =>
     v
       .split(",")
@@ -1166,6 +1174,13 @@ function StepEditor({
             ))}
           </select>
         </Field>
+      )}
+      {usesRestricted && (
+        <p className="help-text">
+          Only project administrators see this field. It still decides for
+          everyone, but others are told only that a field is not available to
+          them.
+        </p>
       )}
       {(s.type === "links" || s.type === "create_linked") && (
         <Field label="Link Type">

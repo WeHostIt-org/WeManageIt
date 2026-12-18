@@ -857,6 +857,37 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "An issue changes only to a type at the same level")
 			return
 		}
+		// A type that follows another workflow moves the issue into it:
+		// that is for project administrators, and never under a waiting
+		// approval.
+		var curWF *string
+		if err := m.DB.QueryRow(ctx, `SELECT workflow_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&curWF); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		nextWF, err := workflowOf(ctx, m.DB, p.ID, ty.ID)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		was := ""
+		if curWF != nil {
+			was = *curWF
+		} else {
+			was, _ = workflowOf(ctx, m.DB, p.ID, cur.TypeID)
+		}
+		if was != nextWF {
+			if !can["administer"] {
+				platform.Error(w, 403, "That type follows another workflow; only project administrators change to it")
+				return
+			}
+			var waiting bool
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_pending_transitions WHERE tenant_id=$1 AND issue_id::text=$2 AND state IN ('waiting','applying'))`, tenantOf(ctx), x.id).Scan(&waiting)
+			if waiting {
+				platform.Error(w, 409, "A status change of this issue waits for an approval; withdraw it first")
+				return
+			}
+		}
 		typeID = ty.ID
 		set("type_id", ty.ID)
 		changes = append(changes, change{"type", cur.TypeName, ty.Name})

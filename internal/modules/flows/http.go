@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -468,6 +469,16 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Source = "run"
+	// A run started in process by another module (a Work transition)
+	// continues the chain of Flows that led to it; no request from
+	// outside carries one.
+	if chain := chainOf(r.Context()); len(chain) > 0 {
+		if len(chain) >= maxEventChain || slices.Contains(chain, f.ID) {
+			platform.Error(w, 409, "This Flow led to the change that would start it, or too many Flows did")
+			return
+		}
+		p.Chain = slices.Clone(chain)
+	}
 	j, err := m.enqueueRun(r.Context(), nil, platform.CurrentUser(r), f, p, "Flow: "+f.Name)
 	jobs.Accepted(w, j, err)
 }

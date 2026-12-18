@@ -1878,9 +1878,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	workModule.Inbox = workInbox(db)
 	// Transitions with an approval step wait in Approvals.
-	workModule.OpenApproval, workModule.CloseApproval = approvalModule.Open, approvalModule.Close
-	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved})
+	// The approval lists only for people who may browse the issue; an
+	// approved change happens as its requester, as they are now.
+	workModule.OpenApproval, workModule.CloseApproval, workModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
+	workModule.ActiveUser = a.ActiveUser
+	// A transition's Flow carries the chain of Flows that led to it.
+	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
+	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})
 	workModule.Register(route("work", private))
+	// Waiting changes whose approval ended, and transition webhooks and
+	// Flows, from a bounded queue.
+	lead("work", func(ctx context.Context) error { workModule.Start(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).

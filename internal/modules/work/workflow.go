@@ -339,9 +339,42 @@ func seedWorkflows(ctx context.Context, tx pgx.Tx, t int64) error {
  WHERE p.tenant_id=$1`, t); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE work_issues i SET workflow_id=a.workflow_id FROM work_workflow_assignments a WHERE a.tenant_id=i.tenant_id AND a.project_id=i.project_id AND a.type_id IS NULL
- AND i.tenant_id=$1 AND i.workflow_id IS NULL`, t)
-	return err
+	if _, err = tx.Exec(ctx, `UPDATE work_issues i SET workflow_id=a.workflow_id FROM work_workflow_assignments a WHERE a.tenant_id=i.tenant_id AND a.project_id=i.project_id AND a.type_id IS NULL
+ AND i.tenant_id=$1 AND i.workflow_id IS NULL`, t); err != nil {
+		return err
+	}
+	// Issues in a status their workflow lacks move to its first status,
+	// with history, as publishing does.
+	wrows, err := tx.Query(ctx, `SELECT id::text,definition FROM work_workflows WHERE tenant_id=$1`, t)
+	if err != nil {
+		return err
+	}
+	defs := map[string]Definition{}
+	for wrows.Next() {
+		var id string
+		var raw []byte
+		if err := wrows.Scan(&id, &raw); err != nil {
+			wrows.Close()
+			return err
+		}
+		var def Definition
+		if json.Unmarshal(raw, &def) == nil {
+			defs[id] = normalized(def)
+		}
+	}
+	wrows.Close()
+	if err := wrows.Err(); err != nil {
+		return err
+	}
+	for id, def := range defs {
+		if def.Initial == "" {
+			continue
+		}
+		if _, err := moveAwayTx(ctx, tx, t, Viewer{Name: "WeManageIt"}, `workflow_id::text=$3`, []any{id}, def, nil, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // workflowOf is the workflow a project uses for an issue type: the type's
@@ -353,7 +386,7 @@ func workflowOf(ctx context.Context, q querier, projectID, typeID string) (strin
 	if err == nil {
 		return id, nil
 	}
-	err = q.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY builtin<>'simple',archived,created_at LIMIT 1`, tenantOf(ctx)).Scan(&id)
+	err = q.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY archived,builtin<>'simple',created_at LIMIT 1`, tenantOf(ctx)).Scan(&id)
 	return id, err
 }
 
@@ -1042,36 +1075,13 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return refuse(409, "Someone changed this workflow; reload it and try again")
 		}
-		// Issues in statuses the new version drops move, with history.
-		rows, err := tx.Query(ctx, `SELECT id::text,status_id::text FROM work_issues WHERE tenant_id=$1 AND workflow_id::text=$2 AND NOT (status_id::text = ANY($3)) FOR UPDATE`,
-			tenantOf(ctx), wf.ID, def.Statuses)
+		// Issues in statuses the new version drops move, with history, in
+		// batches and up to maxMoves.
+		n, err := moveAwayTx(ctx, tx, tenantOf(ctx), v, `workflow_id::text=$3`, []any{wf.ID}, def, in.StatusMap, true)
 		if err != nil {
 			return err
 		}
-		type move struct{ id, from string }
-		var moves []move
-		for rows.Next() {
-			var x move
-			if err := rows.Scan(&x.id, &x.from); err != nil {
-				rows.Close()
-				return err
-			}
-			moves = append(moves, x)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for _, x := range moves {
-			to := def.Initial
-			if t, ok := in.StatusMap[x.from]; ok {
-				to = t
-			}
-			if err := moveStatusTx(ctx, tx, v, x.id, x.from, to); err != nil {
-				return err
-			}
-		}
-		moved = len(moves)
+		moved = n
 		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_versions(tenant_id,id,workflow_id,number,definition,note,moved,published_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 			tenantOf(ctx), platform.ID(), wf.ID, number, raw, in.Note, moved, v.Name); err != nil {
 			return err
@@ -1380,6 +1390,7 @@ func replaceProjectTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID string
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	moved := 0
 	for _, ty := range types {
 		wf, err := workflowOf(ctx, tx, projectID, ty)
 		if err != nil {
@@ -1392,28 +1403,13 @@ func replaceProjectTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID string
 		if _, err := tx.Exec(ctx, `UPDATE work_issues SET workflow_id=$4 WHERE tenant_id=$1 AND project_id=$2 AND type_id::text=$3`, t, projectID, ty, wf); err != nil {
 			return err
 		}
-		mrows, err := tx.Query(ctx, `SELECT id::text,status_id::text FROM work_issues WHERE tenant_id=$1 AND project_id=$2 AND type_id::text=$3 AND NOT (status_id::text = ANY($4))`,
-			t, projectID, ty, def.Statuses)
+		// In batches; more than maxMoves in all is refused.
+		n, err := moveAwayTx(ctx, tx, t, v, `project_id::text=$3 AND type_id::text=$4`, []any{projectID, ty}, normalized(def), nil, true)
 		if err != nil {
 			return err
 		}
-		var moves [][2]string
-		for mrows.Next() {
-			var id, s string
-			if err := mrows.Scan(&id, &s); err != nil {
-				mrows.Close()
-				return err
-			}
-			moves = append(moves, [2]string{id, s})
-		}
-		mrows.Close()
-		if err := mrows.Err(); err != nil {
-			return err
-		}
-		for _, mv := range moves {
-			if err := moveStatusTx(ctx, tx, v, mv[0], mv[1], def.Initial); err != nil {
-				return err
-			}
+		if moved += n; moved > maxMoves {
+			return refuse(409, "This would move more than "+strconv.Itoa(maxMoves)+" issues at once; keep more of their statuses in the workflow")
 		}
 	}
 	return nil
