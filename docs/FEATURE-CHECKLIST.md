@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 391 | 22 |
+| Infrastructure | 398 | 19 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 99 | 16 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1262** | **438** |
+| **Total** | **1269** | **435** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1258,7 +1258,16 @@ Lives in the plugins repository.
 - [x] WMI-2101 — Plan schedules per environment.
 - [x] WMI-2341 — Ansible runs reach only Servers the run's person may run commands on and log in to, with one short-lived SSH certificate per run; untrusted commits get a syntax check only, and schedules act as their owner and pause when the owner loses the right.
 - [x] WMI-2183 — Built-in state refused for untrusted plans and unapproved images, repository backend overrides refused, and environments with state removed only by an administrator who confirms its name.
-- [x] WMI-2184 — State tokens for the HTTP backend, shown once, with writes that need the lock, the lineage and a newer serial, audited use, and `wmi iac state` and `wmi iac outputs`.### Backup & recovery
+- [x] WMI-2184 — State tokens for the HTTP backend, shown once, with writes that need the lock, the lineage and a newer serial, audited use, and `wmi iac state` and `wmi iac outputs`.
+- [x] WMI-1461 — Scheduled drift checks per environment with resource-level reports and `iac_drift_detected` alerts.
+- [x] WMI-1462 — Reconcile or accept drift in one click.
+- [x] WMI-1463 — Policy checks before apply with OPA (Rego) policies, policy sets per environment and waivers with expiry; tflint, Checkov and Trivy configuration scans are WMI-2540.
+- [x] WMI-1464 — Optional cost estimate from user-supplied Infracost-compatible output.
+- [x] WMI-2541 — Policies evaluated inside Core by a bounded evaluator (time and size limits, no network or runtime functions) on masked changes only; repository policies only add failures and are never waived.
+- [x] WMI-2542 — Policy results checked when an apply is asked for and again when it starts; waivers by administrators only, audited and revocable, never by AI clients.
+- [x] WMI-2543 — Drift reports and alerts resolve when a scheduled run finds nothing different, accepted drift opens again when it changes or its time ends, and drift alerts name only the project, environment and count.
+
+### Backup & recovery
 
 #### Core database backups
 
@@ -2210,10 +2219,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC4**
 
-- [ ] WMI-1461 — Scheduled drift checks per environment with resource-level reports and `iac_drift_detected` alerts.
-- [ ] WMI-1462 — Reconcile or accept drift in one click.
-- [ ] WMI-1463 — Policy checks before apply with OPA/Conftest and optional tflint, checkov and Trivy configuration scans, policy sets per environment and waivers with expiry.
-- [ ] WMI-1464 — Optional cost estimate from user-supplied Infracost-compatible output.
+- [ ] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
 
 **IaC runner: IC5**
 

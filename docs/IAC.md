@@ -10,7 +10,9 @@ The area is part of the full WeManageIt only. The standalone apps (Status, Obser
 |---|---|
 | IaC Overview | Counts of projects, environments, running and failed plans, and the newest runs |
 | IaC Projects | Projects, each with its environments, variables, webhook, state and outputs |
-| IaC Runs | Every plan, check and apply, newest first, with its output, resource changes or host results, plan file and Approvals |
+| IaC Runs | Every plan, check and apply, newest first, with its output, resource changes or host results, cost estimate, policy results, plan file and Approvals |
+| IaC Drift | What environments' scheduled plans and checks found to differ from the configuration, to reconcile or accept |
+| IaC Policies | Administrators' Rego policies that plans must pass before they are applied, and their waivers |
 | IaC Runners | The tool images plans run from, and the area's limits |
 
 ## Getting Started
@@ -181,6 +183,74 @@ How a run ends follows ansible-core's exit statuses (checked against its 2.17 so
 
 A scheduled run shows **Schedule** as what started it. Schedules are part of the environment: changing one pauses the project's webhook like any other change.
 
+## Drift
+
+A schedule is how WeManageIt looks for **drift**: resources that no longer match the configuration on the project's branch, because someone changed them by hand or outside WeManageIt. When a scheduled plan finds changes (for Ansible, when a scheduled check on the hosts finds tasks that would change something), the environment has drifted:
+
+- a **drift report** on **IaC Drift** lists what differs, by resource address and action (or task and host), up to 50 of them, with the run that found it;
+- an **Infrastructure Drift Detected** alert (`iac_drift_detected`, warning) opens for the environment. It names the project, the environment and how many resources differ, never values or resource names, so notifications stay safe to send anywhere;
+- the same drift found again keeps the same report and alert; a different drift replaces the report;
+- when a scheduled run finds nothing different, the report and the alert resolve.
+
+On a report:
+
+- **Reconcile** starts a plan of the environment as you (the right to plan the project and execute rights on its runner). Review it and ask for its apply as usual: the apply waits for its Approvals and the Change Calendar. Drift is never applied by itself.
+- **Accept** records why the drift is fine for 1 to 90 days. It needs **Apply infrastructure changes**. The alert closes; it opens again when the time ends and the drift is still there, or at once when what differs changes. Accepting is audited (`iac.drift.accept`), as is reconciling (`iac.drift.reconcile`).
+
+An Ansible environment looks for drift only when its scheduled checks reach the hosts, which needs a Check Login and **Automatic Checks On Hosts**; a check that connects to no host cannot see drift. Untrusted runs never count as drift checks.
+
+## Policies
+
+**Policies** are rules every plan must pass before it is applied, such as "nothing is destroyed in production" or "every database is encrypted". They are written in [Rego](https://www.openpolicyagent.org/docs/policy-language), the language of Open Policy Agent and Conftest, and evaluated **inside Core** by a bounded evaluator, never by running code from a repository:
+
+- each policy runs for at most 2 seconds, without network access: `http.send`, `net.lookup_ip_addr` and `opa.runtime` are refused when the policy is saved, and `print` calls are dropped;
+- a policy is at most 64 KB and reports at most 20 messages;
+- a policy sees the plan's resource changes with every sensitive value already replaced, its outputs (sensitive ones masked), the cost estimate, and the project, environment and run. It never sees variables, Credentials, state or the plan file.
+
+A policy is a module with `package wmi` and rules named `deny` and `warn` that give messages:
+
+```rego
+package wmi
+
+deny contains msg if {
+	some c in input.changes
+	c.action == "delete"
+	input.environment.name == "production"
+	msg := sprintf("%s is destroyed in production", [c.address])
+}
+
+warn contains msg if {
+	to_number(input.cost.diff) > 100
+	msg := "This plan adds more than 100 a month"
+}
+```
+
+`input.changes` holds each resource's `address`, `type`, `name`, `provider`, `action` (create, update, replace, delete, read or no-op), `before` and `after`; `input.summary` the counts; `input.cost` the estimate (`monthly`, `past`, `diff`, `currency`); for Ansible checks, `input.hosts` and `input.tasks`.
+
+**Administrators' policies.** On **IaC Policies**, administrators add policies, each with an **Enforcement**:
+
+- **Block Applies When It Fails** (`deny`): a policy whose deny rules give a message, or that cannot run (a time-out or an error), fails, and the plan is not applied;
+- **Warn Only** (`warn`): its messages are shown on the plan but block nothing.
+
+**Environments** names the environments a policy applies to, such as `production` (by name, in every project); empty applies it everywhere. This is how policy sets differ per environment. **Try Policy** runs a draft on a recent plan before you save it.
+
+**Repository policies.** A project may bring its own policies as `.rego` files in a `policy` folder inside its folder (not in subfolders; `_test.rego` files are skipped; at most 20). They are read from the commit that was planned and evaluated the same way, inside Core. They can only **add** failures: every deny message blocks the apply, nothing they say can lift an administrator's policy, and they are never waived. Files that cannot be read block the apply too.
+
+**When policies run.** Every plan (and Ansible check) runs the policies in force when it is made, before it shows as planned, and its results appear on the run; a policy added later applies to later plans. A plan whose enforced policies fail can still be reviewed; asking for its apply is refused with the names of the failing policies, and they are checked again when an approved apply starts, so a waiver that ended or was revoked in between stops it.
+
+**Waivers.** An administrator can **waive** a failing administrator's policy for one environment, with a reason, until a date at most 90 days ahead. While the waiver lasts, the policy's failures show as **Waived** and do not block. Revoking a waiver blocks again at once, also for plans already made. Waivers are audited (`iac.policy.waive`, `iac.policy.waiver_revoke`), as are policy changes (`iac.policy.create`, `.update`, `.delete`). AI clients cannot waive policies.
+
+**Other checkers.** Tools such as tflint, Checkov or Trivy are not run by Core. Use them in your repository's own CI, or build them into your runner image and your configuration; WeManageIt never runs repository code outside the plan's sandbox.
+
+## Cost Estimates
+
+Turn on **Estimate Costs After Each Plan** on an OpenTofu or Terraform environment to get an estimated monthly cost with every plan. After the plan, its container runs `infracost breakdown` on the plan's JSON, when the runner image has `infracost` on its path. Core reads back the result (Infracost's JSON format, at most 4 MB) and keeps the monthly cost after the plan, before it, the change, and the 20 costliest resources. The run shows them under **Cost Estimate**, and policies can use them.
+
+- Build or choose a runner image with both the tool and `infracost`; WeManageIt does not ship one.
+- Give infracost's settings as **environment variables** of the project or environment, such as `INFRACOST_API_KEY` (sensitive) or `INFRACOST_PRICING_API_ENDPOINT` for a self-hosted pricing service, and a network that reaches it.
+- An estimate that is missing or cannot be read never fails the plan: the run's output says why.
+- Prices come from the pricing service and are estimates only.
+
 ## Flows
 
 Two [Flow](FLOWS.md) nodes start runs as the Flow's owner, with their rights: **Run Plan** plans an environment, and **Run Playbook** checks an Ansible environment, optionally limited to hosts and tags. Neither applies: they return the run and a link to it. See [Run Plan](flow-nodes/run-plan.md) and [Run Playbook](flow-nodes/run-playbook.md).
@@ -210,7 +280,7 @@ One delivery starts at most one plan per environment, for at most ten environmen
 | Run infrastructure plans (`iac.plan`) | Starting and stopping plans and approving merge request commits, with read; runners also need execute rights on their Server |
 | Manage infrastructure as code (`iac.manage`) | Projects, environments, variables, runner images, webhooks and limits, with read. Approving images and allowing networks are for administrators |
 | Download plan files (`iac.plan_files`) | Downloading sealed plan files; separated from administration |
-| Apply infrastructure changes (`iac.apply`) | Asking for, approving and cancelling applies; separated from administration |
+| Apply infrastructure changes (`iac.apply`) | Asking for, approving and cancelling applies, and accepting drift; separated from administration |
 | Handle infrastructure state (`iac.state`) | Downloading, importing, rolling back and unlocking built-in state, and state tokens; separated from administration |
 | Read infrastructure outputs (`iac.outputs`) | Reading the outputs of the newest apply, sensitive ones never |
 
@@ -230,8 +300,8 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Command Line
 
-`wmi iac` lists projects, runs (plans and applies), runner images and allowed networks, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
+`wmi iac` lists projects, runs (plans and applies), runner images, allowed networks, policies, waivers and drift reports, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
 
 ## Not Included Yet
 
-Policy checks, cost estimates and drift detection are not part of this phase: the apply review shows the plan's changes only, and scheduled plans only plan. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line.

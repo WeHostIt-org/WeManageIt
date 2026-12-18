@@ -184,3 +184,14 @@ code.iac-secret {
   max-height: 14rem;
   overflow: auto;
 }
+.iac-code {
+  width: 100%;
+  font-family: Consolas, monospace;
+  font-size: 0.875rem;
+  tab-size: 2;
+}
+.iac-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}

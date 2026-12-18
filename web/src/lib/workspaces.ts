@@ -249,6 +249,8 @@ export const pageAreas = {
   "IaC overview": "Infrastructure as code",
   "IaC projects": "Infrastructure as code",
   "IaC runs": "Infrastructure as code",
+  "IaC drift": "Infrastructure as code",
+  "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
@@ -308,6 +310,8 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC overview": "Overview",
   "IaC projects": "Projects",
   "IaC runs": "Runs",
+  "IaC drift": "Drift",
+  "IaC policies": "Policies",
   "IaC runners": "Runners",
 };
 /** A page's name in the sidebar. */
@@ -402,7 +406,9 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI evaluations": ["evals", "test cases", "ai judge"],
   "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
   "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
-  "IaC runs": ["plans", "plan output", "resource changes", "drift"],
+  "IaC runs": ["plans", "plan output", "resource changes", "cost estimate"],
+  "IaC drift": ["drift", "drift detection", "reconcile", "accept drift"],
+  "IaC policies": ["policy", "opa", "rego", "conftest", "waivers"],
   "IaC runners": ["runner images", "opentofu image", "limits"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],

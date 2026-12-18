@@ -426,7 +426,137 @@ await context.route("http://wmi.test/**", async (route) => {
         planFile: false,
       }),
     ]);
-  if (p === "/iac/runs/run1") return json(detail);
+  if (p === "/iac/runs/run1")
+    return json({
+      ...detail,
+      cost: {
+        currency: "USD",
+        monthly: "142.50",
+        past: "100.00",
+        diff: "42.50",
+        resources: [
+          { name: "fake_database.main", monthly: "120.25" },
+          { name: "fake_network.edge", monthly: "22.25" },
+        ],
+        unsupported: 1,
+      },
+    });
+  if (p === "/iac/runs/run1/policies")
+    return json([
+      {
+        policyId: "pol1",
+        name: "No destroys in production",
+        source: "admin",
+        outcome: "waived",
+        enforced: true,
+        messages: ["fake_network.edge is replaced"],
+        waiverId: "w1",
+        waivedUntil: "2027-01-10T00:00:00Z",
+      },
+      {
+        name: "tags.rego",
+        source: "repository",
+        outcome: "fail",
+        enforced: true,
+        messages: ["fake_database.main has no owner tag"],
+      },
+      {
+        policyId: "pol2",
+        name: "Cost note",
+        source: "admin",
+        outcome: "warn",
+        enforced: false,
+        messages: ["The plan adds more than 10 a month"],
+      },
+    ]);
+  if (p === "/iac/policies" && req.method() === "GET")
+    return json([
+      {
+        id: "pol1",
+        name: "No destroys in production",
+        description: "Resources are never destroyed in production.",
+        rego: "package wmi\n",
+        enforcement: "deny",
+        environments: ["production"],
+        enabled: true,
+        updatedBy: "pat",
+        updatedAt: "2026-12-01T09:00:00Z",
+        version: 1,
+      },
+      {
+        id: "pol2",
+        name: "Cost note",
+        description: "",
+        rego: "package wmi\n",
+        enforcement: "warn",
+        environments: [],
+        enabled: true,
+        updatedBy: "pat",
+        updatedAt: "2026-12-01T09:00:00Z",
+        version: 1,
+      },
+    ]);
+  if (p === "/iac/policies" && req.method() === "POST")
+    return json({ id: "pol3" }, 201);
+  if (p === "/iac/policies/test")
+    return json({
+      deny: ["fake_network.edge is destroyed in production"],
+      warn: [],
+    });
+  if (p === "/iac/waivers" && req.method() === "GET")
+    return json([
+      {
+        id: "w1",
+        policyId: "pol1",
+        policy: "No destroys in production",
+        environmentId: "env1",
+        environment: "staging",
+        project: "network",
+        reason: "Planned edge move",
+        expiresAt: "2099-01-10T00:00:00Z",
+        createdBy: "pat",
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+    ]);
+  if (p === "/iac/waivers" && req.method() === "POST")
+    return json({ id: "w2" }, 201);
+  if (p === "/iac/drift")
+    return json([
+      {
+        id: "d1",
+        projectId: "p1",
+        project: "network",
+        environmentId: "env1",
+        environment: "staging",
+        runId: "run1",
+        state: "open",
+        changes: 2,
+        resources: ["create fake_database.main", "replace fake_network.edge"],
+        note: "",
+        acceptedBy: "",
+        createdAt: "2026-12-01T06:00:00Z",
+        updatedAt: "2026-12-01T06:00:00Z",
+      },
+      {
+        id: "d2",
+        projectId: "p2",
+        project: "web servers",
+        environmentId: "env2",
+        environment: "production",
+        runId: "run6",
+        state: "accepted",
+        changes: 1,
+        resources: ["change Install nginx on web-1"],
+        note: "Hotfix kept until the next release",
+        acceptedBy: "pat",
+        acceptedUntil: "2099-01-10T00:00:00Z",
+        createdAt: "2026-12-01T06:00:00Z",
+        updatedAt: "2026-12-01T07:00:00Z",
+      },
+    ]);
+  if (p === "/iac/drift/d1/accept" && req.method() === "POST") return json({});
+  if (p === "/iac/drift/d1/reconcile" && req.method() === "POST")
+    return json(run("run2", "queued"), 202);
   if (p === "/iac/runs/run3")
     return json({ ...detail, ...mrRun, output: "Plan: 1 to add\n" });
   if (p === "/iac/runs/run3/review")
@@ -701,12 +831,20 @@ await open("#IaC%20runs", "IaC Runs");
 assert.ok(await page.getByText("The lock file is missing").isVisible());
 await page.getByRole("link", { name: "network · staging" }).first().click();
 await page.getByRole("heading", { name: "Resource Changes" }).waitFor();
-assert.ok(await page.getByText("fake_database.main").isVisible());
+assert.ok(
+  await page
+    .getByRole("group")
+    .getByText("fake_database.main", { exact: true })
+    .isVisible(),
+);
 assert.ok(await page.getByText("Replace", { exact: true }).isVisible());
 assert.ok(
   await page.getByRole("link", { name: /Download Plan File/ }).isVisible(),
 );
-await page.getByText("fake_database.main").click();
+await page
+  .getByRole("group")
+  .getByText("fake_database.main", { exact: true })
+  .click();
 assert.ok(await page.getByText("(sensitive value)").isVisible());
 await fits(390);
 await fits(320);
@@ -886,6 +1024,112 @@ assert.ok(
 await fits(390);
 await fits(320);
 await shot("iac-ansible-run");
+
+// A plan's cost estimate and policy results.
+await open("#IaC%20runs?run=run1", "network");
+await page.getByRole("heading", { name: "Policies" }).waitFor();
+assert.ok(
+  await page.getByRole("heading", { name: "Cost Estimate" }).isVisible(),
+);
+assert.ok(await page.getByText("+42.50 USD").isVisible());
+assert.ok(await page.getByText("Waived", { exact: true }).isVisible());
+assert.ok(
+  await page.getByText("fake_database.main has no owner tag").isVisible(),
+);
+assert.ok(await page.getByText(/Failing policies block the apply/).isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-run-policies");
+
+// Drift: reports to accept or reconcile.
+await open("#IaC%20drift", "IaC Drift");
+assert.ok(
+  await page
+    .getByRole("region", { name: "Drift reports" })
+    .getByText("Drifted", { exact: true })
+    .isVisible(),
+);
+assert.ok(
+  await page.getByText(/Hotfix kept until the next release/).isVisible(),
+);
+await page.getByText("2 changes").click();
+assert.ok(await page.getByText("replace fake_network.edge").isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-drift");
+await page
+  .getByRole("button", { name: "Accept the drift of network · staging" })
+  .click();
+const acceptForm = page.getByRole("dialog", { name: "Accept Drift" });
+await acceptForm.waitFor();
+await acceptForm.getByLabel(/Why It Is Accepted/).fill("Known change");
+await fits(320);
+await shot("iac-drift-accept", true);
+if (!(await acceptForm.isVisible())) {
+  await page
+    .getByRole("button", { name: "Accept the drift of network · staging" })
+    .click();
+  await acceptForm.getByLabel(/Why It Is Accepted/).fill("Known change");
+}
+await acceptForm.getByRole("button", { name: "Accept Drift" }).click();
+await acceptForm.waitFor({ state: "hidden" });
+const accepted = JSON.parse(
+  calls.find((c) => c.path === "/iac/drift/d1/accept").body,
+);
+assert.equal(accepted.note, "Known change");
+assert.equal(accepted.days, 14);
+await page.getByRole("button", { name: "Reconcile network · staging" }).click();
+await page.waitForURL(/run=run2/);
+
+// Policies: the list, waivers, and a draft tried on a plan.
+await open("#IaC%20policies", "IaC Policies");
+assert.ok(await page.getByText("Blocks Applies").isVisible());
+assert.ok(await page.getByText("Every Environment").isVisible());
+assert.ok(
+  await page
+    .getByRole("cell", { name: "Planned edge move By pat" })
+    .isVisible(),
+);
+await fits(390);
+await fits(320);
+await shot("iac-policies");
+await page.getByRole("button", { name: "Add Policy" }).first().click();
+const policyForm = page.getByRole("dialog", { name: "Add Policy" });
+await policyForm.waitFor();
+await policyForm.getByLabel("Name").fill("No destroys");
+await policyForm.getByRole("button", { name: "Try Policy" }).click();
+await policyForm
+  .getByText("fake_network.edge is destroyed in production")
+  .waitFor();
+await fits(320);
+await shot("iac-policy-form", true);
+if (!(await policyForm.isVisible())) {
+  await page.getByRole("button", { name: "Add Policy" }).first().click();
+  await policyForm.getByLabel("Name").fill("No destroys");
+}
+await policyForm
+  .getByRole("textbox", { name: "Environments" })
+  .fill("production, staging");
+await policyForm.getByRole("button", { name: "Add Policy" }).click();
+await policyForm.waitFor({ state: "hidden" });
+const saved = JSON.parse(
+  calls.find((c) => c.method === "POST" && c.path === "/iac/policies").body,
+);
+assert.deepEqual(saved.environments, ["production", "staging"]);
+assert.equal(saved.enforcement, "deny");
+await page.getByRole("button", { name: "Add Waiver" }).click();
+const waiverForm = page.getByRole("dialog", { name: "Add Waiver" });
+await waiverForm.waitFor();
+await waiverForm
+  .getByRole("textbox", { name: "Reason" })
+  .fill("Planned edge move");
+await waiverForm.getByRole("button", { name: "Add Waiver" }).click();
+await waiverForm.waitFor({ state: "hidden" });
+const waived = JSON.parse(
+  calls.find((c) => c.method === "POST" && c.path === "/iac/waivers").body,
+);
+assert.equal(waived.policyId, "pol1");
+assert.equal(waived.environmentId, "env1");
 
 // Runners: images with their licence, and the limits.
 await open("#IaC%20runners", "IaC Runners");

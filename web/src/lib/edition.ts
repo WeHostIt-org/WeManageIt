@@ -118,6 +118,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "IaC overview": "iac",
   "IaC projects": "iac",
   "IaC runs": "iac",
+  "IaC drift": "iac",
+  "IaC policies": "iac",
   "IaC runners": "iac",
   Pipelines: "pipelines",
   Dependencies: "actions",

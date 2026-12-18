@@ -915,6 +915,7 @@ function EnvironmentForm({
         checkLogin: "",
         autoHostChecks: false,
         showDiff: false,
+        costEstimate: false,
         scheduleHours: 0,
         version: 0,
       },
@@ -1328,6 +1329,27 @@ function EnvironmentForm({
             />
             <span>Ask for an Apply When a Plan of the Branch Has Changes</span>
           </label>
+          {!ansible && (
+            <>
+              <label className="iac-check">
+                <input
+                  type="checkbox"
+                  checked={form.costEstimate}
+                  onChange={(e) => set({ costEstimate: e.target.checked })}
+                />
+                <span>Estimate Costs After Each Plan</span>
+              </label>
+              {form.costEstimate && (
+                <p role="note">
+                  Runs infracost breakdown on the plan, inside the same
+                  container, when the runner image has infracost. Give its
+                  pricing settings (an API key or your own pricing endpoint) as
+                  environment variables, and a network that reaches them. A
+                  missing estimate never fails the plan.
+                </p>
+              )}
+            </>
+          )}
           <p>
             Only administrators lower approvals, change approver groups or mark
             an environment safe. Applies on merge are only asked for: each still
@@ -1339,7 +1361,7 @@ function EnvironmentForm({
           <legend>Schedule</legend>
           <Field
             label={ansible ? "Check Every (Hours)" : "Plan Every (Hours)"}
-            hint="0 to 168; 0 turns it off. Scheduled runs only plan or check, never apply, and run as the person who saves this."
+            hint="0 to 168; 0 turns it off. Scheduled runs only plan or check, never apply, and run as the person who saves this. When one finds changes, the environment has drifted: see IaC Drift."
           >
             <input
               type="number"

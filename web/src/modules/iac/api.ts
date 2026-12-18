@@ -61,6 +61,85 @@ export type Run = {
   /** How an Ansible check reached its hosts: none (syntax and inventory
    * only), check_login or login (an approved Check On Hosts). */
   hostAccess?: "" | "none" | "check_login" | "login";
+  /** The plan's estimated monthly cost, when its environment asks for one. */
+  cost?: CostEstimate;
+};
+
+/** An Infracost-compatible estimate: decimal amounts as strings. */
+export type CostEstimate = {
+  currency: string;
+  monthly: string;
+  past: string;
+  diff: string;
+  resources: { name: string; monthly: string }[];
+  unsupported: number;
+};
+
+/** An administrator's Rego policy (package wmi, deny and warn rules). */
+export type Policy = {
+  id: string;
+  name: string;
+  description: string;
+  rego: string;
+  /** deny blocks an apply when it fails; warn only reports. */
+  enforcement: "deny" | "warn";
+  /** Environment names it applies to; empty: every environment. */
+  environments: string[];
+  enabled: boolean;
+  updatedBy: string;
+  updatedAt: string;
+  version: number;
+};
+export type PolicyInput = Pick<
+  Policy,
+  "name" | "description" | "rego" | "enforcement" | "environments" | "enabled"
+> & { version?: number };
+
+/** One policy's verdict on a plan. Repository policies come from the
+ * project's policy folder and are never waived. */
+export type PolicyResult = {
+  policyId?: string;
+  name: string;
+  source: "admin" | "repository";
+  outcome: "pass" | "fail" | "warn" | "error" | "waived";
+  enforced: boolean;
+  messages: string[];
+  waiverId?: string;
+  waivedUntil?: string;
+};
+
+export type Waiver = {
+  id: string;
+  policyId: string;
+  policy: string;
+  environmentId: string;
+  environment: string;
+  project: string;
+  reason: string;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+  revokedAt?: string;
+};
+
+/** What a scheduled plan found to differ from the configuration. */
+export type DriftReport = {
+  id: string;
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  runId: string;
+  state: "open" | "accepted" | "resolved";
+  changes: number;
+  resources: string[];
+  note: string;
+  acceptedBy: string;
+  acceptedUntil?: string;
+  reconcileRunId?: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string;
 };
 
 /** One host's task counts in an Ansible run. */
@@ -150,6 +229,8 @@ export type Environment = {
   checkLogin: string;
   autoHostChecks: boolean;
   showDiff: boolean;
+  /** Runs an Infracost-compatible cost estimate after each plan. */
+  costEstimate: boolean;
   /** Plans or checks every so many hours (0: off), as scheduleOwner. */
   scheduleHours: number;
   scheduleOwner?: string;
@@ -474,6 +555,67 @@ export const lookUpDigest = (image: string, environmentId: string) =>
 export const loadSettings = () => api<Settings>("/iac/settings");
 export const saveSettings = (s: Settings) =>
   api<Settings>("/iac/settings", "PUT", s);
+
+export const loadPolicies = () => api<Policy[]>("/iac/policies");
+export const savePolicy = (input: PolicyInput, policy = "") =>
+  policy
+    ? api<Policy>("/iac/policies/" + id(policy), "PUT", input)
+    : api<Policy>("/iac/policies", "POST", input);
+export const removePolicy = (policy: string) =>
+  api<{ ok: boolean }>("/iac/policies/" + id(policy), "DELETE");
+export const testPolicy = (rego: string, runId: string) =>
+  api<{ deny: string[]; warn: string[] }>("/iac/policies/test", "POST", {
+    rego,
+    runId,
+  });
+export const loadRunPolicies = (run: string) =>
+  api<PolicyResult[]>("/iac/runs/" + id(run) + "/policies");
+export const loadWaivers = () => api<Waiver[]>("/iac/waivers");
+export const createWaiver = (input: {
+  policyId: string;
+  environmentId: string;
+  reason: string;
+  expiresAt: string;
+}) => api<{ id: string }>("/iac/waivers", "POST", input);
+export const revokeWaiver = (waiver: string) =>
+  api<{ ok: boolean }>("/iac/waivers/" + id(waiver) + "/revoke", "POST");
+export const loadDrift = (state = "current") =>
+  api<DriftReport[]>("/iac/drift?state=" + encodeURIComponent(state));
+export const acceptDrift = (drift: string, note: string, days: number) =>
+  api<DriftReport>("/iac/drift/" + id(drift) + "/accept", "POST", {
+    note,
+    days,
+  });
+export const reconcileDrift = (drift: string) =>
+  api<Run>("/iac/drift/" + id(drift) + "/reconcile", "POST");
+
+/** The words a policy verdict is shown with, and its badge tone. */
+export function policyLabel(r: PolicyResult): [string, string] {
+  switch (r.outcome) {
+    case "pass":
+      return ["Passed", "good"];
+    case "warn":
+      return ["Warning", "warn"];
+    case "waived":
+      return ["Waived", "neutral"];
+    case "error":
+      return ["Could Not Run", "bad"];
+    default:
+      return [r.enforced ? "Failed" : "Failed (Advisory)", "bad"];
+  }
+}
+
+/** Whether a plan's policies block its apply now. */
+export const policiesBlock = (list: PolicyResult[]) =>
+  list.some(
+    (r) => r.enforced && (r.outcome === "fail" || r.outcome === "error"),
+  );
+
+/** A cost change with its sign, such as +42.50 USD. */
+export function costChange(c: CostEstimate): string {
+  const n = Number(c.diff);
+  return (n > 0 ? "+" : "") + c.diff + " " + c.currency;
+}
 
 /** The words a run's state is shown with, and its badge tone. An Ansible
  * check expects changes; it plans none. */

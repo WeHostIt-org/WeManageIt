@@ -130,6 +130,7 @@ export const alertTypes: [string, string][] = [
   ["database", "Database alert rule"],
   ["recovery_rpo_breach", "Recovery RPO missed"],
   ["recovery_untested", "Recovery not restore-tested"],
+  ["iac_drift_detected", "Infrastructure drift detected"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],
