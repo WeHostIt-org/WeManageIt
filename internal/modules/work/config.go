@@ -22,6 +22,9 @@ type Settings struct {
 	// team (the person, administrators and people sharing a team with
 	// them) or everyone. Notes stay private either way.
 	AbsenceVisibility string `json:"absenceVisibility"`
+	// AIInternalComments lets cloud models read internal comments in AI
+	// helpers; off, only local models see them.
+	AIInternalComments bool `json:"aiInternalComments"`
 	// ImportKeepDays is how long an import keeps its source data (1 to
 	// 365 days; 14 by default).
 	ImportKeepDays int `json:"importKeepDays"`
@@ -43,6 +46,8 @@ type SettingsInput struct {
 	MaxLevel        int      `json:"maxLevel"`
 	// AbsenceVisibility is team (the default) or everyone.
 	AbsenceVisibility string `json:"absenceVisibility"`
+	// AIInternalComments lets cloud models read internal comments.
+	AIInternalComments bool `json:"aiInternalComments"`
 	// ImportKeepDays is 1 to 365; 0 keeps 14.
 	ImportKeepDays int `json:"importKeepDays"`
 	// PanelPlugins are plugin IDs granted a Work issue panel.
@@ -206,8 +211,8 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,import_keep_days,panel_plugins,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.ImportKeepDays, &s.PanelPlugins, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	return s, err
 }
 
@@ -305,8 +310,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,import_keep_days=$9,panel_plugins=$10,version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.ImportKeepDays, in.PanelPlugins)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=$11,version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, in.PanelPlugins)
 		if err != nil {
 			return err
 		}

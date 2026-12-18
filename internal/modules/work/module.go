@@ -791,6 +791,12 @@ type Module struct {
 	// IssuePanel runs a plugin's issue panel (plugin API 13) for the
 	// person of r and writes its answer; nil offers none.
 	IssuePanel func(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any)
+	// AI runs one AI helper call for a person through the AI area's
+	// permission engine and policy; nil offers no AI helpers.
+	AI func(ctx context.Context, u platform.User, req AIRequest) (AIAnswer, error)
+	// AIAllowed says the AI area's permission engine lets a person use a
+	// capability on an item, without calling a model.
+	AIAllowed func(ctx context.Context, u platform.User, capability, itemKind, itemID string) bool
 	// Knowledge reads public Docs spaces for the portal's knowledge base
 	// (docs). Nil has no knowledge base.
 	Knowledge Knowledge
@@ -978,6 +984,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV15 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=15)`).Scan(&appliedV15); err != nil {
+		return nil, err
+	}
+	if !appliedV15 {
+		if _, err = tx.Exec(ctx, schemaV15); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1058,6 +1073,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV14 {
 		if _, err = tx.Exec(ctx, indexesV14); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV15 {
+		if _, err = tx.Exec(ctx, indexesV15); err != nil {
 			return nil, err
 		}
 	}
@@ -1191,6 +1211,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
+	mux.HandleFunc("POST /api/work/issues/{issue}/ai", m.aiHelper)
+	mux.HandleFunc("GET /api/work/issues/{issue}/ai", m.aiHelperList)
+	mux.HandleFunc("GET /api/work/issues/{issue}/duplicates", m.duplicates)
+	mux.HandleFunc("POST /api/work/ai/thread", m.aiThread)
+	mux.HandleFunc("GET /api/work/ai/thread", m.aiThreadAllowed)
 	mux.HandleFunc("GET /api/work/issues/{issue}/plugin-panels", m.issuePanelList)
 	mux.HandleFunc("GET /api/work/projects/{project}/plugin-panels", m.getPluginPanels)
 	mux.HandleFunc("PUT /api/work/projects/{project}/plugin-panels", m.putPluginPanels)

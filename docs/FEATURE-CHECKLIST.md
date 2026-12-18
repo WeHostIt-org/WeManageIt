@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 178 | 65 |
+| Platform | 182 | 61 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1568** | **323** |
+| **Total** | **1572** | **319** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2102,6 +2102,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
 - [x] WMI-2705 — Plugin panels on Work issues (plugin API 13), run for the person looking with the issue's key, type, status, labels and summary only.
 - [x] WMI-2706 — Plugin panels on Work issues shown only for plugins an administrator grants, with a per-project switch that hides them in restricted projects by default.
+- [x] WMI-1894 — AI helpers through the AI permission engine: summarise a ticket and suggest an assignee or component.
+- [x] WMI-1895 — AI helpers to draft a reply, find likely duplicates by text search, turn a thread into an issue and explain an alert from a ticket.
+- [x] WMI-1896 — Internal comments kept from cloud models unless policy allows.
+- [x] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
 
 #### Performance
 
@@ -2863,10 +2867,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK9**
 
-- [ ] WMI-1894 — AI helpers through the AI permission engine: summarise a ticket and suggest an assignee or component.
-- [ ] WMI-1895 — AI helpers to draft a reply, find duplicates with semantic search, turn a thread into an issue and explain an alert from a ticket.
-- [ ] WMI-1896 — Internal comments kept from cloud models unless policy allows.
-- [ ] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
 - [ ] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
 - [ ] WMI-1899 — Work management in the desktop client.
 

@@ -92097,6 +92097,80 @@ pub struct WebsiteSiteInput {
     pub version: ::std::option::Option<i64>,
 }
 
+/// `WorkAIDraft` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAIDraft {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "locality")]
+    pub locality: ::std::string::String,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "redacted")]
+    pub redacted: bool,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `WorkAIHelperInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAIHelperInput {
+    #[serde(rename = "helper")]
+    pub helper: ::std::string::String,
+}
+
+/// `WorkAIHelperResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAIHelperResult {
+    #[serde(rename = "assigneeId")]
+    pub assignee_id: ::std::string::String,
+    #[serde(rename = "assigneeName")]
+    pub assignee_name: ::std::string::String,
+    #[serde(rename = "componentId")]
+    pub component_id: ::std::string::String,
+    #[serde(rename = "componentName")]
+    pub component_name: ::std::string::String,
+    #[serde(rename = "helper")]
+    pub helper: ::std::string::String,
+    #[serde(rename = "internalLeftOut")]
+    pub internal_left_out: bool,
+    #[serde(rename = "locality")]
+    pub locality: ::std::string::String,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "redacted")]
+    pub redacted: bool,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `WorkAIHelpers` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAIHelpers {
+    #[serde(rename = "helpers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub helpers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `WorkAIThreadInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkAIThreadInput {
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
 /// `WorkAbsence` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -93521,6 +93595,20 @@ pub struct WorkDraftInputDefinitionTransitionsItemValidatorsItem {
     pub value: ::std::option::Option<::std::string::String>,
     #[serde(rename = "visibility", skip_serializing_if = "::std::option::Option::is_none")]
     pub visibility: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkDuplicate` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkDuplicate {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "score")]
+    pub score: f64,
+    #[serde(rename = "statusName")]
+    pub status_name: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
 }
 
 /// `WorkEmailIn` in the OpenAPI contract.
@@ -96456,6 +96544,8 @@ pub struct WorkSearchInput {
 pub struct WorkSettings {
     #[serde(rename = "absenceVisibility")]
     pub absence_visibility: ::std::string::String,
+    #[serde(rename = "aiInternalComments")]
+    pub ai_internal_comments: bool,
     #[serde(rename = "attachmentTypes", skip_serializing_if = "::std::option::Option::is_none")]
     pub attachment_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "canAdminister")]
@@ -96486,6 +96576,8 @@ pub struct WorkSettings {
 pub struct WorkSettingsInput {
     #[serde(rename = "absenceVisibility", skip_serializing_if = "::std::option::Option::is_none")]
     pub absence_visibility: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "aiInternalComments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ai_internal_comments: ::std::option::Option<bool>,
     #[serde(rename = "attachmentTypes", skip_serializing_if = "::std::option::Option::is_none")]
     pub attachment_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "createRole")]

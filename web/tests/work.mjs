@@ -154,6 +154,14 @@ try {
   ).toBeVisible();
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText(/changed Status/).first()).toBeVisible();
+  // Possible duplicates need no AI; AI helpers are off here, so none show.
+  await page.getByRole("button", { name: "Possible Duplicates" }).click();
+  await expect(
+    page
+      .getByText("No open issues look like this one.")
+      .or(page.getByRole("list", { name: "Possible duplicates" })),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Summarise" })).toHaveCount(0);
   await shot("work-issue-1440");
   assert.equal(dialogs, 0, "no script ran");
 

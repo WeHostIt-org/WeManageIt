@@ -198,6 +198,10 @@ The Knowledge store indexes Docs pages, published Runbooks and incidents into pa
 - Ranking is by similarity to the words of each page, so anyone who can write a page can influence where it ranks. Results are still only pages you may open, but treat the order as a hint, not a judgement.
 - Indexing is audited as `ai.knowledge.reindex`.
 
+## Helpers Elsewhere
+
+The provider, key and budgets you use here also serve one-shot helpers in other areas, such as [Work's AI helpers](WORK.md#ai-helpers) on issues. They follow the same permissions and redaction, never call tools, and count in your usage.
+
 ## Tenants
 
 The assistant is part of the main instance. It is not opened inside tenants.

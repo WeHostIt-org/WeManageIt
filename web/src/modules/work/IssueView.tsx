@@ -21,6 +21,7 @@ import {
 } from "../../components/workspace";
 import { DocsMarkdown } from "../docs/render";
 import { IssuePanels } from "../marketplace/Contributions";
+import { AIHelpers, draftText } from "./AIHelpers";
 import {
   can,
   deskApi,
@@ -79,6 +80,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   const [editing, setEditing] = useState(false);
   const [child, setChild] = useState(false);
   const [tab, setTab] = useState("comments");
+  // draft is an AI reply draft for the comment box, with a counter so the
+  // same text can be placed twice.
+  const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
   const path = "/work/issues/" + enc(issueKey);
   const load = () =>
     api<Issue>(path)
@@ -300,7 +304,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             ]}
           >
             {tab === "comments" && (
-              <Comments issue={issue} writable={writable} />
+              <Comments
+                issue={issue}
+                writable={writable}
+                draft={draft}
+                onDraftUsed={() => setDraft(null)}
+              />
             )}
             {tab === "history" && <History issue={issue} fields={fields} />}
             {tab === "worklog" && (
@@ -354,6 +363,15 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />
+          <AIHelpers
+            issue={issue}
+            writable={writable}
+            onDraft={(text) => {
+              setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 }));
+              setTab("comments");
+            }}
+            onSaved={() => load()}
+          />
           <IssuePanels issueKey={issue.key} />
         </div>
       </div>
@@ -809,9 +827,31 @@ function EditIssue({
   );
 }
 
-function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
+function Comments({
+  issue,
+  writable,
+  draft,
+  onDraftUsed,
+}: {
+  issue: Issue;
+  writable: boolean;
+  draft?: { text: string; n: number } | null;
+  onDraftUsed?: () => void;
+}) {
   const [list, setList] = useState<Comment[] | null>(null);
   const [body, setBody] = useState("");
+  // An AI reply draft lands in the box as internal, for the person to
+  // read and change before adding it.
+  useEffect(() => {
+    const text = draftText(draft);
+    if (text !== null) {
+      setBody(text);
+      setVisibility("internal");
+      // Used once: the draft is cleared so it never comes back over what
+      // the person writes.
+      onDraftUsed?.();
+    }
+  }, [draft]);
   const [visibility, setVisibility] = useState("internal");
   const [editing, setEditing] = useState<Comment | null>(null);
   // confirming asks before a public comment reaches a request's customer.

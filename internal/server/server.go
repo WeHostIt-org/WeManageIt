@@ -2489,6 +2489,25 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.FeedTokens = workFeedTokens{changeModule}
 	workModule.Base = actionModule.PublicURL
 	workModule.IssuePanel = pluginModule.WorkIssuePanel
+	// Work's AI helpers ask the AI area, at the Work Issues page.
+	workModule.AI = func(ctx context.Context, u platform.User, q work.AIRequest) (work.AIAnswer, error) {
+		res, err := aiModule.Help(ctx, ai.HelperCall{User: u, Feature: q.Feature, Node: "work/issues", Capability: q.Capability, ItemKind: q.ItemKind, ItemID: q.ItemID,
+			System: q.System, Prompt: q.Prompt, MaxTokens: q.MaxTokens})
+		if err != nil {
+			var rf *ai.Refusal
+			if errors.As(err, &rf) && rf.Policy == "busy" {
+				return work.AIAnswer{}, work.AIBusy(err.Error())
+			}
+			if errors.Is(err, ai.ErrRefused) {
+				return work.AIAnswer{}, work.AIRefusal(err.Error())
+			}
+			return work.AIAnswer{}, work.AIFailed("The AI provider could not answer: " + err.Error())
+		}
+		return work.AIAnswer{Text: res.Text, Provider: res.Provider, Model: res.Model, Locality: res.Locality, Redacted: res.Redacted}, nil
+	}
+	workModule.AIAllowed = func(ctx context.Context, u platform.User, capability, itemKind, itemID string) bool {
+		return aiModule.HelperReady(ctx, u, ai.Question{Node: "work/issues", Capability: capability, ItemKind: itemKind, ItemID: itemID})
+	}
 	// The Work feed is read as its token's owner, allowed the Work
 	// calendar now, checked on every read.
 	workModule.FeedCan = func(ctx context.Context, userID string) bool {

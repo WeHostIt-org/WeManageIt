@@ -514,6 +514,8 @@ function BoardGrid({
               return (
                 <div
                   key={i}
+                  role="group"
+                  aria-label={`${col.name}: ${here.length} cards`}
                   className={
                     "work-column" +
                     (picked?.column === i ? " work-column-target" : "")
