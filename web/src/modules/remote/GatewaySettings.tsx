@@ -144,7 +144,7 @@ export default function GatewaySettings({ onClose }: { onClose: () => void }) {
           />
         </Field>
         {saved && (
-          <p className="help-text" role="status">
+          <p className="muted" role="status">
             Saved.
           </p>
         )}

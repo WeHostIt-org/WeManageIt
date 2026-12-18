@@ -248,7 +248,7 @@ export default function GraphicalView({
           Clipboard And Files
         </button>
         {scale < 1 && (
-          <span className="help-text">Shown at {Math.round(scale * 100)}%</span>
+          <span className="muted">Shown at {Math.round(scale * 100)}%</span>
         )}
         {notice && (
           <span className="graphical-notice" role="status">
@@ -287,7 +287,7 @@ export default function GraphicalView({
             <input type="file" onChange={(e) => void upload(e)} />
           </label>
           {files.length > 0 && (
-            <ul className="graphical-files" aria-label="Files from the desktop">
+            <ul className="graphical-files" aria-label="Files the desktop sent">
               {files.map((f) => (
                 <li key={f.url}>
                   <span>{f.name}</span>
