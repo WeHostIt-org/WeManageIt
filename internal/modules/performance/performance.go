@@ -125,7 +125,8 @@ func (m *Module) load(ctx context.Context) (View, error) {
 func (m *Module) Settings() perfcache.Settings {
 	m.mu.Lock()
 	if m.cached != nil && (m.loading != nil || time.Since(m.cachedAt) < 5*time.Second) {
-		s := m.cached.Settings
+		// Every caller gets its own copy: callers may change theirs.
+		s := m.cached.Settings.Clone()
 		m.mu.Unlock()
 		return s
 	}
@@ -154,10 +155,10 @@ func (m *Module) Settings() perfcache.Settings {
 			d := View{Settings: perfcache.Defaults()}
 			m.cached = &d
 		}
-		return m.cached.Settings
+		return m.cached.Settings.Clone()
 	}
 	m.cached, m.cachedAt = &v, time.Now()
-	return v.Settings
+	return v.Settings.Clone()
 }
 
 // forget makes the next caller reload the settings.

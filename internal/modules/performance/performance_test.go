@@ -68,3 +68,32 @@ func TestSettingsReloadByOneCaller(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// TestSettingsAreNotSharedBetweenCallers: every use of the layer reads
+// the settings and normalises them; callers on many goroutines must not
+// write into one shared map ("concurrent map writes" ends Core). Run with
+// -race to see a data race as well.
+func TestSettingsAreNotSharedBetweenCallers(t *testing.T) {
+	m := &Module{}
+	m.reload = func(context.Context) (View, error) {
+		// A stored row missing a kind and out of bounds: Normalize changes it.
+		return View{Settings: perfcache.Settings{Enabled: true, Lifetimes: map[perfcache.Kind]int{perfcache.DNS: 99999}}}, nil
+	}
+	m.Settings()
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 500 {
+				s := m.Settings().Normalize()
+				s.Lifetimes[perfcache.Proxmox] = 1
+				_ = m.Settings().Validate()
+			}
+		}()
+	}
+	wg.Wait()
+	if got := m.Settings().Lifetimes; len(got) != 1 || got[perfcache.DNS] != 99999 {
+		t.Fatalf("callers changed the shared settings: %v", got)
+	}
+}
