@@ -107,6 +107,11 @@ type Module struct {
 	// (removed, support access ended, role or sections changed), which
 	// closes it. A stream inside a tenant is refused while it is nil.
 	Recheck func(r *http.Request) func(context.Context) error
+	// Changed, when set, hears each burst of changes (their paths) before
+	// the streams do, and resync when events were missed: the performance
+	// layer replaces the generations of what they show. It runs on the
+	// Core that serves the streams.
+	Changed func(paths []string, resync bool)
 
 	channel string
 	in      chan Event
@@ -351,6 +356,13 @@ func (m *Module) fanout(ctx context.Context) {
 				batch = append(batch, e)
 			}
 			clear(pending)
+			if m.Changed != nil {
+				paths := make([]string, len(batch))
+				for i, e := range batch {
+					paths[i] = e.ID
+				}
+				m.Changed(paths, resync)
+			}
 			m.mu.Lock()
 			for s := range m.subs {
 				s.deliver(batch, resync)

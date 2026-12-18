@@ -503,7 +503,13 @@ func (m *Module) applyDirectorySnapshot(ctx context.Context, p Provider, entries
 	if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('directory-sync','auth.directory.sync',$1,$2)`, p.ID, fmt.Sprintf("success: %d directory entries; %d accounts disabled", len(entries), len(ids))); err != nil {
 		return 0, err
 	}
-	return len(entries), tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	// A scheduled sync runs outside any request: the people it changed
+	// lose their kept permissions here.
+	m.accessChanged(ctx)
+	return len(entries), nil
 }
 func (m *Module) syncDirectoryHTTP(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {

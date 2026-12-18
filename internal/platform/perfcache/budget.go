@@ -107,6 +107,7 @@ type counters struct {
 	sampleBuffered, sampleDirect atomic.Int64
 	sampleFlushed                atomic.Int64
 	liveHits, liveMisses         atomic.Int64
+	bumps                        atomic.Int64
 }
 
 func (c *counters) hit(k Kind) {
@@ -162,6 +163,11 @@ type Stats struct {
 	LastError string `json:"lastError"`
 	// Down reports that Core is skipping Valkey after a failure.
 	Down bool `json:"down"`
+	// Bumps are generations replaced after changes; PendingBumps reports
+	// replacements not written yet (computed results are not served
+	// meanwhile).
+	Bumps        int64 `json:"bumps"`
+	PendingBumps bool  `json:"pendingBumps"`
 }
 
 // Stats returns the counters.
@@ -173,7 +179,7 @@ func (l *Layer) Stats() Stats {
 	out := Stats{Kinds: []KindStats{}, Bypasses: c.bypasses.Load(), Errors: c.errors.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		BudgetSkips: l.budget.refusals.Load(), SeenBuffered: c.seenBuffered.Load(), SeenDirect: c.seenDirect.Load(), SeenFlushed: c.seenFlushed.Load(),
 		SampleBuffered: c.sampleBuffered.Load(), SampleDirect: c.sampleDirect.Load(), SampleFlushed: c.sampleFlushed.Load(),
-		LiveHits: c.liveHits.Load(), LiveMisses: c.liveMisses.Load(), Down: time.Now().UnixNano() < l.down.Load()}
+		LiveHits: c.liveHits.Load(), LiveMisses: c.liveMisses.Load(), Bumps: c.bumps.Load(), PendingBumps: l.bumps.pending(), Down: time.Now().UnixNano() < l.down.Load()}
 	out.LastError, _ = l.lastError.Load().(string)
 	c.mu.Lock()
 	for _, k := range Kinds {

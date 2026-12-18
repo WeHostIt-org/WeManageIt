@@ -231,6 +231,7 @@ func (m *Module) Run(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
+		m.Layer.RetryBumps(ctx)
 		s := m.Layer.Current()
 		now := time.Now()
 		if now.Sub(seenAt) >= time.Duration(max(s.SeenBatchSeconds, 1))*time.Second {

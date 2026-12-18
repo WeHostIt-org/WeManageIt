@@ -56,10 +56,21 @@ const (
 	Cloud Kind = "cloud"
 	// DNS is a reverse DNS lookup.
 	DNS Kind = "dns"
+	// Permissions is a person's groups, rights, role assignments and
+	// resource permissions, replaced by every change to them (AccessArea).
+	Permissions Kind = "permissions"
+	// Rollups are summary pages computed from many rows (the vulnerability
+	// overview, compliance posture, cost summary, service map,
+	// Infrastructure Overview), replaced by the changes they show.
+	Rollups Kind = "rollups"
+	// Search is a search's results, replaced by every change.
+	Search Kind = "search"
+	// Catalog is the plugin and add-on catalogue.
+	Catalog Kind = "catalog"
 )
 
-// Kinds are the answer kinds, in the order the settings show them.
-var Kinds = []Kind{Proxmox, Registry, Versions, Cloud, DNS}
+// Kinds are the kinds, in the order the settings show them.
+var Kinds = []Kind{Proxmox, Registry, Versions, Cloud, DNS, Permissions, Rollups, Search, Catalog}
 
 // Settings decide what the layer does. They live in the settings table
 // (key performance) and are changed under Settings, Updates & Platform.
@@ -98,7 +109,7 @@ const (
 func Defaults() Settings {
 	return Settings{
 		Enabled:            true,
-		Lifetimes:          map[Kind]int{Proxmox: 15, Registry: 120, Versions: 300, Cloud: 30, DNS: 600},
+		Lifetimes:          map[Kind]int{Proxmox: 15, Registry: 120, Versions: 300, Cloud: 30, DNS: 600, Permissions: 5, Rollups: 120, Search: 30, Catalog: 300},
 		SeenBatchSeconds:   10,
 		SampleBatchSeconds: 10,
 		LiveState:          true,
@@ -144,7 +155,10 @@ func (s Settings) Validate() error {
 		if !knownKind(k) {
 			return fmt.Errorf("%s is not a kind of answer Core caches", k)
 		}
-		if v < 0 || v > MaxLifetime {
+		if v < 0 || v > lifetimeBound(k) {
+			if k == Permissions {
+				return fmt.Errorf("Keep permissions at most %d seconds", MaxPermissionLifetime)
+			}
 			return fmt.Errorf("Keep each lifetime between 0 and %d seconds", MaxLifetime)
 		}
 	}
@@ -190,6 +204,7 @@ type Layer struct {
 	flight    flight
 	stats     counters
 	seen      sync.Map // key -> int64 unix ms last flushed by this Core
+	bumps     pendingBumps
 }
 
 // purpose is the vault purpose of every sealed value.

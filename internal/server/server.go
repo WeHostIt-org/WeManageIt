@@ -2528,7 +2528,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// The performance layer reaches the modules that use it
 	// (docs/PERFORMANCE.md).
-	env.Perf, agentModule.Perf, monitorModule.Perf = perf, perf, perf
+	env.Perf, agentModule.Perf, monitorModule.Perf, a.Perf = perf, perf, perf, perf
+	// Changes the live channel hears (triggers, state, missed events)
+	// replace the generations of what they show.
+	liveModule.Changed = func(paths []string, resync bool) { perfChanged(perf, paths, resync) }
 	proxmoxModule.Perf, registryModule.Perf, cloudModule.Perf, firewallModule.Perf = perf, perf, perf, perf
 	performanceModule.WriteSeen, performanceModule.WriteSamples = agentModule.WriteSeen, monitorModule.WriteSamples
 	// A Server's cached state that changed is announced to open pages.
@@ -2550,7 +2553,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	watched = platform.QuotaRefusals(watched)
 	// Page reads may be answered from the performance layer's cache;
 	// a refresh reads past it.
-	watched = perfcache.Middleware(watched)
+	watched = perfcache.Middleware(perf.Responses(watched))
 	watched = liveModule.Watch(stateWrites(stateCache, watched))
 	if has("search") {
 		watched = searchModule.Watch(watched)
@@ -3017,7 +3020,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// full edition this is metricsModule.Instrument(replicaModule.Forward(
 	// replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(
 	// uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern).
-	outer := auditModule.Outer(Security(public))
+	// Every change replaces the performance layer's generations of what it
+	// affects (docs/PERFORMANCE.md).
+	outer := auditModule.Outer(Security(perf.Writes(public)))
 	// A tenant's verified domain (TN6) stays the tenant's: the host routers
 	// are skipped there even when a status page, File Sharing or a preview
 	// was later given the same name (tenancy.OnDomain).

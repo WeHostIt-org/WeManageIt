@@ -367,7 +367,7 @@ func (s *Server) serve(c net.Conn, cl *client) {
 				}
 			}
 			continue
-		case "SELECT", "GET", "SET", "DEL", "INCR", "INCRBY", "EXPIRE", "TTL", "KEYS", "SCAN", "MGET":
+		case "SELECT", "GET", "SET", "DEL", "INCR", "INCRBY", "EXPIRE", "TTL", "KEYS", "SCAN", "MGET", "MSET":
 			out = s.serveData(cl, args)
 		default:
 			out = valkey.Error("ERR unknown command '" + args[0] + "'")
@@ -592,6 +592,14 @@ func (s *Server) serveData(cl *client, args []string) any {
 			next = strconv.Itoa(end)
 		}
 		return []any{next, anyList(keys[min(cursor, len(keys)):end])}
+	case "MSET":
+		if len(args) < 3 || len(args)%2 != 1 {
+			return wrong
+		}
+		for i := 1; i < len(args); i += 2 {
+			db[args[i]] = entry{value: args[i+1]}
+		}
+		return "OK"
 	case "MGET":
 		if len(args) < 2 {
 			return wrong

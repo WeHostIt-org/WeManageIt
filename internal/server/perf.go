@@ -51,3 +51,29 @@ func newPerfLayer(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, 
 	}
 	return l, conn, nil
 }
+
+// perfChanged replaces the generations of the areas that show paths (live
+// events: API writes, table triggers, Server state), or of every area after
+// events were missed.
+func perfChanged(perf *perfcache.Layer, paths []string, resync bool) {
+	if perf == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if resync {
+		perf.Bump(ctx, perfcache.AllAreas()...)
+		return
+	}
+	seen := map[string]bool{}
+	var areas []string
+	for _, p := range paths {
+		for _, a := range perfcache.AreasFor(p) {
+			if !seen[a] {
+				seen[a] = true
+				areas = append(areas, a)
+			}
+		}
+	}
+	perf.Bump(ctx, areas...)
+}

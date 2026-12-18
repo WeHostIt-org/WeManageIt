@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -775,6 +776,60 @@ type effective struct {
 	Grants []SourcedGrant
 	// Rights maps each right to where it comes from.
 	Rights map[string][]string
+	// Until is when the first of the grants and role assignments it holds
+	// ends (zero when none does): a kept copy ends then too.
+	Until time.Time `json:",omitempty"`
+}
+
+// soonest moves e.Until to at when at is earlier.
+func (e *effective) soonest(at *time.Time) {
+	if at != nil && (e.Until.IsZero() || at.Before(e.Until)) {
+		e.Until = *at
+	}
+}
+
+// accessChanged ends every kept copy of people's permissions, after a
+// change made outside a request (requests replace it themselves:
+// perfcache.Layer.Writes).
+func (m *Module) accessChanged(ctx context.Context) {
+	m.Perf.Bump(ctx, perfcache.AccessArea)
+}
+
+// effectiveFor is a person's permissions: kept in Valkey while nothing
+// about anyone's permissions changed (perfcache.AccessArea) for at most
+// the permissions lifetime, and read from PostgreSQL otherwise. The kept
+// copy is per tenant and tenant role, and anything wrong with it reads
+// PostgreSQL.
+func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
+	if m.Perf == nil {
+		return m.effectiveLive(ctx, userID)
+	}
+	var live effective
+	var liveErr error
+	fromDB := false
+	raw, err := m.Perf.Computed(ctx, perfcache.Permissions, []string{perfcache.AccessArea}, []string{"effective", userID}, func(ctx context.Context) ([]byte, time.Time, error) {
+		fromDB = true
+		live, liveErr = m.effectiveLive(ctx, userID)
+		if liveErr != nil {
+			return nil, time.Time{}, liveErr
+		}
+		b, err := json.Marshal(live)
+		return b, live.Until, err
+	})
+	if fromDB {
+		return live, liveErr
+	}
+	var e effective
+	if err != nil || json.Unmarshal(raw, &e) != nil || e.UserID != userID || (!e.Until.IsZero() && !time.Now().Before(e.Until)) {
+		return m.effectiveLive(ctx, userID)
+	}
+	if e.Rights == nil {
+		e.Rights = map[string][]string{}
+	}
+	if e.Grants == nil {
+		e.Grants = []SourcedGrant{}
+	}
+	return e, nil
 }
 
 // SourcedGrant is a grant and where it comes from.
@@ -794,7 +849,7 @@ func (e effective) hasKind(kind string) bool {
 }
 
 // effectiveFor loads a person's grants and rights.
-func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
+func (m *Module) effectiveLive(ctx context.Context, userID string) (effective, error) {
 	e := effective{UserID: userID, Grants: []SourcedGrant{}, Rights: map[string][]string{}}
 	// Inside a tenant the person's tenant role brings its rights; the
 	// queries below then read only that tenant's groups and permissions.
@@ -831,6 +886,7 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 		if rows.Scan(&principal, &g.Kind, &g.Target, &g.Level, &g.Specific, &g.ExpiresAt) == nil {
 			g.Source = names[principal] + " permission"
 			e.Grants = append(e.Grants, g)
+			e.soonest(g.ExpiresAt)
 		}
 	}
 	rows.Close()
@@ -849,6 +905,7 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 			continue
 		}
 		source := "role " + role + " (" + names[principal] + ")"
+		e.soonest(expires)
 		for _, right := range rights {
 			e.Rights[right] = append(e.Rights[right], source)
 		}
