@@ -363,3 +363,47 @@
 .recovery-cutover code {
   overflow-wrap: anywhere;
 }
+
+/* Recovery Reports: the quarter bar and the summary figures. */
+.recovery-report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+  margin-bottom: var(--gap);
+}
+.recovery-report-bar .field {
+  margin: 0;
+  min-width: 10rem;
+}
+.recovery-report-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-12) var(--gap);
+  margin: 0;
+}
+.recovery-report-summary dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.recovery-report-summary dd {
+  margin: var(--space-4) 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recovery-gaps > li + li {
+  margin-top: var(--space-8);
+}
+.recovery-docs > li + li {
+  margin-top: var(--space-8);
+}
+.recovery-doc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+.recovery-doc-row input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

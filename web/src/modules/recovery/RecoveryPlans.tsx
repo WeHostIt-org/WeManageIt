@@ -63,6 +63,8 @@ import {
   type CatalogEntry,
   type Change,
   type Definition,
+  type DocLink,
+  docLinkValid,
   type Plan,
   type PlanSummary,
   type Step,
@@ -1182,6 +1184,7 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
         </label>
       )}
       <Variables draft={draft} canEdit={canEdit} onChange={change} />
+      <Documentation draft={draft} canEdit={canEdit} onChange={change} />
       <DryRun plan={plan} draft={draft} dirty={dirty} />
       <Suggestions
         plan={plan}
@@ -1736,6 +1739,94 @@ function StepEditor({
   );
 }
 
+// Documentation links a plan to its pages in the Docs workspace or on the
+// web; runs and the quarterly report show them.
+function Documentation({
+  draft,
+  canEdit,
+  onChange,
+}: {
+  draft: Definition;
+  canEdit: boolean;
+  onChange: (d: Definition) => void;
+}) {
+  const docs = draft.docs ?? [];
+  const set = (list: DocLink[]) =>
+    onChange({ ...draft, docs: list.length ? list : undefined });
+  return (
+    <Panel title="Documentation" meta={`${docs.length} of 10 pages`}>
+      <p className="help-text">
+        Link the pages that explain this plan: a Docs page as
+        #docs/space/page.md, or an https address.
+      </p>
+      {docs.length === 0 && !canEdit && (
+        <p className="muted">No documentation linked.</p>
+      )}
+      <ul className="plain-list recovery-docs">
+        {docs.map((d, i) => (
+          <li key={i}>
+            {canEdit ? (
+              <div className="recovery-doc-row">
+                <input
+                  aria-label={`Page ${i + 1} title`}
+                  placeholder="Title"
+                  maxLength={120}
+                  value={d.title}
+                  onChange={(e) =>
+                    set(
+                      docs.map((x, k) =>
+                        k === i ? { ...x, title: e.target.value } : x,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  aria-label={`Page ${i + 1} link`}
+                  aria-invalid={d.link !== "" && !docLinkValid(d.link)}
+                  placeholder="#docs/space/page.md"
+                  maxLength={500}
+                  value={d.link}
+                  onChange={(e) =>
+                    set(
+                      docs.map((x, k) =>
+                        k === i ? { ...x, link: e.target.value } : x,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove page ${i + 1}`}
+                  onClick={() => set(docs.filter((_, k) => k !== i))}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <a
+                href={d.link}
+                {...(d.link.startsWith("https://")
+                  ? { target: "_blank", rel: "noreferrer" }
+                  : {})}
+              >
+                {d.title}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit && docs.length < 10 && (
+        <button
+          type="button"
+          onClick={() => set([...docs, { title: "", link: "" }])}
+        >
+          <Plus size={16} aria-hidden="true" /> Add Page
+        </button>
+      )}
+    </Panel>
+  );
+}
 function Variables({
   draft,
   canEdit,
