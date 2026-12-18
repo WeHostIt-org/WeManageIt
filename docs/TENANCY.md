@@ -759,7 +759,12 @@ BEGIN
   FOR p IN SELECT polname FROM pg_policy WHERE polrelid=to_regclass(quote_ident(t.name)) AND polname LIKE 'tenant\_%' LOOP
    EXECUTE format('DROP POLICY %I ON %I', p.polname, t.name);
   END LOOP;
-  EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
+  EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY', t.name);
+  IF NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=to_regclass(quote_ident(t.name)) AND a.attname='tenant_id' AND NOT a.attisdropped
+   AND (EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid=a.attrelid AND i.indisunique AND a.attnum=ANY(i.indkey::int2[]))
+    OR EXISTS(SELECT 1 FROM pg_constraint c WHERE c.contype IN ('p','u','f','x') AND ((c.conrelid=a.attrelid AND a.attnum=ANY(c.conkey)) OR (c.confrelid=a.attrelid AND a.attnum=ANY(c.confkey)))))) THEN
+   EXECUTE format('ALTER TABLE %I DROP COLUMN IF EXISTS tenant_id', t.name);
+  END IF;
  END LOOP;
 END $$;
 DROP TABLE IF EXISTS tenant_billing_signals, tenant_billing_links, tenant_billing_settings;
@@ -782,7 +787,7 @@ TN6 is additive: an earlier Core ignores the branding, domain and onboarding tab
 
 TN7 is additive: an earlier Core ignores the billing tables, stops answering signals (the route is gone, so the outside system's signals fail rather than being half applied) and stops suspending for billing. Tenants that billing suspended stay suspended until resumed by hand.
 
-It touches only tables listed in `tenancy_tables`, so `aci_connections`' own `tenant_id` is kept. A Core of this version adopts everything again on its next start (`TestTenancyUpgrade` and `TestRollback` run exactly this). The application role is cluster-wide and harmless; `DROP OWNED BY wemanageit_app; DROP ROLE wemanageit_app;` removes it.
+It touches only tables listed in `tenancy_tables`, so `aci_connections`' own `tenant_id` is kept. A table whose `tenant_id` is part of a key (a primary or unique key, a unique index, or a foreign key to or from it) keeps the column too: its module created the column with the table (Recovery, Docs, Infrastructure as Code, Remote Access and the AI tables), dropping it would drop those keys and the next start would not put them back, and a foreign key from another table would stop the rollback. An earlier Core never reads these tables; their policies and row-level security are removed like the others'. A Core of this version adopts everything again on its next start (`TestTenancyUpgrade` and `TestRollback` run exactly this). The application role is cluster-wide and harmless; `DROP OWNED BY wemanageit_app; DROP ROLE wemanageit_app;` removes it.
 
 Database snapshots ([Backups](BACKUPS.md#snapshots)) taken after TN1 include `tenant_id` and the tenancy tables; policies are recreated by `Adopt` when Core starts on a restored database.
 
