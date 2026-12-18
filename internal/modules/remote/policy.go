@@ -118,19 +118,40 @@ const (
 	maxChangeWindows  = 20
 )
 
-// patterns caches compiled command patterns.
-var patterns sync.Map
+// patterns caches compiled command patterns, at most maxPatterns of them:
+// a full cache starts over, so patterns saved and changed over time never
+// grow it without bound.
+var (
+	patternsMu sync.Mutex
+	patterns   = map[string]*regexp.Regexp{}
+)
+
+const maxPatterns = 2048
+
+func compiled(pattern string) *regexp.Regexp {
+	patternsMu.Lock()
+	re, ok := patterns[pattern]
+	patternsMu.Unlock()
+	if ok {
+		return re
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
+	}
+	patternsMu.Lock()
+	if len(patterns) >= maxPatterns {
+		patterns = map[string]*regexp.Regexp{}
+	}
+	patterns[pattern] = re
+	patternsMu.Unlock()
+	return re
+}
 
 func compileRules(in []CommandInput, group int) []terminals.CommandRule {
 	out := []terminals.CommandRule{}
 	for _, c := range in {
-		var re *regexp.Regexp
-		if v, ok := patterns.Load(c.Pattern); ok {
-			re = v.(*regexp.Regexp)
-		} else if r, err := regexp.Compile(c.Pattern); err == nil {
-			re = r
-			patterns.Store(c.Pattern, r)
-		}
+		re := compiled(c.Pattern)
 		if re != nil {
 			out = append(out, terminals.CommandRule{Pattern: c.Pattern, Action: c.Action, Group: group, Re: re})
 		}

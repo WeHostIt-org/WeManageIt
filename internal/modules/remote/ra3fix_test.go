@@ -114,32 +114,32 @@ func TestJudgeServer(t *testing.T) {
 	c := Connection{ID: inventoryPrefix + "e1", FolderID: ServersFolder, EnvironmentID: "e1", Protocol: "ssh", Port: 22}
 	g := &gate{u: platform.User{ID: "u1", Role: "operator"}, principals: []string{"user:u1"}, folders: map[string]Folder{},
 		grants: map[string]AccessRequest{}, reach: map[string]bool{}, now: at("2026-12-14T10:00:00Z")}
-	if v := g.judgeServer(c); !v.Open || len(v.Controls.Policies) != 0 {
+	if v := g.judgeServer(context.Background(), nil, c); !v.Open || len(v.Controls.Policies) != 0 {
 		t.Fatalf("no policy %+v", v)
 	}
 	g.policies = []Policy{{Name: "Servers", Enabled: true, Principals: []string{"user:u1"}, Folders: []string{ServersFolder}, ApprovalRequired: true, BreakGlass: true}}
-	v := g.judgeServer(c)
+	v := g.judgeServer(context.Background(), nil, c)
 	if v.Open || !v.Request || v.Why == "" {
 		t.Fatalf("approval required on the Servers folder %+v", v)
 	}
 	g.grants[c.ID] = AccessRequest{ID: "r1", ConnectionID: c.ID, Minutes: 30, Fingerprint: fingerprint(c, 30)}
-	if v := g.judgeServer(c); !v.Open || v.Grant == nil {
+	if v := g.judgeServer(context.Background(), nil, c); !v.Open || v.Grant == nil {
 		t.Fatalf("approved access to the Server %+v", v)
 	}
 	// Hours and protocols close it as they close a launch.
 	g.policies[0].Days, g.policies[0].Start, g.policies[0].End, g.policies[0].TimeZone = []int{0}, "09:00", "10:00", "UTC"
-	if v := g.judgeServer(c); v.Open {
+	if v := g.judgeServer(context.Background(), nil, c); v.Open {
 		t.Fatalf("outside the hours %+v", v)
 	}
 	g.policies[0].Days = nil
 	g.policies[0].Protocols = []string{"rdp"}
-	if v := g.judgeServer(c); v.Open {
+	if v := g.judgeServer(context.Background(), nil, c); v.Open {
 		t.Fatalf("protocol not allowed %+v", v)
 	}
 	// Limits, recording and a recent sign-in come with the verdict.
 	g.policies[0].Protocols = nil
 	g.policies[0].ApprovalRequired, g.policies[0].RecordingRequired, g.policies[0].StepUp, g.policies[0].MaxMinutes, g.policies[0].IdleMinutes = false, true, true, 60, 10
-	v = g.judgeServer(c)
+	v = g.judgeServer(context.Background(), nil, c)
 	if !v.Open || !v.Controls.RecordingRequired || !v.Controls.StepUp || v.Controls.MaxMinutes != 60 || v.Controls.IdleMinutes != 10 {
 		t.Fatalf("controls %+v", v)
 	}

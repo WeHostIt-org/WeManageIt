@@ -210,8 +210,9 @@ func (g *gate) judge(ctx context.Context, m *Module, c Connection) verdict {
 // from a connection (the Terminals page, the CLI, the desktop app, API
 // keys, container and pod terminals): it is held to the policies of the
 // Server's own connection. The Terminal permission is its access, so only
-// the policies' hours, protocol, approval and controls apply.
-func (g *gate) judgeServer(c Connection) verdict {
+// the policies' hours (Change Calendar windows included), protocol,
+// approval, change freezes and controls apply, as for a connection.
+func (g *gate) judgeServer(ctx context.Context, m *Module, c Connection) verdict {
 	ctl := combine(g.policies, g.principals, c, g.folders, g.now)
 	v := verdict{Visible: true, Controls: ctl, BreakGlass: ctl.BreakGlass}
 	if len(ctl.Policies) == 0 {
@@ -236,6 +237,13 @@ func (g *gate) judgeServer(c Connection) verdict {
 	}
 	if v.Open && !ctl.ProtocolAllowed {
 		v.Open, v.Grant, v.Why = false, nil, "A policy does not allow "+c.Protocol+" on this Server"
+	}
+	// The same freeze as for connections: break-glass is the only way
+	// through, on every way onto the Server.
+	if v.Open && ctl.ChangeFreezes && !(v.Grant != nil && v.Grant.BreakGlass) {
+		if why := g.frozen(ctx, m, c.EnvironmentID); why != "" {
+			v.Open, v.Grant, v.Why = false, nil, why
+		}
 	}
 	return v
 }

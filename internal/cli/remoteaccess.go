@@ -317,9 +317,10 @@ func (c *CLI) remoteForward(ctx context.Context, args []string) error {
 	if err != nil {
 		return usageError("give --listen as an address and port, for example 127.0.0.1:15432")
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		// The forward is for the person who asked: never shared on a network.
-		return usageError("listen on a loopback address only, such as 127.0.0.1")
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		// The forward is for the person who asked: never shared on a
+		// network. Only an IP literal: a name could resolve elsewhere.
+		return usageError("listen on a loopback IP address only, such as 127.0.0.1 or [::1]")
 	}
 	cfg, err := c.target()
 	if err != nil {

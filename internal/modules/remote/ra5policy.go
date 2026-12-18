@@ -74,7 +74,7 @@ func (m *Module) validateRA5(ctx context.Context, p *Policy) error {
 		return fmt.Errorf("Name at most %d Change Calendar windows", maxChangeWindows)
 	}
 	if len(ids) > 0 {
-		if m.Calendar == nil {
+		if m == nil || m.Calendar == nil {
 			return errors.New("The Change Calendar is not available here")
 		}
 		list, err := m.Calendar.Windows(ctx)
@@ -101,7 +101,7 @@ func (g *gate) frozen(ctx context.Context, m *Module, envID string) string {
 	if seen {
 		return why
 	}
-	if m.Calendar == nil {
+	if m == nil || m.Calendar == nil {
 		why = "The Change Calendar is not available, and a policy closes connections during change freezes"
 	} else if reason, err := m.Calendar.Frozen(ctx, envID); err != nil {
 		why = "Could not check the Change Calendar, and a policy closes connections during change freezes"
@@ -124,7 +124,7 @@ func (m *Module) listChangeWindows(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only administrators edit access policies")
 		return
 	}
-	if m.Calendar == nil {
+	if m == nil || m.Calendar == nil {
 		platform.JSON(w, 200, []changes.Window{})
 		return
 	}

@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -156,10 +157,40 @@ func cleanPath(p string) (string, error) {
 	return path.Clean(p), nil
 }
 
-// blocked reports whether a file name has an extension the policies block.
+// normalName is a file name as a Windows host or a browser saving it would
+// take it: cut at a ":" (an NTFS stream), without trailing dots and spaces,
+// in lower case.
+func normalName(name string) string {
+	name = path.Base(name)
+	if i := strings.IndexByte(name, ':'); i >= 0 {
+		name = name[:i]
+	}
+	return strings.ToLower(strings.TrimRight(name, ". "))
+}
+
+// oddName reports a name that ends in a dot or a space or holds a ":",
+// which hosts and browsers read differently: transfers refuse it.
+func oddName(name string) bool {
+	name = path.Base(name)
+	return strings.ContainsRune(name, ':') || strings.TrimRight(name, ". ") != name
+}
+
+// blocked reports whether a file name has an extension the policies block:
+// every dot-separated suffix of its normal form counts, so "a.tar.gz"
+// matches "gz" and "tar.gz".
 func blocked(name string, exts []string) bool {
-	ext := strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))
-	return ext != "" && slices.Contains(exts, ext)
+	n := normalName(name)
+	for i := strings.IndexByte(n, '.'); i >= 0; {
+		if ext := n[i+1:]; ext != "" && slices.Contains(exts, ext) {
+			return true
+		}
+		j := strings.IndexByte(n[i+1:], '.')
+		if j < 0 {
+			break
+		}
+		i += 1 + j
+	}
+	return false
 }
 
 // filesFor finds the caller's own files session, or answers.
@@ -262,6 +293,10 @@ func (m *Module) downloadFile(w http.ResponseWriter, r *http.Request) {
 		refuse(403, "No access policy allows file transfer here")
 		return
 	}
+	if oddName(p) {
+		refuse(400, errOddName)
+		return
+	}
 	if blocked(p, f.t.BlockedExtensions) {
 		refuse(403, "An access policy blocks files of this type")
 		return
@@ -297,24 +332,29 @@ func (m *Module) downloadFile(w http.ResponseWriter, r *http.Request) {
 			refuse(503, "Files must be scanned here, and no malware scanner is set up")
 			return
 		}
-		on, max := m.Scanner.Scanner(r.Context())
+		on, maxMB := m.Scanner.Scanner(r.Context())
 		if !on {
 			refuse(503, "Files must be scanned here, and no malware scanner is set up")
 			return
 		}
-		if int64(max) > 0 && st.Size() > int64(max) {
+		// The scanner's limit is in MB; a file larger than it, or than the
+		// transfer limit, is refused before anything is read, and no more
+		// than that is ever held.
+		capBytes := min(limit, scanCap(maxMB))
+		if st.Size() > capBytes {
 			refuse(413, "The file is larger than the malware scanner checks")
 			return
 		}
 		select {
 		case scanSlots <- struct{}{}:
 		case <-r.Context().Done():
+			m.fileAudit(r, f, "download", p, 0, "", "failure", "Abandoned while waiting for the malware scanner")
 			return
 		}
 		defer func() { <-scanSlots }()
-		data, err := io.ReadAll(io.LimitReader(src, limit+1))
-		if err != nil || int64(len(data)) > limit {
-			refuse(502, "The file could not be read")
+		data, err := io.ReadAll(io.LimitReader(src, capBytes+1))
+		if err != nil || int64(len(data)) > capBytes {
+			refuse(502, "The file could not be read whole within the scanner's limit")
 			return
 		}
 		touch()
@@ -373,6 +413,10 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) {
 		refuse(403, "No access policy allows file transfer here", 0)
 		return
 	}
+	if oddName(p) {
+		refuse(400, errOddName, 0)
+		return
+	}
 	if blocked(p, f.t.BlockedExtensions) {
 		refuse(403, "An access policy blocks files of this type", 0)
 		return
@@ -384,11 +428,15 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if r.URL.Query().Get("overwrite") == "true" {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	// A new file is written in place, refused when the name exists. An
+	// overwrite goes to a temporary name beside it and replaces the file
+	// only once it arrived whole, so a failed upload never destroys it.
+	overwrite := r.URL.Query().Get("overwrite") == "true"
+	write := p
+	if overwrite {
+		write = path.Join(path.Dir(p), ".wmi-upload-"+randomName()+".tmp")
 	}
-	dst, err := f.sftp.OpenFile(p, flags)
+	dst, err := f.sftp.OpenFile(write, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
 		refuse(409, "The host refused to write the file (it may exist already)", 0)
 		return
@@ -398,14 +446,21 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) {
 	cerr := dst.Close()
 	touch()
 	if n > limit {
-		_ = f.sftp.Remove(p)
+		_ = f.sftp.Remove(write)
 		refuse(413, fmt.Sprintf("The file is larger than the %d MB limit; what arrived was removed", f.t.TransferMB), n)
 		return
 	}
 	if err != nil || cerr != nil {
-		_ = f.sftp.Remove(p)
+		_ = f.sftp.Remove(write)
 		refuse(502, "The upload was cut short; what arrived was removed", n)
 		return
+	}
+	if overwrite {
+		if err := f.sftp.PosixRename(write, p); err != nil {
+			_ = f.sftp.Remove(write)
+			refuse(502, "The host could not replace the file; it is unchanged", n)
+			return
+		}
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
 	m.fileAudit(r, f, "upload", p, n, sum, "success", "")
@@ -445,4 +500,23 @@ func (m *Module) makeFolder(w http.ResponseWriter, r *http.Request) {
 	f.note("New folder " + p)
 	m.audit(r, "remote.session.folder", "remote-connection:"+f.t.ID, "success", map[string]any{"terminal": r.PathValue("terminal"), "path": p})
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// errOddName refuses a name hosts and browsers read differently.
+const errOddName = "Names that end in a dot or a space, or hold a \":\", cannot be transferred"
+
+// scanCap is the most of a file held for the malware scanner, in bytes,
+// from its limit in MB (25 MB when it names none).
+func scanCap(maxMB int) int64 {
+	if maxMB <= 0 {
+		maxMB = 25
+	}
+	return int64(maxMB) << 20
+}
+
+// randomName is a fresh name for a temporary file.
+func randomName() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

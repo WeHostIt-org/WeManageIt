@@ -91,10 +91,13 @@ func (f *forwardSession) Close() error {
 	return nil
 }
 
+// errForwardRecording refuses a forward where recording is required.
+var errForwardRecording = errors.New("A port forward carries the program's own traffic, which cannot be recorded, and recording is required here")
+
 // openForward checks what a forward needs before it opens.
 func openForward(t *terminals.RemoteTarget, c Connection, dial func(ctx context.Context) (net.Conn, error)) (terminal.Session, error) {
 	if t.RecordingRequired || c.Recording == "required" {
-		return nil, errors.New("A port forward carries the program's own traffic, which cannot be recorded, and recording is required here")
+		return nil, errForwardRecording
 	}
 	return newForwardSession(*t, dial), nil
 }
@@ -158,11 +161,18 @@ func (m *Module) connectForward(w http.ResponseWriter, r *http.Request) {
 	defer func() { f.mu.Lock(); delete(f.conns, up); f.mu.Unlock() }()
 	n := f.seq.Add(1)
 	f.note(fmt.Sprintf("Connection %d opened", n))
+	// The connection ends when either side goes or the forward ends: the
+	// upstream is closed then, so the read below returns and the slot is
+	// freed. Nothing here outlives the connection.
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		<-f.done
+		select {
+		case <-ctx.Done():
+		case <-f.done:
+		}
 		cancel()
+		up.Close()
 	}()
 	var sent, received atomic.Int64
 	go func() {
@@ -196,4 +206,29 @@ func (m *Module) connectForward(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	conn.Close(websocket.StatusNormalClosure, "")
 	f.note(fmt.Sprintf("Connection %d closed: %d bytes sent, %d received", n, sent.Load(), received.Load()))
+}
+
+// approvalTarget is what an approver reads of where a connection goes: the
+// host and port (a port forward reaches exactly that port) and the Server
+// it goes through.
+func approvalTarget(c Connection) string {
+	if c.Host == "" {
+		if c.Port > 0 {
+			return "port " + strconv.Itoa(c.Port) + " on " + c.Environment
+		}
+		return c.Environment
+	}
+	host := c.Host
+	if c.Port > 0 {
+		host = net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	}
+	return host + " through " + c.Environment
+}
+
+// protocolName names a protocol for people.
+func protocolName(p string) string {
+	if p == "tcp" {
+		return "Port Forward"
+	}
+	return strings.ToUpper(p)
 }

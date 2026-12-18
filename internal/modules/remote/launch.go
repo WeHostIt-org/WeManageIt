@@ -73,6 +73,11 @@ func (m *Module) resolve(ctx context.Context, u platform.User, id string, live b
 		return terminals.RemoteTarget{}, re
 	}
 	t := target(c, v)
+	// A port forward's traffic cannot be recorded: required recording
+	// refuses it, and ends one already open at the live check.
+	if forwardRefused(c, t) {
+		return t, &terminals.RemoteError{Status: 403, Message: errForwardRecording.Error()}
+	}
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
@@ -95,6 +100,11 @@ func (m *Module) resolve(ctx context.Context, u platform.User, id string, live b
 		}
 	}
 	return t, nil
+}
+
+// forwardRefused reports a port forward where recording is required.
+func forwardRefused(c Connection, t terminals.RemoteTarget) bool {
+	return c.Protocol == "tcp" && (t.RecordingRequired || c.Recording == "required")
 }
 
 // target is what a terminal needs of a connection and its verdict.
@@ -139,7 +149,7 @@ func (m *Module) ServerPolicy(ctx context.Context, u platform.User, envID string
 	if err != nil {
 		return nil, errUnavailable("could not check the access policies", err)
 	}
-	v := g.judgeServer(c)
+	v := g.judgeServer(ctx, m, c)
 	if len(v.Controls.Policies) == 0 {
 		return nil, nil
 	}
@@ -157,7 +167,8 @@ func (m *Module) ServerPolicy(ctx context.Context, u platform.User, envID string
 // WayIn decides a way onto a Server that is not a terminal and cannot keep
 // a policy's controls (one-off container and pod commands, Kubernetes
 // exec consoles, plugin consoles): refused when the policies refuse a
-// terminal there, and when they set hours, approval, recording, a recent
+// terminal there (a change freeze included), and when they set hours,
+// Change Calendar windows or freezes, approval, recording, a recent
 // sign-in or session limits it cannot keep.
 func (m *Module) WayIn(r *http.Request, envID string) error {
 	ctx := r.Context()
@@ -194,7 +205,9 @@ func keepsOnlyTerminals(list []Policy, principals []string, c Connection, folder
 		if !p.Enabled || !p.names(principals) || !p.covers(c, folders) {
 			continue
 		}
-		if len(p.Days) > 0 || p.ApprovalRequired || p.RecordingRequired || p.StepUp || p.MaxMinutes > 0 || p.IdleMinutes > 0 {
+		// Hours, Change Calendar windows and freezes end a session when
+		// they close; a one-off command or console cannot be ended.
+		if len(p.Days) > 0 || len(p.ChangeWindows) > 0 || p.ChangeFreezes || p.ApprovalRequired || p.RecordingRequired || p.StepUp || p.MaxMinutes > 0 || p.IdleMinutes > 0 {
 			return true
 		}
 	}

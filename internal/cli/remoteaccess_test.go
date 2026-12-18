@@ -78,4 +78,10 @@ func TestRemoteFiles(t *testing.T) {
 	if code, _, errs := run("remote", "forward", "db", "--listen", "0.0.0.0:15432"); code == 0 || !strings.Contains(errs, "loopback") {
 		t.Fatalf("forward on every address %d %q", code, errs)
 	}
+	// Only an IP literal: a name could resolve to another address.
+	for _, addr := range []string{"localhost:15432", "evil.example.com:15432"} {
+		if code, _, errs := run("remote", "forward", "db", "--listen", addr); code == 0 || !strings.Contains(errs, "loopback IP") {
+			t.Fatalf("forward on %s: %d %q", addr, code, errs)
+		}
+	}
 }
