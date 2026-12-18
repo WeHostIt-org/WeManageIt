@@ -487,7 +487,8 @@ func TestAIPersonOnlyRoutes(t *testing.T) {
 		"/api/iac/runs/r1/apply", "/api/iac/environments/e1/state-tokens", "/api/iac/environments/e1/state/unlock", "/api/remote/gateway",
 		"/api/docs/spaces/s1/site", "/api/docs/spaces/s1/site/verify", "/api/docs/pages/p1/publish", "/api/docs/pages/p1/unpublish",
 		"/api/ai/digests", "/api/ai/digests/d1/run", "/api/ai/knowledge/reindex", "/api/ai/help/preview",
-		"/api/recovery/runs/r1/steps/s1/revert", "/api/recovery/plans/p1/failback", "/api/recovery/settings"} {
+		"/api/recovery/runs/r1/steps/s1/revert", "/api/recovery/plans/p1/failback", "/api/recovery/settings",
+		"/api/proxmox-pbs", "/api/proxmox-pbs/b1/webhook-secret", "/api/proxmox-pbs-migration"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot start") {
 			t.Errorf("%s: %v", path, err)
 		}

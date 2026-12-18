@@ -102,6 +102,7 @@ var pages = []Node{
 	{"automation/trash", "Trash"},
 	{"automation/workspace-settings", "Workspace settings"},
 	{"backup-recovery/backups", "Backups"},
+	{"backup-recovery/proxmox-backup-server", "Proxmox Backup Server"},
 	{"backup-recovery/recovery", "Recovery"},
 	{"backup-recovery/recovery-objectives", "Recovery objectives"},
 	{"backup-recovery/recovery-plans", "Recovery plans"},

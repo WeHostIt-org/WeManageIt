@@ -495,7 +495,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 		// requests, reviews, break-glass, policies and the gateway; Docs page actions (running a live block, making a
 		// Runbook from a page, publishing on or setting up a public site) and the AI settings, digests and previews are a person's too.
 		if method != "GET" && personOnly(path) {
-			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass, Docs page actions or public sites, or change AI settings or Work")
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass, Docs page actions or public sites, change AI settings or Work, or set up Proxmox Backup Servers")
 		}
 	}
 	// Recovery runs and drills are started, approved and decided by people
@@ -1055,7 +1055,7 @@ func (e apiError) Error() string { return e.msg }
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
-		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || strings.HasPrefix(p, "/api/proxmox-pbs") || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && (strings.HasSuffix(p, "/runbook") || strings.HasSuffix(p, "/publish") || strings.HasSuffix(p, "/unpublish"))) ||
 		(strings.HasPrefix(p, "/api/docs/spaces/") && (strings.HasSuffix(p, "/site") || strings.HasSuffix(p, "/site/verify"))) ||
 		strings.HasPrefix(p, "/api/ai/")

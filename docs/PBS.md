@@ -96,6 +96,10 @@ While the plugin is installed it keeps working as before, and WeManageIt does no
 
 Scripts, Schedules and Actions that call the plugin's route, `POST /api/plugins/wemanageit.pbs/call/<handler>` with `{"connection": "<server ID or name>", "args": {…}}`, keep working once the plugin is removed: Core answers with the built-in operation of the same name, under the same rules (administrators only, Allow changes, a recent sign-in, the Change Calendar, and `confirmed` holding the typed confirmation where one is asked for). An API key with scopes needs the scope of the built-in route as well as the plugins' one. New scripts use `POST /api/proxmox-pbs/<server ID>/call/<handler>` with `{"args": {…}, "confirm": "…"}`; the server ID is the old connection's ID.
 
+## AI Clients
+
+The Proxmox Backup Server page is a page of the [AI permission tree](AI.md). AI clients and the assistant never add, change, test or remove a backup server, set its webhook secret or move servers from the plugin: those calls carry the server's token and are for people ([MCP](MCP.md)).
+
 ## Verification
 
 `TestProxmoxBackupServer` in `internal/server` runs against a simulated PBS: adding, reading, refusing changes until Allow changes and destructive ones until confirmed, the health poll's alerts (once), the notifications webhook, carrying over the plugin's connections and the earlier servers, the plugin's Flow step, event and webhook address after the plugin is removed, and the guests a backup server protects. The security review's fixes are covered there and in `internal/modules/proxmox/pbsreview_test.go`: typed confirmations, the console's guard, dry runs as reads, masked target addresses, download records, one transport per server, the poll cursor, the bearer word and key scopes on the old route. The web model is covered by `web/src/modules/proxmox/pbs/model.test.ts`.
