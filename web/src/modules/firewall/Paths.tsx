@@ -21,6 +21,8 @@ import RowMenu from "../../components/RowMenu";
 import {
   classLabels,
   classTone,
+  egressKinds,
+  egressPath,
   findingLabels,
   intentText,
 } from "./pathsmodel";
@@ -42,6 +44,19 @@ export type PathRow = {
   observed: string[];
   findings: string[];
   lastSeen: string | null;
+  lastTraffic: string | null;
+};
+
+export type MeshRow = {
+  source: string;
+  kind: string;
+  id: string;
+  name: string;
+  detail: string;
+  environmentId?: string;
+  rules: number;
+  lastUsed?: string;
+  findings: string[];
 };
 
 export type PathFinding = {
@@ -86,7 +101,9 @@ export type PathsView = {
     name: string;
     path: string;
     detail: string;
+    findings?: string[];
   }[];
+  mesh: MeshRow[];
   findings: PathFinding[];
   intents: PathIntent[];
   sources: { name: string; available: boolean; note: string }[];
@@ -300,6 +317,7 @@ export function PathsTab({ user }: { user: User }) {
                   <th>PATH</th>
                   <th>DECLARED</th>
                   <th>EVIDENCE</th>
+                  <th>LAST TRAFFIC</th>
                   <th>FINDINGS</th>
                   {view.mayReview && (
                     <th>
@@ -335,6 +353,11 @@ export function PathsTab({ user }: { user: User }) {
                     <td>{intentText(p.declared, p.declaredBy)}</td>
                     <td>
                       {[...p.configured, ...p.observed, p.firewall].join("; ")}
+                    </td>
+                    <td>
+                      {p.lastTraffic
+                        ? formatDateTime(p.lastTraffic)
+                        : "None seen"}
                     </td>
                     <td>
                       {p.findings.map((f) => (
@@ -383,7 +406,7 @@ export function PathsTab({ user }: { user: User }) {
                 {view.egress.map((e) => (
                   <tr key={`${e.kind}/${e.name}/${e.detail}`}>
                     <td>{e.name}</td>
-                    <td>{e.kind === "agent" ? "Agent" : "Proxmox guest"}</td>
+                    <td>{egressKinds[e.kind] ?? e.kind}</td>
                     <td>
                       <Status
                         tone={
@@ -394,20 +417,68 @@ export function PathsTab({ user }: { user: User }) {
                               : "good"
                         }
                       >
-                        {e.path === "uplink"
-                          ? "Through an uplink"
-                          : e.path === "internal"
-                            ? "No way out"
-                            : e.path === "unknown"
-                              ? "Unknown"
-                              : e.path === "mesh"
-                                ? "Over the mesh"
-                                : e.path === "private"
-                                  ? "From a private address"
-                                  : "Direct"}
+                        {egressPath[e.path] ?? "Direct"}
                       </Status>
                     </td>
-                    <td>{e.detail}</td>
+                    <td>
+                      {e.detail}
+                      {(e.findings ?? []).map((f) => (
+                        <Badge key={f} tone="warn">
+                          {findingLabels[f] ?? f}
+                        </Badge>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      <Panel title="Mesh" meta={`${view.mesh.length} objects`} flush>
+        {view.mesh.length === 0 ? (
+          <Empty title="No Mesh Objects">
+            Peers, routes and groups show here when a mesh plugin reports them.
+          </Empty>
+        ) : (
+          <div className="table-scroll" tabIndex={0}>
+            <table aria-label="Mesh peers, routes and groups">
+              <thead>
+                <tr>
+                  <th>NAME</th>
+                  <th>KIND</th>
+                  <th>ACCESS RULES</th>
+                  <th>LAST USED</th>
+                  <th>DETAIL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.mesh.map((r) => (
+                  <tr key={`${r.source}/${r.kind}/${r.id}`}>
+                    <td>{r.name}</td>
+                    <td>
+                      {r.kind === "peer"
+                        ? "Peer"
+                        : r.kind === "route"
+                          ? "Route"
+                          : "Group"}
+                    </td>
+                    <td>{r.rules}</td>
+                    <td>
+                      {r.kind !== "route"
+                        ? ""
+                        : r.lastUsed
+                          ? formatDateTime(r.lastUsed)
+                          : "Not reported"}
+                    </td>
+                    <td>
+                      {r.detail} ({r.source})
+                      {r.findings.map((f) => (
+                        <Badge key={f} tone="warn">
+                          {findingLabels[f] ?? f}
+                        </Badge>
+                      ))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -810,7 +881,13 @@ function ServiceDetail({
         {column("Configured", row.configured, "No configuration points at it.")}
         {column(
           "Observed",
-          [...row.observed, `Firewall: ${row.firewall}`],
+          [
+            ...row.observed,
+            `Firewall: ${row.firewall}`,
+            row.lastTraffic
+              ? `Last inbound traffic ${formatDateTime(row.lastTraffic)}`
+              : "No inbound traffic seen in 30 days, or traffic is not collected",
+          ],
           "Not observed.",
         )}
       </div>

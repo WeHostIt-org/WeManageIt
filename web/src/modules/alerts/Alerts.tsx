@@ -124,7 +124,10 @@ export const alertTypes: [string, string][] = [
   ["network_path_proxy_target_public", "Proxy target on a public address"],
   ["network_path_mesh_no_rules", "Mesh object with no access rules"],
   ["network_path_mesh_route_unused", "Unused mesh route"],
-  ["network_path_egress_mismatch", "Guest outbound path differs from its profile"],
+  [
+    "network_path_egress_mismatch",
+    "Guest outbound path differs from its profile",
+  ],
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
   ["instance_health", "Core or worker failure"],

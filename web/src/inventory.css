@@ -230,6 +230,18 @@
 .gv-edge.faint polyline {
   stroke: var(--edge);
 }
+.gv-edge.tone-good polyline {
+  stroke: var(--text-3b8652);
+  stroke-width: 1.8;
+}
+.gv-edge.tone-warn polyline {
+  stroke: var(--status-warn);
+  stroke-width: 1.8;
+}
+.gv-edge.tone-bad polyline {
+  stroke: var(--text-a55143);
+  stroke-width: 1.8;
+}
 .gv-edge text {
   fill: var(--secondary);
   font-size: 0.75rem;

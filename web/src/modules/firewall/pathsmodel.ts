@@ -16,6 +16,30 @@ export const findingLabels: Record<string, string> = {
   docker_bypass: "Docker bypass",
   class_mismatch: "Differs from intent",
   no_outbound: "No outbound path",
+  proxy_target_public: "Proxy target public",
+  mesh_no_rules: "No access rules",
+  mesh_route_unused: "Unused route",
+  egress_mismatch: "Differs from profile",
+};
+
+/** egressKinds names each kind of outbound path. */
+export const egressKinds: Record<string, string> = {
+  agent: "Agent",
+  "proxmox-guest": "Proxmox guest",
+  cdn: "CDN name",
+  server: "Server to Server",
+  mesh: "Mesh peer",
+};
+
+/** egressPath words how something reaches out. */
+export const egressPath: Record<string, string> = {
+  uplink: "Through an uplink",
+  internal: "No way out",
+  unknown: "Unknown",
+  mesh: "Over the mesh",
+  private: "From a private address",
+  cdn: "Through the CDN",
+  direct: "Direct",
 };
 
 /** classTone colours a path by how open it is. */

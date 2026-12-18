@@ -4314,11 +4314,57 @@ class Operations:
     def read_proxmox_guest_s_onboarding_checklist(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Proxmox guest's onboarding checklist.
 
-        Its profile, each step's check as last reported, and drift.
+        Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
 
         ``GET /api/proxmox/{id}/guests/{vmid}/onboarding`` · requires administrator.
         """
         return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/onboarding", {"id": id, "vmid": vmid}), query, None)
+
+    def list_proxies_guest_can_be_exposed_through(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the proxies a guest can be exposed through.
+
+        Reverse proxy plugins (plugin API 13, contributes.publish) with their configured connections and the plugin right publishing needs. Empty when none is connected.
+
+        ``GET /api/proxmox-expose/publishers`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/publishers", query, None)
+
+    def read_what_proxy_offers_for_exposing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what a proxy offers for exposing.
+
+        ?plugin= and ?connection=: the authentication providers, roles or groups and target modes the proxy plugin reports, checked and bounded, with its note on how its tunnel agent picks up changes.
+
+        ``GET /api/proxmox-expose/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/options", query, None)
+
+    def list_proxmox_guest_s_exposures(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox guest's exposures.
+
+        Each Expose request, newest first: mode, hostname, port, authentication, what the proxy made, whether its tunnel agent picked it up, and whether the intent is recorded in Network Paths.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), query, None)
+
+    def expose_proxmox_guest_through_proxy(self, id: str, vmid: str, body: Any) -> Any:
+        """Expose a Proxmox guest through the proxy.
+
+        mode internal records only the intent; public (no authentication, needs a reason of 5 to 200 characters and a recent sign-in) and private (an authentication provider, optional roles or groups) publish hostname to the guest's port through the proxy plugin and record the intent in Network Paths once the guest is a Server. Needs the Exposure Review right and write access to the guest's Server, held by the caller, and the proxy plugin's right. Change Calendar checked; one operation at a time per guest (409). Audited as proxmox.expose.create and firewall.paths.intent.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), None, body)
+
+    def check_whether_proxy_s_tunnel_picked_up_exposure(self, id: str, vmid: str, exposure: str) -> Any:
+        """Check whether the proxy's tunnel picked up an exposure.
+
+        Asks the proxy plugin again; tunnel is picked-up, pending, recreate or unknown, with the plugin's note on what to do.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
 
     def adopt_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
         """Adopt a Proxmox guest.
@@ -5269,7 +5315,7 @@ class Operations:
     def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Network Paths.
 
-        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, the configured layer (proxy routes and targets, host firewall engines and the Proxmox firewall in the firewall column, DNS records and CDN-proxied names), when each port last had inbound traffic (lastTraffic), mesh peers, routes and groups from mesh plugins, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound, proxy_target_public, mesh_no_rules, mesh_route_unused, egress_mismatch) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Outbound paths: guests by bridge, bond, OVS, SDN VNet or masquerade, agents to Core, CDN-proxied names, links between Servers and mesh peers. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
 
         ``GET /api/firewall/paths`` · requires any role.
         """
