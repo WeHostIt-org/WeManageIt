@@ -76,12 +76,12 @@ type Module struct {
 	// Changed is told after the settings changed (the live channel).
 	Changed func(ctx context.Context)
 
-	mu        sync.Mutex
-	cached    *View
-	cachedAt  time.Time
-	loading   chan struct{} // closed when the reload under way ends
+	mu       sync.Mutex
+	cached   *View
+	cachedAt time.Time
+	loading  chan struct{} // closed when the reload under way ends
 	// reload replaces load in tests.
-	reload func(ctx context.Context) (View, error)
+	reload    func(ctx context.Context) (View, error)
 	lastFlush time.Time
 }
 
