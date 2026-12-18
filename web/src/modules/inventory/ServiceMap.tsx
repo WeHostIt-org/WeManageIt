@@ -571,9 +571,9 @@ export default function ServiceMap() {
                   <table aria-label="Network paths on the map">
                     <thead>
                       <tr>
-                        <th>SERVER</th>
-                        <th>PATH</th>
-                        <th>FINDINGS</th>
+                        <th>Server</th>
+                        <th>Path</th>
+                        <th>Findings</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -676,10 +676,10 @@ function MapTable({
       <table aria-label="Service map relationships">
         <thead>
           <tr>
-            <th>ASSET</th>
-            <th>KIND</th>
-            <th>HEALTH</th>
-            <th>RELATIONSHIPS</th>
+            <th>Asset</th>
+            <th>Kind</th>
+            <th>Health</th>
+            <th>Relationships</th>
           </tr>
         </thead>
         <tbody>

@@ -133,6 +133,7 @@ TestMaintenance 0.01
 TestMCP 11.58
 TestMoveWorkloads 10.47
 TestNetworkManagement 10.38
+TestNetworkPathsRoutes 144.08
 TestNotificationInbox 7.79
 TestObserveLogsForSearch 0.00
 TestOnCallAndPaging 12.11
@@ -149,7 +150,9 @@ TestProbes 6.65
 TestPrometheusMetrics 10.18
 TestProxmoxBackups 7.73
 TestProxmoxDiscovery 7.20
+TestProxmoxExposeRoutes 287.86
 TestProxmoxGuestUpdates 24.96
+TestProxmoxMonitoringRoutes 172.15
 TestRAG 23.92
 TestRemediationKernelUpgrade 85.00
 TestRemediationLifecycle 21.64

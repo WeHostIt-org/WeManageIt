@@ -5,7 +5,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { exposeProblem, internalOnly, type ExposeInput } from "./exposemodel";
@@ -101,6 +108,7 @@ export function ExposeFields({
       <ErrorBox error={error} />
       <div className="form-grid">
         <Field
+          helpDoc="proxmox.expose"
           label="Exposure"
           hint="A guest with no exposure is recorded as internal only."
         >
@@ -281,14 +289,14 @@ export function GuestExpose({
           Nothing of {guestName} is published through a proxy.
         </Empty>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
-          <table aria-label={`Exposures of ${guestName}`}>
+        <TableWrap label={`Exposures of ${guestName}`}>
+          <table>
             <thead>
               <tr>
-                <th>APP</th>
-                <th>EXPOSURE</th>
-                <th>RESULT</th>
-                <th>NETWORK PATHS</th>
+                <th>App</th>
+                <th>Exposure</th>
+                <th>Result</th>
+                <th>Network Paths</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -308,7 +316,7 @@ export function GuestExpose({
                         {e.createdBy}, {formatDateTime(e.createdAt)}
                       </p>
                     </td>
-                    <td>
+                    <td className="expose-mode">
                       <Badge tone={e.mode === "public" ? "warn" : "neutral"}>
                         {modeLabels[e.mode] ?? e.mode}
                       </Badge>
@@ -365,7 +373,7 @@ export function GuestExpose({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {adding && (
         <ExposeDialog

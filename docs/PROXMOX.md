@@ -130,6 +130,18 @@ A failed step stops the run and says which. After a failure past the first shutd
 Deleting a Guest lists what refers to it, from each source that is connected: the address registry, provisioning (profile and break-glass password, always removed with the Guest), start-order dependencies, the Server it is linked to (removed under Servers), and what other Core modules register (plugins cannot register a source yet). Each item is kept or removed; removal happens after Proxmox deleted the Guest, and each result is in the execution's log. Sources that are not connected are listed as not checked.
 
 The **Orphans** tab lists records that refer to Guests no longer in the cluster. Records younger than a day, and those of a provision still running, are not listed. Choose the ones to remove and type the cluster's name; break-glass passwords need their own confirmation, as they may be the only way into a Guest. The clean-up discovers the cluster again and removes only what that scan still finds; it is refused when the token sees only some Guests (no `VM.Audit` on `/vms`) or sees none while records exist. The clean-up is audited (`proxmox.orphans.cleanup`). **Alert when the orphan scan finds records** (Guest Settings, off by default) raises an informational alert.
+### Expose through the proxy
+
+A Guest's **Exposure** tab, and the **Expose** step of the create wizard, publish an app through a connected reverse proxy, or record that the Guest stays internal. The proxy is a plugin that contributes publishing (plugin API 13, see [Plugins](PLUGINS.md#contributions)); WeManageIt names no proxy of its own. With none connected, only **Internal Only** is offered.
+
+- **Internal Only** (the default): nothing is published, and the Guest is recorded as internal in [Network Paths](NETWORK-PATHS.md). It never replaces an intent someone already declared for the Guest's Server.
+- **Private, Sign-In Required**: choose the proxy, the hostname (such as `app.example.com`), the Guest's port, the sign-in the proxy puts in front and the roles or groups it allows, all from the proxy's own settings. **Target** offers the ways the proxy can reach the Guest (such as its address and port, or through a tunnel) when the proxy has more than one.
+- **Public, No Sign-In**: as private, without a sign-in. Nothing is public by default: it needs a reason of 5 to 200 characters and a recent sign-in.
+
+Publishing needs three rights, each held by you: changing Guests (administrator, or the Infrastructure administration right), the **Exposure Review** right with write access to the Guest's Server (it declares the intent), and the proxy plugin's own right for publishing. The Change Calendar is asked, one operation at a time runs per Guest, and the request is audited as `proxmox.expose.create`.
+
+The proxy plugin creates the resource and its target, and says whether its tunnel agent picked the change up (**Tunnel picked it up**, **Tunnel not updated yet**, **Tunnel needs recreating** or unknown), with its own advice on what to do. **Check the Tunnel** asks it again; WeManageIt assumes no restart procedure of its own. The intent (public, private or internal, with your reason) is recorded in Network Paths as soon as the Guest is a WeManageIt Server, and audited as `firewall.paths.intent` in your name; until then the Exposure tab says it waits. In the create wizard the exposure is part of the plan and is applied once the Guest exists; a Guest that is never created marks it failed.
+
 ### An operator token
 
 Create a role for WeManageIt on the cluster (Datacenter → Permissions → Roles) with `VM.Audit`, `VM.PowerMgmt`, `VM.Migrate`, `VM.Snapshot`, `VM.Snapshot.Rollback`, `VM.Backup`, `VM.Console`, `Datastore.Audit`, `Datastore.AllocateSpace` and `Sys.Audit`, and give it to the token on `/` (or on `/vms` and `/storage`), alongside PVEAuditor. Privileges given only on some Guests (`/vms/<id>` or a pool) count as "some Guests".
@@ -362,6 +374,7 @@ The token's tier decides what works. **Read** (PVEAuditor on `/`) covers the lis
 - `GET /api/proxmox/{id}/snapshots`, `POST …/snapshots/cleanup` (`dryRun`, `confirm`), `POST …/snapshots/review`.
 - `GET /api/proxmox/{id}/start-order`, `PUT …/guests/{vmid}/start-order`, `POST /api/proxmox/{id}/nodes/{node}/reboot` (`dryRun`, `updates`, `reason`, `confirm`).
 - `GET|POST /api/proxmox/{id}/guests/{vmid}/decommission`, `GET /api/proxmox/{id}/orphans`, `POST …/orphans/cleanup` (`remove`, `confirm`, `breakGlass`).
+- `GET /api/proxmox-expose/publishers`, `GET /api/proxmox-expose/options` (`plugin`, `connection`); `GET|POST /api/proxmox/{id}/guests/{vmid}/expose` (`mode`, `plugin`, `connection`, `hostname`, `port`, `targetMode`, `authProvider`, `groups`, `note`), `POST …/expose/{exposure}/check`.
 
 - `GET /api/proxmox/{id}/nodes/{node}/storage`, `GET …/storage/{storage}/content` (`content`), `POST …/storage/{storage}/download` (`url`, `content`, `filename`, `checksum`, `checksumAlgorithm`), `POST …/storage/{storage}/upload` (the file as the body; `content`, `filename`, `checksum` in the query), `DELETE …/storage/{storage}/content` (`volid`, `confirm`).
 - `GET|POST /api/proxmox/{id}/storage-definitions`, `DELETE …/storage-definitions/{storage}` (`confirm`).

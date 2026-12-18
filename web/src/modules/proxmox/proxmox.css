@@ -117,3 +117,13 @@
 .px-form > .px-note {
   grid-column: 1 / -1;
 }
+
+/* An exposure's mode wraps on narrow screens rather than widen the card. */
+.expose-mode {
+  min-width: 0;
+}
+.expose-mode .badge {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}

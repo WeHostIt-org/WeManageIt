@@ -181,10 +181,10 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Network Paths findings">
               <thead>
                 <tr>
-                  <th>FINDING</th>
-                  <th>DETAIL</th>
-                  <th>STATUS</th>
-                  <th>LAST SEEN</th>
+                  <th>Finding</th>
+                  <th>Detail</th>
+                  <th>Status</th>
+                  <th>Last Seen</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -312,13 +312,13 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Network Paths">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>SERVICE</th>
-                  <th>PATH</th>
-                  <th>DECLARED</th>
-                  <th>EVIDENCE</th>
-                  <th>LAST TRAFFIC</th>
-                  <th>FINDINGS</th>
+                  <th>Server</th>
+                  <th>Service</th>
+                  <th>Path</th>
+                  <th>Declared</th>
+                  <th>Evidence</th>
+                  <th>Last Traffic</th>
+                  <th>Findings</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -396,10 +396,10 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Outbound paths">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>KIND</th>
-                  <th>PATH</th>
-                  <th>DETAIL</th>
+                  <th>Name</th>
+                  <th>Kind</th>
+                  <th>Path</th>
+                  <th>Detail</th>
                 </tr>
               </thead>
               <tbody>
@@ -445,11 +445,11 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Mesh peers, routes and groups">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>KIND</th>
-                  <th>ACCESS RULES</th>
-                  <th>LAST USED</th>
-                  <th>DETAIL</th>
+                  <th>Name</th>
+                  <th>Kind</th>
+                  <th>Access Rules</th>
+                  <th>Last Used</th>
+                  <th>Detail</th>
                 </tr>
               </thead>
               <tbody>
@@ -502,10 +502,10 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Declared intents">
               <thead>
                 <tr>
-                  <th>FOR</th>
-                  <th>INTENT</th>
-                  <th>NOTE</th>
-                  <th>BY</th>
+                  <th>For</th>
+                  <th>Intent</th>
+                  <th>Note</th>
+                  <th>By</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>

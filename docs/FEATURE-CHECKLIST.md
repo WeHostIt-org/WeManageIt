@@ -11,11 +11,11 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 396 | 37 |
+| Infrastructure | 398 | 37 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 156 | 59 |
+| Git, GitOps and integrations | 157 | 59 |
 | Backup & recovery | 108 | 16 |
-| Security & access | 180 | 48 |
+| Security & access | 183 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1247** | **476** |
+| **Total** | **1253** | **476** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -624,6 +624,8 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and right-sizing suggestions for review.
 - [x] WMI-2643 — A will-it-fit check in the Proxmox create, clone and migrate dialogs: the node afterwards, the limits it would pass, and whether the guest fits.
 - [x] WMI-2644 — Proxmox costs per guest: each node's monthly cost from Cost Tracking shared by allocated cores and memory, average use, equal or fixed shares, grouped by tag, pool or node, with idle and oversized guests marked and a CSV export.
+- [x] WMI-2646 — Expose through the proxy on each Proxmox guest and in the create wizard: internal only by default, private behind the proxy's sign-in and groups, or public with a reason, published through a connected reverse proxy plugin with the rights of Proxmox, Network Paths and the proxy checked, the tunnel pickup shown, and the intent recorded in Network Paths.
+- [x] WMI-2647 — An outbound path per provisioning profile, with a Network Paths finding when a guest's way out differs from its profile.
 
 ### Automation
 
@@ -1246,6 +1248,7 @@ Lives in the plugins repository.
 - [x] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
 - [x] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
 - [x] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
+- [x] WMI-2651 — Plugin API 13: reverse proxy plugins publish for Core's Expose step, with a right the person needs, mesh plugins report peers, routes and groups, and exposure evidence may name a proxy target and tunnel.
 
 ### Backup & recovery
 
@@ -1600,6 +1603,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2637 — Proxmox users, groups, permissions, realms and API tokens managed from WeManageIt, with tokens flagged for no expiry, expiry, root, full user rights and wide roles, a token secret shown once and never stored or audited, WeManageIt's own token protected from revocation, and a guarded rotation that copies its permissions, checks the new token and removes the old one, with a reminder to rotate.
 - [x] WMI-2638 — Proxmox sign-in events read from each node's authentication log through its agent as a Firewall Management event source for detection rules and Active Response, with alerts for failed sign-ins from new addresses and sign-ins outside expected hours.
 - [x] WMI-2645 — Network Paths: each listening service classed as proxy, proxy with sign-in, mesh, direct, local only or internal from agent, proxy, scan and Proxmox evidence, declared intents per service, Server or tag, findings with alerts and acceptance, outbound paths of agents and Proxmox guests, and CSV and JSON export.
+- [x] WMI-2648 — Network Paths configured layer: host firewall engines and the Proxmox firewall in the firewall column, DNS records and the names the CDN proxies, direct links between Servers, and mesh peers, routes and groups with their access rules from mesh plugins.
+- [x] WMI-2649 — Network Paths findings for a proxy target on a public address although a tunnel exists, mesh peers, routes or groups without access rules, and mesh routes unused for 30 days, with the last inbound traffic seen per service.
+- [x] WMI-2650 — A Network Paths layer on the Service Map: path nodes joined to each Server with ports and findings, filtered by path class, Server, network and finding, also as a table.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 
 #### Security analytics
