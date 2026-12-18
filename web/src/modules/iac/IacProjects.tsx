@@ -34,7 +34,9 @@ import {
   removeProject,
   removeVariable,
   setWebhook,
+  splitList,
   startPlan,
+  startCheckOnHosts,
   stateLabel,
   summaryText,
   updateEnvironment,
@@ -171,7 +173,7 @@ export default function IacProjects({ servers }: { servers: RunnerServer[] }) {
                   <td>
                     {p.lastRun ? (
                       <a href={runLink(p.lastRun.id)}>
-                        {stateLabel(p.lastRun.state)[0]}
+                        {stateLabel(p.lastRun.state, p.lastRun.tool)[0]}
                         {p.lastRun.state === "planned" &&
                           " · " + summaryText(p.lastRun.summary)}
                       </a>
@@ -213,6 +215,7 @@ function ProjectView({
     [env, setEnv] = useState<Environment | "new" | null>(null),
     [variable, setVariable] = useState<Variable | "new" | null>(null),
     [stateOf, setStateOf] = useState<Environment | null>(null),
+    [checking, setChecking] = useState<Environment | null>(null),
     [secret, setSecret] = useState<{ secret: string; path: string } | null>(
       null,
     ),
@@ -240,6 +243,10 @@ function ProjectView({
     }
   }
   async function plan(e: Environment) {
+    if (p?.tool === "ansible") {
+      setChecking(e);
+      return;
+    }
     try {
       const run = await startPlan(e.id);
       location.hash = runLink(run.id).slice(1);
@@ -344,6 +351,14 @@ function ProjectView({
                           ? " · workspace " + e.workspaceName
                           : ""}
                         {e.backend === "builtin" ? " · Built-in state" : ""}
+                        {p.tool === "ansible"
+                          ? ` · ${(e.servers ?? []).length} Servers, tags ${(e.serverTags ?? []).join(", ") || "none"}`
+                          : ""}
+                        {e.scheduleHours > 0
+                          ? e.scheduleNote
+                            ? " · Schedule paused"
+                            : ` · Every ${e.scheduleHours} h as ${e.scheduleOwner}`
+                          : ""}
                         {" · " +
                           (e.approvals > 1 ? "Two approvals" : "One approval")}
                         {e.safe ? ", safe" : ""}
@@ -367,18 +382,20 @@ function ProjectView({
                         <button
                           className="primary"
                           onClick={() => void plan(e)}
-                          aria-label={`Start Plan in ${e.name}`}
+                          aria-label={`${p.tool === "ansible" ? "Start Check" : "Start Plan"} in ${e.name}`}
                         >
                           <Play size={16} />
-                          Start Plan
+                          {p.tool === "ansible" ? "Start Check" : "Start Plan"}
                         </button>
-                        <button
-                          onClick={() => setStateOf(e)}
-                          aria-label={`State and Outputs of ${e.name}`}
-                        >
-                          <Database size={16} />
-                          State
-                        </button>
+                        {p.tool !== "ansible" && (
+                          <button
+                            onClick={() => setStateOf(e)}
+                            aria-label={`State and Outputs of ${e.name}`}
+                          >
+                            <Database size={16} />
+                            State
+                          </button>
+                        )}
                         <button
                           onClick={() => setEnv(e)}
                           aria-label={`Edit ${e.name}`}
@@ -422,9 +439,9 @@ function ProjectView({
         </header>
         {(p.variables ?? []).length === 0 ? (
           <p>
-            Terraform variables reach the plan as TF_VAR_name; environment
-            variables configure providers. Sensitive values are write-only and
-            masked in output.
+            {p.tool === "ansible"
+              ? "Ansible variables reach the playbook as extra variables; vault passwords open encrypted files; environment variables reach the run. Sensitive values are write-only and masked in output."
+              : "Terraform variables reach the plan as TF_VAR_name; environment variables configure providers. Sensitive values are write-only and masked in output."}
           </p>
         ) : (
           <TableWrap label="Variables">
@@ -444,11 +461,7 @@ function ProjectView({
                   <tr key={v.id}>
                     <td>
                       <code className="iac-name">{v.name}</code>
-                      <small className="iac-sub">
-                        {v.kind === "terraform"
-                          ? "Terraform variable"
-                          : "Environment variable"}
-                      </small>
+                      <small className="iac-sub">{kindLabel[v.kind]}</small>
                     </td>
                     <td>
                       {v.source === "reference" ? (
@@ -583,6 +596,9 @@ function ProjectView({
       {stateOf && (
         <StateDialog env={stateOf} onClose={() => setStateOf(null)} />
       )}
+      {checking && (
+        <CheckDialog env={checking} onClose={() => setChecking(null)} />
+      )}
       {env && (
         <EnvironmentForm
           project={p}
@@ -625,6 +641,7 @@ function ProjectForm({
       repositoryId: project?.repositoryId ?? "",
       branch: project?.branch ?? "",
       path: project?.path ?? ".",
+      playbook: project?.playbook ?? "",
       imageId: project?.imageId ?? "",
       workspaceId: project?.workspaceId ?? "",
       access: project?.access ?? [],
@@ -664,6 +681,7 @@ function ProjectForm({
     }
   }
   const set = (patch: Partial<ProjectInput>) => setForm({ ...form, ...patch });
+  const ansible = images.find((i) => i.id === form.imageId)?.tool === "ansible";
   return (
     <Modal
       title={project ? "Edit Project" : "New Project"}
@@ -740,7 +758,11 @@ function ProjectForm({
           </Field>
           <Field
             label="Folder"
-            hint="The folder with the configuration and its .terraform.lock.hcl; . for the top."
+            hint={
+              ansible
+                ? "The folder with the playbook, its roles and group variables; . for the top."
+                : "The folder with the configuration and its .terraform.lock.hcl; . for the top."
+            }
           >
             <input
               maxLength={300}
@@ -748,6 +770,21 @@ function ProjectForm({
               onChange={(e) => set({ path: e.target.value.trim() })}
             />
           </Field>
+          {ansible && (
+            <Field
+              label="Playbook"
+              required
+              hint="The playbook file in the folder, such as site.yml."
+            >
+              <input
+                required
+                maxLength={200}
+                spellCheck={false}
+                value={form.playbook}
+                onChange={(e) => set({ playbook: e.target.value.trim() })}
+              />
+            </Field>
+          )}
         </div>
         <div className="iac-form-row">
           <Field
@@ -872,6 +909,13 @@ function EnvironmentForm({
         approverGroups: [],
         safe: false,
         applyOnMerge: false,
+        serverTags: [],
+        servers: [],
+        sshLogin: "",
+        checkLogin: "",
+        autoHostChecks: false,
+        showDiff: false,
+        scheduleHours: 0,
         version: 0,
       },
     ),
@@ -891,8 +935,14 @@ function EnvironmentForm({
     e.preventDefault();
     setBusy(true);
     try {
-      if (env) await updateEnvironment(env.id, form);
-      else await createEnvironment(project.id, form);
+      const input: EnvironmentInput = {
+        ...form,
+        backend: ansible ? "none" : form.backend,
+      };
+      for (const k of ["scheduleOwner", "scheduleNext", "scheduleNote"])
+        delete (input as Record<string, unknown>)[k];
+      if (env) await updateEnvironment(env.id, input);
+      else await createEnvironment(project.id, input);
       onSaved();
     } catch (err) {
       setError(message(err));
@@ -902,6 +952,8 @@ function EnvironmentForm({
   const set = (patch: Partial<EnvironmentInput>) =>
     setForm({ ...form, ...patch });
   const runners = form.runnerKind === "server" ? servers : builders;
+  const ansible = project.tool === "ansible";
+  const chosen = new Set(form.servers ?? []);
   const num =
     (key: keyof EnvironmentInput) => (e: { target: { value: string } }) =>
       set({ [key]: Number(e.target.value) });
@@ -1049,33 +1101,146 @@ function EnvironmentForm({
             project quotas)
           </span>
         </label>
+        {ansible && (
+          <fieldset className="iac-form">
+            <legend>Hosts</legend>
+            <p>
+              The playbook runs on these Servers, reached over SSH with a
+              certificate made for each run. Servers you may not run commands
+              on, or without SSH certificates, are left out.
+            </p>
+            <div className="iac-form-row">
+              <Field
+                label="Server Tags"
+                hint="Servers with any of these tags, separated by commas. Each tag is also an inventory group."
+              >
+                <input
+                  maxLength={800}
+                  value={(form.serverTags ?? []).join(", ")}
+                  onChange={(e) =>
+                    set({ serverTags: splitList(e.target.value) })
+                  }
+                />
+              </Field>
+              <Field
+                label="SSH Login"
+                required
+                hint="The account the playbook logs in as, such as deploy."
+              >
+                <input
+                  required
+                  maxLength={32}
+                  spellCheck={false}
+                  value={form.sshLogin}
+                  onChange={(e) => set({ sshLogin: e.target.value.trim() })}
+                />
+              </Field>
+              <Field
+                label="Check Login"
+                hint="Optional, meant to be an unprivileged account checks connect as, such as ansible-check. Without it a check connects to no host."
+              >
+                <input
+                  maxLength={32}
+                  spellCheck={false}
+                  value={form.checkLogin}
+                  onChange={(e) =>
+                    set({
+                      checkLogin: e.target.value.trim(),
+                      autoHostChecks:
+                        e.target.value.trim() === ""
+                          ? false
+                          : form.autoHostChecks,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <p>
+              A check is not read-only: it connects to the hosts, gathers facts
+              and runs tasks the playbook marks to run in check mode. A check
+              you start connects as the Check Login; webhooks, schedules and
+              Flows do so only with Automatic Checks On Hosts. Without a Check
+              Login, ask for a Check On Hosts, which waits for Approvals as a
+              playbook run does. Repository variables can try to change
+              connection settings; Core forces the login, key, host key checks
+              and SSH connection for every host.
+            </p>
+            <label className="iac-check">
+              <input
+                type="checkbox"
+                checked={form.autoHostChecks}
+                disabled={!form.checkLogin}
+                onChange={(e) => set({ autoHostChecks: e.target.checked })}
+              />
+              <span>Automatic Checks On Hosts (Administrators Only)</span>
+            </label>
+            <label className="iac-check">
+              <input
+                type="checkbox"
+                checked={form.showDiff}
+                onChange={(e) => set({ showDiff: e.target.checked })}
+              />
+              <span>Show Diffs in the Output</span>
+            </label>
+            {form.showDiff && (
+              <p className="iac-unknown" role="note">
+                Diffs can print the contents of files and templates, secrets
+                included, into the run&apos;s output, which everyone who sees
+                the project can read.
+              </p>
+            )}
+            <div className="iac-server-list" role="group" aria-label="Servers">
+              {servers.map((s) => (
+                <label key={s.id} className="iac-check">
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(s.id)}
+                    onChange={(e) => {
+                      const next = new Set(chosen);
+                      if (e.target.checked) next.add(s.id);
+                      else next.delete(s.id);
+                      set({ servers: [...next] });
+                    }}
+                  />
+                  <span>{s.name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className="iac-form-row">
-          <Field
-            label="State"
-            hint="Use the repository's backend settings, keep the state in WeManageIt (encrypted, with versions, lock and rollback), or plan without a backend."
-          >
-            <select
-              value={form.backend}
-              onChange={(e) =>
-                set({ backend: e.target.value as EnvironmentInput["backend"] })
-              }
+          {!ansible && (
+            <Field
+              label="State"
+              hint="Use the repository's backend settings, keep the state in WeManageIt (encrypted, with versions, lock and rollback), or plan without a backend."
             >
-              <option value="repository">Repository's Backend</option>
-              <option value="builtin">Built-In State</option>
-              <option value="none">No Backend</option>
-            </select>
-          </Field>
-          <Field
-            label="Tool Workspace"
-            hint="Optional OpenTofu or Terraform workspace."
-          >
-            <input
-              maxLength={90}
-              disabled={form.backend === "builtin"}
-              value={form.workspaceName}
-              onChange={(e) => set({ workspaceName: e.target.value.trim() })}
-            />
-          </Field>
+              <select
+                value={form.backend}
+                onChange={(e) =>
+                  set({
+                    backend: e.target.value as EnvironmentInput["backend"],
+                  })
+                }
+              >
+                <option value="repository">Repository's Backend</option>
+                <option value="builtin">Built-In State</option>
+                <option value="none">No Backend</option>
+              </select>
+            </Field>
+          )}
+          {!ansible && (
+            <Field
+              label="Tool Workspace"
+              hint="Optional OpenTofu or Terraform workspace."
+            >
+              <input
+                maxLength={90}
+                disabled={form.backend === "builtin"}
+                value={form.workspaceName}
+                onChange={(e) => set({ workspaceName: e.target.value.trim() })}
+              />
+            </Field>
+          )}
           <Field
             label="Credential"
             hint="A Runner Environment Variables Credential of the project's workspace; used as the person who starts the plan."
@@ -1170,12 +1335,137 @@ function EnvironmentForm({
             hand.
           </p>
         </fieldset>
+        <fieldset className="iac-form">
+          <legend>Schedule</legend>
+          <Field
+            label={ansible ? "Check Every (Hours)" : "Plan Every (Hours)"}
+            hint="0 to 168; 0 turns it off. Scheduled runs only plan or check, never apply, and run as the person who saves this."
+          >
+            <input
+              type="number"
+              min={0}
+              max={168}
+              value={form.scheduleHours}
+              onChange={num("scheduleHours")}
+            />
+          </Field>
+          {env && env.scheduleHours > 0 && (
+            <p role="status">
+              {env.scheduleNote
+                ? env.scheduleNote + " Save the environment to set it again."
+                : `Runs as ${env.scheduleOwner}` +
+                  (env.scheduleNext
+                    ? `, next ${new Date(env.scheduleNext).toLocaleString()}.`
+                    : ".")}
+            </p>
+          )}
+        </fieldset>
         <div className="iac-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
           <button className="primary" type="submit" disabled={busy}>
             {env ? "Save Environment" : "Add Environment"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const kindLabel: Record<Variable["kind"], string> = {
+  terraform: "Terraform variable",
+  env: "Environment variable",
+  ansible: "Ansible variable",
+  vault: "Vault password",
+};
+const kindHint: Record<Variable["kind"], string> = {
+  terraform: "Reaches the plan as TF_VAR_name.",
+  env: "Names starting TF_, WMI_, ANSIBLE_, LD_ or GIT_, PATH, HOME and proxies are refused.",
+  ansible:
+    "Reaches the playbook as an extra variable. Connection settings such as ansible_user are refused.",
+  vault:
+    "The vault ID; default for files encrypted without one. Always sensitive.",
+};
+
+/** CheckDialog starts an Ansible check, optionally on some hosts and tags
+ * only. Running the playbook later uses the same hosts and tags. */
+function CheckDialog({
+  env,
+  onClose,
+}: {
+  env: Environment;
+  onClose: () => void;
+}) {
+  const [limit, setLimit] = useState(""),
+    [tags, setTags] = useState(""),
+    [onHosts, setOnHosts] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const run = onHosts
+        ? await startCheckOnHosts(env.id, limit, tags)
+        : await startPlan(env.id, "", limit, tags);
+      location.hash = runLink(run.id).slice(1);
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Start Check in ${env.name}`} onClose={onClose} medium>
+      <form className="iac-form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        {env.checkLogin ? (
+          <p>
+            The check connects to the hosts as {env.checkLogin}. A check is not
+            read-only: it gathers facts and runs tasks marked to run in check
+            mode. Leave both empty to check every host and task.
+          </p>
+        ) : (
+          <p>
+            Without a Check Login this check connects to no host: it checks the
+            syntax and lists the hosts and tasks. A Check On Hosts connects as{" "}
+            {env.sshLogin} after its Approvals.
+          </p>
+        )}
+        <label className="iac-check">
+          <input
+            type="checkbox"
+            checked={onHosts}
+            onChange={(e) => setOnHosts(e.target.checked)}
+          />
+          <span>Check On Hosts as {env.sshLogin}, After Approval</span>
+        </label>
+        <Field
+          label="Hosts"
+          hint="Optional host or group names, separated by commas, such as web-1, tag_db."
+        >
+          <input
+            maxLength={500}
+            spellCheck={false}
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+          />
+        </Field>
+        <Field label="Tags" hint="Optional playbook tags, separated by commas.">
+          <input
+            maxLength={500}
+            spellCheck={false}
+            value={tags}
+            onChange={(e) => setTags(e.target.value)}
+          />
+        </Field>
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            <Play size={16} />
+            {onHosts ? "Ask for Check On Hosts" : "Start Check"}
           </button>
         </div>
       </form>
@@ -1197,7 +1487,9 @@ function VariableForm({
   const [form, setForm] = useState<VariableInput>({
       environmentId: variable?.environmentId ?? "",
       name: variable?.name ?? "",
-      kind: variable?.kind ?? "terraform",
+      kind:
+        variable?.kind ??
+        (project.tool === "ansible" ? "ansible" : "terraform"),
       source: variable?.source ?? "value",
       sensitive: variable?.sensitive ?? false,
       value: variable && !variable.sensitive ? variable.value : "",
@@ -1233,19 +1525,18 @@ function VariableForm({
                 set({ kind: e.target.value as VariableInput["kind"] })
               }
             >
-              <option value="terraform">Terraform Variable</option>
+              {project.tool === "ansible" ? (
+                <>
+                  <option value="ansible">Ansible Variable</option>
+                  <option value="vault">Vault Password</option>
+                </>
+              ) : (
+                <option value="terraform">Terraform Variable</option>
+              )}
               <option value="env">Environment Variable</option>
             </select>
           </Field>
-          <Field
-            label="Name"
-            required
-            hint={
-              form.kind === "terraform"
-                ? "Reaches the plan as TF_VAR_name."
-                : "Names starting TF_, WMI_, LD_ or GIT_, PATH, HOME and proxies are refused."
-            }
-          >
+          <Field label="Name" required hint={kindHint[form.kind]}>
             <input
               required
               maxLength={128}

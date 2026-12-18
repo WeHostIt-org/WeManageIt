@@ -61,12 +61,15 @@ type Project struct {
 	MergeRequestPlans bool   `json:"mergeRequestPlans"`
 	ForkPlans         bool   `json:"forkPlans"`
 	// RequestComments posts each merge request plan's summary as a comment.
-	RequestComments bool          `json:"requestComments"`
-	Version         int           `json:"version"`
-	CreatedAt       time.Time     `json:"createdAt"`
-	UpdatedAt       time.Time     `json:"updatedAt"`
-	Environments    []Environment `json:"environments"`
-	Variables       []Variable    `json:"variables"`
+	RequestComments bool `json:"requestComments"`
+	// Playbook is the Ansible playbook a project with an Ansible image
+	// runs, a file in its folder.
+	Playbook     string        `json:"playbook"`
+	Version      int           `json:"version"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	UpdatedAt    time.Time     `json:"updatedAt"`
+	Environments []Environment `json:"environments"`
+	Variables    []Variable    `json:"variables"`
 	// LastRun is the newest run, in lists.
 	LastRun *Run `json:"lastRun,omitempty"`
 }
@@ -85,6 +88,7 @@ type ProjectInput struct {
 	MergeRequestPlans bool     `json:"mergeRequestPlans"`
 	ForkPlans         bool     `json:"forkPlans"`
 	RequestComments   bool     `json:"requestComments"`
+	Playbook          string   `json:"playbook"`
 	Version           int      `json:"version"`
 }
 
@@ -117,7 +121,30 @@ type Environment struct {
 	ApproverGroups []string `json:"approverGroups"`
 	Safe           bool     `json:"safe"`
 	ApplyOnMerge   bool     `json:"applyOnMerge"`
-	Version        int      `json:"version"`
+	// ServerTags and Servers choose the Servers an Ansible environment's
+	// inventory holds; SSHLogin is the login its runs use on them.
+	ServerTags []string `json:"serverTags"`
+	Servers    []string `json:"servers"`
+	SSHLogin   string   `json:"sshLogin"`
+	// CheckLogin is the login checks connect as, meant to be an unprivileged
+	// one; without it a check connects to no host unless a person asks for
+	// a Check On Hosts, approved as a run is. AutoHostChecks (set by an
+	// administrator) lets webhooks, schedules and Flows check on the hosts
+	// as CheckLogin. ShowDiff runs Ansible with --diff, which can print file
+	// contents into the run's output.
+	CheckLogin     string `json:"checkLogin"`
+	AutoHostChecks bool   `json:"autoHostChecks"`
+	ShowDiff       bool   `json:"showDiff"`
+	// ScheduleHours plans (or checks) the environment every so many hours,
+	// as ScheduleOwner, who set it; never an apply. ScheduleNote says why a
+	// schedule is paused.
+	ScheduleHours int        `json:"scheduleHours"`
+	ScheduleOwner string     `json:"scheduleOwner"`
+	ScheduleNext  *time.Time `json:"scheduleNext,omitempty"`
+	ScheduleNote  string     `json:"scheduleNote"`
+	Version       int        `json:"version"`
+
+	scheduleOwnerID string
 }
 
 // EnvironmentInput creates or changes an environment.
@@ -140,11 +167,20 @@ type EnvironmentInput struct {
 	ApproverGroups []string `json:"approverGroups"`
 	Safe           bool     `json:"safe"`
 	ApplyOnMerge   bool     `json:"applyOnMerge"`
+	ServerTags     []string `json:"serverTags"`
+	Servers        []string `json:"servers"`
+	SSHLogin       string   `json:"sshLogin"`
+	CheckLogin     string   `json:"checkLogin"`
+	AutoHostChecks bool     `json:"autoHostChecks"`
+	ShowDiff       bool     `json:"showDiff"`
+	ScheduleHours  int      `json:"scheduleHours"`
 	Version        int      `json:"version"`
 }
 
-// Variable is a Terraform input variable (TF_VAR_<name>) or an environment
-// variable for providers, for every environment of the project or one.
+// Variable is a Terraform input variable (TF_VAR_<name>), an environment
+// variable for providers, an Ansible extra variable or an Ansible Vault
+// password (kind vault, named by its vault ID), for every environment of
+// the project or one.
 type Variable struct {
 	ID            string `json:"id"`
 	ProjectID     string `json:"projectId"`
@@ -237,6 +273,15 @@ type Run struct {
 	ApprovalsNeeded int      `json:"approvalsNeeded,omitempty"`
 	Approvers       []string `json:"approvers,omitempty"`
 	ApprovalID      string   `json:"approvalId,omitempty"`
+	// Tool is the project's tool; Limit and Tags narrow an Ansible run to
+	// some hosts and tags.
+	Tool  string `json:"tool"`
+	Limit string `json:"limit,omitempty"`
+	Tags  string `json:"tags,omitempty"`
+	// HostAccess is how an Ansible check reached the hosts: none (syntax and
+	// inventory only), check_login (the environment's Check Login) or login
+	// (a Check On Hosts, approved as a run is, with the run's login).
+	HostAccess string `json:"hostAccess,omitempty"`
 	// Fingerprint, image and StateVersion seal what a plan was made from.
 	Fingerprint  string `json:"-"`
 	StateVersion string `json:"-"`
@@ -253,6 +298,9 @@ type RunDetail struct {
 	Truncated bool `json:"truncated"`
 	// Applies are the apply runs of a plan.
 	Applies []Run `json:"applies"`
+	// Hosts and Tasks are an Ansible run's results.
+	Hosts []HostResult `json:"hosts"`
+	Tasks []TaskGroup  `json:"tasks"`
 }
 
 // Summary counts a plan's resource changes.
@@ -271,6 +319,10 @@ var (
 	workspacePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,90}$`)
 	variablePattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 	principalPattern = regexp.MustCompile(`^(user|group):[A-Za-z0-9-]{1,64}$`)
+	playbookPattern  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.ya?ml$`)
+	vaultIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
+	loginPattern     = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	hostListPattern  = regexp.MustCompile(`^[A-Za-z0-9_.*][A-Za-z0-9_.*-]{0,99}$`)
 	uuidPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
@@ -294,8 +346,11 @@ func cleanText(s string, max int, multiline bool) (string, bool) {
 
 // Licence is a tool's licence.
 func Licence(tool string) string {
-	if tool == "terraform" {
+	switch tool {
+	case "terraform":
 		return "BUSL-1.1 (image you supply; not bundled)"
+	case "ansible":
+		return "GPL-3.0 (ansible-core in an image you supply; not bundled)"
 	}
 	return "MPL-2.0"
 }
@@ -305,8 +360,8 @@ func (in *RunnerImageInput) check() error {
 	if in.Name, ok = cleanText(in.Name, 80, false); !ok || in.Name == "" {
 		return errors.New("Give a name of up to 80 characters")
 	}
-	if in.Tool != "tofu" && in.Tool != "terraform" {
-		return errors.New("Choose OpenTofu or Terraform")
+	if in.Tool != "tofu" && in.Tool != "terraform" && in.Tool != "ansible" {
+		return errors.New("Choose OpenTofu, Terraform or Ansible")
 	}
 	in.Version = strings.TrimSpace(in.Version)
 	if in.Version != "" && !versionPattern.MatchString(in.Version) {
@@ -347,6 +402,10 @@ func (in *ProjectInput) check() error {
 	in.WorkspaceID = strings.TrimSpace(in.WorkspaceID)
 	if in.WorkspaceID != "" && !uuidPattern.MatchString(in.WorkspaceID) {
 		return errors.New("Choose an Automation workspace")
+	}
+	in.Playbook = strings.TrimSpace(in.Playbook)
+	if in.Playbook != "" && (!playbookPattern.MatchString(in.Playbook) || !git.ValidPath(in.Playbook)) {
+		return errors.New("Give the playbook as a .yml or .yaml file in the project's folder, such as site.yml")
 	}
 	if len(in.Access) > 50 {
 		return errors.New("Give at most 50 people and groups")
@@ -460,7 +519,79 @@ func (in *EnvironmentInput) check() error {
 	if in.CredentialID != "" && !uuidPattern.MatchString(in.CredentialID) {
 		return errors.New("Choose a Credential")
 	}
+	if in.ServerTags, ok = cleanList(in.ServerTags, 20, 64); !ok {
+		return errors.New("Give at most 20 Server tags")
+	}
+	if len(in.Servers) > 200 {
+		return errors.New("Choose at most 200 Servers; use tags for more")
+	}
+	servers := []string{}
+	for _, s := range in.Servers {
+		if s = strings.TrimSpace(s); !uuidPattern.MatchString(s) {
+			return errors.New("Choose Servers from the list")
+		}
+		if !contains(servers, s) {
+			servers = append(servers, s)
+		}
+	}
+	in.Servers = servers
+	in.SSHLogin = strings.TrimSpace(in.SSHLogin)
+	if in.SSHLogin != "" && !loginPattern.MatchString(in.SSHLogin) {
+		return errors.New("Give the SSH login as a Unix user name, such as deploy")
+	}
+	in.CheckLogin = strings.TrimSpace(in.CheckLogin)
+	if in.CheckLogin != "" && !loginPattern.MatchString(in.CheckLogin) {
+		return errors.New("Give the Check Login as a Unix user name, such as ansible-check")
+	}
+	if in.AutoHostChecks && in.CheckLogin == "" {
+		return errors.New("Automatic Checks On Hosts need a Check Login")
+	}
+	if in.ScheduleHours < 0 || in.ScheduleHours > 168 {
+		return errors.New("Plan on a schedule every 1 to 168 hours, or turn the schedule off")
+	}
 	return nil
+}
+
+// cleanList trims, drops empty entries and duplicates, and bounds a list.
+func cleanList(list []string, most, size int) ([]string, bool) {
+	out := []string{}
+	for _, s := range list {
+		s, ok := cleanText(s, size, false)
+		if !ok {
+			return nil, false
+		}
+		if s != "" && !contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out, len(out) <= most
+}
+
+// checkRunLimits checks an Ansible run's host limit and tags: names and
+// patterns separated by commas, nothing a shell or the tool reads as more.
+func checkRunLimits(limit, tags string) (string, string, error) {
+	clean := func(s string, most int) (string, bool) {
+		var parts []string
+		for _, p := range strings.Split(s, ",") {
+			if p = strings.TrimSpace(p); p == "" {
+				continue
+			}
+			if !hostListPattern.MatchString(p) {
+				return "", false
+			}
+			parts = append(parts, p)
+		}
+		return strings.Join(parts, ","), len(parts) <= most
+	}
+	l, ok := clean(limit, 50)
+	if !ok {
+		return "", "", errors.New("Limit to at most 50 hosts or groups, separated by commas (letters, digits, . _ - and *)")
+	}
+	t, ok := clean(tags, 20)
+	if !ok {
+		return "", "", errors.New("Give at most 20 tags, separated by commas (letters, digits, . _ - and *)")
+	}
+	return l, t, nil
 }
 
 // reservedEnv are environment variables a variable may not set: they
@@ -479,7 +610,7 @@ func checkEnvName(name string) error {
 		return errors.New("A name is letters, digits and _, not starting with a digit")
 	}
 	upper := strings.ToUpper(name)
-	for _, p := range []string{"TF_", "WMI_", "LD_", "DYLD_", "GIT_", "TOFU_", "OPENTOFU_"} {
+	for _, p := range []string{"TF_", "WMI_", "LD_", "DYLD_", "GIT_", "TOFU_", "OPENTOFU_", "ANSIBLE_", "PYTHON"} {
 		if strings.HasPrefix(upper, p) {
 			return fmt.Errorf("Names starting %s are reserved; use a Terraform variable instead", p)
 		}
@@ -501,8 +632,17 @@ func (in *VariableInput) check() error {
 		if err := checkEnvName(in.Name); err != nil {
 			return err
 		}
+	case "ansible":
+		if !variablePattern.MatchString(in.Name) || strings.HasPrefix(strings.ToLower(in.Name), "ansible_") || strings.HasPrefix(strings.ToLower(in.Name), "wmi_") {
+			return errors.New("An Ansible variable is letters, digits and _, not starting with a digit, ansible_ or wmi_")
+		}
+	case "vault":
+		if !vaultIDPattern.MatchString(in.Name) {
+			return errors.New("A vault ID is letters, digits, - and _, such as default")
+		}
+		in.Sensitive = true
 	default:
-		return errors.New("Choose a Terraform variable or an environment variable")
+		return errors.New("Choose a Terraform variable, an environment variable, an Ansible variable or an Ansible Vault password")
 	}
 	if in.EnvironmentID != "" && !uuidPattern.MatchString(in.EnvironmentID) {
 		return errors.New("Choose an environment, or all of them")

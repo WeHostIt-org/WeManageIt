@@ -177,3 +177,10 @@
 code.iac-secret {
   overflow-wrap: anywhere;
 }
+.iac-server-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-8);
+  max-height: 14rem;
+  overflow: auto;
+}

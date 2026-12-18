@@ -38,6 +38,8 @@ func TestWMINodeChecks(t *testing.T) {
 		{observeWriteNode{}, map[string]any{"kind": "log"}, "write the log line"},
 		{observeWriteNode{}, map[string]any{"kind": "trace"}, "a metric or a log"},
 		{eventTrigger{}, map[string]any{}, "choose the events"},
+		{iacPlanNode{}, map[string]any{}, "choose the environment"},
+		{iacPlaybookNode{}, map[string]any{"tags": "nginx"}, "choose the environment"},
 		{eventTrigger{}, map[string]any{"events": []any{"incident.triggered", "stack.exploded"}}, `unknown event "stack.exploded"`},
 	}
 	for _, tc := range cases {
@@ -57,6 +59,8 @@ func TestWMINodeChecks(t *testing.T) {
 		{incidentNode{}, map[string]any{"operation": "list"}},
 		{alertNode{}, map[string]any{"mode": "resolve", "key": "k"}},
 		{eventTrigger{}, map[string]any{"events": "incident.triggered, alert.opened"}},
+		{iacPlanNode{}, map[string]any{"environment": "e1"}},
+		{iacPlaybookNode{}, map[string]any{"environment": "e1", "limit": "web-1", "tags": "nginx"}},
 	} {
 		if got := problemsOf(tc.node, tc.params); got != "" {
 			t.Errorf("%s %v: %s", tc.node.Spec().Type, tc.params, got)
@@ -78,6 +82,13 @@ func TestWMINodeRegistry(t *testing.T) {
 	}
 	if s := nodeTypes["wmi.action"].Spec(); !strings.Contains(paramNames(s), "approvers") || !s.ChildJob {
 		t.Errorf("action %+v", s)
+	}
+	// The IaC nodes only plan or check: no apply parameter, and per item.
+	for _, typ := range []string{"wmi.iac.plan", "wmi.iac.playbook"} {
+		s := nodeTypes[typ].Spec()
+		if !s.PerItem || strings.Contains(paramNames(s), "apply") || !strings.Contains(s.Description, "never") {
+			t.Errorf("%s: %+v", typ, s)
+		}
 	}
 	if _, out := (changeCheckNode{}).Ports(nil); strings.Join(out, ",") != "allowed,blocked" {
 		t.Errorf("change check outputs %v", out)

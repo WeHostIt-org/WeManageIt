@@ -256,8 +256,9 @@ wmi access policies --json          # administrators
 wmi iac projects                    # projects you may see, with environment IDs
 wmi iac plan <environment> --wait   # plan the branch's newest commit and print it
 wmi iac plan <environment> --commit <sha>
+wmi iac plan <environment> --limit web-1,tag_db --tags nginx   # an Ansible check on some hosts and tags
 wmi iac runs --project <project>
-wmi iac run <run>                   # output and resource changes, secrets masked
+wmi iac run <run>                   # output, resource changes or host results, secrets masked
 wmi iac cancel <run>
 wmi iac images                      # runner images, licences and approval
 wmi iac review <run>                 # what a merge request plan's commit changes

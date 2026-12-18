@@ -78144,7 +78144,13 @@
               }
             ]
           },
+          "autoHostChecks": {
+            "type": "boolean"
+          },
           "backend": {
+            "type": "string"
+          },
+          "checkLogin": {
             "type": "string"
           },
           "cpus": {
@@ -78192,6 +78198,58 @@
           "safe": {
             "type": "boolean"
           },
+          "scheduleHours": {
+            "type": "integer"
+          },
+          "scheduleNext": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduleNote": {
+            "type": "string"
+          },
+          "scheduleOwner": {
+            "type": "string"
+          },
+          "serverTags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "showDiff": {
+            "type": "boolean"
+          },
+          "sshLogin": {
+            "type": "string"
+          },
           "timeoutMinutes": {
             "type": "integer"
           },
@@ -78226,12 +78284,18 @@
               }
             ]
           },
+          "autoHostChecks": {
+            "type": "boolean"
+          },
           "backend": {
             "enum": [
               "repository",
               "builtin",
               "none"
             ],
+            "type": "string"
+          },
+          "checkLogin": {
             "type": "string"
           },
           "cpus": {
@@ -78273,6 +78337,41 @@
           },
           "safe": {
             "type": "boolean"
+          },
+          "scheduleHours": {
+            "type": "integer"
+          },
+          "serverTags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "showDiff": {
+            "type": "boolean"
+          },
+          "sshLogin": {
+            "type": "string"
           },
           "timeoutMinutes": {
             "type": "integer"
@@ -78460,6 +78559,9 @@
                         }
                       ]
                     },
+                    "hostAccess": {
+                      "type": "string"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -78467,6 +78569,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "limit": {
                       "type": "string"
                     },
                     "mergeRequest": {
@@ -78533,6 +78638,12 @@
                       },
                       "type": "object"
                     },
+                    "tags": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
                     "trigger": {
                       "type": "string"
                     },
@@ -78559,6 +78670,12 @@
         "additionalProperties": false,
         "properties": {
           "commit": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          },
+          "tags": {
             "type": "string"
           }
         },
@@ -78615,7 +78732,13 @@
                         }
                       ]
                     },
+                    "autoHostChecks": {
+                      "type": "boolean"
+                    },
                     "backend": {
+                      "type": "string"
+                    },
+                    "checkLogin": {
                       "type": "string"
                     },
                     "cpus": {
@@ -78662,6 +78785,58 @@
                     },
                     "safe": {
                       "type": "boolean"
+                    },
+                    "scheduleHours": {
+                      "type": "integer"
+                    },
+                    "scheduleNext": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleNote": {
+                      "type": "string"
+                    },
+                    "scheduleOwner": {
+                      "type": "string"
+                    },
+                    "serverTags": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "servers": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "showDiff": {
+                      "type": "boolean"
+                    },
+                    "sshLogin": {
+                      "type": "string"
                     },
                     "timeoutMinutes": {
                       "type": "integer"
@@ -78754,6 +78929,9 @@
                       }
                     ]
                   },
+                  "hostAccess": {
+                    "type": "string"
+                  },
                   "id": {
                     "type": "string"
                   },
@@ -78761,6 +78939,9 @@
                     "type": "string"
                   },
                   "kind": {
+                    "type": "string"
+                  },
+                  "limit": {
                     "type": "string"
                   },
                   "mergeRequest": {
@@ -78827,6 +79008,12 @@
                     },
                     "type": "object"
                   },
+                  "tags": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  },
                   "trigger": {
                     "type": "string"
                   },
@@ -78848,6 +79035,9 @@
             "type": "string"
           },
           "path": {
+            "type": "string"
+          },
+          "playbook": {
             "type": "string"
           },
           "pushPlans": {
@@ -78965,6 +79155,9 @@
             "type": "string"
           },
           "path": {
+            "type": "string"
+          },
+          "playbook": {
             "type": "string"
           },
           "pushPlans": {
@@ -79106,6 +79299,9 @@
               }
             ]
           },
+          "hostAccess": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -79113,6 +79309,9 @@
             "type": "string"
           },
           "kind": {
+            "type": "string"
+          },
+          "limit": {
             "type": "string"
           },
           "mergeRequest": {
@@ -79178,6 +79377,12 @@
               }
             },
             "type": "object"
+          },
+          "tags": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
           },
           "trigger": {
             "type": "string"
@@ -79252,6 +79457,9 @@
                         }
                       ]
                     },
+                    "hostAccess": {
+                      "type": "string"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -79259,6 +79467,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "limit": {
                       "type": "string"
                     },
                     "mergeRequest": {
@@ -79324,6 +79535,12 @@
                         }
                       },
                       "type": "object"
+                    },
+                    "tags": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
                     },
                     "trigger": {
                       "type": "string"
@@ -79451,6 +79668,46 @@
               }
             ]
           },
+          "hostAccess": {
+            "type": "string"
+          },
+          "hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "ignored": {
+                      "type": "integer"
+                    },
+                    "ok": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "unreachable": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -79458,6 +79715,9 @@
             "type": "string"
           },
           "kind": {
+            "type": "string"
+          },
+          "limit": {
             "type": "string"
           },
           "mergeRequest": {
@@ -79553,6 +79813,53 @@
             },
             "type": "object"
           },
+          "tags": {
+            "type": "string"
+          },
+          "tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hosts": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "more": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "task": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": "string"
+          },
           "trigger": {
             "type": "string"
           },
@@ -79614,7 +79921,8 @@
           "tool": {
             "enum": [
               "tofu",
-              "terraform"
+              "terraform",
+              "ansible"
             ],
             "type": "string"
           },
@@ -79861,7 +80169,9 @@
           "kind": {
             "enum": [
               "terraform",
-              "env"
+              "env",
+              "ansible",
+              "vault"
             ],
             "type": "string"
           },
@@ -341384,6 +341694,166 @@
         "x-access": "admin"
       }
     },
+    "/api/iac/environments/{id}/check-on-hosts": {
+      "post": {
+        "description": "An Ansible check that connects to the environment's Servers with its sshLogin: a check is not read-only (it gathers facts and runs tasks marked to run in check mode). Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients and Flows are refused. commit, when given, must be on the project's branch. The run waits (state waiting) for the environment's Approvals and then runs once inside the Change Calendar, with hostAccess login. Refused when the environment's time limit is longer than a run's SSH certificate may last (55 minutes).",
+        "operationId": "post_api_iac_environments_id_check_on_hosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IacPlanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IacRun"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Ask for a Check On Hosts",
+        "tags": [
+          "iac"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/iac/environments/{id}/outputs": {
       "get": {
         "description": "The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited.",
@@ -341518,7 +341988,7 @@
     },
     "/api/iac/environments/{id}/plan": {
       "post": {
-        "description": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
+        "description": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check mode; --diff only with showDiff) on the environment's Servers. A check is not read-only: it connects as the environment's checkLogin when a person starts it, or when an administrator set autoHostChecks for webhooks, schedules and Flows; otherwise it connects to no host and only checks the syntax and lists the hosts and tasks (hostAccess none). limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
         "operationId": "post_api_iac_environments_id_plan",
         "parameters": [
           {
@@ -343191,7 +343661,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
+        "description": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image; with an Ansible image, playbook names the playbook file in path. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
         "operationId": "post_api_iac_projects",
         "parameters": [
           {
@@ -343756,7 +344226,7 @@
     },
     "/api/iac/projects/{id}/environments": {
       "post": {
-        "description": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.",
+        "description": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses. Server tags are checked against the caller's rights. A change pauses the project's webhook.",
         "operationId": "post_api_iac_projects_id_environments",
         "parameters": [
           {
@@ -343908,7 +344378,7 @@
     },
     "/api/iac/projects/{id}/variables": {
       "post": {
-        "description": "kind terraform (TF_VAR_\u003cname\u003e) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
+        "description": "kind terraform (TF_VAR_\u003cname\u003e), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
         "operationId": "post_api_iac_projects_id_variables",
         "parameters": [
           {
@@ -344477,7 +344947,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu or terraform.",
+        "description": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu, terraform or ansible.",
         "operationId": "post_api_iac_runner_images",
         "parameters": [
           {

@@ -42,6 +42,10 @@ type Diff struct {
 	Changes   []ResourceChange `json:"changes"`
 	Outputs   []OutputChange   `json:"outputs"`
 	Truncated bool             `json:"truncated"`
+	// Hosts and Tasks are an Ansible run's results: counts per host, and
+	// failures and changes grouped by task.
+	Hosts []HostResult `json:"hosts,omitempty"`
+	Tasks []TaskGroup  `json:"tasks,omitempty"`
 }
 
 // Placeholders shown instead of values.

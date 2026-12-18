@@ -421,6 +421,8 @@ func exitError(code int) error {
 		return errors.New("Could not read the plan as JSON")
 	case 14:
 		return errors.New("The apply failed partway: see the output. What it changed is in the state it saved")
+	case 16:
+		return errors.New("The playbook did not start: Ansible refused its options or could not parse it (see the output); nothing ran")
 	case 137:
 		return errors.New("The run was stopped: it ran out of memory or was killed")
 	}

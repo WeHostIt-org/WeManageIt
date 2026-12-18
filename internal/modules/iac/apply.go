@@ -64,6 +64,11 @@ func (m *Module) checkApplyPolicy(ctx context.Context, p Project, before Environ
 	if weaker && !jobs.InstanceAdmin(ctx) {
 		return errors.New("Only an administrator lowers an environment's approvals, changes its approver groups or marks it safe")
 	}
+	// Automatic checks on hosts are an administrator's choice, for the
+	// Check Login they saw.
+	if in.AutoHostChecks && !jobs.InstanceAdmin(ctx) && (!before.AutoHostChecks || before.CheckLogin != in.CheckLogin) {
+		return errors.New("Only an administrator turns on Automatic Checks On Hosts or changes their Check Login")
+	}
 	if in.Safe && before.Safe && !jobs.InstanceAdmin(ctx) && safeTargetChanged(before, *in) {
 		in.Safe = false
 	}
@@ -80,10 +85,19 @@ func (m *Module) checkApplyPolicy(ctx context.Context, p Project, before Environ
 }
 
 // safeTargetChanged reports a change to where or how an environment
-// applies, which a Safe environment's administrator did not see.
+// applies, which a Safe environment's administrator did not see: for
+// Ansible also its Servers, tags and logins.
 func safeTargetChanged(before Environment, in EnvironmentInput) bool {
 	return before.Name != in.Name || before.CredentialID != in.CredentialID || before.RunnerKind != in.RunnerKind || before.RunnerID != in.RunnerID ||
-		before.Network != in.Network || before.ProxyURL != in.ProxyURL || before.Backend != in.Backend || before.WorkspaceName != in.WorkspaceName
+		before.Network != in.Network || before.ProxyURL != in.ProxyURL || before.Backend != in.Backend || before.WorkspaceName != in.WorkspaceName ||
+		hostsChanged(before, in)
+}
+
+// hostsChanged reports a change to which hosts an Ansible environment
+// reaches and how: its Servers, tags, logins and diff output.
+func hostsChanged(before Environment, in EnvironmentInput) bool {
+	return !slices.Equal(before.Servers, in.Servers) || !slices.Equal(before.ServerTags, in.ServerTags) || before.SSHLogin != in.SSHLogin ||
+		before.CheckLogin != in.CheckLogin || before.AutoHostChecks != in.AutoHostChecks || before.ShowDiff != in.ShowDiff
 }
 
 // clearSafe ends Safe on the environments a variable reaches (one, or the
@@ -156,6 +170,14 @@ func (m *Module) requestApply(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	// A playbook run's SSH certificate lasts its time limit: one longer than
+	// a certificate may last is refused now, not when it is approved.
+	if p.Tool == "ansible" {
+		if _, err = m.certLifetime(e); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	if m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
@@ -212,8 +234,8 @@ func (m *Module) openApply(ctx context.Context, u platform.User, plan Run, p Pro
 	}
 	id := platform.ID()
 	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,tenant_id,
- kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports,approval_groups,approval_safe)
- SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports,$7,$8
+ kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports,limit_hosts,run_tags,approval_groups,approval_safe)
+ SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports,limit_hosts,run_tags,$7,$8
  FROM iac_runs WHERE id=$6`, id, kind, u.Username, u.ID, e.Approvals, plan.ID, e.ApproverGroups, e.Safe); err != nil {
 		return Run{}, err
 	}
@@ -296,15 +318,31 @@ func (m *Module) openApplyApproval(ctx context.Context, run, plan Run, p Project
 		timeout = min(timeout, left)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s asks to apply the plan of **%s** in **%s**", starter.Username, p.Name, e.Name)
+	if p.Tool == "ansible" {
+		fmt.Fprintf(&b, "%s asks to run the playbook `%s` of **%s** in **%s**", starter.Username, p.Playbook, p.Name, e.Name)
+	} else {
+		fmt.Fprintf(&b, "%s asks to apply the plan of **%s** in **%s**", starter.Username, p.Name, e.Name)
+	}
 	if plan.Commit != "" {
 		fmt.Fprintf(&b, " at commit `%s`", plan.Commit[:min(12, len(plan.Commit))])
 	}
-	fmt.Fprintf(&b, ": %d to add, %d to change, %d to destroy, %d to import.\n\n", plan.Summary.Add, plan.Summary.Change, plan.Summary.Destroy, plan.Summary.Import)
-	if plan.Summary.Destroy > 0 {
-		b.WriteString("**This plan destroys resources.** ")
+	if p.Tool == "ansible" {
+		if plan.HostAccess == "none" {
+			b.WriteString(": its check did not connect to the hosts, so what the playbook changes is not known.\n\n")
+		} else {
+			fmt.Fprintf(&b, ": its check found %d changes. The check's results are the playbook's own report, so they are advisory.\n\n", plan.Summary.Change)
+		}
+		if plan.Limit != "" || plan.Tags != "" {
+			fmt.Fprintf(&b, "Limited to hosts `%s` and tags `%s`. ", plan.Limit, plan.Tags)
+		}
+		b.WriteString("Approving runs the playbook once, at the checked commit, on the checked hosts. If the commit, a variable, the Credential, the runner image or the hosts change first, nothing runs and a new check is needed.")
+	} else {
+		fmt.Fprintf(&b, ": %d to add, %d to change, %d to destroy, %d to import.\n\n", plan.Summary.Add, plan.Summary.Change, plan.Summary.Destroy, plan.Summary.Import)
+		if plan.Summary.Destroy > 0 {
+			b.WriteString("**This plan destroys resources.** ")
+		}
+		b.WriteString("Approving runs exactly this plan file. If the commit, a variable, the Credential, the runner image or the state changes first, nothing is applied and a new plan is needed.")
 	}
-	b.WriteString("Approving runs exactly this plan file. If the commit, a variable, the Credential, the runner image or the state changes first, nothing is applied and a new plan is needed.")
 	if policy.needed > 1 {
 		fmt.Fprintf(&b, "\n\nApproval %d of %d: each comes from a different person.", step, policy.needed)
 	}
@@ -343,6 +381,10 @@ func (m *Module) endApply(ctx context.Context, id, state, why string) {
 	_, _ = m.DB.Exec(c, `UPDATE iac_runs SET state=$2,error=$3,finished_at=now() WHERE id=$1 AND state IN ('waiting','queued')`, id, state, clip(why, 2000))
 }
 
+// approvedRun matches the runs that wait for Approvals: applies, and
+// checks on hosts.
+const approvedRun = `(kind='apply' OR host_access='login')`
+
 // ApprovalPermit decides who may answer an apply's Approval: a person who
 // sees the project and holds the apply right, never an AI client, and not
 // someone who already approved this apply.
@@ -352,7 +394,7 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 	}
 	var project string
 	var approverIDs []string
-	if m.DB.QueryRow(ctx, `SELECT project_id::text,approver_ids FROM iac_runs WHERE id::text=$1 AND kind='apply'`, a.RunID).Scan(&project, &approverIDs) != nil {
+	if m.DB.QueryRow(ctx, `SELECT project_id::text,approver_ids FROM iac_runs WHERE id::text=$1 AND `+approvedRun, a.RunID).Scan(&project, &approverIDs) != nil {
 		return false, "The apply was removed"
 	}
 	p, err := scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+m.projectFrom(ctx)+` WHERE p.id=$1`, project))
@@ -398,7 +440,7 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	defer tx.Rollback(ctx)
 	var state, starterID, planID string
 	var approvers, approverIDs []string
-	if tx.QueryRow(ctx, `SELECT state,started_by_id,approvers,approver_ids,COALESCE(plan_run_id::text,'') FROM iac_runs WHERE id::text=$1 AND kind='apply' FOR UPDATE`, a.RunID).
+	if tx.QueryRow(ctx, `SELECT state,started_by_id,approvers,approver_ids,COALESCE(plan_run_id::text,'') FROM iac_runs WHERE id::text=$1 AND `+approvedRun+` FOR UPDATE`, a.RunID).
 		Scan(&state, &starterID, &approvers, &approverIDs, &planID) != nil || state != "waiting" {
 		return
 	}
@@ -448,8 +490,11 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		if err = tx.Commit(ctx); err != nil {
 			return
 		}
-		plan, err := m.run(ctx, planID)
-		if err == nil {
+		if run.Kind == "plan" {
+			err = m.openCheckApproval(ctx, run, p, e, starter, len(approvers)+1)
+		} else if plan, perr := m.run(ctx, planID); perr != nil {
+			err = perr
+		} else {
 			err = m.openApplyApproval(ctx, run, plan, p, e, starter, len(approvers)+1)
 		}
 		if err != nil {
@@ -465,7 +510,11 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		actor.Role = "admin"
 	}
 	qctx = platform.WithUser(qctx, actor)
-	j, err := m.Jobs.EnqueueTx(qctx, tx, actor, ApplyKind, "iac-run:"+run.ID, p.Name+" · "+e.Name+" · apply", execution{RunID: run.ID})
+	kind, label := ApplyKind, p.Name+" · "+e.Name+" · apply"
+	if run.Kind == "plan" {
+		kind, label = Kind, p.Name+" · "+e.Name+" · check on hosts"
+	}
+	j, err := m.Jobs.EnqueueTx(qctx, tx, actor, kind, "iac-run:"+run.ID, label, execution{RunID: run.ID})
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE iac_runs SET state='queued',job_id=$2 WHERE id::text=$1`, run.ID, j.ID)
 	}
@@ -484,7 +533,7 @@ func (m *Module) syncApprovals(ctx context.Context) {
 	if m.ApprovalByID == nil {
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT approval_id,tenant_id FROM iac_runs WHERE kind='apply' AND state='waiting' AND approval_id<>'' LIMIT 100`)
+	rows, err := m.DB.Query(ctx, `SELECT approval_id,tenant_id FROM iac_runs WHERE `+approvedRun+` AND state='waiting' AND approval_id<>'' LIMIT 100`)
 	if err != nil {
 		return
 	}
@@ -563,14 +612,28 @@ func (m *Module) releaseRunLock(ctx context.Context, l loaded, runErr error) {
 // finishApply records how an apply ended: applied with its outputs and new
 // state, failed partway with the state it saved, failed before it changed
 // anything, or outcome unknown.
+// endedBeforeApply: exit codes 3, 10, 11 and 16 end the script before the
+// apply (or the playbook's first task) starts.
+func endedBeforeApply(res containerResult) bool {
+	return res.Exited && (res.ExitCode == 3 || res.ExitCode == 10 || res.ExitCode == 11 || res.ExitCode == 16)
+}
+
+// applyInterrupted says an apply ended without Core knowing how: it
+// started, and then failed other than by its own exit status (a time
+// limit, a cancel, lost output, or a runner whose Server dropped, which
+// over an agent is agentprotocol.ErrOutcomeUnknown). Such an apply is
+// Outcome Unknown with the state lock kept, never a plain failure.
+func applyInterrupted(res containerResult, runErr error) bool {
+	return runErr != nil && res.Started && !endedBeforeApply(res) && !(res.Exited && res.ExitCode == 14)
+}
+
 func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult, runErr error, secrets []string, out io.Writer, lockHeld *bool) error {
 	if res.Started {
 		// A plan file applies once, whatever happened.
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM iac_plan_files WHERE run_id=$1`, l.Run.PlanRunID)
 	}
-	// Exit codes 3, 10 and 11 end the script before the apply starts.
-	before := res.Exited && (res.ExitCode == 3 || res.ExitCode == 10 || res.ExitCode == 11)
-	interrupted := runErr != nil && res.Started && !before && !(res.Exited && res.ExitCode == 14)
+	before := endedBeforeApply(res)
+	interrupted := applyInterrupted(res, runErr)
 	if l.Environment.Backend == "builtin" && res.Started && !before {
 		// Whatever happened, the state the apply left is kept: read back
 		// from the stopped container, marked when the apply was interrupted.
@@ -609,6 +672,29 @@ func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult,
 		m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
 		fmt.Fprintln(out, why+unknownHelp)
 		return runErr
+	}
+	if l.Tool == "ansible" {
+		d, ok := m.finishPlaybook(ctx, l, res, secrets, out)
+		if runErr != nil && res.Exited && res.ExitCode == 14 {
+			failed, unreachable := d.failedHosts()
+			return fmt.Errorf("The playbook failed partway: %d hosts failed and %d were unreachable; see the results and the output. What it changed before it stopped stays changed", failed, unreachable)
+		}
+		if runErr != nil {
+			return runErr
+		}
+		if !ok {
+			why := "The playbook ended but its results could not be read."
+			m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
+			return errors.New(why)
+		}
+		if failed, unreachable := d.failedHosts(); failed+unreachable > 0 {
+			return fmt.Errorf("The playbook failed on %d hosts and could not reach %d: see the results", failed, unreachable)
+		}
+		if _, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='applied',changes=$2,finished_at=now() WHERE id=$1 AND state='running'`, l.Run.ID, d.Summary.Change); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "The playbook ran.")
+		return nil
 	}
 	if runErr != nil {
 		return runErr
@@ -670,15 +756,24 @@ func requestComment(l loaded, run Run) string {
 	if len(commit) > 12 {
 		commit = commit[:12]
 	}
-	fmt.Fprintf(&b, "**WeManageIt plan** of %s in %s at `%s`: ", l.Project.Name, l.Environment.Name, commit)
-	if run.State == "no_changes" {
-		b.WriteString("no changes.")
-	} else {
-		fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy, %d to import.", run.Summary.Add, run.Summary.Change, run.Summary.Destroy, run.Summary.Import)
+	switch {
+	case l.Tool != "ansible":
+		fmt.Fprintf(&b, "**WeManageIt plan** of %s in %s at `%s`: ", l.Project.Name, l.Environment.Name, commit)
+		if run.State == "no_changes" {
+			b.WriteString("no changes.")
+		} else {
+			fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy, %d to import.", run.Summary.Add, run.Summary.Change, run.Summary.Destroy, run.Summary.Import)
+		}
+	case run.Untrusted:
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: the playbook's syntax was checked, on no hosts.", l.Project.Name, l.Environment.Name, commit)
+	case run.State == "failed":
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: it failed on some hosts.", l.Project.Name, l.Environment.Name, commit)
+	default:
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: %d changes.", l.Project.Name, l.Environment.Name, commit, run.Summary.Change)
 	}
 	if run.Untrusted {
-		b.WriteString("\n\nThis plan ran without Credentials or secrets. Someone with the right reviews this commit in WeManageIt to plan it with them.")
+		b.WriteString("\n\nIt ran without Credentials or secrets. Someone with the right reviews this commit in WeManageIt to run it with them.")
 	}
-	b.WriteString("\n\nThe resource changes are in WeManageIt, on IaC Runs.")
+	b.WriteString("\n\nThe details are in WeManageIt, on IaC Runs.")
 	return b.String()
 }

@@ -35,6 +35,8 @@ type limits struct {
 	// BuiltinState refuses override files that set a backend or cloud
 	// block: Core's own override keeps the state with WeManageIt.
 	BuiltinState bool
+	// Playbook: an Ansible project, which has no dependency lock file.
+	Playbook bool
 }
 
 func (s Settings) limits() limits {
@@ -204,7 +206,7 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 	if projectPath != "." && !dirs[projectPath] {
 		return c, fmt.Errorf("The folder %s is not in the commit", projectPath)
 	}
-	if !c.LockFile {
+	if !c.LockFile && !lim.Playbook {
 		return c, errors.New("Commit the dependency lock file (.terraform.lock.hcl) in the project's folder: providers are checked against it, and a run without it is refused")
 	}
 	return c, tw.Close()
@@ -497,7 +499,7 @@ func runFiles(env map[string]string, extra ...extraFile) ([]byte, error) {
 			body string
 		}{f.Name, f.Mode, string(f.Body)})
 	}
-	for _, dir := range []string{"work/.wmi-state/", "work/.wmi-in/"} {
+	for _, dir := range []string{"work/.wmi-state/", "work/.wmi-in/", "work/.wmi-in/ssh/", "work/.wmi-in/vault/", "wmi/callbacks/"} {
 		if err := tw.WriteHeader(&tar.Header{Name: dir, Typeflag: tar.TypeDir, Mode: 0o700, Uid: RunUID, Gid: RunUID, ModTime: now, Format: tar.FormatPAX}); err != nil {
 			return nil, err
 		}
@@ -539,6 +541,14 @@ func envFile(env map[string]string) string {
 const cliConfig = "disable_checkpoint = true\nprovider_installation {\n  direct {}\n}\n"
 
 // runScript runs the plan, or applies a saved plan file (WMI_MODE apply).
+// For Ansible it checks the playbook (--check), runs it (apply), lists
+// its hosts and tasks without connecting (list), or only checks its syntax
+// (an untrusted run, which has no hosts). --diff only when the environment
+// shows diffs. Exit statuses are ansible-core's (2.17, checked against
+// its source): 0 ok, 1 error, 2 failed hosts, 4 unreachable hosts or a
+// parser error, 5 an options error, 8 a play broken by failures, 99 an
+// interrupt, 250 an unexpected error. A run that started tasks and then
+// failed is 14 (failed partway); one that never started a task is 16.
 // Every value comes from /wmi/env, which it reads once and deletes; Core
 // never puts a value into this text.
 const runScript = `#!/bin/sh
@@ -554,6 +564,55 @@ rm -f /wmi/env
 ( sleep "$WMI_TIMEOUT"; echo "The plan reached its time limit inside the container."; kill -KILL -1 ) &
 mkdir -p /work/.wmi-out "$TF_DATA_DIR" "$HOME"
 cd "/work/$WMI_PATH" || { echo "The project folder is not in the commit."; exit 3; }
+if [ "$WMI_TOOL" = "ansible" ]; then
+  : > /work/.wmi-out/plan.bin
+  : > /work/.wmi-out/plan.json
+  [ -f "$WMI_PLAYBOOK" ] || { echo "The playbook $WMI_PLAYBOOK is not in the project folder."; exit 3; }
+  set -- -i /work/.wmi-in/inventory.json
+  [ -n "$WMI_LIMIT" ] && set -- "$@" --limit "$WMI_LIMIT"
+  [ -n "$WMI_TAGS" ] && set -- "$@" --tags "$WMI_TAGS"
+  [ -s /work/.wmi-in/extra.json ] && set -- "$@" -e @/work/.wmi-in/extra.json
+  # Core's connection settings come last: they win over everything else.
+  [ -s /work/.wmi-in/connection.json ] && set -- "$@" -e @/work/.wmi-in/connection.json
+  for v in /work/.wmi-in/vault/*; do
+    [ -f "$v" ] && set -- "$@" --vault-id "${v##*/}@$v"
+  done
+  [ -n "${WMI_DIFF:-}" ] && set -- "$@" --diff
+  case "${WMI_MODE:-plan}" in
+  syntax)
+    echo "WMI_STEP syntax-check"
+    ansible-playbook "$@" --syntax-check "$WMI_PLAYBOOK" || exit 12
+    echo "WMI_PLAYBOOK_EXIT 0"
+    exit 0 ;;
+  list)
+    echo "WMI_STEP syntax-check"
+    ansible-playbook "$@" --syntax-check "$WMI_PLAYBOOK" || exit 12
+    echo "WMI_STEP list"
+    ansible-playbook "$@" --list-hosts --list-tasks "$WMI_PLAYBOOK" || exit 12
+    echo "WMI_PLAYBOOK_EXIT 0"
+    exit 0 ;;
+  apply)
+    echo "WMI_STEP playbook"
+    ansible-playbook "$@" "$WMI_PLAYBOOK"
+    code=$?
+    case "$code" in
+    0) echo "WMI_APPLY_DONE"; exit 0 ;;
+    4|5) [ -s /work/.wmi-out/plan.json ] && exit 14; exit 16 ;;
+    *) exit 14 ;;
+    esac ;;
+  *)
+    echo "WMI_STEP check"
+    ansible-playbook "$@" --check "$WMI_PLAYBOOK"
+    code=$?
+    case "$code" in
+    0|2|8) ;;
+    4) [ -s /work/.wmi-out/plan.json ] || exit 12 ;;
+    *) exit 12 ;;
+    esac
+    echo "WMI_PLAYBOOK_EXIT $code"
+    exit 0 ;;
+  esac
+fi
 echo "WMI_STEP init"
 "$WMI_TOOL" init -input=false -no-color -lockfile=readonly $WMI_BACKEND_FLAG || exit 10
 if [ -n "$WMI_WORKSPACE" ]; then

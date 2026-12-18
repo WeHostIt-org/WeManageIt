@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 383 | 28 |
+| Infrastructure | 391 | 22 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 125 | 8 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 103 | 122 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1404** | **389** |
+| **Total** | **1412** | **383** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1249,6 +1249,14 @@ Lives in the plugins repository.
 - [x] WMI-2180 — Applies wait for one or two Approvals from different people, never the person who asked outside safe environments, limited to approver groups; lowering an environment's approval policy needs an administrator.
 - [x] WMI-2181 — An apply runs only the sealed plan it was approved for, once: the same commit, environment, variables, Credential, image digest and state version, or it fails and asks for a new plan; destroys confirmed by the environment's name; API keys and AI clients never ask for or approve an apply.
 - [x] WMI-2182 — Interrupted applies end as Outcome Unknown with what is known, are never run again by themselves and keep the state locked until someone unlocks it.
+- [x] WMI-2340 — State tokens with a set lifetime that renew and stop working when their creator loses the right, and the state of an interrupted apply read back from its stopped container and kept as a marked version.
+- [x] WMI-1456 — Ansible dynamic inventory from WeManageIt Inventory, grouped by tag, kind and Stack, run over step-ca SSH certificates.
+- [x] WMI-1457 — Playbook runs in check mode first, then apply, with host and tag limits per run; checks connect only as an optional Check Login or through an approved Check On Hosts, and diffs are an opt-in per environment.
+- [x] WMI-1458 — Vault secrets through OpenBao or Shared Configuration.
+- [x] WMI-1459 — Results per host and task, with failures grouped.
+- [x] WMI-1460 — Schedules, and Flow nodes Run Playbook and Run Plan.
+- [x] WMI-2101 — Plan schedules per environment.
+- [x] WMI-2341 — Ansible runs reach only Servers the run's person may run commands on and log in to, with one short-lived SSH certificate per run; untrusted commits get a syntax check only, and schedules act as their owner and pause when the owner loses the right.
 - [x] WMI-2183 — Built-in state refused for untrusted plans and unapproved images, repository backend overrides refused, and environments with state removed only by an administrator who confirms its name.
 - [x] WMI-2184 — State tokens for the HTTP backend, shown once, with writes that need the lock, the lineage and a newer serial, audited use, and `wmi iac state` and `wmi iac outputs`.### Backup & recovery
 
@@ -2284,17 +2292,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-2100 — Pulumi projects, with an image per version.
 
 
-**IaC runner: IC3**
-
-- [ ] WMI-1456 — Ansible dynamic inventory from WeManageIt Inventory, grouped by tag, service and role, run over the agent tunnel or step-ca SSH.
-- [ ] WMI-1457 — Playbook runs in check and diff mode first, then apply, with host and tag limits per run.
-- [ ] WMI-1458 — Vault secrets through OpenBao or Shared Configuration.
-- [ ] WMI-1459 — Results per host and task, with failures grouped.
-- [ ] WMI-1460 — Schedules, and Flow nodes Run Playbook and Run Plan.
-
 **IaC runner: IC4**
 
-- [ ] WMI-2101 — Plan schedules per environment.
 - [ ] WMI-1461 — Scheduled drift checks per environment with resource-level reports and `iac_drift_detected` alerts.
 - [ ] WMI-1462 — Reconcile or accept drift in one click.
 - [ ] WMI-1463 — Policy checks before apply with OPA/Conftest and optional tflint, checkov and Trivy configuration scans, policy sets per environment and waivers with expiry.

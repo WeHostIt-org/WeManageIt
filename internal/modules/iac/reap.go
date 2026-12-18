@@ -44,6 +44,7 @@ func (m *Module) Reap(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs a SET state='failed',error='The plan file expired before the apply was approved; plan again',finished_at=now()
  WHERE a.kind='apply' AND a.state='waiting' AND NOT EXISTS(SELECT 1 FROM iac_plan_files f WHERE f.run_id=a.plan_run_id)`)
 	m.syncApprovals(ctx)
+	m.runSchedules(ctx)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_deliveries WHERE received_at<now()-interval '7 days'`)
 	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container,r.environment_id::text,r.started_by,r.tenant_id,
  r.kind='apply' AND r.applying AND NOT r.state_rescued AND e.backend='builtin'

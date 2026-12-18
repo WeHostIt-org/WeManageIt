@@ -4,11 +4,15 @@ import {
   approvalText,
   finished,
   linkedRun,
+  playbook,
   refusedNames,
+  runSummary,
   showValue,
+  splitList,
   stateLabel,
   summaryText,
   triggerLabel,
+  hostAccessLabel,
   type Run,
 } from "./api";
 
@@ -34,6 +38,7 @@ const run = (patch: Partial<Run>): Run => ({
   finishedAt: null,
   planFile: false,
   stateSerial: -1,
+  tool: "tofu",
   ...patch,
 });
 
@@ -50,6 +55,10 @@ test("summaryText counts changes and adds imports only when there are some", () 
 
 test("stateLabel and finished agree on every state", () => {
   assert.deepEqual(stateLabel("planned"), ["Changes Planned", "warn"]);
+  assert.deepEqual(stateLabel("planned", "ansible"), [
+    "Changes Expected",
+    "warn",
+  ]);
   assert.deepEqual(stateLabel("failed"), ["Failed", "bad"]);
   assert.equal(finished(run({ state: "running" })), false);
   assert.equal(finished(run({ state: "no_changes" })), true);
@@ -102,4 +111,30 @@ test("applies: only trusted plans with changes and a kept plan file", () => {
     "1 of 2 approvals",
   );
   assert.equal(triggerLabel(run({ trigger: "merge" })), "Apply on Merge");
+});
+
+test("Ansible runs: checks count changes, schedules are named", () => {
+  const check = run({
+    tool: "ansible",
+    summary: { add: 0, change: 3, destroy: 0, import: 0 },
+  });
+  assert.equal(playbook(check), true);
+  assert.equal(runSummary(check), "3 changes expected");
+  assert.equal(
+    runSummary({ ...check, summary: { ...check.summary, change: 1 } }),
+    "1 change expected",
+  );
+  assert.equal(runSummary(run({})), "0 to add, 0 to change, 0 to destroy");
+  assert.equal(triggerLabel(run({ trigger: "schedule" })), "Schedule");
+  assert.equal(triggerLabel(run({ trigger: "flow" })), "Flow, as alex");
+  assert.equal(
+    hostAccessLabel(run({ hostAccess: "none" })),
+    "Not Checked On Hosts",
+  );
+  assert.equal(
+    hostAccessLabel(run({ hostAccess: "login" })),
+    "Checked On Hosts, Approved",
+  );
+  assert.equal(hostAccessLabel(run({})), "");
+  assert.deepEqual(splitList("web, db\n tag_x ,,"), ["web", "db", "tag_x"]);
 });

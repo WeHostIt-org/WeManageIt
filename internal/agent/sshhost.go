@@ -118,6 +118,9 @@ func sshInspect(ctx context.Context) agentprotocol.SSHHostState {
 // sshInstall writes the host certificate, the user authorities and one
 // principals file per login, replacing what was there. An empty in turns
 // certificate logins off: no authorities and no principals.
+// serverIDPattern is a Server ID Core sends: a UUID.
+var serverIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 func sshInstall(in agentprotocol.SSHHost, hostKey string) error {
 	if in.Certificate != "" {
 		pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(in.Certificate))
@@ -162,10 +165,17 @@ func sshInstall(in agentprotocol.SSHHost, hostKey string) error {
 			return err
 		}
 	}
+	if in.ServerID != "" && !serverIDPattern.MatchString(in.ServerID) {
+		return errors.New("Core sent an invalid Server ID")
+	}
 	keep := map[string]bool{}
 	for _, login := range in.Logins {
 		keep[login] = true
-		if err := write(filepath.Join(principals, login), login+"\n"); err != nil {
+		names := login + "\n"
+		if in.ServerID != "" {
+			names += login + "@" + in.ServerID + "\n"
+		}
+		if err := write(filepath.Join(principals, login), names); err != nil {
 			return err
 		}
 	}

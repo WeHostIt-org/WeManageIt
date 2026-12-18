@@ -30397,7 +30397,7 @@
     "Method": "POST",
     "Path": "/api/iac/projects",
     "Title": "Create an infrastructure-as-code project",
-    "Note": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
+    "Note": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image; with an Ansible image, playbook names the playbook file in path. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
     "Access": "admin",
     "Input": "IacProjectInput",
     "Output": "IacProject",
@@ -30479,7 +30479,7 @@
     "Method": "POST",
     "Path": "/api/iac/projects/{id}/environments",
     "Title": "Add an environment to a project",
-    "Note": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.",
+    "Note": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses. Server tags are checked against the caller's rights. A change pauses the project's webhook.",
     "Access": "admin",
     "Input": "IacEnvironmentInput",
     "Output": "IacEnvironment",
@@ -30521,7 +30521,7 @@
     "Method": "POST",
     "Path": "/api/iac/projects/{id}/variables",
     "Title": "Add a variable to a project",
-    "Note": "kind terraform (TF_VAR_\u003cname\u003e) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
+    "Note": "kind terraform (TF_VAR_\u003cname\u003e), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
     "Access": "admin",
     "Input": "IacVariableInput",
     "Output": "ID",
@@ -30563,7 +30563,7 @@
     "Method": "POST",
     "Path": "/api/iac/environments/{id}/plan",
     "Title": "Start a plan",
-    "Note": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
+    "Note": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check mode; --diff only with showDiff) on the environment's Servers. A check is not read-only: it connects as the environment's checkLogin when a person starts it, or when an administrator set autoHostChecks for webhooks, schedules and Flows; otherwise it connects to no host and only checks the syntax and lists the hosts and tasks (hostAccess none). limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
     "Access": "admin",
     "Input": "IacPlanInput",
     "Output": "IacRun",
@@ -30639,6 +30639,20 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "askForCheckOnHosts",
+    "Method": "POST",
+    "Path": "/api/iac/environments/{id}/check-on-hosts",
+    "Title": "Ask for a Check On Hosts",
+    "Note": "An Ansible check that connects to the environment's Servers with its sshLogin: a check is not read-only (it gathers facts and runs tasks marked to run in check mode). Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients and Flows are refused. commit, when given, must be on the project's branch. The run waits (state waiting) for the environment's Approvals and then runs once inside the Change Calendar, with hostAccess login. Refused when the environment's time limit is longer than a run's SSH certificate may last (55 minutes).",
+    "Access": "admin",
+    "Input": "IacPlanInput",
+    "Output": "IacRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
   },
   {
     "Name": "askForApplyOfPlan",
@@ -30784,7 +30798,7 @@
     "Method": "POST",
     "Path": "/api/iac/runner-images",
     "Title": "Add a runner image",
-    "Note": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu or terraform.",
+    "Note": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu, terraform or ansible.",
     "Access": "admin",
     "Input": "IacRunnerImageInput",
     "Output": "ID",

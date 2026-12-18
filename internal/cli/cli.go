@@ -178,7 +178,7 @@ Infrastructure as code (docs/IAC.md; plans never apply):
   iac projects [--json]       Projects you may see, with their environments
   iac runs [--project ID] [--json]
   iac run <run> [--json]      A run's output and resource changes
-  iac plan <environment> [--commit SHA] [--wait]
+  iac plan <environment> [--commit SHA] [--limit HOSTS] [--tags TAGS] [--wait]
   iac cancel <run>            Stop a run
   iac images [--json]         Runner images and their licences
 
