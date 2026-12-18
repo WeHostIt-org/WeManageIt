@@ -383,6 +383,9 @@ func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
 type afterCommit struct {
 	notices []Notice
 	event   map[string]any
+	// actor made the change; done says it ended in a done status.
+	actorID, actorName string
+	done               bool
 	// chain is the Flows that led to the transition; queued actions carry it.
 	chain  []string
 	queued bool
@@ -502,7 +505,7 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 			}
 		}
 		event := map[string]any{"event": "work.transition", "issue": x.key, "summary": s.summary, "transition": tr.Name, "from": from.Name, "to": to.Name, "actor": v.Name}
-		after = afterCommit{event: event, chain: chain}
+		after = afterCommit{event: event, chain: chain, actorID: v.UserID, actorName: v.Name, done: to.Category == "done" && from.Category != "done"}
 		for _, a := range tr.Actions {
 			if err := m.act(ctx, tx, r, v, can, x, p, s, a, &after); err != nil {
 				return err
@@ -672,7 +675,7 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 			return err
 		}
 		if target != "" && target != v.UserID {
-			after.notices = append(after.notices, Notice{UserID: target, Title: "Assigned To You: " + x.key, Body: s.summary, Link: "#work/" + x.key})
+			after.notices = append(after.notices, Notice{UserID: target, Kind: "assigned", Title: "Assigned To You: " + x.key, Body: s.summary, Link: "#work/" + x.key})
 		}
 		return historyTx(ctx, tx, x.id, v, "assignee", s.assignee, name)
 	case "clear_resolution":
@@ -731,7 +734,7 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 			}
 			for _, id := range ids {
 				if id != "" && id != v.UserID {
-					after.notices = append(after.notices, Notice{UserID: id, Title: Cut(after.event["transition"].(string), 60) + ": " + x.key, Body: Cut(body, 500), Link: "#work/" + x.key})
+					after.notices = append(after.notices, Notice{UserID: id, Kind: "notified", Title: Cut(after.event["transition"].(string), 60) + ": " + x.key, Body: Cut(body, 500), Link: "#work/" + x.key})
 				}
 			}
 		}
@@ -775,8 +778,11 @@ func (m *Module) newIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectR
 
 // runAfter sends notices once a transition has committed, and wakes the
 // queue for its webhooks and Flows: the response never waits for them.
-func (m *Module) runAfter(ctx context.Context, _ issueRef, p projectRow, a afterCommit) {
+func (m *Module) runAfter(ctx context.Context, x issueRef, p projectRow, a afterCommit) {
 	m.send(ctx, p, a.notices)
+	if a.event != nil && a.event["from"] != a.event["to"] {
+		m.activity(ctx, p, x.id, map[bool]string{true: "resolved", false: "transitioned"}[a.done], a.actorID, a.actorName)
+	}
 	if a.queued && m.wake != nil {
 		select {
 		case m.wake <- struct{}{}:

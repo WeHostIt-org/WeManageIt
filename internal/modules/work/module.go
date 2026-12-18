@@ -47,7 +47,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
-	"work_filters", "work_filter_subscriptions", "work_dashboards"}
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -513,6 +513,20 @@ CREATE UNIQUE INDEX work_dashboards_name ON work_dashboards(tenant_id,owner_id,l
 CREATE INDEX work_history_at ON work_history(tenant_id,at DESC);
 INSERT INTO module_migrations VALUES('work',6);`
 
+// schemaV7 adds each project's notification rules and the projects people
+// muted (WK5).
+const schemaV7 = `
+ALTER TABLE work_projects ADD COLUMN notify_rules jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE work_notify_mutes(
+ id bigserial PRIMARY KEY,
+ user_id text NOT NULL,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV7 = `
+CREATE UNIQUE INDEX work_notify_mutes_one ON work_notify_mutes(tenant_id,user_id,project_id);
+INSERT INTO module_migrations VALUES('work',7);`
+
 // schemaV3 binds a waiting transition to what was asked for (workflow
 // version, transition, statuses and issue revision), allows one open
 // change per issue, and queues transition webhooks and Flows (WK2 review).
@@ -557,6 +571,10 @@ type Module struct {
 	// Inbox puts a notice in a person's notification inbox after the
 	// change that caused it has committed. Nil sends none.
 	Inbox func(ctx context.Context, n Notice) error
+	// Deliver, when set, sends a notice through the person's own
+	// Notifications preferences (inbox, email, chat, push; quiet hours,
+	// digests and mute) as event type work.issue.<kind>, in place of Inbox.
+	Deliver func(ctx context.Context, n Notice, level string) error
 	// OpenApproval and CloseApproval are Approvals: transitions with an
 	// approval step wait in it. Nil refuses those transitions.
 	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
@@ -583,6 +601,10 @@ type Module struct {
 // Notice is one inbox entry for one person.
 type Notice struct {
 	UserID, Title, Body, Link string
+	// Kind is what happened (assigned, mentioned, notified, commented,
+	// transitioned, resolved, updated, created or filter); ActorID who did
+	// it, who never hears of their own change.
+	Kind, ActorID string
 }
 
 // New prepares the module's tables.
@@ -652,6 +674,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV7 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=7)`).Scan(&appliedV7); err != nil {
+		return nil, err
+	}
+	if !appliedV7 {
+		if _, err = tx.Exec(ctx, schemaV7); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -692,6 +723,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV6 {
 		if _, err = tx.Exec(ctx, indexesV6); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV7 {
+		if _, err = tx.Exec(ctx, indexesV7); err != nil {
 			return nil, err
 		}
 	}
@@ -786,6 +822,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/wql/suggest", m.suggest)
 	mux.HandleFunc("GET /api/work/quick", m.quick)
 	mux.HandleFunc("POST /api/work/bulk", m.bulk)
+	mux.HandleFunc("GET /api/work/projects/{project}/notifications", m.getProjectNotifications)
+	mux.HandleFunc("PUT /api/work/projects/{project}/notifications", m.putProjectNotifications)
+	mux.HandleFunc("PUT /api/work/projects/{project}/mute", m.muteProject)
 	mux.HandleFunc("GET /api/work/filters", m.listFilters)
 	mux.HandleFunc("POST /api/work/filters", m.createFilter)
 	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)

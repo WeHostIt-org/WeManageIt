@@ -376,7 +376,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT `+eventColumns+` FROM notify_events e JOIN notify_sources s ON s.id=e.source_id
- WHERE ($1=0 OR e.id<$1) AND ($2='' OR e.type=$2 OR (right($2,2)='.*' AND starts_with(e.type,left($2,-1))))
+ WHERE NOT (e.fields ? 'personal') AND ($1=0 OR e.id<$1) AND ($2='' OR e.type=$2 OR (right($2,2)='.*' AND starts_with(e.type,left($2,-1))))
  AND ($3='' OR e.source_id::text=$3) AND ($4='' OR e.severity=$4)
  AND ($6=0 OR e.id=ANY(SELECT unnest(event_ids) FROM notify_digests WHERE id=$6)) ORDER BY e.id DESC LIMIT $5`, before, q.Get("type"), q.Get("source"), severity, limit, digest)
 	if err != nil {

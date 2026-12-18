@@ -205,7 +205,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 		if m.DB.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE lower(u.username)=lower($2) AND u.status='active' AND `+memberOf, tenantOf(ctx), name).Scan(&id) != nil || id == v.UserID {
 			continue
 		}
-		out = append(out, mention{Notice{UserID: id, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
+		out = append(out, mention{Notice{UserID: id, Kind: "mentioned", ActorID: v.UserID, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
 	}
 	return out
 }
@@ -213,7 +213,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 // send delivers notices after the change has committed, each only to a
 // person who may browse the project at the time it is sent.
 func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
-	if m.Inbox == nil || len(notices) == 0 {
+	if (m.Inbox == nil && m.Deliver == nil) || len(notices) == 0 {
 		return
 	}
 	rules, err := m.rules(ctx, m.DB, p.ID)
@@ -224,10 +224,14 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 	_ = m.DB.QueryRow(ctx, `SELECT lead_id FROM work_projects WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), p.ID).Scan(&lead)
 	done := map[string]bool{}
 	for _, n := range notices {
-		if done[n.UserID+n.Title] {
+		if done[n.UserID+n.Title] || (n.ActorID != "" && n.UserID == n.ActorID) {
 			continue
 		}
 		done[n.UserID+n.Title] = true
+		// A muted project still sends what names the person directly.
+		if n.Kind != "assigned" && n.Kind != "mentioned" && n.Kind != "notified" && m.muted(ctx, n.UserID, p.ID) {
+			continue
+		}
 		var role, name string
 		if m.DB.QueryRow(ctx, `SELECT role,username FROM users WHERE id::text=$1 AND status='active'`, n.UserID).Scan(&role, &name) != nil {
 			continue
@@ -236,10 +240,21 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
-		if err := m.Inbox(ctx, n); err != nil {
+		if err := m.notify(ctx, n); err != nil {
 			slog.Warn("work: notice not sent", "error", err)
 		}
 	}
+}
+
+// notify hands one notice, already decided, to Notifications.
+func (m *Module) notify(ctx context.Context, n Notice) error {
+	if m.Deliver != nil {
+		return m.Deliver(ctx, n, noticeLevel(n.Kind))
+	}
+	if m.Inbox != nil {
+		return m.Inbox(ctx, n)
+	}
+	return nil
 }
 
 // Comments.
@@ -357,6 +372,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
+	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {
 		fail(w, err, "Comment")

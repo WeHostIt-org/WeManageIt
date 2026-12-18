@@ -420,7 +420,7 @@ func (m *Module) SweepSubscriptions(ctx context.Context) {
 }
 
 func (m *Module) sendSubscription(ctx context.Context, filterID, userID string, onlyChanges bool, count *int) error {
-	if m.Inbox == nil {
+	if m.Inbox == nil && m.Deliver == nil {
 		return nil
 	}
 	var u platform.User
@@ -461,7 +461,7 @@ func (m *Module) sendSubscription(ctx context.Context, filterID, userID string, 
 	if page.Total > len(page.Items) {
 		fmt.Fprintf(&b, "and %d more\n", page.Total-len(page.Items))
 	}
-	return m.Inbox(ctx, Notice{UserID: v.UserID, Title: Cut(fmt.Sprintf("%s: %d issues", f.Name, page.Total), 200), Body: b.String(), Link: "#Work filters?filter=" + f.ID})
+	return m.notify(ctx, Notice{UserID: v.UserID, Kind: "filter", Title: Cut(fmt.Sprintf("%s: %d issues", f.Name, page.Total), 200), Body: b.String(), Link: "#Work filters?filter=" + f.ID})
 }
 
 // Dashboards.

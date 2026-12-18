@@ -725,10 +725,11 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	var notices []Notice
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
-		notices = append(notices, Notice{UserID: c.assigneeID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
+		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
 	}
 	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
 	m.send(ctx, p, notices)
+	m.activity(ctx, p, id, "created", v.UserID, v.Name)
 	x, p, can, err := m.issue(ctx, v, id)
 	if err != nil {
 		fail(w, err, "Issue")
@@ -1182,7 +1183,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	var notices []Notice
 	if newAssignee != "" && newAssignee != v.UserID {
-		notices = append(notices, Notice{UserID: newAssignee, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
+		notices = append(notices, Notice{UserID: newAssignee, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
 	}
 	if newMentions != "" {
 		old := map[string]bool{}
@@ -1196,6 +1197,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.send(ctx, p, notices)
+	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 

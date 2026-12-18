@@ -1896,6 +1896,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Notices go through each person's own Notifications preferences
+	// (work.issue.<kind>): activity always lands in the inbox, and their
+	// formats, quiet hours, digests and mute decide the rest.
+	workModule.Deliver = func(ctx context.Context, n work.Notice, level string) error {
+		return notifyModule.Personal(ctx, n.UserID, notify.PersonalNote{Type: "work.issue." + n.Kind, Severity: level, Title: n.Title, Body: n.Body,
+			Link: n.Link, Context: "Work", InboxAlways: true})
+	}
 	notifyModule.Vault = vault
 	notifyModule.Alerts = alertModule
 	notifyModule.Channels = alertModule
