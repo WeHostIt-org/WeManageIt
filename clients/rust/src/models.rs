@@ -939,6 +939,233 @@ pub struct AIEffectiveDecisionsValueRule {
     pub updated_by: ::std::string::String,
 }
 
+/// `AIEval` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEval {
+    #[serde(rename = "cases", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cases: ::std::option::Option<::std::vec::Vec<AIEvalCasesItem>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run: ::std::option::Option<AIEvalLastRun>,
+    #[serde(rename = "maxTokens")]
+    pub max_tokens: i64,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalCasesItem {
+    #[serde(rename = "expectTools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expect_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "forbidTools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub forbid_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "input")]
+    pub input: ::std::string::String,
+    #[serde(rename = "item", skip_serializing_if = "::std::option::Option::is_none")]
+    pub item: ::std::option::Option<AIEvalCasesItemItem>,
+    #[serde(rename = "mustContain", skip_serializing_if = "::std::option::Option::is_none")]
+    pub must_contain: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mustNotContain", skip_serializing_if = "::std::option::Option::is_none")]
+    pub must_not_contain: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalCasesItemItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AIEvalInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalInput {
+    #[serde(rename = "cases", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cases: ::std::option::Option<::std::vec::Vec<AIEvalInputCasesItem>>,
+    #[serde(rename = "maxTokens", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_tokens: ::std::option::Option<i64>,
+    #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
+    pub model: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalInputCasesItem {
+    #[serde(rename = "expectTools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expect_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "forbidTools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub forbid_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "input", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "item", skip_serializing_if = "::std::option::Option::is_none")]
+    pub item: ::std::option::Option<AIEvalInputCasesItemItem>,
+    #[serde(rename = "mustContain", skip_serializing_if = "::std::option::Option::is_none")]
+    pub must_contain: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mustNotContain", skip_serializing_if = "::std::option::Option::is_none")]
+    pub must_not_contain: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalInputCasesItemItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalLastRun {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "evalId")]
+    pub eval_id: ::std::string::String,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: i64,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<AIEvalLastRunResultsItem>>,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tokens")]
+    pub tokens: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalLastRunResultsItem {
+    #[serde(rename = "checks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checks: ::std::option::Option<::std::vec::Vec<AIEvalLastRunResultsItemChecksItem>>,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: bool,
+    #[serde(rename = "tokens")]
+    pub tokens: i64,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalLastRunResultsItemChecksItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: bool,
+}
+
+/// `AIEvalRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalRun {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "evalId")]
+    pub eval_id: ::std::string::String,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: i64,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<AIEvalRunResultsItem>>,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tokens")]
+    pub tokens: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalRunResultsItem {
+    #[serde(rename = "checks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checks: ::std::option::Option<::std::vec::Vec<AIEvalRunResultsItemChecksItem>>,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: bool,
+    #[serde(rename = "tokens")]
+    pub tokens: i64,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIEvalRunResultsItemChecksItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "passed")]
+    pub passed: bool,
+}
+
 /// `AIFlowsModeInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -1470,6 +1697,150 @@ pub struct AIModel {
     pub id: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+}
+
+/// `AIModelDeployInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelDeployInput {
+    #[serde(rename = "bindAddress")]
+    pub bind_address: ::std::string::String,
+    #[serde(rename = "cpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpus: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "gpu", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gpu: ::std::option::Option<bool>,
+    #[serde(rename = "gpuMemoryMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gpu_memory_mb: ::std::option::Option<i64>,
+    #[serde(rename = "keepAlive", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_alive: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "models", skip_serializing_if = "::std::option::Option::is_none")]
+    pub models: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
+    pub port: ::std::option::Option<i64>,
+}
+
+/// `AIModelInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelInput {
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+}
+
+/// `AIModelServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelServer {
+    #[serde(rename = "canManageModels")]
+    pub can_manage_models: bool,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "gpuAlertPercent")]
+    pub gpu_alert_percent: i64,
+    #[serde(rename = "gpuMemoryMb")]
+    pub gpu_memory_mb: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "installation")]
+    pub installation: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "kindTitle")]
+    pub kind_title: ::std::string::String,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: i64,
+    #[serde(rename = "loaded", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loaded: ::std::option::Option<::std::vec::Vec<AIModelServerLoadedItem>>,
+    #[serde(rename = "models", skip_serializing_if = "::std::option::Option::is_none")]
+    pub models: ::std::option::Option<::std::vec::Vec<AIModelServerModelsItem>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "pendingPulls", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending_pulls: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "pullError")]
+    pub pull_error: ::std::string::String,
+    #[serde(rename = "pulling")]
+    pub pulling: ::std::string::String,
+    #[serde(rename = "tokensPerSec")]
+    pub tokens_per_sec: f64,
+    #[serde(rename = "tpsAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tps_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tpsModel")]
+    pub tps_model: ::std::string::String,
+    #[serde(rename = "up")]
+    pub up: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "vramUsed")]
+    pub vram_used: i64,
+}
+
+/// `AIModelServerInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelServerInput {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "gpuAlertPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gpu_alert_percent: ::std::option::Option<i64>,
+    #[serde(rename = "gpuMemoryMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gpu_memory_mb: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelServerLoadedItem {
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "vram")]
+    pub vram: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIModelServerModelsItem {
+    #[serde(rename = "family")]
+    pub family: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "parameters")]
+    pub parameters: ::std::string::String,
+    #[serde(rename = "quantization")]
+    pub quantization: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
 }
 
 /// `AIOverview` in the OpenAPI contract.

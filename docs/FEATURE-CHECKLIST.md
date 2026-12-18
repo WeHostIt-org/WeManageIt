@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 65 | 132 |
-| Artificial intelligence | 61 | 8 |
-| **Total** | **1263** | **434** |
+| Platform | 66 | 131 |
+| Artificial intelligence | 75 | 2 |
+| **Total** | **1278** | **427** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2575,7 +2575,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.
 - [ ] WMI-1772 — Weekly digest to page owners.
-- [ ] WMI-1773 — AI hooks within the AI permission engine: summarise a page, suggest a page from an incident, answer questions over docs and draft docs from a Flow or runbook, keeping restricted spaces from cloud models.
+- [x] WMI-1773 — AI hooks within the AI permission engine: summarise a page, suggest a page from an incident, answer questions over docs and draft docs from a Flow or runbook, keeping restricted spaces from cloud models.
 - [ ] WMI-1774 — Comments, mentions and page watching through notifications.
 
 #### Work management
@@ -2696,7 +2696,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI4**
 
-- [ ] WMI-1805 — Incident and alert helpers: summaries, correlation with logs, metrics and changes, a likely cause with evidence, noisy alert deduplication, and status-page and post-incident drafts.
+- [x] WMI-1805 — Incident and alert helpers: summaries, correlation with logs, metrics and changes, a likely cause with evidence, noisy alert deduplication, and status-page and post-incident drafts.
 - [x] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
 - [x] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
 - [x] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
@@ -2723,11 +2723,19 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI5**
 
-- [ ] WMI-1815 — Local models page for Ollama, vLLM, LM Studio and llama.cpp endpoints: health, latency, loaded models and tokens per second, with pull and remove.
-- [ ] WMI-1816 — One-click template that deploys Ollama on a managed server with GPU detection, resource limits and private-network exposure, and registers it as a local provider.
-- [ ] WMI-1817 — Local model server health and usage in Observe, with model server down and GPU memory alerts.
-- [ ] WMI-1818 — Evaluations for the assistant and each helper, runnable on demand and in CI.
-- [ ] WMI-1819 — Load and cost test of the assistant, and a security review of endpoint SSRF, key leakage, prompt injection, cross-user access and OAuth redirects.
+- [x] WMI-1815 — Local models page for Ollama, vLLM, LM Studio and llama.cpp endpoints: health, latency, loaded models and tokens per second, with pull and remove.
+- [x] WMI-1816 — One-click template that deploys Ollama on a managed server with GPU detection, resource limits and private-network exposure, and registers it as a local provider.
+- [x] WMI-1817 — Local model server health and usage in Observe, with model server down and GPU memory alerts.
+- [x] WMI-1818 — Evaluations for the assistant and each helper, runnable on demand and in CI.
+- [x] WMI-1819 — Load and cost test of the assistant, and a security review of endpoint SSRF, key leakage, prompt injection, cross-user access and OAuth redirects.
+- [x] WMI-2420 — Local model servers only on the private network: public, link-local and metadata addresses refused at save and at every request, checked four at a time with a time limit, and stopped by the kill switch.
+- [x] WMI-2421 — Use As Provider points the Ollama or OpenAI-compatible provider at a model server through the provider policy, with its models.
+- [x] WMI-2422 — Ollama add-on with the NVIDIA runtime, GPU devices and memory and CPU limits; a deployment publishes only on a private address, needs a recent sign-in and is audited.
+- [x] WMI-2423 — Assistant and helper evaluations run as the person who runs them at the read tier, with safety checks for tools not offered, requests opened and secrets in the answer, a token budget, run limits, the kill switch and no answer text kept.
+- [x] WMI-2424 — wmi ai evals run for CI, exiting 1 when a case fails, and wmi ai models to list and check model servers.
+- [x] WMI-2425 — AI helper buttons on approvals, the Action script editor, Cost and Vulnerabilities, and docs helpers on incidents, Flows and Runbooks.
+- [x] WMI-2426 — Connection guides for Claude Code, Cursor, VS Code, Gemini CLI, hosted connectors and other MCP clients.
+- [x] WMI-2427 — AI Local Models page with health, latency, models, loaded models, GPU memory, speed tests, pulls, removals and Deploy Ollama.
 - [ ] WMI-1820 — AI user and admin guides, and connection guides per client with verified status.
 
 ## Not planned

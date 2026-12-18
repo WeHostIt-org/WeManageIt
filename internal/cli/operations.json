@@ -9232,6 +9232,220 @@
     "Status": 200
   },
   {
+    "Name": "listLocalModelServers",
+    "Method": "GET",
+    "Path": "/api/ai/model-servers",
+    "Title": "List local model servers",
+    "Note": "Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way and the provider that points at it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIModelServer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addLocalModelServer",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers",
+    "Title": "Add a local model server",
+    "Note": "name, kind (ollama, vllm, lmstudio or llamacpp), endpoint (private or loopback only; public, link-local and metadata addresses are refused), enabled, gpuMemoryMb and gpuAlertPercent (50 to 100). At most 20. Audited.",
+    "Access": "admin",
+    "Input": "AIModelServerInput",
+    "Output": "AIModelServer",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeLocalModelServer",
+    "Method": "PUT",
+    "Path": "/api/ai/model-servers/{id}",
+    "Title": "Change a local model server",
+    "Note": "As adding, with the current version (409). Audited.",
+    "Access": "admin",
+    "Input": "AIModelServerInput",
+    "Output": "AIModelServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeLocalModelServer",
+    "Method": "DELETE",
+    "Path": "/api/ai/model-servers/{id}",
+    "Title": "Remove a local model server",
+    "Note": "Stops checking it; the server and an add-on it came from are not changed. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "checkLocalModelServerNow",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers/{id}/check",
+    "Title": "Check a local model server now",
+    "Note": "Needs Manage AI; 403 while the kill switch is on. Raises or resolves the model server down and GPU memory alerts.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIModelServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "measureModelSTokensPerSecond",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers/{id}/speed",
+    "Title": "Measure a model's tokens per second",
+    "Note": "model must be one of the server's. Sends a fixed sentence only. 403 while the kill switch is on; 502 when the server fails. Audited.",
+    "Access": "admin",
+    "Input": "AIModelInput",
+    "Output": "AIModelServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pullModelOntoOllamaServer",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers/{id}/pull",
+    "Title": "Pull a model onto an Ollama server",
+    "Note": "Ollama only. model as Ollama names it. One pull at a time per server (409), up to two hours, in the background. 403 while the kill switch is on. Audited.",
+    "Access": "admin",
+    "Input": "AIModelInput",
+    "Output": "AIModelServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "removeModelFromOllamaServer",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers/{id}/remove-model",
+    "Title": "Remove a model from an Ollama server",
+    "Note": "Ollama only; model must be one of the server's. Audited.",
+    "Access": "admin",
+    "Input": "AIModelInput",
+    "Output": "AIModelServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployOllamaOnServer",
+    "Method": "POST",
+    "Path": "/api/ai/model-servers/deploy",
+    "Title": "Deploy Ollama on a Server",
+    "Note": "Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress (private or loopback) and port, with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. Audited.",
+    "Access": "admin",
+    "Input": "AIModelDeployInput",
+    "Output": "AIModelServer",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listAssistantAndHelperEvaluations",
+    "Method": "GET",
+    "Path": "/api/ai/evals",
+    "Title": "List assistant and helper evaluations",
+    "Note": "Needs Use AI and Manage AI or administrator. Each with its cases and last run.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIEval[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAssistantOrHelperEvaluation",
+    "Method": "POST",
+    "Path": "/api/ai/evals",
+    "Title": "Add an assistant or helper evaluation",
+    "Note": "As listing. name, target (assistant or a helper key), provider and model (empty uses the runner's default), maxTokens (1,000 to 500,000) and 1 to 20 cases. At most 50. Audited.",
+    "Access": "user",
+    "Input": "AIEvalInput",
+    "Output": "AIEval",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeEvaluation",
+    "Method": "PUT",
+    "Path": "/api/ai/evals/{id}",
+    "Title": "Change an evaluation",
+    "Note": "As adding, with the current version (409). Audited.",
+    "Access": "user",
+    "Input": "AIEvalInput",
+    "Output": "AIEval",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeEvaluation",
+    "Method": "DELETE",
+    "Path": "/api/ai/evals/{id}",
+    "Title": "Remove an evaluation",
+    "Note": "Removes its runs too. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "runEvaluation",
+    "Method": "POST",
+    "Path": "/api/ai/evals/{id}/run",
+    "Title": "Run an evaluation",
+    "Note": "Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIEvalRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listEvaluationSRuns",
+    "Method": "GET",
+    "Path": "/api/ai/evals/{id}/runs",
+    "Title": "List an evaluation's runs",
+    "Note": "The latest 20, with each case's checks and tools; never the answer's text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIEvalRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readEvaluationRun",
+    "Method": "GET",
+    "Path": "/api/ai/eval-runs/{run}",
+    "Title": "Read an evaluation run",
+    "Note": "As listing runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIEvalRun",
+    "Params": [
+      "run"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "testRedactionRules",
     "Method": "POST",
     "Path": "/api/ai/redaction/test",
@@ -20612,7 +20826,7 @@
     "Status": 200
   },
   {
-    "Name": "listEvaluationSRuns",
+    "Name": "listEvaluationSRuns2",
     "Method": "GET",
     "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
     "Title": "List an evaluation's runs",
@@ -20627,7 +20841,7 @@
     "Status": 200
   },
   {
-    "Name": "runEvaluation",
+    "Name": "runEvaluation2",
     "Method": "POST",
     "Path": "/api/flows/{id}/evaluations/{evaluation}/runs",
     "Title": "Run an evaluation",
@@ -20642,7 +20856,7 @@
     "Status": 202
   },
   {
-    "Name": "readEvaluationRun",
+    "Name": "readEvaluationRun2",
     "Method": "GET",
     "Path": "/api/flows/{id}/evaluation-runs/{run}",
     "Title": "Read an evaluation run",

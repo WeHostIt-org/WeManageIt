@@ -6721,6 +6721,169 @@ impl Client {
         self.call("GET", "/api/ai/digests/alerters", query, None).await
     }
 
+    /// List local model servers.
+    ///
+    /// Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way and the provider that points at it.
+    ///
+    /// `GET /api/ai/model-servers` · requires any role.
+    pub async fn list_local_model_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/model-servers", query, None).await
+    }
+
+    /// Add a local model server.
+    ///
+    /// name, kind (ollama, vllm, lmstudio or llamacpp), endpoint (private or loopback only; public, link-local and metadata addresses are refused), enabled, gpuMemoryMb and gpuAlertPercent (50 to 100). At most 20. Audited.
+    ///
+    /// `POST /api/ai/model-servers` · requires administrator.
+    ///
+    /// Body schema: `AIModelServerInput` in the OpenAPI contract.
+    pub async fn add_local_model_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/model-servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a local model server.
+    ///
+    /// As adding, with the current version (409). Audited.
+    ///
+    /// `PUT /api/ai/model-servers/{id}` · requires administrator.
+    ///
+    /// Body schema: `AIModelServerInput` in the OpenAPI contract.
+    pub async fn change_local_model_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/model-servers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a local model server.
+    ///
+    /// Stops checking it; the server and an add-on it came from are not changed. Audited.
+    ///
+    /// `DELETE /api/ai/model-servers/{id}` · requires administrator.
+    pub async fn remove_local_model_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai/model-servers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a local model server now.
+    ///
+    /// Needs Manage AI; 403 while the kill switch is on. Raises or resolves the model server down and GPU memory alerts.
+    ///
+    /// `POST /api/ai/model-servers/{id}/check` · requires any role.
+    pub async fn check_local_model_server_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Measure a model's tokens per second.
+    ///
+    /// model must be one of the server's. Sends a fixed sentence only. 403 while the kill switch is on; 502 when the server fails. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/speed` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    pub async fn measure_model_s_tokens_per_second<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/speed", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Pull a model onto an Ollama server.
+    ///
+    /// Ollama only. model as Ollama names it. One pull at a time per server (409), up to two hours, in the background. 403 while the kill switch is on. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/pull` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn pull_model_onto_ollama_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/pull", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a model from an Ollama server.
+    ///
+    /// Ollama only; model must be one of the server's. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/remove-model` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    pub async fn remove_model_from_ollama_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/remove-model", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Deploy Ollama on a Server.
+    ///
+    /// Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress (private or loopback) and port, with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. Audited.
+    ///
+    /// `POST /api/ai/model-servers/deploy` · requires administrator.
+    ///
+    /// Body schema: `AIModelDeployInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_ollama_on_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/model-servers/deploy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List assistant and helper evaluations.
+    ///
+    /// Needs Use AI and Manage AI or administrator. Each with its cases and last run.
+    ///
+    /// `GET /api/ai/evals` · requires any role.
+    pub async fn list_assistant_and_helper_evaluations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/evals", query, None).await
+    }
+
+    /// Add an assistant or helper evaluation.
+    ///
+    /// As listing. name, target (assistant or a helper key), provider and model (empty uses the runner's default), maxTokens (1,000 to 500,000) and 1 to 20 cases. At most 50. Audited.
+    ///
+    /// `POST /api/ai/evals` · requires any role.
+    ///
+    /// Body schema: `AIEvalInput` in the OpenAPI contract.
+    pub async fn add_assistant_or_helper_evaluation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/evals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an evaluation.
+    ///
+    /// As adding, with the current version (409). Audited.
+    ///
+    /// `PUT /api/ai/evals/{id}` · requires any role.
+    ///
+    /// Body schema: `AIEvalInput` in the OpenAPI contract.
+    pub async fn change_evaluation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/evals/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an evaluation.
+    ///
+    /// Removes its runs too. Audited.
+    ///
+    /// `DELETE /api/ai/evals/{id}` · requires any role.
+    pub async fn remove_evaluation(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai/evals/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run an evaluation.
+    ///
+    /// Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
+    ///
+    /// `POST /api/ai/evals/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_evaluation(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/evals/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// List an evaluation's runs.
+    ///
+    /// The latest 20, with each case's checks and tools; never the answer's text.
+    ///
+    /// `GET /api/ai/evals/{id}/runs` · requires any role.
+    pub async fn list_evaluation_s_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai/evals/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read an evaluation run.
+    ///
+    /// As listing runs.
+    ///
+    /// `GET /api/ai/eval-runs/{run}` · requires any role.
+    pub async fn read_evaluation_run(&self, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai/eval-runs/{run}", &[("run", run)]), query, None).await
+    }
+
     /// Test the redaction rules.
     ///
     /// Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.
@@ -15109,7 +15272,7 @@ impl Client {
     /// Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
     ///
     /// `GET /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
-    pub async fn list_evaluation_s_runs(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn list_evaluation_s_runs_2(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), query, None).await
     }
 
@@ -15121,7 +15284,7 @@ impl Client {
     ///
     /// Body schema: `FlowEvalRunInput` in the OpenAPI contract.
     /// Returns the queued execution; see [`Client::wait_for_job`].
-    pub async fn run_evaluation<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+    pub async fn run_evaluation_2<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -15130,7 +15293,7 @@ impl Client {
     /// With each case's output, expected output, checks, score and execution. Read access.
     ///
     /// `GET /api/flows/{id}/evaluation-runs/{run}` · requires administrator.
-    pub async fn read_evaluation_run(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_evaluation_run_2(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flows/{id}/evaluation-runs/{run}", &[("id", id), ("run", run)]), query, None).await
     }
 

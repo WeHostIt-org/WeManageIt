@@ -17,7 +17,8 @@ The workspace has these pages:
 | Permissions | Everyone | What AI may do on each workspace and page, and the rules for you, your groups or everyone |
 | Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier, retention, and Error Help and logs for AI |
 | Usage | Workspace members and managers | A workspace's AI use, limits and prices; each person's use and personal limits |
-| Evaluations | Workspace members | Every Evaluation of a workspace's Flows with its last run |
+| Local Models | Administrators | Model servers on your own network (Ollama, vLLM, LM Studio, llama.cpp): health, models, GPU memory, speed; pulling models and deploying Ollama; see [AI Local Models](AI-LOCAL-MODELS.md) |
+| Evaluations | Workspace members | Every Evaluation of a workspace's Flows with its last run; for Manage AI holders, evaluations of the assistant and the helpers ([Assistant and Helper Evaluations](AI-EVALUATIONS.md)) |
 
 ## Rights
 
@@ -198,6 +199,12 @@ Administrators set personal limits there: a monthly cap in US dollars and a toke
 
 The Evaluations page lists every [Evaluation](FLOW-EVALUATIONS.md) of the Flows in a workspace you may read, with its cases and last run. Open Flow takes you to the Flow's builder, where cases are kept and runs started.
 
+Below them, holders of Manage AI keep evaluations of the assistant and each helper: cases with the tools to use and avoid, phrases the answer must and must not hold, and safety checks every case gets. They run as the person who runs them, at the read tier, within a token budget, and from CI with `wmi ai evals run`. See [Assistant and Helper Evaluations](AI-EVALUATIONS.md).
+
+## Local Models
+
+The Local Models page watches your own model servers, pulls and removes Ollama models, measures their speed, deploys Ollama on a Server, and points the Ollama or OpenAI-compatible provider at a server. Servers must be on your own network. Two alerts, `ai_model_server_down` and `ai_model_gpu_memory`, and the `wmi_ai_model_server_*` metrics come with it. See [AI Local Models](AI-LOCAL-MODELS.md).
+
 ## Audit
 
 Saving, replacing, testing and removing keys, policy and provider policy changes, the kill switch, Flow gating, permission rule changes and personal limits are recorded in the audit log. So are AI clients: keys made and revoked, OAuth clients approved and revoked, access settings, and each MCP tool call (`ai.mcp.call`: tool, client, tier and outcome). And the assistant: each turn (`ai.call`: provider, model, local or cloud, tokens, cost, the tools it used and how many values were masked), settings changes (`ai.assistant.update`), group and instance limits (`ai.limits.update`), exports and clears. Entries never hold a key, a token, a prompt, tool arguments or a reply.
@@ -244,6 +251,14 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | GET | `/api/ai/access/requests` | Everyone: AI clients' propose and act requests |
 | GET, POST | `/api/me/ai/oauth/requests/{id}`, `.../approve`, `.../deny` | The consent page, signed in |
 | GET | `/api/mcp/tools` | Everyone: the tools a client would get |
+| GET | `/api/ai/model-servers` | Manage AI ([AI Local Models](AI-LOCAL-MODELS.md#api)) |
+| POST, PUT, DELETE | `/api/ai/model-servers`, `/api/ai/model-servers/{id}` | Administrators |
+| POST | `/api/ai/model-servers/{id}/check` | Manage AI |
+| POST | `/api/ai/model-servers/{id}/speed`, `.../pull`, `.../remove-model` | Administrators |
+| POST | `/api/ai/model-servers/deploy` | Administrators, with step-up |
+| GET, POST, PUT, DELETE | `/api/ai/evals`, `/api/ai/evals/{id}` | Use AI with Manage AI or administrator ([Assistant and Helper Evaluations](AI-EVALUATIONS.md#api)) |
+| POST | `/api/ai/evals/{id}/run` | Same; runs as the caller, `?wait=1` waits |
+| GET | `/api/ai/evals/{id}/runs`, `/api/ai/eval-runs/{run}` | Same |
 
 Rule changes, presets and imports name the rules version from `/api/ai/permissions/rules`; a stale one answers 409.
 

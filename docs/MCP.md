@@ -187,6 +187,81 @@ There is no server-initiated stream (`GET /api/mcp` answers 405). The specificat
 - **Command-line agents and editors** take the endpoint and an `Authorization` header, as in [AI Keys](#ai-keys). Some add it with a command, for example `claude mcp add --transport http wemanageit https://wmi.example.com/api/mcp --header "Authorization: Bearer wmik_…"`.
 - **Hosted connectors** need OAuth and an instance they can reach over the internet.
 - **Clients that only call a model API** (chat front-ends without MCP support) cannot use WeManageIt's tools. Use one with MCP over Streamable HTTP.
+The guides below use `https://wmi.example.com/api/mcp` as the address and `wmik_…` as an AI key made on **Connect a Client**. Use your instance's address, and keep the key out of files you share or commit.
+
+### Claude Code
+
+Run in a terminal:
+
+```
+claude mcp add --transport http wemanageit https://wmi.example.com/api/mcp --header "Authorization: Bearer wmik_…"
+```
+
+Start Claude Code and run `/mcp` to check that WeManageIt is connected.
+
+### Cursor
+
+Add to `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project:
+
+```json
+{
+  "mcpServers": {
+    "wemanageit": {
+      "url": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then open Cursor's MCP settings to check that it is connected.
+
+### VS Code
+
+Add to `.vscode/mcp.json` in your workspace:
+
+```json
+{
+  "servers": {
+    "wemanageit": {
+      "type": "http",
+      "url": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then start it from the MCP servers list.
+
+### Gemini CLI
+
+Add to `~/.gemini/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "wemanageit": {
+      "httpUrl": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then run `/mcp` in Gemini CLI to list its tools.
+
+### Hosted Connectors
+
+In the client's connector or app settings, add a custom connector with the address `https://wmi.example.com/api/mcp`. The client sends you to WeManageIt to sign in: check the client's name, the tier and the scopes, then approve ([OAuth](#oauth)). Your instance must be reachable from the internet over https.
+
+### Other MCP Clients
+
+Use Streamable HTTP with the address and the header `Authorization: Bearer wmik_…`.
+
+### Local Models
+
+An AI client that runs its own model, such as one using a model server on your network, connects the same way: the model stays with the client, and WeManageIt only answers the client's tool calls. To let WeManageIt's own assistant and helpers use your model servers, see [AI Local Models](AI-LOCAL-MODELS.md).
 
 ## Clients From Before AI Keys
 

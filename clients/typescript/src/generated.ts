@@ -21,6 +21,9 @@ export type AIDigestAlerter = { aiDigests: boolean; id: string; kind: string; na
 export type AIDigestInput = { cadence: string; enabled?: boolean; hour?: number; model: string; name: string; provider: string; route: string[] | null; sections: string[] | null; weekday?: number; };
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type AIEffective = { decisions: Record<string, { allowed: boolean; layer: string; reason: string; rule: { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; } | null; }> | null; node: string; summary: string; userId: string; username: string; };
+export type AIEval = { cases: ({ expectTools: string[] | null; forbidTools: string[] | null; input: string; item: { id: string; kind: string; name: string; } | null; mustContain: string[] | null; mustNotContain: string[] | null; name: string; text: string; })[] | null; createdAt: string; createdBy: string; id: string; lastRun: { error: string; evalId: string; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; } | null; maxTokens: number; model: string; name: string; provider: string; target: string; title: string; updatedAt: string; version: number; };
+export type AIEvalInput = { cases: ({ expectTools?: string[] | null; forbidTools?: string[] | null; input?: string; item?: { id?: string; kind?: string; name?: string; } | null; mustContain?: string[] | null; mustNotContain?: string[] | null; name?: string; text?: string; })[] | null; maxTokens?: number; model?: string; name: string; provider?: string; target: string; version?: number; };
+export type AIEvalRun = { error: string; evalId: string; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; };
 export type AIFlowsModeInput = { mode: string; };
 export type AIGroupLimit = { capUsd?: number | null; groupId?: string; groupName?: string; tokens?: number | null; };
 export type AIHelpInput = { details?: Record<string, string> | null; error?: string; item?: { id?: string; kind?: string; name?: string; } | null; kind: string; logs?: { container?: string; datasource?: string; kind?: string; minutes?: number; query?: string; server?: string; source?: string; until?: string; } | null; model?: string; node: string; provider?: string; title?: string; };
@@ -36,6 +39,10 @@ export type AIKnowledgeHit = { ref: string; score: number; source: string; text:
 export type AIKnowledgeState = { by: string; chunks: number; embedder: string; error: string; finishedAt: string | null; items: number; on: boolean; skipped: number; startedAt: string | null; state: string; stored: Record<string, number> | null; };
 export type AIMe = { canUse: boolean; defaultModels: Record<string, string> | null; limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; totals: { calls: number; costUsd: number; tokens: number; }; usage: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
 export type AIModel = { id: string; title: string; };
+export type AIModelDeployInput = { bindAddress: string; cpus?: string; environmentId: string; gpu?: boolean; gpuMemoryMb?: number; keepAlive?: string; memory?: string; models?: string[] | null; name?: string; port?: number; };
+export type AIModelInput = { model: string; };
+export type AIModelServer = { canManageModels: boolean; checkedAt: string | null; createdAt: string; createdBy: string; enabled: boolean; endpoint: string; environmentId: string; error: string; gpuAlertPercent: number; gpuMemoryMb: number; id: string; installation: string; kind: string; kindTitle: string; latencyMs: number; loaded: ({ expiresAt: string | null; name: string; size: number; vram: number; })[] | null; models: ({ family: string; name: string; parameters: string; quantization: string; size: number; })[] | null; name: string; pendingPulls: string[] | null; provider: string; pullError: string; pulling: string; tokensPerSec: number; tpsAt: string | null; tpsModel: string; up: boolean; version: number; vramUsed: number; };
+export type AIModelServerInput = { enabled?: boolean; endpoint: string; gpuAlertPercent?: number; gpuMemoryMb?: number; kind: string; name: string; version?: number; };
 export type AIOverview = { actEnabled: boolean; admin: boolean; canUse: boolean; cloudEnabled: number; flowsMode: string; instance: { calls: number; costUsd: number; tokens: number; } | null; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; localReady: number; manager: boolean; me: { calls: number; costUsd: number; tokens: number; }; month: string; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; rules: number; };
 export type AIPermissionTree = { canGroups: boolean; canInstance: boolean; capabilities: ({ id: string; title: string; })[] | null; categories: ({ key: string; pages: ({ key: string; tabs: ({ key: string; title: string; })[] | null; title: string; })[] | null; title: string; })[] | null; groups: ({ id: string; name: string; })[] | null; layers: string[] | null; presets: ({ capabilities: string[] | null; id: string; title: string; })[] | null; };
 export type AIPermissionsDefinition = { kind: string; rules: ({ capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; })[] | null; version: number; };
@@ -127,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "ai_model_server_down" | "ai_model_gpu_memory" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -5885,6 +5892,102 @@ export interface Operations {
    */
   listAlertersForOpsDigests(query?: Query): Promise<AIDigestAlerter[]>;
   /**
+   * List local model servers.
+   * Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way and the provider that points at it.
+   * `GET /api/ai/model-servers` · requires any role.
+   */
+  listLocalModelServers(query?: Query): Promise<AIModelServer[]>;
+  /**
+   * Add a local model server.
+   * name, kind (ollama, vllm, lmstudio or llamacpp), endpoint (private or loopback only; public, link-local and metadata addresses are refused), enabled, gpuMemoryMb and gpuAlertPercent (50 to 100). At most 20. Audited.
+   * `POST /api/ai/model-servers` · requires administrator.
+   */
+  addLocalModelServer(body: AIModelServerInput): Promise<AIModelServer>;
+  /**
+   * Change a local model server.
+   * As adding, with the current version (409). Audited.
+   * `PUT /api/ai/model-servers/{id}` · requires administrator.
+   */
+  changeLocalModelServer(id: string, body: AIModelServerInput): Promise<AIModelServer>;
+  /**
+   * Remove a local model server.
+   * Stops checking it; the server and an add-on it came from are not changed. Audited.
+   * `DELETE /api/ai/model-servers/{id}` · requires administrator.
+   */
+  removeLocalModelServer(id: string): Promise<unknown>;
+  /**
+   * Check a local model server now.
+   * Needs Manage AI; 403 while the kill switch is on. Raises or resolves the model server down and GPU memory alerts.
+   * `POST /api/ai/model-servers/{id}/check` · requires any role.
+   */
+  checkLocalModelServerNow(id: string): Promise<AIModelServer>;
+  /**
+   * Measure a model's tokens per second.
+   * model must be one of the server's. Sends a fixed sentence only. 403 while the kill switch is on; 502 when the server fails. Audited.
+   * `POST /api/ai/model-servers/{id}/speed` · requires administrator.
+   */
+  measureModelSTokensPerSecond(id: string, body: AIModelInput): Promise<AIModelServer>;
+  /**
+   * Pull a model onto an Ollama server.
+   * Ollama only. model as Ollama names it. One pull at a time per server (409), up to two hours, in the background. 403 while the kill switch is on. Audited.
+   * `POST /api/ai/model-servers/{id}/pull` · requires administrator.
+   */
+  pullModelOntoOllamaServer(id: string, body: AIModelInput): Promise<Job>;
+  /**
+   * Remove a model from an Ollama server.
+   * Ollama only; model must be one of the server's. Audited.
+   * `POST /api/ai/model-servers/{id}/remove-model` · requires administrator.
+   */
+  removeModelFromOllamaServer(id: string, body: AIModelInput): Promise<AIModelServer>;
+  /**
+   * Deploy Ollama on a Server.
+   * Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress (private or loopback) and port, with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. Audited.
+   * `POST /api/ai/model-servers/deploy` · requires administrator.
+   */
+  deployOllamaOnServer(body: AIModelDeployInput): Promise<Job>;
+  /**
+   * List assistant and helper evaluations.
+   * Needs Use AI and Manage AI or administrator. Each with its cases and last run.
+   * `GET /api/ai/evals` · requires any role.
+   */
+  listAssistantAndHelperEvaluations(query?: Query): Promise<AIEval[]>;
+  /**
+   * Add an assistant or helper evaluation.
+   * As listing. name, target (assistant or a helper key), provider and model (empty uses the runner's default), maxTokens (1,000 to 500,000) and 1 to 20 cases. At most 50. Audited.
+   * `POST /api/ai/evals` · requires any role.
+   */
+  addAssistantOrHelperEvaluation(body: AIEvalInput): Promise<AIEval>;
+  /**
+   * Change an evaluation.
+   * As adding, with the current version (409). Audited.
+   * `PUT /api/ai/evals/{id}` · requires any role.
+   */
+  changeEvaluation(id: string, body: AIEvalInput): Promise<AIEval>;
+  /**
+   * Remove an evaluation.
+   * Removes its runs too. Audited.
+   * `DELETE /api/ai/evals/{id}` · requires any role.
+   */
+  removeEvaluation(id: string): Promise<unknown>;
+  /**
+   * Run an evaluation.
+   * Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
+   * `POST /api/ai/evals/{id}/run` · requires any role.
+   */
+  runEvaluation(id: string): Promise<Job>;
+  /**
+   * List an evaluation's runs.
+   * The latest 20, with each case's checks and tools; never the answer's text.
+   * `GET /api/ai/evals/{id}/runs` · requires any role.
+   */
+  listEvaluationSRuns(id: string, query?: Query): Promise<AIEvalRun[]>;
+  /**
+   * Read an evaluation run.
+   * As listing runs.
+   * `GET /api/ai/eval-runs/{run}` · requires any role.
+   */
+  readEvaluationRun(run: string, query?: Query): Promise<AIEvalRun>;
+  /**
    * Test the redaction rules.
    * Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.
    * `POST /api/ai/redaction/test` · requires any role.
@@ -11005,19 +11108,19 @@ export interface Operations {
    * Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
    * `GET /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
    */
-  listEvaluationSRuns(id: string, evaluation: string, query?: Query): Promise<FlowEvalRun[]>;
+  listEvaluationSRuns2(id: string, evaluation: string, query?: Query): Promise<FlowEvalRun[]>;
   /**
    * Run an evaluation.
    * Runs every case against the Flow's current version, or the version given, as test runs labelled Evaluation, 4 at a time and each for at most 10 minutes. Nodes that change things (Actions, Procedures, Server commands, HTTP requests other than GET, sub-Flows, plugin actions) and Approvals and Waits are skipped and pass their items through, unless the evaluation allows them. 409 while one runs. Run access; audited as flow.evaluation.run.
    * `POST /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
    */
-  runEvaluation(id: string, evaluation: string, body: FlowEvalRunInput): Promise<Job>;
+  runEvaluation2(id: string, evaluation: string, body: FlowEvalRunInput): Promise<Job>;
   /**
    * Read an evaluation run.
    * With each case's output, expected output, checks, score and execution. Read access.
    * `GET /api/flows/{id}/evaluation-runs/{run}` · requires administrator.
    */
-  readEvaluationRun(id: string, run: string, query?: Query): Promise<FlowEvalRun>;
+  readEvaluationRun2(id: string, run: string, query?: Query): Promise<FlowEvalRun>;
   /**
    * Cancel an evaluation run.
    * Stops its executions; the cases done so far keep their results. Run access.
@@ -14834,6 +14937,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addAliasToPage: ["POST","/api/docs/pages/{id}/aliases",["id"],true],
+  addAssistantOrHelperEvaluation: ["POST","/api/ai/evals",[],true],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
@@ -14854,6 +14958,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addImageOrFileToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
   addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
+  addLocalModelServer: ["POST","/api/ai/model-servers",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
   addNoteOnAddress: ["POST","/api/firewall/investigate/notes",[],true],
@@ -14999,6 +15104,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
   changeDocsSpace: ["PUT","/api/docs/spaces/{space}",["space"],true],
+  changeEvaluation: ["PUT","/api/ai/evals/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
   changeFileConnection: ["PUT","/api/file-connections/{id}",["id"],true],
@@ -15019,6 +15125,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
+  changeLocalModelServer: ["PUT","/api/ai/model-servers/{id}",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/tenants/{id}/members/{user}",["id","user"],true],
   changeMemberSRole2: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
@@ -15074,6 +15181,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  checkLocalModelServerNow: ["POST","/api/ai/model-servers/{id}/check",["id"],false],
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
@@ -15343,6 +15451,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployContainerAsSwarmService: ["POST","/api/swarms/{id}/services/from-container",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
   deployFleetDeployment: ["POST","/api/fleets/deployments/{id}/deploy",["id"],true],
+  deployOllamaOnServer: ["POST","/api/ai/model-servers/deploy",[],true],
   deploySwarmStack: ["POST","/api/swarms/{id}/stacks",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
@@ -15526,6 +15635,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAssetKinds: ["GET","/api/inventory/kinds",[],false],
   listAssetSRelationships: ["GET","/api/inventory/assets/{id}/relationships",["id"],false],
   listAssetSRunbooks: ["GET","/api/incident-assets/{asset}/runbooks",["asset"],false],
+  listAssistantAndHelperEvaluations: ["GET","/api/ai/evals",[],false],
   listAuditDestinations: ["GET","/api/audit/destinations",[],false],
   listAuditFilterValues: ["GET","/api/audit/facets",[],false],
   listAzureConnections: ["GET","/api/aci/connections",[],false],
@@ -15605,7 +15715,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listEnvironments: ["GET","/api/environments",[],false],
   listEscalationPolicies: ["GET","/api/escalation-policies",[],false],
   listEvaluationSCases: ["GET","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],false],
-  listEvaluationSRuns: ["GET","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],false],
+  listEvaluationSRuns: ["GET","/api/ai/evals/{id}/runs",["id"],false],
+  listEvaluationSRuns2: ["GET","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],false],
   listEventTriggers: ["GET","/api/triggers",[],false],
   listEventTypes: ["GET","/api/notify/event-types",[],false],
   listEverySession: ["GET","/api/authentication/sessions",[],false],
@@ -15696,6 +15807,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
+  listLocalModelServers: ["GET","/api/ai/model-servers",[],false],
   listLoginsTeleportAllowsYouOnServer: ["GET","/api/servers/{id}/teleport/logins",["id"],false],
   listMaintenanceWindows: ["GET","/api/uptime/maintenance",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
@@ -15923,6 +16035,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markSecretFinding: ["POST","/api/secret-scanning/findings/{id}/status",["id"],true],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
+  measureModelSTokensPerSecond: ["POST","/api/ai/model-servers/{id}/speed",["id"],true],
   measureShareSUsage: ["POST","/api/file-shares/{id}/usage",["id"],false],
   mergeCaseIntoAnother: ["POST","/api/cases/{id}/merge",["id"],true],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
@@ -16026,6 +16139,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   publishRunbookSDraft: ["POST","/api/runbooks/{id}/publish",["id"],true],
   publishStatusPageSDesignDraft: ["POST","/api/uptime/pages/{id}/design/publish",["id"],true],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
+  pullModelOntoOllamaServer: ["POST","/api/ai/model-servers/{id}/pull",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   queryDataTables: ["POST","/api/workspaces/{id}/datatables/query",["id"],true],
@@ -16149,7 +16263,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEscalationPolicy: ["GET","/api/escalation-policies/{id}",["id"],false],
   readEvaluation: ["GET","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],false],
-  readEvaluationRun: ["GET","/api/flows/{id}/evaluation-runs/{run}",["id","run"],false],
+  readEvaluationRun: ["GET","/api/ai/eval-runs/{run}",["run"],false],
+  readEvaluationRun2: ["GET","/api/flows/{id}/evaluation-runs/{run}",["id","run"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readEveryStackSState: ["GET","/api/stacks/status",[],false],
   readEveryTenantSUsage: ["GET","/api/tenancy/usage",[],false],
@@ -16475,6 +16590,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
+  removeEvaluation: ["DELETE","/api/ai/evals/{id}",["id"],false],
   removeExternalSubscriberSContactMethod: ["DELETE","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
   removeGatekeeper: ["DELETE","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
@@ -16486,8 +16602,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
+  removeLocalModelServer: ["DELETE","/api/ai/model-servers/{id}",["id"],false],
   removeManualAsset: ["DELETE","/api/inventory/assets/{id}",["id"],false],
   removeMember: ["DELETE","/api/tenants/{id}/members/{user}",["id","user"],false],
+  removeModelFromOllamaServer: ["POST","/api/ai/model-servers/{id}/remove-model",["id"],true],
   removeMyAIKey: ["POST","/api/ai/me/keys/{provider}/remove",["provider"],false],
   removeOpsDigest: ["DELETE","/api/ai/digests/{id}",["id"],false],
   removeOverride: ["DELETE","/api/oncall/schedules/{id}/overrides/{override}",["id","override"],false],
@@ -16637,7 +16755,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
   runEdgeJob: ["POST","/api/fleets/edge-jobs/{id}/run",["id"],false],
-  runEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],true],
+  runEvaluation: ["POST","/api/ai/evals/{id}/run",["id"],false],
+  runEvaluation2: ["POST","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],true],
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
