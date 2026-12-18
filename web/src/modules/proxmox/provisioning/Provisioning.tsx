@@ -550,7 +550,10 @@ function CreateWizard({
                       <td>{s.runsOn === "core" ? "WeManageIt" : "Guest"}</td>
                       <td>
                         {s.skip ? (
-                          <Badge tone="warn">Skipped: {s.skip}</Badge>
+                          <>
+                            <Badge tone="warn">Skipped</Badge>
+                            <div className="help-text">{s.skip}</div>
+                          </>
                         ) : (
                           <Badge tone="good">Runs</Badge>
                         )}
@@ -780,9 +783,9 @@ function Profiles({
                         <div className="help-text">{p.description}</div>
                       )}
                       {missing.length > 0 && (
-                        <Badge tone="warn">
+                        <div className="help-text">
                           No value: {missing.join(", ")}
-                        </Badge>
+                        </div>
                       )}
                     </td>
                     <td>{p.steps.length}</td>
@@ -1023,7 +1026,7 @@ function ProfileEditor({
                 <div className="toolbar">
                   <strong>{step?.name ?? "Missing step"}</strong>
                   {step && !step.available && (
-                    <Badge tone="warn">Disabled: {step.reason}</Badge>
+                    <span className="help-text">Disabled: {step.reason}</span>
                   )}
                   <button
                     className="icon-button"
@@ -1305,7 +1308,10 @@ function StepLibrary({
                     {s.available ? (
                       <Badge tone="good">Available</Badge>
                     ) : (
-                      <Badge tone="warn">Disabled: {s.reason}</Badge>
+                      <>
+                        <Badge tone="warn">Disabled</Badge>
+                        <div className="help-text">{s.reason}</div>
+                      </>
                     )}
                   </td>
                   <td className="toolbar">
