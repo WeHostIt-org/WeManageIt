@@ -2674,10 +2674,3 @@ func (m *Module) renderICS(entries []CalendarEntry, base string, now time.Time) 
 	line("END:VCALENDAR")
 	return []byte(b.String())
 }
-
-func nonEmpty(a, b string) string {
-	if strings.TrimSpace(a) != "" {
-		return a
-	}
-	return b
-}

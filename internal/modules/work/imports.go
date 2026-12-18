@@ -37,7 +37,7 @@ import (
 	"wemanageit/internal/platform"
 )
 
-const schemaV12 = `
+const schemaV13 = `
 CREATE TABLE work_import_jobs(
  id uuid PRIMARY KEY,
  project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
@@ -68,12 +68,12 @@ CREATE TABLE work_import_refs(
  issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
  created_at timestamptz NOT NULL DEFAULT now());`
 
-const indexesV12 = `
+const indexesV13 = `
 CREATE INDEX work_import_jobs_project ON work_import_jobs(tenant_id,project_id,created_at);
 CREATE UNIQUE INDEX work_import_refs_job ON work_import_refs(tenant_id,job_id,ref);
 CREATE INDEX work_import_refs_ref ON work_import_refs(tenant_id,lower(ref));
 CREATE INDEX work_import_refs_url ON work_import_refs(tenant_id,url) WHERE url<>'';
-INSERT INTO module_migrations VALUES('work',12);`
+INSERT INTO module_migrations VALUES('work',13);`
 
 // Import bounds.
 const (
