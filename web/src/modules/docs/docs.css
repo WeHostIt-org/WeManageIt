@@ -1080,3 +1080,44 @@ a.docs-tag-link:hover {
   gap: var(--space-6);
   margin-right: var(--space-12);
 }
+
+/* DW5: public sites. */
+.docs-site-note {
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius-panel);
+  padding: var(--space-8) var(--space-12);
+}
+.docs-site-host {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}
+.docs-site-record {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+}
+.docs-site-record dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.docs-site-pages {
+  width: 100%;
+}
+.docs-site-pages td {
+  vertical-align: top;
+}
+.docs-site-issues {
+  margin: 0;
+  padding-left: var(--space-16);
+}
+.docs-site-actions {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .docs-site-actions {
+    white-space: normal;
+  }
+}

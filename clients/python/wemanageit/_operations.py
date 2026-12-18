@@ -13645,6 +13645,62 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/spaces/{space}/git/sync", {"space": space}), None, None)
 
+    def read_space_s_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a space's public site.
+
+        Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
+
+        ``GET /api/docs/spaces/{space}/site`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/site", {"space": space}), query, None)
+
+    def set_space_s_public_site(self, space: str, body: Any) -> Any:
+        """Set a space's public site.
+
+        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a status page's or the File Share page's; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+
+        ``PUT /api/docs/spaces/{space}/site`` · requires any role.
+        Body schema: ``DocsPublicSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/spaces/{space}/site", {"space": space}), None, body)
+
+    def verify_public_site_s_host_name(self, space: str) -> Any:
+        """Verify a public site's host name.
+
+        Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. Audited.
+
+        ``POST /api/docs/spaces/{space}/site/verify`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/spaces/{space}/site/verify", {"space": space}), None, None)
+
+    def list_space_s_pages_for_its_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a space's pages for its public site.
+
+        Space administrators. Each page with the revision published (stable) and whether it changed since (draft), why it cannot be published, and the link audit: what the site leaves out or shows as plain text.
+
+        ``GET /api/docs/spaces/{space}/site/pages`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/site/pages", {"space": space}), query, None)
+
+    def publish_page_on_its_space_s_public_site(self, id: str, body: Any) -> Any:
+        """Publish a page on its space's public site.
+
+        Space administrators. revision is the revision reviewed (409 when the page changed since). Refused for spaces that are not public, pages in the trash and pages with a deny on them or above them. Audited.
+
+        ``POST /api/docs/pages/{id}/publish`` · requires any role.
+        Body schema: ``DocsPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/publish", {"id": id}), None, body)
+
+    def take_page_off_its_space_s_public_site(self, id: str) -> Any:
+        """Take a page off its space's public site.
+
+        Space administrators. Takes effect at once. Audited.
+
+        ``POST /api/docs/pages/{id}/unpublish`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/unpublish", {"id": id}), None, None)
+
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 

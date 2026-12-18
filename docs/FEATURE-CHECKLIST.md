@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 83 | 125 |
+| Platform | 91 | 126 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1232** | **457** |
+| **Total** | **1240** | **458** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2544,8 +2544,16 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
 - [ ] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
 - [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
-- [ ] WMI-1770 — Publish-time link audit so internal links never leak.
-
+- [x] WMI-1770 — Publish-time link audit so internal links never leak.
+- [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
+- [x] WMI-2301 — A site's own host name, used only after its DNS TXT record proves it; on that name only the site answers.
+- [x] WMI-2302 — Site title, accent colour from an accessible palette, footer, page navigation, search over published pages only, page descriptions, canonical addresses, and robots and sitemap listing only published pages.
+- [x] WMI-2303 — Pages are published one by one as the revision reviewed; later edits stay drafts until published again, and unpublishing takes effect at once.
+- [x] WMI-2304 — Optional password for a site, with a signed reader cookie, limited attempts, and every reader signed out by a new password.
+- [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
+- [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
+- [ ] WMI-2307 — Single sign-on gate for a public site.
+- [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
 **Docs: DW6**
 
 - [ ] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.

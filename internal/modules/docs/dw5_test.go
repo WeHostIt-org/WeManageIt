@@ -108,6 +108,17 @@ func TestPublicSites(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("published page: %d %s", rec.Code, page)
 	}
+	if rec.Header().Get("Set-Cookie") != "" || rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("headers %v", rec.Header())
+	}
+	cond := httptest.NewRequest("GET", "/pub/docs/handbook/guide", nil)
+	cond.Host = "core.example"
+	cond.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	again := httptest.NewRecorder()
+	srv.ServeHTTP(again, cond)
+	if again.Code != 304 {
+		t.Fatalf("conditional request: %d", again.Code)
+	}
 	csp := rec.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") || strings.Contains(csp, "unsafe-inline") {
 		t.Fatalf("csp %q", csp)

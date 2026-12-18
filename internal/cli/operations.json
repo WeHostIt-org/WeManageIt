@@ -19442,6 +19442,90 @@
     "Status": 200
   },
   {
+    "Name": "readSpaceSPublicSite",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/site",
+    "Title": "Read a space's public site",
+    "Note": "Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPublicSite",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setSpaceSPublicSite",
+    "Method": "PUT",
+    "Path": "/api/docs/spaces/{space}/site",
+    "Title": "Set a space's public site",
+    "Note": "Space administrators. Enabled only for public spaces. slug is the address /pub/docs/\u003cslug\u003e/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a status page's or the File Share page's; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.",
+    "Access": "user",
+    "Input": "DocsPublicSiteInput",
+    "Output": "DocsPublicSite",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "verifyPublicSiteSHostName",
+    "Method": "POST",
+    "Path": "/api/docs/spaces/{space}/site/verify",
+    "Title": "Verify a public site's host name",
+    "Note": "Space administrators. Looks up the TXT record _wemanageit-docs.\u003chost\u003e for the site's token; Core never fetches the host itself. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPublicSite",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSpaceSPagesForItsPublicSite",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/site/pages",
+    "Title": "List a space's pages for its public site",
+    "Note": "Space administrators. Each page with the revision published (stable) and whether it changed since (draft), why it cannot be published, and the link audit: what the site leaves out or shows as plain text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPublicPage[]",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishPageOnItsSpaceSPublicSite",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/publish",
+    "Title": "Publish a page on its space's public site",
+    "Note": "Space administrators. revision is the revision reviewed (409 when the page changed since). Refused for spaces that are not public, pages in the trash and pages with a deny on them or above them. Audited.",
+    "Access": "user",
+    "Input": "DocsPublishInput",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "takePageOffItsSpaceSPublicSite",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/unpublish",
+    "Title": "Take a page off its space's public site",
+    "Note": "Space administrators. Takes effect at once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
     "Name": "startRunbookRun",
     "Method": "POST",
     "Path": "/api/runbooks/{id}/runs",
