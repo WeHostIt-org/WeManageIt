@@ -99,7 +99,8 @@ export function Performance() {
       </h3>
       <HelpTip doc="settings.performance" className="muted">
         Core keeps answers from other systems, agents&apos; last-seen times,
-        usage samples and live Server state in Valkey, so pages answer at once
+        usage samples, live Server state and results it computes (people&apos;s
+        permissions, summary pages, search) in Valkey, so pages answer at once
         and PostgreSQL takes fewer writes. PostgreSQL stays the source of truth;
         without Valkey, Core reads and writes there directly.
       </HelpTip>

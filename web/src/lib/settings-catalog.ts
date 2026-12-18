@@ -534,6 +534,7 @@ export const settingsCategories: SettingsCategory[] = [
         "cache",
         "speed",
         "batching",
+        "kept results",
       ]),
     ],
     elsewhere: [
