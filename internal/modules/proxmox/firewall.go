@@ -51,15 +51,16 @@ type FirewallScope struct {
 }
 
 var (
-	fwGroupName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,17}$`)
-	fwSetName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
-	fwMacro     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{1,31}$`)
-	fwProto     = regexp.MustCompile(`^[a-z0-9-]{1,16}$`)
-	fwPorts     = regexp.MustCompile(`^[0-9]{1,5}([:,][0-9]{1,5}){0,15}$`)
-	fwAddress   = regexp.MustCompile(`^[+!]?[A-Za-z0-9_.:/,-]{1,256}$`)
-	fwIface     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,20}$`)
-	fwCIDR      = regexp.MustCompile(`^!?[0-9A-Fa-f.:/]{2,64}$`)
-	fwLogLevels = []string{"", "nolog", "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"}
+	fwGroupName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,17}$`)
+	fwSetName     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+	fwMacro       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{1,31}$`)
+	fwProto       = regexp.MustCompile(`^[a-z0-9-]{1,16}$`)
+	fwPorts       = regexp.MustCompile(`^[0-9]{1,5}([:,][0-9]{1,5}){0,15}$`)
+	fwAddress     = regexp.MustCompile(`^[+!]?[A-Za-z0-9_.:/,-]{1,256}$`)
+	fwIface       = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,20}$`)
+	fwCIDR        = regexp.MustCompile(`^!?[0-9A-Fa-f.:/]{2,64}$`)
+	fwMacroAction = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9]{1,31})\((ACCEPT|DROP|REJECT)\)$`)
+	fwLogLevels   = []string{"", "nolog", "emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"}
 )
 
 // parseScope reads "datacenter", "node:pve1", "guest:100" or "group:web".
@@ -214,6 +215,10 @@ func (c *Client) readFirewall(ctx context.Context, base string, s FirewallScope)
 	for _, r := range rules {
 		if len(out.Rules) >= 2000 {
 			break
+		}
+		// The configuration file form, MACRO(ACTION), is read as both.
+		if m := fwMacroAction.FindStringSubmatch(r.Action); m != nil {
+			r.Macro, r.Action = firstNonEmpty(r.Macro, m[1]), m[2]
 		}
 		out.Rules = append(out.Rules, FirewallRuleView{Pos: int(r.Pos), Type: clean(r.Type, 10), Action: clean(r.Action, 40), Macro: clean(r.Macro, 40), Proto: clean(r.Proto, 16),
 			Source: clean(r.Source, 256), Dest: clean(r.Dest, 256), Sport: str(r.Sport), Dport: str(r.Dport), Iface: clean(r.Iface, 20), Log: clean(r.Log, 10),

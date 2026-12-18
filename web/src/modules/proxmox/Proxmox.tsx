@@ -30,6 +30,7 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { GuestUpdates } from "./GuestUpdates";
+import { FirewallPanel, NetworkPanel, StoragePanel } from "./Infrastructure";
 import { GuestBackups } from "./GuestBackups";
 import { Provisioning } from "./provisioning/Provisioning";
 import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
@@ -306,6 +307,8 @@ export default function Proxmox({
               label: "Storage",
               badge: inventory.storage.length,
             },
+            { id: "network", label: "Network" },
+            { id: "firewall", label: "Firewall" },
             { id: "backups", label: "Backups" },
             { id: "updates", label: "Updates" },
             { id: "provisioning", label: "Provisioning" },
@@ -617,6 +620,23 @@ export default function Proxmox({
                 </tbody>
               </table>
             </TableWrap>
+          )}
+          {tab === "storage" && (
+            <StoragePanel cluster={selected} inventory={inventory} />
+          )}
+          {tab === "network" && (
+            <NetworkPanel
+              cluster={selected}
+              clusterName={current.name}
+              nodes={inventory.nodes.map((n) => n.name)}
+            />
+          )}
+          {tab === "firewall" && (
+            <FirewallPanel
+              cluster={selected}
+              clusterName={current.name}
+              inventory={inventory}
+            />
           )}
           {tab === "backups" && (
             <GuestBackups

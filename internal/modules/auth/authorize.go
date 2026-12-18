@@ -261,7 +261,12 @@ var (
 		"/console", "/decommission", "/decision", "/reboot", "/orphans/cleanup",
 		// Snapshot clean-up and reviews remove snapshots; converting, moving
 		// disks and cloning rewrite storage; task logs can hold secrets.
-		"/snapshots/cleanup", "/snapshots/review", "/convert", "/disks/move", "/clone", "/tasks/log"}
+		"/snapshots/cleanup", "/snapshots/review", "/convert", "/disks/move", "/clone", "/tasks/log",
+		// Network apply, SDN and the firewall can cut every path to the
+		// cluster; storage definitions and uploads reach every node.
+		"/network/apply", "/sdn/apply", "/sdn/simple", "/firewall", "/firewall/change", "/storage-definitions", "/upload", "/download"}
+	// raisedNeverWithin are path parts never raised wherever they sit.
+	raisedNeverWithin = []string{"/storage-definitions/", "/firewall/"}
 	// raisedNeverDelete is deleting a Proxmox guest.
 	raisedNeverDelete = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/[^/]+/?$`)
 	// raisedNeverCreate is creating a Proxmox guest.
@@ -280,6 +285,11 @@ func neverRaised(p string) bool {
 	if strings.HasPrefix(p, "/api/proxmox/") {
 		for _, s := range raisedNeverSuffixes {
 			if strings.HasSuffix(p, s) {
+				return true
+			}
+		}
+		for _, s := range raisedNeverWithin {
+			if strings.Contains(p, s) {
 				return true
 			}
 		}

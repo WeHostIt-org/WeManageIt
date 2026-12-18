@@ -441,8 +441,10 @@ func (m *Module) removeInterface(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "No bridge, bond or VLAN "+iface)
 		return
 	}
-	if err := pathRisk(n, iface, node, in.RiskConfirm); err != nil {
-		platform.Error(w, 409, err.Error())
+	// The management path is never removed from here: there is no way
+	// back without the node's console.
+	if n.Interfaces[i].Management {
+		platform.Error(w, 409, iface+" carries the management path to "+node+"; it cannot be removed from WeManageIt")
 		return
 	}
 	if m.Recent != nil && !m.Recent(w, r) {

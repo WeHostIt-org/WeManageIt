@@ -8,6 +8,9 @@ import {
   guestActions,
   noFilters,
   operationLabel,
+  ruleSummary,
+  scopeConfirm,
+  scopeLabel,
   snapshotNameError,
   storageTone,
   tokenReason,
@@ -186,5 +189,33 @@ test("lays out start dependencies and colours tasks", () => {
   assert.equal(
     operationLabel({ action: "node-reboot", target: "", node: "pve1" }),
     "Planned reboot of pve1",
+  );
+});
+
+test("firewall scopes and rules read plainly", () => {
+  assert(scopeLabel("datacenter") === "Datacenter");
+  assert(scopeLabel("node:pve1") === "Node pve1");
+  assert(scopeLabel("group:web") === "Security Group web");
+  assert(scopeConfirm("datacenter", "lab") === "lab");
+  assert(scopeConfirm("guest:100", "lab") === "100");
+  assert(
+    ruleSummary({
+      pos: 0,
+      type: "in",
+      action: "ACCEPT",
+      proto: "tcp",
+      dport: "22",
+      source: "10.0.0.0/24",
+      enable: true,
+    }) === "IN ACCEPT tcp port 22 from 10.0.0.0/24",
+  );
+  assert(
+    ruleSummary({
+      pos: 1,
+      type: "in",
+      action: "ACCEPT",
+      macro: "SSH",
+      enable: true,
+    }) === "IN ACCEPT SSH",
   );
 });

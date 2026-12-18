@@ -134,6 +134,50 @@ The **Orphans** tab lists records that refer to Guests no longer in the cluster.
 
 Create a role for WeManageIt on the cluster (Datacenter → Permissions → Roles) with `VM.Audit`, `VM.PowerMgmt`, `VM.Migrate`, `VM.Snapshot`, `VM.Snapshot.Rollback`, `VM.Backup`, `VM.Console`, `Datastore.Audit`, `Datastore.AllocateSpace` and `Sys.Audit`, and give it to the token on `/` (or on `/vms` and `/storage`), alongside PVEAuditor. Privileges given only on some Guests (`/vms/<id>` or a pool) count as "some Guests".
 
+## Storage
+
+The **Storage** tab lists each node's storage with its type, content kinds and free space, and what it holds: ISO images, container templates, backups, snippets and import files. Guest disks are listed too, but belong to their guest and are removed with it.
+
+- **Download From URL**: Proxmox fetches an `https` address onto the storage and checks the file against the checksum its publisher lists (required). Metadata and local addresses are refused. The download is an execution with Proxmox's task log.
+- **Upload**: the file streams through Core to Proxmox without being kept (64 GiB at most); an optional checksum is checked by Proxmox.
+- **Delete**: type the file's name. Guest disks and protected backups are refused; what a volume is comes from Proxmox, not from the request.
+- **Storage Definitions**: add a directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server storage for the cluster, or remove one (type its name). A password goes to Proxmox and is not kept in WeManageIt. Removing a definition leaves its data as it is, and is refused while a Guest's disk lives on it.
+
+Changes check the [Change Calendar](CHANGE-CALENDAR.md), deletions and definitions need a recent sign-in, and everything is audited as `proxmox.storage.*`. The token needs `Datastore.Allocate` and `Datastore.AllocateTemplate` for these, and `Sys.Modify` on `/` for definitions.
+
+## Network
+
+Each node's **Network** shows its bridges, bonds, VLANs and ports, and marks the **management path**: the interface with the address the cluster knows the node by, and everything carrying it.
+
+- Add, change or remove a bridge, bond or VLAN. A change waits in Proxmox's pending configuration; options the form does not show are kept as they are, so adopting a bridge you made by hand does not change it.
+- **Apply** (type the node's name) brings pending changes up; **Revert** drops them. When a pending change touches the management path, WeManageIt warns that it could cut the node off and asks for the node's name again. The management interface itself cannot be removed here.
+- **Outbound NAT** reads, through the agent of the Server set for the node under Provisioning settings, whether the node forwards IPv4 and has a masquerade rule (nftables or iptables). It only reads.
+- **SDN** lists zones, VNets and subnets. **Internal Network** makes a Simple zone with one VNet and a subnet with SNAT and a DHCP range: the managed way to give internal-only guests outbound access. **Apply SDN** (typed confirmation) brings it up on every node.
+
+Applying is never given to others through rights or delegation. Changes are audited as `proxmox.network.*`. The token needs `Sys.Modify` on `/nodes/<node>` and `SDN.Allocate` for SDN.
+
+## Firewall
+
+The **Firewall** tab manages Proxmox VE's own firewall at three levels: the **datacenter** (with its security groups, IP sets and aliases), each **node**, and each **Guest** (its own IP sets and aliases). Options (enable, default policies, log levels and the protection switches), rules, security groups, IP sets and aliases can be changed. Every change names the version it was made against and is refused when someone else changed the level meanwhile.
+
+Two guards keep a change from locking everyone out:
+
+- **Lockout guard**: turning the datacenter or a node firewall on asks which allow rules must exist first (for example SSH on 22, the web interface on 8006, a mesh VPN's port and the proxy's path). A rule counts when it is an enabled inbound ACCEPT for that port, directly or through a macro such as SSH; a node also counts the datacenter's rules. Missing rules are named, and **Add Missing Rules** puts them first in the same change.
+- **Dead-man switch**: changes at the datacenter, a node or a security group run only with a node Server's agent (Provisioning settings). Before the change the agent saves the firewall files and starts a timer on the node; after it, Core checks it still reaches Proxmox's API and the agent, then confirms. If Core cannot confirm within the window (120 seconds by default, 30 to 600), the agent puts the files back by itself. A failed step rolls back at once. Each change's outcome (confirmed, rolled back, or rolling back on the timer) is kept.
+
+Turning a firewall on or off, changing a default policy and deleting a rule, group, IP set or alias need the level's name typed and a recent sign-in. Changes check the Change Calendar, are audited as `proxmox.firewall.*`, and are never given to others through rights or delegation. A Guest's level needs no agent: it cannot cut the management path.
+
+[Firewall Management](FIREWALL.md) reads the same firewall as the `proxmox-firewall` engine, with its rules, logs and conflicts; changes are made here. These alerts are raised from each full poll and resolve on their own:
+
+- the datacenter or a node firewall turned off where it was on;
+- the datacenter's inbound default policy is ACCEPT;
+- the datacenter's options or rules changed outside WeManageIt;
+- logging is off while the firewall is on;
+- Guests with their firewall off while the datacenter's is on;
+- a network card with the firewall flag off while its Guest's firewall is on;
+- the firewall running on a node differs from its configuration (read through the node's agent).
+
+The token needs `Sys.Modify` on `/` for the datacenter and nodes, and `VM.Config.Network` on Guests.
 ## Backups and restores
 
 The **Backups** tab of the Proxmox page uses Proxmox's own **vzdump**, to any storage that holds backups (directory, NFS, CIFS or Proxmox Backup Server):
@@ -205,12 +249,18 @@ The cluster's **Provisioning** tab creates virtual machines and containers from 
 - `GET /api/proxmox/{id}/start-order`, `PUT …/guests/{vmid}/start-order`, `POST /api/proxmox/{id}/nodes/{node}/reboot` (`dryRun`, `updates`, `reason`, `confirm`).
 - `GET|POST /api/proxmox/{id}/guests/{vmid}/decommission`, `GET /api/proxmox/{id}/orphans`, `POST …/orphans/cleanup` (`remove`, `confirm`, `breakGlass`).
 
-All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up and the guest settings are never given to others through rights or delegation.
+- `GET /api/proxmox/{id}/nodes/{node}/storage`, `GET …/storage/{storage}/content` (`content`), `POST …/storage/{storage}/download` (`url`, `content`, `filename`, `checksum`, `checksumAlgorithm`), `POST …/storage/{storage}/upload` (the file as the body; `content`, `filename`, `checksum` in the query), `DELETE …/storage/{storage}/content` (`volid`, `confirm`).
+- `GET|POST /api/proxmox/{id}/storage-definitions`, `DELETE …/storage-definitions/{storage}` (`confirm`).
+- `GET|POST /api/proxmox/{id}/nodes/{node}/network`, `PUT|DELETE …/network/{iface}`, `POST …/network/apply` (`confirm`, `riskConfirm`), `POST …/network/revert`, `GET …/nodes/{node}/nat`.
+- `GET /api/proxmox/{id}/sdn`, `POST …/sdn/simple` (`zone`, `vnet`, `cidr`, `gateway`, `dhcpStart`, `dhcpEnd`, `snat`), `POST …/sdn/apply` (`confirm`).
+- `GET /api/proxmox/{id}/firewall?scope=` (`datacenter`, `node:<node>`, `guest:<vmid>`, `group:<name>`), `POST …/firewall/change` (`scope`, `op`, `digest`, `options`, `pos`, `rule`, `name`, `value`, `required`, `addMissing`, `windowSeconds`, `confirm`).
+
+All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up, storage uploads, downloads and definitions, network and SDN apply, the firewall and the guest settings are never given to others through rights or delegation.
 
 ## Verification
 
-Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail. Guest management (`TestProxmoxGuestManagement`) covers configuration against the digest, refused settings, tasks with hostile task IDs, the snapshot list and clean-up preview, start order with a refused cycle, a reboot plan, the decommission checklist, orphan clean-up, deletion with a second administrator, and a console through the host agent.
+Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail. Guest management (`TestProxmoxGuestManagement`) covers configuration against the digest, refused settings, tasks with hostile task IDs, the snapshot list and clean-up preview, start order with a refused cycle, a reboot plan, the decommission checklist, orphan clean-up, deletion with a second administrator, and a console through the host agent. Storage, network and the firewall (`TestProxmoxInfrastructure`) cover hostile storage names, refused guest-disk and protected-backup deletions, download checks, a storage definition, the management path and its confirmation, apply and revert, outbound NAT through the agent, the lockout guard adding a missing allow rule before the firewall goes on, a confirmed dead-man switch, one left to its timer when the agent does not answer, a stale digest, and Guest rules.
 
 Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Backups are tested against the same fake: a vzdump backup whose log shows the guest agent froze the file systems, the listing of two storages' backups, a verification that restores to a temporary guest, checks its disks and removes it, a restore as a new guest, and refusing to overwrite a running guest. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
 
-Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, polling and health on Proxmox VE 9, every power change, live migration with local ZFS disks between nodes, snapshots with memory, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts; vzdump to directory and Proxmox Backup Server storage in each mode, guest-agent freezing, verification and restores of virtual machines and containers.
+Live acceptance against a real cluster is tracked as PROXMOX-LIVE: discovery, polling and health on Proxmox VE 9, every power change, live migration with local ZFS disks between nodes, snapshots with memory, and guest updates through the guest agent (form-encoded command arrays, VM.GuestAgent permissions on Proxmox VE 9) and through an agent in an LXC container, snapshots on LVM-thin, ZFS and Ceph, rollbacks of running guests, and restarts; vzdump to directory and Proxmox Backup Server storage in each mode, guest-agent freezing, verification and restores of virtual machines and containers; storage downloads and uploads, network apply on a node with a management bridge, SDN Simple zones, and the firewall dead-man switch restoring files on a real node.

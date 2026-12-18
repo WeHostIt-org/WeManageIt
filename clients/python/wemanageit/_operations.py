@@ -4330,6 +4330,199 @@ class Operations:
         """
         return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/adopt", {"id": id, "vmid": vmid}), None, body)
 
+    def list_proxmox_node_s_storage(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's storage.
+
+        Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/storage`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/storage", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_storage_s_content(self, id: str, node: str, storage: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox storage's content.
+
+        ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/storage/{storage}/content`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", {"id": id, "node": node, "storage": storage}), query, None)
+
+    def download_file_to_proxmox_storage_from_u_r_l(self, id: str, node: str, storage: str, body: Any) -> Any:
+        """Download a file to Proxmox storage from a URL.
+
+        Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/download`` · requires administrator.
+        Body schema: ``ProxmoxDownloadInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/download", {"id": id, "node": node, "storage": storage}), None, body)
+
+    def upload_file_to_proxmox_storage(self, id: str, node: str, storage: str) -> Any:
+        """Upload a file to Proxmox storage.
+
+        The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/upload`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload", {"id": id, "node": node, "storage": storage}), None, None)
+
+    def delete_file_from_proxmox_storage(self, id: str, node: str, storage: str, body: Any) -> Any:
+        """Delete a file from Proxmox storage.
+
+        Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/storage/{storage}/content`` · requires administrator.
+        Body schema: ``ProxmoxContentDelete`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", {"id": id, "node": node, "storage": storage}), None, body)
+
+    def list_proxmox_storage_definitions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox storage definitions.
+
+        The cluster's storage definitions with type, content, nodes and target; secrets are never returned.
+
+        ``GET /api/proxmox/{id}/storage-definitions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/storage-definitions", {"id": id}), query, None)
+
+    def add_proxmox_storage_definition(self, id: str, body: Any) -> Any:
+        """Add a Proxmox storage definition.
+
+        Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.
+
+        ``POST /api/proxmox/{id}/storage-definitions`` · requires administrator.
+        Body schema: ``ProxmoxStorageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/storage-definitions", {"id": id}), None, body)
+
+    def remove_proxmox_storage_definition(self, id: str, storage: str, body: Any) -> Any:
+        """Remove a Proxmox storage definition.
+
+        Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.
+
+        ``DELETE /api/proxmox/{id}/storage-definitions/{storage}`` · requires administrator.
+        Body schema: ``ProxmoxRemoveStorage`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/storage-definitions/{storage}", {"id": id, "storage": storage}), None, body)
+
+    def read_proxmox_node_s_network(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's network.
+
+        Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/network`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/network", {"id": id, "node": node}), query, None)
+
+    def add_proxmox_node_interface(self, id: str, node: str, body: Any) -> Any:
+        """Add a Proxmox node interface.
+
+        A bridge, bond or VLAN, staged as a pending change until applied.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network`` · requires administrator.
+        Body schema: ``ProxmoxInterfaceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network", {"id": id, "node": node}), None, body)
+
+    def change_proxmox_node_interface(self, id: str, node: str, iface: str, body: Any) -> Any:
+        """Change a Proxmox node interface.
+
+        Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.
+
+        ``PUT /api/proxmox/{id}/nodes/{node}/network/{iface}`` · requires administrator.
+        Body schema: ``ProxmoxInterfaceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/nodes/{node}/network/{iface}", {"id": id, "node": node, "iface": iface}), None, body)
+
+    def remove_proxmox_node_interface(self, id: str, node: str, iface: str, body: Any) -> Any:
+        """Remove a Proxmox node interface.
+
+        Typed confirmation; staged until applied. Refused for the management path's interface.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/network/{iface}`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/network/{iface}", {"id": id, "node": node, "iface": iface}), None, body)
+
+    def apply_proxmox_node_s_pending_network_changes(self, id: str, node: str, body: Any) -> Any:
+        """Apply a Proxmox node's pending network changes.
+
+        Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network/apply`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network/apply", {"id": id, "node": node}), None, body)
+
+    def revert_proxmox_node_s_pending_network_changes(self, id: str, node: str) -> Any:
+        """Revert a Proxmox node's pending network changes.
+
+        Drops every pending change on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network/revert`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network/revert", {"id": id, "node": node}), None, None)
+
+    def check_proxmox_node_s_outbound_n_a_t(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a Proxmox node's outbound NAT.
+
+        IP forwarding and masquerade rules, read through the agent of the Server set for the node.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/nat`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/nat", {"id": id, "node": node}), query, None)
+
+    def read_proxmox_s_d_n(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox SDN.
+
+        Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.
+
+        ``GET /api/proxmox/{id}/sdn`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/sdn", {"id": id}), query, None)
+
+    def create_proxmox_simple_zone_for_internal_guests(self, id: str, body: Any) -> Any:
+        """Create a Proxmox Simple zone for internal guests.
+
+        A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.
+
+        ``POST /api/proxmox/{id}/sdn/simple`` · requires administrator.
+        Body schema: ``ProxmoxSimpleNetwork`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/sdn/simple", {"id": id}), None, body)
+
+    def apply_proxmox_s_d_n(self, id: str, body: Any) -> Any:
+        """Apply Proxmox SDN.
+
+        Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/sdn/apply`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/sdn/apply", {"id": id}), None, body)
+
+    def read_proxmox_firewall_level(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox firewall level.
+
+        ?scope=datacenter, node:<node>, guest:<vmid> or group:<name>: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.
+
+        ``GET /api/proxmox/{id}/firewall`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/firewall", {"id": id}), query, None)
+
+    def change_proxmox_firewall(self, id: str, body: Any) -> Any:
+        """Change the Proxmox firewall.
+
+        Options, rules, security groups, IP sets and aliases. Turning the datacenter or a node firewall on needs the chosen allow rules first (or addMissing). Datacenter, node and group changes run only with a node Server's agent, which restores the files unless Core confirms within the window. Policy, enable and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/firewall/change`` · requires administrator.
+        Body schema: ``ProxmoxFirewallChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/firewall/change", {"id": id}), None, body)
+
     def list_unmanaged_proxmox_guests(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List unmanaged Proxmox guests.
 

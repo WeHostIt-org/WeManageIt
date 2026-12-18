@@ -6377,6 +6377,305 @@
     "Status": 200
   },
   {
+    "Name": "listProxmoxNodeSStorage",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage",
+    "Title": "List a Proxmox node's storage",
+    "Note": "Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeStorage[]",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxStorageSContent",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",
+    "Title": "List a Proxmox storage's content",
+    "Note": "ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxContentItem[]",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFileToProxmoxStorageFromURL",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/download",
+    "Title": "Download a file to Proxmox storage from a URL",
+    "Note": "Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.",
+    "Access": "admin",
+    "Input": "ProxmoxDownloadInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "uploadFileToProxmoxStorage",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload",
+    "Title": "Upload a file to Proxmox storage",
+    "Note": "The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxUploadResult",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteFileFromProxmoxStorage",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",
+    "Title": "Delete a file from Proxmox storage",
+    "Note": "Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.",
+    "Access": "admin",
+    "Input": "ProxmoxContentDelete",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxStorageDefinitions",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/storage-definitions",
+    "Title": "List Proxmox storage definitions",
+    "Note": "The cluster's storage definitions with type, content, nodes and target; secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStorageDefinition[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxStorageDefinition",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/storage-definitions",
+    "Title": "Add a Proxmox storage definition",
+    "Note": "Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.",
+    "Access": "admin",
+    "Input": "ProxmoxStorageInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxStorageDefinition",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/storage-definitions/{storage}",
+    "Title": "Remove a Proxmox storage definition",
+    "Note": "Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.",
+    "Access": "admin",
+    "Input": "ProxmoxRemoveStorage",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxNodeSNetwork",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network",
+    "Title": "Read a Proxmox node's network",
+    "Note": "Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeNetwork",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxNodeInterface",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network",
+    "Title": "Add a Proxmox node interface",
+    "Note": "A bridge, bond or VLAN, staged as a pending change until applied.",
+    "Access": "admin",
+    "Input": "ProxmoxInterfaceInput",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxNodeInterface",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/{iface}",
+    "Title": "Change a Proxmox node interface",
+    "Note": "Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.",
+    "Access": "admin",
+    "Input": "ProxmoxInterfaceInput",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node",
+      "iface"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxNodeInterface",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/{iface}",
+    "Title": "Remove a Proxmox node interface",
+    "Note": "Typed confirmation; staged until applied. Refused for the management path's interface.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node",
+      "iface"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyProxmoxNodeSPendingNetworkChanges",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/apply",
+    "Title": "Apply a Proxmox node's pending network changes",
+    "Note": "Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revertProxmoxNodeSPendingNetworkChanges",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/revert",
+    "Title": "Revert a Proxmox node's pending network changes",
+    "Note": "Drops every pending change on the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkProxmoxNodeSOutboundNAT",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/nat",
+    "Title": "Check a Proxmox node's outbound NAT",
+    "Note": "IP forwarding and masquerade rules, read through the agent of the Server set for the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNATStatus",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxSDN",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/sdn",
+    "Title": "Read Proxmox SDN",
+    "Note": "Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxSDN",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxSimpleZoneForInternalGuests",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/sdn/simple",
+    "Title": "Create a Proxmox Simple zone for internal guests",
+    "Note": "A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.",
+    "Access": "admin",
+    "Input": "ProxmoxSimpleNetwork",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyProxmoxSDN",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/sdn/apply",
+    "Title": "Apply Proxmox SDN",
+    "Note": "Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxFirewallLevel",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/firewall",
+    "Title": "Read a Proxmox firewall level",
+    "Note": "?scope=datacenter, node:\u003cnode\u003e, guest:\u003cvmid\u003e or group:\u003cname\u003e: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxFirewallLevel",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxFirewall",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/firewall/change",
+    "Title": "Change the Proxmox firewall",
+    "Note": "Options, rules, security groups, IP sets and aliases. Turning the datacenter or a node firewall on needs the chosen allow rules first (or addMissing). Datacenter, node and group changes run only with a node Server's agent, which restores the files unless Core confirms within the window. Policy, enable and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxFirewallChangeInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
     "Name": "listUnmanagedProxmoxGuests",
     "Method": "GET",
     "Path": "/api/proxmox/{id}/unmanaged",

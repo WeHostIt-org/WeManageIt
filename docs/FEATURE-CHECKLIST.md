@@ -11,11 +11,11 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 383 | 37 |
+| Infrastructure | 386 | 37 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 107 | 16 |
-| Security & access | 176 | 48 |
+| Security & access | 177 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1229** | **476** |
+| **Total** | **1233** | **476** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -611,6 +611,9 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2624 — Proxmox snapshot retention by kind (before updates, taken by people, other tools) with names never removed, a cluster snapshot list with age, kind, owner and chain, a clean-up with a preview and a schedule, each deletion recorded, and alerts for old snapshots and long chains.
 - [x] WMI-2625 — Proxmox start order per guest (start on boot, order, delays) with dependencies shown as a graph; a planned node reboot that checks backups and health, shuts down in reverse order, can apply updates, reboots, waits for the node, starts guests in order and reports, stopping at a failed step; approval and the Change Calendar or a written reason; alerts held while the node is in maintenance.
 - [x] WMI-2626 — Decommission a Proxmox guest with a checklist of what refers to it from each connected source, each kept or removed after the guest is gone with the result recorded, sources that are not connected listed as skipped; an orphan scan with a reviewed clean-up and an alert, off by default.
+- [x] WMI-2628 — Proxmox storage per node with free space and content (ISO images, container templates, backups, snippets, import files); download from an https address with the publisher's checksum, upload streamed through Core, delete with a typed name (guest disks and protected backups refused), and storage definitions (directory, NFS, CIFS, LVM-thin, ZFS, Proxmox Backup Server) added and removed.
+- [x] WMI-2629 — Proxmox node network (bridges, bonds, VLANs) staged in Proxmox's pending changes with apply and revert, the management path marked and guarded, hand-made bridges adopted unchanged, an outbound NAT check through the node's agent, and SDN with a Simple zone (SNAT and DHCP) for internal-only guests.
+- [x] WMI-2630 — Proxmox VE firewall managed at the datacenter, node and guest levels (options, rules, security groups, IP sets, aliases) with a lockout guard that requires chosen allow rules before a firewall goes on, a dead-man switch run by the node's agent that restores the files unless Core confirms, and alerts for a firewall turned off, an accept policy, outside changes, logging off, guests without a firewall and network cards that bypass it.
 
 ### Automation
 
@@ -1582,6 +1585,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1552 — JA3 and JA4 fingerprints and DNS anomaly lists as enrichments.
 - [x] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
 - [x] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
+- [x] WMI-2631 — Proxmox VE firewall as a read-only engine: pve-firewall or the nftables-based proxmox-firewall detected with its version, datacenter, node and guest levels as scopes with groups expanded, IP sets and aliases, its log read with a cursor, logging off shown, and UFW on a Proxmox host flagged as a conflict.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 
 #### Security analytics

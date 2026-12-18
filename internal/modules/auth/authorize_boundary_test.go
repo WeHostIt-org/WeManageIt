@@ -89,7 +89,9 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 	for _, p := range []string{"/api/proxmox/c1/guests/1/console", "/api/proxmox/c1/guests/1/decommission", "/api/proxmox/c1/operations/o1/decision",
 		"/api/proxmox/c1/nodes/pve1/reboot", "/api/proxmox/c1/orphans/cleanup", "/api/proxmox-guests/settings",
 		"/api/proxmox/c1/snapshots/cleanup", "/api/proxmox/c1/snapshots/review", "/api/proxmox/c1/guests/1/convert", "/api/proxmox/c1/guests/1/disks/move",
-		"/api/proxmox/c1/guests/1/clone", "/api/proxmox/c1/tasks/log"} {
+		"/api/proxmox/c1/guests/1/clone", "/api/proxmox/c1/tasks/log",
+		"/api/proxmox/c1/nodes/pve1/network/apply", "/api/proxmox/c1/sdn/apply", "/api/proxmox/c1/firewall/change", "/api/proxmox/c1/firewall",
+		"/api/proxmox/c1/storage-definitions/nfs1", "/api/proxmox/c1/nodes/pve1/storage/local/upload"} {
 		if !neverRaised(p) {
 			t.Errorf("%s can be raised", p)
 		}

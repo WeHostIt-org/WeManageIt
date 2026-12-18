@@ -68,3 +68,20 @@
 .px-form > .form-actions {
   grid-column: 1 / -1;
 }
+.px-note {
+  margin: 0;
+  padding: var(--space-8) var(--panel-pad);
+  color: var(--secondary);
+}
+.px-wrap {
+  overflow-wrap: anywhere;
+}
+.px-checks {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  border: 0;
+}

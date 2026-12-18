@@ -555,3 +555,147 @@ export type DecomItem = {
 };
 export type Checklist = { items: DecomItem[]; skipped: string[] };
 export type CleanupResultView = { removed: number; results: string[] };
+
+// Storage, network and firewall (Phase 4).
+export type NodeStorage = {
+  storage: string;
+  type: string;
+  content: string[];
+  active: boolean;
+  enabled: boolean;
+  shared: boolean;
+  used: number;
+  avail: number;
+  total: number;
+};
+
+export type ContentItem = {
+  volid: string;
+  content: string;
+  format: string;
+  size: number;
+  created: string | null;
+  vmid?: number;
+  notes?: string;
+  protected?: boolean;
+  removable: boolean;
+};
+
+export type StorageDefinition = {
+  storage: string;
+  type: string;
+  content: string[];
+  nodes: string[];
+  shared: boolean;
+  disabled: boolean;
+  path?: string;
+  server?: string;
+  export?: string;
+  share?: string;
+  datastore?: string;
+  guests: number[];
+};
+
+export type NetInterface = {
+  iface: string;
+  type: string;
+  method: string;
+  cidr?: string;
+  gateway?: string;
+  ports: string[];
+  bondMode?: string;
+  vlanId?: number;
+  vlanDevice?: string;
+  vlanAware?: boolean;
+  autostart: boolean;
+  active: boolean;
+  comments?: string;
+  management: boolean;
+  mtu?: number;
+  pending?: string;
+};
+
+export type NodeNetwork = {
+  interfaces: NetInterface[];
+  pending: boolean;
+  managementIp: string;
+};
+
+export type NATStatus = {
+  forwarding: boolean;
+  masquerade: boolean;
+  source: string;
+  unavailable?: string;
+};
+
+export type SDN = {
+  zones: Record<string, unknown>[];
+  vnets: Record<string, unknown>[];
+  subnets: Record<string, unknown>[];
+  pending: boolean;
+};
+
+export type FirewallRule = {
+  pos: number;
+  type: string;
+  action: string;
+  macro?: string;
+  proto?: string;
+  source?: string;
+  dest?: string;
+  sport?: string;
+  dport?: string;
+  iface?: string;
+  log?: string;
+  comment?: string;
+  enable: boolean;
+};
+
+export type FirewallLevel = {
+  scope: string;
+  options: Record<string, string>;
+  rules: FirewallRule[];
+  groups: string[];
+  ipsets: { name: string; comment?: string; entries: string[] }[];
+  aliases: { name: string; cidr: string; comment?: string }[];
+  digest: string;
+  guard: string;
+  pending?: { id: string; until: string };
+};
+
+// scopeLabel names a firewall scope for people.
+export function scopeLabel(scope: string) {
+  const [kind, name] = scope.split(":");
+  if (kind === "datacenter") return "Datacenter";
+  if (kind === "node") return `Node ${name}`;
+  if (kind === "guest") return `Guest ${name}`;
+  return `Security Group ${name}`;
+}
+
+// scopeConfirm is what a destructive firewall change asks to type.
+export const scopeConfirm = (scope: string, cluster: string) =>
+  scope === "datacenter" ? cluster : (scope.split(":")[1] ?? "");
+
+// ruleSummary reads a rule in one line.
+export function ruleSummary(r: FirewallRule) {
+  const what = r.macro
+    ? r.macro
+    : [r.proto, r.dport && `port ${r.dport}`].filter(Boolean).join(" ") ||
+      "any";
+  const from = r.source ? ` from ${r.source}` : "";
+  const to = r.dest ? ` to ${r.dest}` : "";
+  return `${r.type.toUpperCase()} ${r.action} ${what}${from}${to}`;
+}
+
+// defaultAllows are the allow rules the lockout guard offers.
+export const defaultAllows = [
+  { name: "SSH", proto: "tcp", port: 22, source: "" },
+  { name: "Web Interface", proto: "tcp", port: 8006, source: "" },
+];
+
+export const bytes = (n: number) =>
+  n >= 1 << 30
+    ? `${(n / (1 << 30)).toFixed(1)} GiB`
+    : n >= 1 << 20
+      ? `${(n / (1 << 20)).toFixed(1)} MiB`
+      : `${Math.round(n / 1024)} KiB`;

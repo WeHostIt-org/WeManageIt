@@ -1237,6 +1237,8 @@ export type ProxmoxCloneInput = { full?: boolean; name?: string; storage?: strin
 export type ProxmoxConfigInput = { confirm?: string; delete?: string[] | null; digest: string; set?: Record<string, string> | null; };
 export type ProxmoxConsole = { note: string; path: string; terminal: unknown; };
 export type ProxmoxConsoleInput = { cols?: number; path?: string; rows?: number; };
+export type ProxmoxContentDelete = { confirm?: string; volid?: string; };
+export type ProxmoxContentItem = { content: string; created: string | null; format: string; notes: string; protected: boolean; removable: boolean; size: number; vmid: number; volid: string; };
 export type ProxmoxConvertInput = { confirm: string; };
 export type ProxmoxCreateGuestInput = { bridge?: string; confirm?: string; cores?: number; disk?: number; iso?: string; kind: string; memory?: number; name?: string; node: string; osType?: string; sshKeys?: string; start?: boolean; storage?: string; template?: string; vlan?: number; vmid?: number; };
 export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
@@ -1245,17 +1247,25 @@ export type ProxmoxDecision = { approve?: boolean; note?: string; };
 export type ProxmoxDecommissionInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; remove?: string[] | null; };
 export type ProxmoxDeleteInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; };
 export type ProxmoxDiskInput = { disk: string; size?: string; storage?: string; };
+export type ProxmoxDownloadInput = { checksum: string; checksumAlgorithm?: string; content: string; filename?: string; url: string; };
 export type ProxmoxDryRun = { guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; missing: string[] | null; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; values: Record<string, unknown> | null; };
 export type ProxmoxDryRunInput = { guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; };
+export type ProxmoxFirewallChangeInput = { addMissing?: boolean; comment?: string; confirm?: string; digest?: string; name?: string; op: string; options?: Record<string, string> | null; pos?: number; required?: ({ name?: string; port?: number; proto?: string; source?: string; })[] | null; rule?: { action?: string; comment?: string; dest?: string; dport?: string; enable?: boolean; iface?: string; log?: string; macro?: string; proto?: string; source?: string; sport?: string; type?: string; }; scope: string; value?: string; windowSeconds?: number; };
+export type ProxmoxFirewallLevel = { aliases: ({ cidr: string; comment: string; name: string; })[] | null; digest: string; groups: string[] | null; guard: string; ipsets: ({ comment: string; entries: string[] | null; name: string; })[] | null; options: Record<string, string> | null; pending: { id: string; until: string; } | null; rules: ({ action: string; comment: string; dest: string; dport: string; enable: boolean; iface: string; log: string; macro: string; pos: number; proto: string; source: string; sport: string; type: string; })[] | null; scope: string; };
 export type ProxmoxGuest = { current: string; errors: string[] | null; guest: { configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; }; haState: string; ips: string[] | null; lock: string; operations: ({ action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; })[] | null; qmpStatus: string; server: { id: string; name: string; } | null; snapshots: ({ description: string; name: string; parent: string; ram: boolean; takenAt: string | null; })[] | null; status: string; uptime: number; };
 export type ProxmoxGuestConfig = { created: string; digest: string; disks: ({ key: string; media: string; size: string; storage: string; unused: boolean; volume: string; })[] | null; entries: ({ delete: boolean; editable: boolean; key: string; pending: string; secret: boolean; value: string; })[] | null; name: string; pending: string[] | null; protected: boolean; };
 export type ProxmoxGuestNetwork = { bridge?: string; cidr?: string; dns?: string[] | null; free?: number; gateway?: string; id?: string; name?: string; pools?: string[] | null; reserved?: string[] | null; searchDomain?: string; updatedAt?: string; used?: number; version?: number; vlan?: number; };
 export type ProxmoxGuestSettings = { approverOffAt?: string | null; approverOffBy?: string; chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; proxmoxConsole?: boolean; version?: number; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
+export type ProxmoxInterfaceInput = { autostart?: boolean | null; bondMode?: string; cidr?: string; comments?: string | null; gateway?: string; iface?: string; mtu?: number; ports?: string[] | null; riskConfirm?: string; type?: string; vlanAware?: boolean | null; vlanDevice?: string; vlanId?: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; localResources: string[] | null; nodes: ({ allowed: boolean; name: string; reason: string; })[] | null; running: boolean; };
 export type ProxmoxMigrateInput = { target: string; };
+export type ProxmoxNATStatus = { forwarding: boolean; masquerade: boolean; source: string; unavailable: string; };
+export type ProxmoxNetworkConfirm = { confirm?: string; riskConfirm?: string; };
+export type ProxmoxNodeNetwork = { interfaces: ({ active: boolean; autostart: boolean; bondMode: string; cidr: string; cidr6: string; comments: string; gateway: string; gateway6: string; iface: string; management: boolean; method: string; mtu: number; pending: string; ports: string[] | null; type: string; vlanAware: boolean; vlanDevice: string; vlanId: number; })[] | null; managementIp: string; pending: boolean; };
+export type ProxmoxNodeStorage = { active: boolean; avail: number; content: string[] | null; enabled: boolean; shared: boolean; storage: string; total: number; type: string; used: number; };
 export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
@@ -1271,6 +1281,7 @@ export type ProxmoxPBSMigration = { fromCore: number; fromPlugin: number; legacy
 export type ProxmoxPBSProtection = { groups: ({ group: string; kind: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; links: ({ covers: string; ns: string; readAt: string | null; server: string; store: string; })[] | null; problems: string[] | null; };
 export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; clusterNs: string; clusterStore: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
 export type ProxmoxPBSWebhookSecret = { body: string; path: string; secret: string; };
+export type ProxmoxPending = { message: string; status: string; };
 export type ProxmoxPowerInput = { action: string; confirm?: string; };
 export type ProxmoxProfile = { description?: string; id?: string; includes?: string[] | null; name?: string; steps?: ({ step?: string; values?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; })[] | null; updatedAt?: string; updatedBy?: string; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
 export type ProxmoxProfileDiff = { lines: ({ op: string; text: string; })[] | null; };
@@ -1280,7 +1291,10 @@ export type ProxmoxProvision = { createdAt: string; evidence: string; finishedAt
 export type ProxmoxProvisionSettings = { coreAddress?: string; coreUrl?: string; driftAlerts?: boolean; namingPattern?: string; nodeServers?: Record<string, string> | null; snippetDir?: string; snippetStorage?: string; unmanagedAlerts?: boolean; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
 export type ProxmoxRebootInput = { backupHours?: number; confirm?: string; dryRun?: boolean; reason?: string; updates?: boolean; };
 export type ProxmoxRebootPlan = { blockers: string[] | null; checks: string[] | null; ha: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; node: string; problems: string[] | null; shutdown: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; start: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; updates: boolean; };
+export type ProxmoxRemoveStorage = { confirm?: string; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
+export type ProxmoxSDN = { pending: boolean; subnets: (Record<string, unknown> | null)[] | null; vnets: (Record<string, unknown> | null)[] | null; zones: (Record<string, unknown> | null)[] | null; };
+export type ProxmoxSimpleNetwork = { cidr?: string; dhcpEnd?: string; dhcpStart?: string; gateway?: string; snat?: boolean; vnet?: string; zone?: string; };
 export type ProxmoxSnapshotChange = { confirm: string; start?: boolean; };
 export type ProxmoxSnapshotCleanup = { confirm?: string; dryRun?: boolean; snapshots?: ({ name?: string; vmid?: number; })[] | null; };
 export type ProxmoxSnapshotInput = { description?: string; name: string; ram?: boolean; };
@@ -1289,6 +1303,8 @@ export type ProxmoxSnapshotReview = { name?: string; vmid?: number; };
 export type ProxmoxStartInput = { dependsOn?: ({ dependsOn?: number; vmid?: number; waitSeconds?: number; })[] | null; down?: number; onBoot?: boolean; order?: number; up?: number; };
 export type ProxmoxStartOrder = { guests: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; maintenance: ({ node: string; operation: string; reason: string; startedAt: string; until: string; })[] | null; };
 export type ProxmoxStep = { apply?: string; available?: boolean; check?: string; description?: string; hook?: string; id?: string; kind?: string; name?: string; os?: string[] | null; params?: ({ default?: string; hint?: string; label?: string; name?: string; options?: string[] | null; required?: boolean; type?: string; })[] | null; reason?: string; roles?: string[] | null; runsOn?: string; template?: string; updatedAt?: string; updatedBy?: string; version?: number; };
+export type ProxmoxStorageDefinition = { content: string[] | null; datastore: string; disabled: boolean; export: string; guests: number[] | null; nodes: string[] | null; path: string; pool: string; server: string; share: string; shared: boolean; storage: string; thinpool: string; type: string; vgname: string; };
+export type ProxmoxStorageInput = { content?: string[] | null; datastore?: string; domain?: string; export?: string; fingerprint?: string; namespace?: string; nodes?: string[] | null; password?: string; path?: string; pool?: string; server?: string; share?: string; storage?: string; thinpool?: string; type?: string; username?: string; vgname?: string; };
 export type ProxmoxTask = { ended: string | null; id: string; node: string; running: boolean; started: string | null; status: string; type: string; upid: string; user: string; };
 export type ProxmoxTaskLog = { log: string; };
 export type ProxmoxTemplate = { ageDays: number; builtAt: string; builtBy: string; checksum: string; id: string; imageUrl: string; jobId: string; name: string; node: string; status: string; storage: string; vmid: number; };
@@ -1299,6 +1315,7 @@ export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; a
 export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: string; method: string; reboot?: string; rollback?: boolean | null; vmid: number; };
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type ProxmoxUploadResult = { task: string; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
 export type ProxmoxWaiting = { operation: string; status: string; };
 export type PruneCount = { pruned: number; };
@@ -4549,6 +4566,126 @@ export interface Operations {
    * `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
    */
   adoptProxmoxGuest(id: string, vmid: string, body: ProxmoxAdoptInput): Promise<ProxmoxAdoptResult>;
+  /**
+   * List a Proxmox node's storage.
+   * Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.
+   * `GET /api/proxmox/{id}/nodes/{node}/storage` · requires administrator.
+   */
+  listProxmoxNodeSStorage(id: string, node: string, query?: Query): Promise<ProxmoxNodeStorage[]>;
+  /**
+   * List a Proxmox storage's content.
+   * ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.
+   * `GET /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+   */
+  listProxmoxStorageSContent(id: string, node: string, storage: string, query?: Query): Promise<ProxmoxContentItem[]>;
+  /**
+   * Download a file to Proxmox storage from a URL.
+   * Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.
+   * `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/download` · requires administrator.
+   */
+  downloadFileToProxmoxStorageFromURL(id: string, node: string, storage: string, body: ProxmoxDownloadInput): Promise<Job>;
+  /**
+   * Upload a file to Proxmox storage.
+   * The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.
+   * `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/upload` · requires administrator.
+   */
+  uploadFileToProxmoxStorage(id: string, node: string, storage: string): Promise<ProxmoxUploadResult>;
+  /**
+   * Delete a file from Proxmox storage.
+   * Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.
+   * `DELETE /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+   */
+  deleteFileFromProxmoxStorage(id: string, node: string, storage: string, body: ProxmoxContentDelete): Promise<OK>;
+  /**
+   * List Proxmox storage definitions.
+   * The cluster's storage definitions with type, content, nodes and target; secrets are never returned.
+   * `GET /api/proxmox/{id}/storage-definitions` · requires administrator.
+   */
+  listProxmoxStorageDefinitions(id: string, query?: Query): Promise<ProxmoxStorageDefinition[]>;
+  /**
+   * Add a Proxmox storage definition.
+   * Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.
+   * `POST /api/proxmox/{id}/storage-definitions` · requires administrator.
+   */
+  addProxmoxStorageDefinition(id: string, body: ProxmoxStorageInput): Promise<OK>;
+  /**
+   * Remove a Proxmox storage definition.
+   * Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.
+   * `DELETE /api/proxmox/{id}/storage-definitions/{storage}` · requires administrator.
+   */
+  removeProxmoxStorageDefinition(id: string, storage: string, body: ProxmoxRemoveStorage): Promise<OK>;
+  /**
+   * Read a Proxmox node's network.
+   * Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.
+   * `GET /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+   */
+  readProxmoxNodeSNetwork(id: string, node: string, query?: Query): Promise<ProxmoxNodeNetwork>;
+  /**
+   * Add a Proxmox node interface.
+   * A bridge, bond or VLAN, staged as a pending change until applied.
+   * `POST /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+   */
+  addProxmoxNodeInterface(id: string, node: string, body: ProxmoxInterfaceInput): Promise<ProxmoxPending>;
+  /**
+   * Change a Proxmox node interface.
+   * Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.
+   * `PUT /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+   */
+  changeProxmoxNodeInterface(id: string, node: string, iface: string, body: ProxmoxInterfaceInput): Promise<ProxmoxPending>;
+  /**
+   * Remove a Proxmox node interface.
+   * Typed confirmation; staged until applied. Refused for the management path's interface.
+   * `DELETE /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+   */
+  removeProxmoxNodeInterface(id: string, node: string, iface: string, body: ProxmoxNetworkConfirm): Promise<ProxmoxPending>;
+  /**
+   * Apply a Proxmox node's pending network changes.
+   * Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/nodes/{node}/network/apply` · requires administrator.
+   */
+  applyProxmoxNodeSPendingNetworkChanges(id: string, node: string, body: ProxmoxNetworkConfirm): Promise<OK>;
+  /**
+   * Revert a Proxmox node's pending network changes.
+   * Drops every pending change on the node.
+   * `POST /api/proxmox/{id}/nodes/{node}/network/revert` · requires administrator.
+   */
+  revertProxmoxNodeSPendingNetworkChanges(id: string, node: string): Promise<OK>;
+  /**
+   * Check a Proxmox node's outbound NAT.
+   * IP forwarding and masquerade rules, read through the agent of the Server set for the node.
+   * `GET /api/proxmox/{id}/nodes/{node}/nat` · requires administrator.
+   */
+  checkProxmoxNodeSOutboundNAT(id: string, node: string, query?: Query): Promise<ProxmoxNATStatus>;
+  /**
+   * Read Proxmox SDN.
+   * Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.
+   * `GET /api/proxmox/{id}/sdn` · requires administrator.
+   */
+  readProxmoxSDN(id: string, query?: Query): Promise<ProxmoxSDN>;
+  /**
+   * Create a Proxmox Simple zone for internal guests.
+   * A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.
+   * `POST /api/proxmox/{id}/sdn/simple` · requires administrator.
+   */
+  createProxmoxSimpleZoneForInternalGuests(id: string, body: ProxmoxSimpleNetwork): Promise<ProxmoxPending>;
+  /**
+   * Apply Proxmox SDN.
+   * Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/sdn/apply` · requires administrator.
+   */
+  applyProxmoxSDN(id: string, body: ProxmoxNetworkConfirm): Promise<OK>;
+  /**
+   * Read a Proxmox firewall level.
+   * ?scope=datacenter, node:<node>, guest:<vmid> or group:<name>: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.
+   * `GET /api/proxmox/{id}/firewall` · requires administrator.
+   */
+  readProxmoxFirewallLevel(id: string, query?: Query): Promise<ProxmoxFirewallLevel>;
+  /**
+   * Change the Proxmox firewall.
+   * Options, rules, security groups, IP sets and aliases. Turning the datacenter or a node firewall on needs the chosen allow rules first (or addMissing). Datacenter, node and group changes run only with a node Server's agent, which restores the files unless Core confirms within the window. Policy, enable and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/firewall/change` · requires administrator.
+   */
+  changeProxmoxFirewall(id: string, body: ProxmoxFirewallChangeInput): Promise<Job>;
   /**
    * List unmanaged Proxmox guests.
    * Guests (not templates) that no profile created or adopted.
@@ -14945,6 +15082,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProvisioningStep: ["POST","/api/proxmox-provisioning/steps",[],true],
   addProxmoxBackupServer: ["POST","/api/proxmox-pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
+  addProxmoxNodeInterface: ["POST","/api/proxmox/{id}/nodes/{node}/network",["id","node"],true],
+  addProxmoxStorageDefinition: ["POST","/api/proxmox/{id}/storage-definitions",["id"],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteConnectionToYourFavourites: ["PUT","/api/remote/connections/{id}/favourite",["id"],false],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
@@ -14973,6 +15112,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyPluginImport: ["POST","/api/plugins/{id}/imports/{imp}/{importId}/apply",["id","imp","importId"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyProvisioningBundle: ["POST","/api/observe/provisioning/apply",[],true],
+  applyProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/apply",["id","node"],true],
+  applyProxmoxSDN: ["POST","/api/proxmox/{id}/sdn/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
@@ -15113,8 +15254,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeProviderConnection: ["PUT","/api/cloud/providers/{id}",["id"],true],
   changeProviderSAIPolicy: ["PUT","/api/ai/policy/providers/{provider}",["provider"],true],
+  changeProxmoxFirewall: ["POST","/api/proxmox/{id}/firewall/change",["id"],true],
   changeProxmoxGuestSConfiguration: ["PUT","/api/proxmox/{id}/guests/{vmid}/config",["id","vmid"],true],
   changeProxmoxGuestSPowerState: ["POST","/api/proxmox/{id}/guests/{vmid}/power",["id","vmid"],true],
+  changeProxmoxNodeInterface: ["PUT","/api/proxmox/{id}/nodes/{node}/network/{iface}",["id","node","iface"],true],
   changeRecoveryObjectives: ["PUT","/api/recovery/objectives",[],true],
   changeRecoveryPlanSDraft: ["PUT","/api/recovery/plans/{id}",["id"],true],
   changeRecoverySettings: ["PUT","/api/recovery/settings",[],true],
@@ -15155,6 +15298,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkProxmoxNodeSOutboundNAT: ["GET","/api/proxmox/{id}/nodes/{node}/nat",["id","node"],false],
   checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
@@ -15284,6 +15428,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createProject: ["POST","/api/inventory/projects",[],true],
   createProxmoxGuestFromProfile: ["POST","/api/proxmox/{id}/provision",["id"],true],
   createProxmoxGuestFromScratch: ["POST","/api/proxmox/{id}/guests",["id"],true],
+  createProxmoxSimpleZoneForInternalGuests: ["POST","/api/proxmox/{id}/sdn/simple",["id"],true],
   createRecoveryPlan: ["POST","/api/recovery/plans",[],true],
   createRemoteConnectionFolder: ["POST","/api/remote/folders",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
@@ -15356,6 +15501,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
   deleteEscalationPolicy: ["DELETE","/api/escalation-policies/{id}",["id"],false],
   deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
+  deleteFileFromProxmoxStorage: ["DELETE","/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",["id","node","storage"],true],
   deleteFleetDeployment: ["DELETE","/api/fleets/deployments/{id}",["id"],false],
   deleteFlow: ["DELETE","/api/flows/{id}",["id"],true],
   deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
@@ -15452,6 +15598,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadDocsPageAsMarkdown: ["GET","/api/docs/pages/{id}/export",["id"],false],
   downloadFileOfCase: ["GET","/api/cases/{id}/uploads/{item}",["id","item"],false],
+  downloadFileToProxmoxStorageFromURL: ["POST","/api/proxmox/{id}/nodes/{node}/storage/{storage}/download",["id","node","storage"],true],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadGeoIPDatabasesNow: ["POST","/api/firewall/geoip/update",[],false],
@@ -15837,6 +15984,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestCreations: ["GET","/api/proxmox/{id}/provisions",["id"],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
+  listProxmoxNodeSStorage: ["GET","/api/proxmox/{id}/nodes/{node}/storage",["id","node"],false],
+  listProxmoxStorageDefinitions: ["GET","/api/proxmox/{id}/storage-definitions",["id"],false],
+  listProxmoxStorageSContent: ["GET","/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",["id","node","storage"],false],
   listProxmoxTasks: ["GET","/api/proxmox/{id}/tasks",["id"],false],
   listProxmoxTemplates: ["GET","/api/proxmox/{id}/templates",["id"],false],
   listPublicDashboardLinks: ["GET","/api/observe/public-dashboards",[],false],
@@ -16364,11 +16514,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readProxmoxClusterSStartOrder: ["GET","/api/proxmox/{id}/start-order",["id"],false],
+  readProxmoxFirewallLevel: ["GET","/api/proxmox/{id}/firewall",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],
   readProxmoxGuestManagementSettings: ["GET","/api/proxmox-guests/settings",[],false],
   readProxmoxGuestSConfiguration: ["GET","/api/proxmox/{id}/guests/{vmid}/config",["id","vmid"],false],
   readProxmoxGuestSOnboardingChecklist: ["GET","/api/proxmox/{id}/guests/{vmid}/onboarding",["id","vmid"],false],
+  readProxmoxNodeSNetwork: ["GET","/api/proxmox/{id}/nodes/{node}/network",["id","node"],false],
   readProxmoxProvisioningSettings: ["GET","/api/proxmox-provisioning/settings",[],false],
+  readProxmoxSDN: ["GET","/api/proxmox/{id}/sdn",["id"],false],
   readProxmoxTaskSLog: ["GET","/api/proxmox/{id}/tasks/log",["id"],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
   readRecoveryPlan: ["GET","/api/recovery/plans/{id}",["id"],false],
@@ -16585,6 +16738,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeProvisioningStep: ["DELETE","/api/proxmox-provisioning/steps/{step}",["step"],false],
   removeProxmoxBackupServer: ["DELETE","/api/proxmox-pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
+  removeProxmoxNodeInterface: ["DELETE","/api/proxmox/{id}/nodes/{node}/network/{iface}",["id","node","iface"],true],
+  removeProxmoxStorageDefinition: ["DELETE","/api/proxmox/{id}/storage-definitions/{storage}",["id","storage"],true],
   removeQuickAccessEntry: ["DELETE","/api/me/quick-access/items/{id}",["id"],false],
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
   removeRemoteConnection: ["DELETE","/api/remote/connections/{id}",["id"],false],
@@ -16673,6 +16828,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
   revealProxmoxGuestSBreakGlassPassword: ["POST","/api/proxmox/{id}/guests/{vmid}/break-glass",["id","vmid"],true],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
+  revertProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/revert",["id","node"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
@@ -17066,6 +17222,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
   uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
+  uploadFileToProxmoxStorage: ["POST","/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload",["id","node","storage"],false],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
   uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],
