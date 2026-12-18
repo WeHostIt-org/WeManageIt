@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 146 | 68 |
+| Platform | 147 | 68 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1362** | **368** |
+| **Total** | **1363** | **368** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1969,6 +1969,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
 - [x] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
 - [x] WMI-2705 — Plugin panels on Work issues (plugin API 13), run for the person looking with the issue's key, type, status, labels and summary only.
+- [x] WMI-2706 — Plugin panels on Work issues shown only for plugins an administrator grants, with a per-project switch that hides them in restricted projects by default.
 
 ### Artificial intelligence
 

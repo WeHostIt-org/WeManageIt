@@ -426,8 +426,8 @@ func cutRunes(s string, n int) (string, bool) {
 
 func clipRunes(s string, n int) string { c, _ := cutRunes(s, n); return c }
 
-// schemaV14 adds the setting that lets cloud models read internal
+// schemaV15 adds the setting that lets cloud models read internal
 // comments (off: only local models see them).
-const schemaV14 = `ALTER TABLE work_settings ADD COLUMN ai_internal_comments boolean NOT NULL DEFAULT false;`
+const schemaV15 = `ALTER TABLE work_settings ADD COLUMN ai_internal_comments boolean NOT NULL DEFAULT false;`
 
-const indexesV14 = `INSERT INTO module_migrations VALUES('work',14);`
+const indexesV15 = `INSERT INTO module_migrations VALUES('work',15);`

@@ -116,6 +116,7 @@ function General({
   const [form, setForm] = useState({
     ...settings,
     types: settings.attachmentTypes.join(" "),
+    panels: (settings.panelPlugins ?? []).join(" "),
   });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -132,10 +133,19 @@ function General({
           .filter(Boolean),
         maxLevel: Number(form.maxLevel),
         absenceVisibility: form.absenceVisibility,
+        importKeepDays: Number(form.importKeepDays),
+        panelPlugins: form.panels
+          .toLowerCase()
+          .split(/[\s,]+/)
+          .filter(Boolean),
         version: settings.version,
       });
       onSaved(s);
-      setForm({ ...s, types: s.attachmentTypes.join(" ") });
+      setForm({
+        ...s,
+        types: s.attachmentTypes.join(" "),
+        panels: (s.panelPlugins ?? []).join(" "),
+      });
       setSaved("Settings saved.");
     } catch (e) {
       setError(message(e));
@@ -203,7 +213,32 @@ function General({
               <option value="everyone">Everyone</option>
             </select>
           </Field>
+          <Field
+            label="Keep Import Sources (Days)"
+            hint="1 to 365. After this, an import's stored copy of its source is dropped; the issues stay."
+          >
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={form.importKeepDays}
+              onChange={(e) =>
+                setForm({ ...form, importKeepDays: Number(e.target.value) })
+              }
+            />
+          </Field>
         </div>
+        <Field
+          label="Plugins With Issue Panels"
+          hint="Plugin IDs separated by spaces. Only these plugins show a panel on issues, and only in projects whose plugin panel switch is on. A panel reads issue keys, summaries, types, statuses and labels."
+        >
+          <input
+            value={form.panels}
+            maxLength={2000}
+            spellCheck={false}
+            onChange={(e) => setForm({ ...form, panels: e.target.value })}
+          />
+        </Field>
         <Field
           label="File Types Issues May Hold"
           hint="Extensions separated by spaces. Pages, scripts and programs are never allowed, whatever this says."

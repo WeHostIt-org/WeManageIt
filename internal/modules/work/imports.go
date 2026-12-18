@@ -20,6 +20,8 @@ package work
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -163,6 +165,8 @@ type ImportData struct {
 	Milestones []ImportMilestone `json:"milestones"`
 	// Problems are what the reader skipped or could not read.
 	Problems []string `json:"problems"`
+	// ctx stops a read that is cancelled or runs out of time.
+	ctx context.Context
 }
 
 // ImportMapping says what the source's people, statuses, types, extra
@@ -202,6 +206,10 @@ type ImportCount struct {
 	Email    string `json:"email,omitempty"`
 	Count    int    `json:"count"`
 	MappedTo string `json:"mappedTo"`
+	// Suggested is a person whose email matches, for the administrator to
+	// confirm; it is not used until it is chosen in the mapping.
+	Suggested     string `json:"suggested,omitempty"`
+	SuggestedName string `json:"suggestedName,omitempty"`
 }
 
 // ImportReport is a dry run's or a run's account of an import.
@@ -263,6 +271,9 @@ type ImportGitLabInput struct {
 	BaseURL   string `json:"baseUrl"`
 	Path      string `json:"path"`
 	Token     string `json:"token"`
+	// AllowPrivate lets the import reach a GitLab on a private address
+	// (never loopback, link-local or Core's own addresses).
+	AllowPrivate bool `json:"allowPrivate"`
 }
 
 func importAdmin(v Viewer) error {
@@ -342,35 +353,30 @@ func (m *Module) getImport(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, j)
 }
 
-// newImportJob checks the project and the rate, and inserts a job.
-func (m *Module) newImportJob(ctx context.Context, r *http.Request, v Viewer, projectRef, source, name, baseURL, secret string, data *ImportData) (string, error) {
+// importTarget checks who imports into which project and the rate, before
+// anything is read.
+func (m *Module) importTarget(ctx context.Context, v Viewer, projectRef, source string) (projectRow, error) {
 	if err := importAdmin(v); err != nil {
-		return "", err
+		return projectRow{}, err
 	}
 	if !slices.Contains(importSources, source) {
-		return "", refuse(400, "Choose a source: "+strings.Join(importSources, ", "))
+		return projectRow{}, refuse(400, "Choose a source: "+strings.Join(importSources, ", "))
 	}
 	p, _, err := m.project(ctx, v, projectRef)
 	if err != nil {
-		return "", err
+		return p, err
 	}
 	if p.ArchivedAt != nil {
-		return "", refuse(409, "The project is archived; restore it first")
+		return p, refuse(409, "The project is archived; restore it first")
 	}
 	if err := m.allow(ctx, v.UserID, "import", importJobsPerMinute); err != nil {
-		return "", err
+		return p, err
 	}
-	state, total := "fetching", 0
-	var raw []byte
-	if data != nil {
-		state, total = "ready", len(data.Issues)
-		if raw, err = json.Marshal(data); err != nil {
-			return "", err
-		}
-		if len(raw) > importMaxData {
-			return "", refuse(413, "The export is too large to import at once; split it into smaller exports")
-		}
-	}
+	return p, nil
+}
+
+// newImportJob inserts a job that is reading its source.
+func (m *Module) newImportJob(ctx context.Context, r *http.Request, v Viewer, p projectRow, source, name, baseURL, secret string, allowPrivate bool) (string, error) {
 	id := platform.ID()
 	sealed := ""
 	if secret != "" {
@@ -379,51 +385,82 @@ func (m *Module) newImportJob(ctx context.Context, r *http.Request, v Viewer, pr
 		}
 		sealed = m.Vault.SealFor(importSealPurpose, id, secret)
 	}
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_import_jobs(tenant_id,id,project_id,source,name,base_url,state,data,secret,total,created_by,created_by_name)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, p.ID, source, Cut(name, 300), Cut(baseURL, 500), state, nullJSON(raw), sealed, total, v.UserID, v.Name); err != nil {
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_import_jobs(tenant_id,id,project_id,source,name,base_url,state,secret,allow_private,created_by,created_by_name)
+ VALUES($1,$2,$3,$4,$5,$6,'fetching',$7,$8,$9,$10)`, tenantOf(ctx), id, p.ID, source, Cut(name, 300), Cut(baseURL, 500), sealed, allowPrivate, v.UserID, v.Name); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.import.create", p.Key, "success", nil, map[string]any{"job": id, "source": source, "name": Cut(name, 300), "issues": total})
+		return platform.AuditTx(ctx, tx, r, "work.import.create", p.Key, "success", nil, map[string]any{"job": id, "source": source, "name": Cut(name, 300), "allowPrivate": allowPrivate})
 	})
 	return id, err
 }
 
-// uploadImport reads an export file (the request body) into a new job.
+// storeImport keeps what a read found, unless the job was cancelled; a
+// failed read keeps no token.
+func (m *Module) storeImport(ctx context.Context, id string, data *ImportData, err error) {
+	t := tenantOf(ctx)
+	bg := context.WithoutCancel(ctx)
+	if err == nil {
+		var raw []byte
+		if raw, err = json.Marshal(data); err == nil && len(raw) > importMaxData {
+			err = refuse(413, "The source has too much to import at once; split it")
+		}
+		if err == nil {
+			_, err = m.DB.Exec(bg, `UPDATE work_import_jobs SET state='ready',data=$3,total=$4,message='',updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='fetching'`, t, id, raw, len(data.Issues))
+		}
+	}
+	if err != nil {
+		_, _ = m.DB.Exec(bg, `UPDATE work_import_jobs SET state='failed',secret='',message=$3,updated_at=now(),finished_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='fetching'`, t, id, Cut(importMessage(err), 1000))
+	}
+}
+
+// uploadImport takes an export file (the request body) and reads it in the
+// background: the rate and a transfer slot are taken before the body is.
 func (m *Module) uploadImport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	if err := importAdmin(v); err != nil {
-		fail(w, err, "Import")
-		return
-	}
 	q := r.URL.Query()
 	source := q.Get("source")
 	if source == "gitlab" || !slices.Contains(importSources, source) {
 		platform.Error(w, 400, "Choose a file source: jira_csv, jira_json, jira_xml, trello, linear_csv or github_json")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, importMaxBytes))
-	if err != nil {
-		platform.Error(w, 413, "The file is larger than 64 MB; split the export")
-		return
-	}
-	data, err := readExport(source, body)
-	if err != nil {
-		platform.Error(w, 400, importMessage(err))
-		return
-	}
-	id, err := m.newImportJob(ctx, r, v, q.Get("project"), source, cleanName(q.Get("name")), "", "", data)
+	p, err := m.importTarget(ctx, v, q.Get("project"), source)
 	if err != nil {
 		fail(w, err, "Import")
 		return
 	}
+	release, err := takeSlot(ctx, importSlots, 5*time.Second)
+	if err != nil {
+		fail(w, err, "Import")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, importMaxBytes))
+	if err != nil {
+		release()
+		platform.Error(w, 413, "The file is larger than 64 MB; split the export")
+		return
+	}
+	id, err := m.newImportJob(ctx, r, v, p, source, cleanName(q.Get("name")), "", "", false)
+	if err != nil {
+		release()
+		fail(w, err, "Import")
+		return
+	}
+	go func() {
+		defer release()
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), importParseTime)
+		defer cancel()
+		defer watchJob(id, cancel)()
+		data, err := readExport(rctx, source, body)
+		m.storeImport(rctx, id, data, err)
+	}()
 	j, err := m.importJob(ctx, m.DB, id)
 	if err != nil {
 		fail(w, err, "Import")
 		return
 	}
-	platform.JSON(w, 201, j)
+	platform.JSON(w, 202, j)
 }
 
 // gitlabImport starts reading a GitLab project; the job is ready when the
@@ -435,18 +472,22 @@ func (m *Module) gitlabImport(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	src, err := newGitLabSource(in.BaseURL, in.Path, in.Token)
+	src, err := newGitLabSource(in.BaseURL, in.Path, in.Token, in.AllowPrivate)
 	if err != nil {
 		fail(w, err, "Import")
 		return
 	}
-	id, err := m.newImportJob(ctx, r, v, in.ProjectID, "gitlab", src.path, src.base, in.Token, nil)
+	p, err := m.importTarget(ctx, v, in.ProjectID, "gitlab")
 	if err != nil {
 		fail(w, err, "Import")
 		return
 	}
-	bg := context.WithoutCancel(ctx)
-	go m.fetchGitLab(bg, id, src)
+	id, err := m.newImportJob(ctx, r, v, p, "gitlab", src.path, src.base, in.Token, in.AllowPrivate)
+	if err != nil {
+		fail(w, err, "Import")
+		return
+	}
+	go m.fetchGitLab(context.WithoutCancel(ctx), id, src)
 	j, err := m.importJob(ctx, m.DB, id)
 	if err != nil {
 		fail(w, err, "Import")
@@ -458,23 +499,22 @@ func (m *Module) gitlabImport(w http.ResponseWriter, r *http.Request) {
 func (m *Module) fetchGitLab(ctx context.Context, id string, src *gitlabSource) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
+	defer watchJob(id, cancel)()
+	release, err := takeSlot(ctx, importSlots, time.Hour)
+	if err != nil {
+		m.storeImport(ctx, id, nil, err)
+		return
+	}
+	defer release()
 	t := tenantOf(ctx)
 	beat := func(n int) {
-		_, _ = m.DB.Exec(ctx, `UPDATE work_import_jobs SET total=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='fetching'`, t, id, n)
+		tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET total=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='fetching'`, t, id, n)
+		if err == nil && tag.RowsAffected() == 0 {
+			cancel() // closed meanwhile
+		}
 	}
 	data, err := src.read(ctx, beat)
-	if err == nil {
-		var raw []byte
-		if raw, err = json.Marshal(data); err == nil && len(raw) > importMaxData {
-			err = refuse(413, "The project has too much to import at once")
-		}
-		if err == nil {
-			_, err = m.DB.Exec(ctx, `UPDATE work_import_jobs SET state='ready',data=$3,total=$4,message='',updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='fetching'`, t, id, raw, len(data.Issues))
-		}
-	}
-	if err != nil {
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE work_import_jobs SET state='failed',secret='',message=$3,updated_at=now(),finished_at=now() WHERE tenant_id=$1 AND id::text=$2`, t, id, Cut(importMessage(err), 1000))
-	}
+	m.storeImport(ctx, id, data, err)
 }
 
 // importMessage is an error as a person may read it: refusals and source
@@ -506,7 +546,10 @@ func (m *Module) loadImport(ctx context.Context, v Viewer, id string) (ImportJob
 		return j, nil, p, err
 	}
 	if raw == nil {
-		return j, nil, p, refuse(409, "The import has no data yet; wait until the source is read")
+		if j.State == "fetching" {
+			return j, nil, p, refuse(409, "The import has no data yet; wait until the source is read")
+		}
+		return j, nil, p, refuse(409, "The import no longer keeps the source (it was closed, or kept longer than Work Settings allow); start a new import")
 	}
 	var d ImportData
 	if err := json.Unmarshal(raw, &d); err != nil {
@@ -577,9 +620,12 @@ func (m *Module) runImport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Import")
 		return
 	}
-	// One run at a time: the claim moves a ready (or stopped) job only.
-	tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET state='running',message='',updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND checked IS NOT NULL
- AND (state IN ('ready','failed') OR (state IN ('running','fetching') AND updated_at<now()-make_interval(secs=>$3)))`, tenantOf(ctx), j.ID, importStale.Seconds())
+	// One run at a time: the claim moves a ready (or stopped) job only,
+	// or one whose runner stopped beating, and gives it a new lease; a run
+	// that loses its lease stops at its next heartbeat.
+	lease := platform.ID()
+	tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET state='running',lease=$4,message='',updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND checked IS NOT NULL AND data IS NOT NULL
+ AND (state IN ('ready','failed') OR (state='running' AND updated_at<now()-make_interval(secs=>$3)))`, tenantOf(ctx), j.ID, importStale.Seconds(), lease)
 	if err != nil {
 		fail(w, err, "Import")
 		return
@@ -591,7 +637,7 @@ func (m *Module) runImport(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "work.import.run", p.Key, "success")
 	ar := r.Clone(context.WithoutCancel(ctx))
 	ar.Body = http.NoBody
-	go m.executeImport(context.WithoutCancel(ctx), ar, v, p, j, data, plan)
+	go m.executeImport(context.WithoutCancel(ctx), ar, v, p, j, data, plan, lease)
 	j, err = m.importJob(ctx, m.DB, j.ID)
 	if err != nil {
 		fail(w, err, "Import")
@@ -614,16 +660,14 @@ func (m *Module) cancelImport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Import")
 		return
 	}
-	if j.State == "running" {
-		platform.Error(w, 409, "The import is running; wait until it finishes")
-		return
-	}
+	// A read or run in progress is cancelled: it stops (on any Core) at
+	// its next heartbeat; issues it made stay.
 	state := j.State
-	if state == "ready" || state == "fetching" || state == "failed" {
+	if state != "done" {
 		state = "cancelled"
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE work_import_jobs SET state=$3,data=NULL,secret='',updated_at=now(),finished_at=COALESCE(finished_at,now()) WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), j.ID, state); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_import_jobs SET state=$3,data=NULL,secret='',lease='',updated_at=now(),finished_at=COALESCE(finished_at,now()) WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), j.ID, state); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.import.close", j.ProjectKey, "success", nil, map[string]any{"job": j.ID, "state": state})
@@ -632,6 +676,7 @@ func (m *Module) cancelImport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Import")
 		return
 	}
+	stopJob(j.ID)
 	j, err = m.importJob(ctx, m.DB, j.ID)
 	if err != nil {
 		fail(w, err, "Import")
@@ -655,13 +700,14 @@ type importPlan struct {
 	userName map[string]string // user ID → name
 	fields   map[string]Field  // source field → custom field
 	toText   map[string]bool   // source fields added to the description
+	level    map[string]int    // type ID → level, for parents
 	board    string
 }
 
 func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *ImportData, in ImportMapping) (*importPlan, error) {
 	t := tenantOf(ctx)
 	pl := &importPlan{types: map[string]string{}, typeName: map[string]string{}, statuses: map[string]map[string]string{}, initial: map[string]string{},
-		done: map[string]string{}, statName: map[string]string{}, users: map[string]string{}, userName: map[string]string{}, fields: map[string]Field{}, toText: map[string]bool{}}
+		done: map[string]string{}, statName: map[string]string{}, users: map[string]string{}, userName: map[string]string{}, fields: map[string]Field{}, toText: map[string]bool{}, level: map[string]int{}}
 	rep := &pl.report
 	rep.Problems = append([]string{}, d.Problems...)
 	problem := func(s string) {
@@ -691,7 +737,7 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		in.Attachments = false
 	}
 	// Issue types of the project.
-	rows, err := m.DB.Query(ctx, `SELECT t.id::text,t.name FROM work_issue_types t WHERE t.tenant_id=$1 AND NOT t.archived
+	rows, err := m.DB.Query(ctx, `SELECT t.id::text,t.name,t.level FROM work_issue_types t WHERE t.tenant_id=$1 AND NOT t.archived
  AND (cardinality($2::uuid[])=0 OR t.id=ANY($2::uuid[])) ORDER BY t.position,lower(t.name)`, t, p.IssueTypeIDs)
 	if err != nil {
 		return nil, err
@@ -699,12 +745,14 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 	var typeIDs []string
 	for rows.Next() {
 		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var level int
+		if err := rows.Scan(&id, &name, &level); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		typeIDs = append(typeIDs, id)
 		pl.typeName[id] = name
+		pl.level[id] = level
 	}
 	rows.Close()
 	if len(typeIDs) == 0 {
@@ -727,7 +775,8 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		pl.statName[s.id] = s.name
 	}
 	rows.Close()
-	// Each type's workflow.
+	// Each type's workflow, read once.
+	defs := map[string]Definition{}
 	for _, id := range typeIDs {
 		wf, err := workflowOf(ctx, m.DB, p.ID, id)
 		if err != nil {
@@ -737,6 +786,7 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		if err != nil {
 			return nil, err
 		}
+		defs[id] = def
 		pl.initial[id] = def.Initial
 		pl.statuses[id] = map[string]string{}
 		for _, s := range def.Statuses {
@@ -772,9 +822,16 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		plist = append(plist, x)
 	}
 	rows.Close()
+	// A person is suggested only by an email the source gives that matches
+	// a person's email here (set by an administrator or from a verified
+	// sign-in); a username alone is never enough. Suggestions are not used
+	// until the administrator chooses them.
 	suggest := func(u ImportUser) string {
+		if strings.TrimSpace(u.Email) == "" {
+			return ""
+		}
 		for _, x := range plist {
-			if (u.Email != "" && strings.EqualFold(x.email, u.Email)) || (u.Ref != "" && strings.EqualFold(x.username, u.Ref)) {
+			if x.email != "" && strings.EqualFold(x.email, strings.TrimSpace(u.Email)) {
 				return x.id
 			}
 		}
@@ -858,9 +915,9 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 	}
 	// Resolve the mapping, filling in suggestions for what it leaves out.
 	for ref, c := range users {
-		to, set := in.Users[ref]
-		if !set {
-			to = suggest(ImportUser{Ref: ref, Email: c.Email})
+		to := in.Users[ref]
+		if s := suggest(ImportUser{Ref: ref, Email: c.Email}); s != "" {
+			c.Suggested, c.SuggestedName = s, people[s].name
 		}
 		if _, ok := people[to]; !ok {
 			to = ""
@@ -902,12 +959,10 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		in.Statuses[src] = to
 		c.MappedTo = to
 		for _, id := range typeIDs {
-			if to != "" && slices.Contains(mapKeys(pl.statuses[id]), src) {
+			if to == "" || pl.statuses[id][src] != "" {
 				continue
 			}
-			wf, _ := workflowOf(ctx, m.DB, p.ID, id)
-			def, _ := definition(ctx, m.DB, wf)
-			if to != "" && slices.Contains(def.Statuses, to) {
+			if slices.Contains(defs[id].Statuses, to) {
 				pl.statuses[id][src] = to
 			}
 		}
@@ -1014,10 +1069,13 @@ func nonEmpty(a, b string) string {
 }
 
 // executeImport creates the issues, one transaction each, skipping items
-// an earlier run of the job already made.
-func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p projectRow, j ImportJob, d *ImportData, pl *importPlan) {
+// an earlier run of the job already made. It beats per item and per file
+// copied while it holds its lease; a lost lease (the import was closed, or
+// another run took it over) stops it without writing its end.
+func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p projectRow, j ImportJob, d *ImportData, pl *importPlan, lease string) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
+	defer watchJob(j.ID, cancel)()
 	t := tenantOf(ctx)
 	rep := pl.report
 	rep.Created, rep.Skipped, rep.Copied = 0, 0, 0
@@ -1026,19 +1084,28 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			rep.Problems = append(rep.Problems, s)
 		}
 	}
+	done := map[string]string{}
+	beat := func() bool {
+		tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET done=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$4`, t, j.ID, len(done), lease)
+		if err != nil || tag.RowsAffected() == 0 {
+			cancel()
+			return false
+		}
+		return true
+	}
 	var src *gitlabSource
 	if j.Source == "gitlab" && pl.mapping.Attachments {
 		var sealed, base string
-		if err := m.DB.QueryRow(ctx, `SELECT secret,base_url FROM work_import_jobs WHERE tenant_id=$1 AND id::text=$2`, t, j.ID).Scan(&sealed, &base); err == nil && sealed != "" && m.Vault != nil {
+		var private bool
+		if err := m.DB.QueryRow(ctx, `SELECT secret,base_url,allow_private FROM work_import_jobs WHERE tenant_id=$1 AND id::text=$2`, t, j.ID).Scan(&sealed, &base, &private); err == nil && sealed != "" && m.Vault != nil {
 			if token, _, err := m.Vault.OpenFor(importSealPurpose, j.ID, sealed); err == nil {
-				src, _ = newGitLabSource(base, j.Name, token)
+				src, _ = newGitLabSource(base, j.Name, token, private)
 			}
 		}
 		if src == nil {
 			problem("Attachments were not copied: the GitLab token is no longer kept; they are linked instead.")
 		}
 	}
-	done := map[string]string{}
 	rows, err := m.DB.Query(ctx, `SELECT ref,issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND job_id::text=$2`, t, j.ID)
 	if err == nil {
 		for rows.Next() {
@@ -1052,25 +1119,33 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 	versions, sprints := map[string]string{}, map[string]string{}
 	var copied int64
 	allowed := func(string) bool { return false }
+	maxFile := int64(importMaxFile)
 	if s, err := m.settings(ctx); err == nil {
 		allowed = func(name string) bool {
 			ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
 			return ext != "" && slices.Contains(s.AttachmentTypes, ext) && !slices.Contains(blockedTypes, ext)
 		}
+		maxFile = min(maxFile, int64(s.MaxAttachmentMb)<<20)
 	}
 	finish := func(state, msg string) {
 		report, _ := json.Marshal(rep)
 		bg := context.WithoutCancel(ctx)
 		_ = pgx.BeginFunc(bg, m.DB, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(bg, `UPDATE work_import_jobs SET state=$3,message=$4,report=$5,done=$6,secret=CASE WHEN $3='done' THEN '' ELSE secret END,
- updated_at=now(),finished_at=CASE WHEN $3='done' THEN now() ELSE finished_at END WHERE tenant_id=$1 AND id::text=$2`, t, j.ID, state, Cut(msg, 1000), report, len(done)); err != nil {
+			// Only the run holding the lease ends the job: a closed job stays
+			// closed. The token goes whatever the end.
+			tag, err := tx.Exec(bg, `UPDATE work_import_jobs SET state=$3,message=$4,report=$5,done=$6,secret='',lease='',
+ updated_at=now(),finished_at=CASE WHEN $3='done' THEN now() ELSE finished_at END WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$7`, t, j.ID, state, Cut(msg, 1000), report, len(done), lease)
+			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
 			return platform.AuditTx(bg, tx, r, "work.import.finish", p.Key, map[bool]string{true: "success", false: "failure"}[state == "done"], nil,
 				map[string]any{"job": j.ID, "created": rep.Created, "skipped": rep.Skipped, "copied": rep.Copied})
 		})
 	}
-	for i, x := range d.Issues {
+	for _, x := range d.Issues {
+		if !beat() {
+			return
+		}
 		if ctx.Err() != nil {
 			finish("failed", "The import ran out of time; run it again to continue where it stopped.")
 			return
@@ -1079,30 +1154,26 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			rep.Skipped++
 			continue
 		}
-		var files []importFile
+		// Files copied are those of an allowed type while the job's total
+		// lasts; the others are linked in the description.
+		var tryCopy []ImportAttachment
 		if src != nil {
 			for _, a := range x.Attachments {
-				if copied >= importMaxFiles {
+				switch {
+				case copied >= importMaxFiles:
 					problem("The attachment limit for one import was reached; later files are linked.")
-					break
-				}
-				if !allowed(a.Name) {
+				case !allowed(a.Name):
 					problem(fmt.Sprintf("%s: %s was linked, not copied (its file type is not allowed).", Cut(x.Ref, 80), Cut(a.Name, 80)))
+				default:
+					tryCopy = append(tryCopy, a)
 					continue
 				}
-				f, err := src.download(ctx, a)
-				if err != nil {
-					problem(fmt.Sprintf("%s: %s was linked, not copied (%s).", Cut(x.Ref, 80), Cut(a.Name, 80), importMessage(err)))
-					continue
-				}
-				copied += int64(len(f.data))
-				files = append(files, f)
 			}
 		}
 		var id string
 		err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 			var err error
-			id, err = m.importIssueTx(ctx, tx, v, p, j, pl, x, files, versions, sprints)
+			id, err = m.importIssueTx(ctx, tx, v, p, j, pl, x, tryCopy, versions, sprints)
 			return err
 		})
 		if err != nil {
@@ -1116,36 +1187,130 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 		}
 		done[x.Ref] = id
 		rep.Created++
-		rep.Copied += len(files)
-		if i%20 == 0 {
-			_, _ = m.DB.Exec(ctx, `UPDATE work_import_jobs SET done=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, t, j.ID, len(done))
+		// Copies, one at a time, each streamed into its own transaction.
+		var notCopied []string
+		for _, a := range tryCopy {
+			n, err := m.copyAttachment(ctx, src, v, id, a, maxFile, beat)
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				problem(fmt.Sprintf("%s: %s was linked, not copied (%s).", Cut(x.Ref, 80), Cut(a.Name, 80), importMessage(err)))
+				notCopied = append(notCopied, "- "+Cut(a.Name, 200)+": "+Cut(a.URL, 2000))
+				continue
+			}
+			copied += n
+			rep.Copied++
+		}
+		if len(notCopied) > 0 {
+			_, _ = m.DB.Exec(ctx, `UPDATE work_issues SET description=left(description||$3,65536) WHERE tenant_id=$1 AND id::text=$2`, t, id, "\n\nAttachments not copied:\n"+strings.Join(notCopied, "\n"))
 		}
 	}
-	// Parents, once every item exists.
+	// Parents, once every item exists, through the same rules as an edit:
+	// the same project, not in the trash, one level above.
 	for _, x := range d.Issues {
 		if x.Parent == "" || done[x.Ref] == "" {
 			continue
 		}
 		parent := done[x.Parent]
 		if parent == "" {
-			problem(fmt.Sprintf("%s: its parent %s was not imported.", Cut(x.Ref, 80), Cut(x.Parent, 80)))
+			problem(fmt.Sprintf("%s: its parent %s was not imported, so it has none.", Cut(x.Ref, 80), Cut(x.Parent, 80)))
 			continue
 		}
-		if _, err := m.DB.Exec(ctx, `UPDATE work_issues SET parent_id=$3::uuid WHERE tenant_id=$1 AND id::text=$2 AND parent_id IS NULL AND id<>$3::uuid`, t, done[x.Ref], parent); err != nil {
-			problem(fmt.Sprintf("%s: its parent could not be set.", Cut(x.Ref, 80)))
+		if err := m.importParent(ctx, p, pl, done[x.Ref], parent); err != nil {
+			problem(fmt.Sprintf("%s: its parent %s was skipped (%s).", Cut(x.Ref, 80), Cut(x.Parent, 80), importMessage(err)))
 		}
+	}
+	if !beat() {
+		return
 	}
 	finish("done", "")
 }
 
-type importFile struct {
-	name, ctype string
-	data        []byte
+// importParent sets an imported issue's parent when the hierarchy allows it.
+func (m *Module) importParent(ctx context.Context, p projectRow, pl *importPlan, child, parent string) error {
+	var typeID string
+	var current *string
+	if err := m.DB.QueryRow(ctx, `SELECT type_id::text,parent_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), child).Scan(&typeID, &current); err != nil {
+		return err
+	}
+	if current != nil {
+		return nil
+	}
+	id, err := m.checkParent(ctx, p, parent, pl.level[typeID], child)
+	if err != nil {
+		return err
+	}
+	_, err = m.DB.Exec(ctx, `UPDATE work_issues SET parent_id=$3::uuid WHERE tenant_id=$1 AND id::text=$2 AND parent_id IS NULL`, tenantOf(ctx), child, id)
+	return err
+}
+
+// copyAttachment streams one GitLab upload into an attachment of the
+// issue, under a transfer slot and the size limit, in its own transaction.
+func (m *Module) copyAttachment(ctx context.Context, src *gitlabSource, v Viewer, issueID string, a ImportAttachment, maxFile int64, beat func() bool) (int64, error) {
+	release, err := takeSlot(ctx, importDownloads, 10*time.Minute)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	name, body, err := src.open(ctx, a)
+	if err != nil {
+		return 0, err
+	}
+	defer body.Close()
+	var size int64
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var err error
+		size, err = m.importFileTx(ctx, tx, v, issueID, name, io.LimitReader(body, maxFile+1), maxFile, beat)
+		return err
+	})
+	return size, err
+}
+
+// importFileTx stores a file read from r in chunks, with its type sniffed
+// from the first bytes; past max it is refused.
+func (m *Module) importFileTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, name string, r io.Reader, max int64, beat func() bool) (int64, error) {
+	t := tenantOf(ctx)
+	id := platform.ID()
+	h := sha256.New()
+	buf := make([]byte, chunkSize)
+	var size int64
+	ctype := ""
+	for n := 0; ; n++ {
+		k, err := io.ReadFull(r, buf)
+		if k > 0 {
+			if size += int64(k); size > max {
+				return 0, badSource("larger than the size Work Settings allow")
+			}
+			if ctype == "" {
+				ctype = sniff(buf[:k])
+			}
+			h.Write(buf[:k])
+			if _, err := tx.Exec(ctx, `INSERT INTO work_attachment_chunks(tenant_id,attachment_id,n,data) VALUES($1,$2,$3,$4)`, t, id, n, buf[:k]); err != nil {
+				return 0, err
+			}
+			if n%16 == 15 && beat != nil && !beat() {
+				return 0, context.Canceled
+			}
+		}
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			break
+		}
+		if err != nil {
+			return 0, badSource("the file could not be read")
+		}
+	}
+	if ctype == "" {
+		ctype = sniff(nil)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now())`,
+		t, id, issueID, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name)
+	return size, err
 }
 
 // importIssueTx creates one issue with its comments, links, files and the
 // record of its old key.
-func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectRow, j ImportJob, pl *importPlan, x ImportIssue, files []importFile, versions, sprints map[string]string) (string, error) {
+func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectRow, j ImportJob, pl *importPlan, x ImportIssue, copies []ImportAttachment, versions, sprints map[string]string) (string, error) {
 	t := tenantOf(ctx)
 	typeID := pl.types[x.Type]
 	status := pl.statusFor(typeID, x)
@@ -1262,13 +1427,8 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 	}
 	var links []string
 	for _, a := range x.Attachments {
-		kept := false
-		for _, f := range files {
-			if f.name == cleanName(a.Name) {
-				kept = true
-			}
-		}
-		if !kept && a.URL != "" {
+		// Files to be copied are added after the issue; the rest are linked.
+		if !slices.Contains(copies, a) && a.URL != "" {
 			links = append(links, "- "+Cut(a.Name, 200)+": "+Cut(a.URL, 2000))
 		}
 	}
@@ -1336,14 +1496,17 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 		if body == "" {
 			continue
 		}
-		authorID, authorName := user(c.Author)
-		if authorID == "" {
-			authorName = nonEmpty(c.Author.Name, nonEmpty(c.Author.Ref, "Unknown")) + " (imported)"
+		// An imported comment is the importer's, marked with its source
+		// author, whatever the mapping: no one here is made to have written
+		// it. It is internal: the source's audience is not known, so
+		// customers never see it.
+		author := nonEmpty(c.Author.Name, nonEmpty(c.Author.Ref, "Unknown"))
+		if mapped, name := user(c.Author); mapped != "" {
+			author = name
 		}
-		// Imported comments are internal: the source's audience is not
-		// known, so customers never see them.
+		authorName := Cut(author, 120) + " (imported by " + Cut(v.Name, 60) + ")"
 		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name,created_at) VALUES($1,$2,$3,$4,'internal',$5,$6,$7)`,
-			t, platform.ID(), id, Cut(body, 65536), authorID, Cut(authorName, 200), importTime(c.Created, created)); err != nil {
+			t, platform.ID(), id, Cut(body, 65536), v.UserID, Cut(authorName, 200), importTime(c.Created, created)); err != nil {
 			return "", err
 		}
 	}
@@ -1356,11 +1519,6 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 			return "", err
 		}
 	}
-	for _, f := range files {
-		if err := m.importFileTx(ctx, tx, v, id, f, created); err != nil {
-			return "", err
-		}
-	}
 	if _, err := tx.Exec(ctx, `INSERT INTO work_import_refs(tenant_id,job_id,project_id,source,ref,url,issue_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,
 		t, j.ID, p.ID, j.Source, Cut(x.Ref, 300), Cut(importURL(x.URL), 2000), id); err != nil {
 		return "", err
@@ -1368,7 +1526,7 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 	if err := historyTx(ctx, tx, id, v, "created", "", key); err != nil {
 		return "", err
 	}
-	return id, historyTx(ctx, tx, id, v, "imported", "", Cut(x.Ref, 300))
+	return id, historyTx(ctx, tx, id, v, "imported", "", "Imported by "+Cut(v.Name, 60)+" from "+Cut(x.Ref, 300))
 }
 
 func (m *Module) importVersionTx(ctx context.Context, tx pgx.Tx, p projectRow, name string, cache map[string]string) (string, error) {
@@ -1411,28 +1569,15 @@ func (m *Module) importSprintTx(ctx context.Context, tx pgx.Tx, v Viewer, p proj
 	return id, nil
 }
 
-func (m *Module) importFileTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID string, f importFile, at time.Time) error {
-	t := tenantOf(ctx)
-	id := platform.ID()
-	for n, off := 0, 0; off < len(f.data); n, off = n+1, off+chunkSize {
-		end := min(off+chunkSize, len(f.data))
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachment_chunks(tenant_id,attachment_id,n,data) VALUES($1,$2,$3,$4)`, t, id, n, f.data[off:end]); err != nil {
-			return err
-		}
-	}
-	_, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		t, id, issueID, f.name, f.ctype, len(f.data), sha256Hex(f.data), v.UserID, v.Name, at)
-	return err
-}
-
 // ImportResolved is where an old issue address or key went.
 type ImportResolved struct {
 	Key string `json:"key"`
 }
 
 // resolveImport finds the issue an old address or key became, for
-// people who may browse it; anything else is not found. With go=1 it
-// redirects the browser to the issue.
+// people who may browse it; anything else is not found. Several imports
+// may have kept the same old key: the newest the caller may browse wins.
+// With go=1 it redirects the browser to the issue.
 func (m *Module) resolveImport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -1441,33 +1586,161 @@ func (m *Module) resolveImport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "from must name an old issue address or key")
 		return
 	}
-	t := tenantOf(ctx)
-	var issueID string
-	err := m.DB.QueryRow(ctx, `SELECT issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND (($2<>'' AND url=$2) OR lower(ref)=lower($3)) ORDER BY id DESC LIMIT 1`, t, importURL(from), from).Scan(&issueID)
+	if err := m.allow(ctx, v.UserID, "import-resolve", resolvesPerMinute); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND (($2<>'' AND url=$2) OR lower(ref)=lower($3)) ORDER BY id DESC LIMIT 20`, tenantOf(ctx), importURL(from), from)
 	if err != nil {
-		fail(w, errNotFound, "Issue")
+		fail(w, err, "Issue")
 		return
 	}
-	x, _, _, err := m.issue(ctx, v, issueID)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		fail(w, errNotFound, "Issue")
+		fail(w, err, "Issue")
 		return
 	}
-	if r.URL.Query().Get("go") == "1" {
-		http.Redirect(w, r, "/#work/"+x.key, http.StatusFound)
+	for _, id := range ids {
+		x, _, _, err := m.issue(ctx, v, id)
+		if err != nil {
+			continue
+		}
+		if r.URL.Query().Get("go") == "1" {
+			http.Redirect(w, r, "/#work/"+x.key, http.StatusFound)
+			return
+		}
+		platform.JSON(w, 200, ImportResolved{Key: x.key})
 		return
 	}
-	platform.JSON(w, 200, ImportResolved{Key: x.key})
+	fail(w, errNotFound, "Issue")
 }
+
+// resolvesPerMinute bounds old-address lookups a person makes.
+const resolvesPerMinute = 120
 
 // IssuePanelInput names the plugin connection an issue panel reads.
 type IssuePanelInput struct {
 	Connection string `json:"connection,omitempty"`
 }
 
-// issuePanel draws a plugin's panel for an issue the caller may browse.
-// The handler gets the issue's key, project, type, status, labels and
-// summary: never its description, comments or fields.
+// IssuePanels names the plugins whose panels an issue shows.
+type IssuePanels struct {
+	Plugins []string `json:"plugins"`
+}
+
+// PluginPanelsSetting is a project's plugin panel switch: default (on
+// when everyone signed in may browse the project, off for restricted
+// projects), on or off; Effective is what applies.
+type PluginPanelsSetting struct {
+	Mode      string `json:"mode"`
+	Effective bool   `json:"effective"`
+}
+
+// panelsOn says a project shows plugin panels.
+func (m *Module) panelsOn(ctx context.Context, p projectRow) (string, bool) {
+	mode := "default"
+	_ = m.DB.QueryRow(ctx, `SELECT plugin_panels FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), p.ID).Scan(&mode)
+	switch mode {
+	case "on":
+		return mode, true
+	case "off":
+		return mode, false
+	}
+	open := false
+	for _, r := range p.rules {
+		if r.Deny {
+			return mode, false
+		}
+		if r.PrincipalKind == "everyone" && slices.Contains(r.Permissions, "browse") {
+			open = true
+		}
+	}
+	return mode, open
+}
+
+// allowedPanels are the plugins an administrator granted a Work issue
+// panel, when the project shows them.
+func (m *Module) allowedPanels(ctx context.Context, p projectRow) ([]string, error) {
+	if _, on := m.panelsOn(ctx, p); !on {
+		return []string{}, nil
+	}
+	s, err := m.settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.PanelPlugins, nil
+}
+
+// issuePanelList names the plugin panels an issue the caller may browse
+// shows.
+func (m *Module) issuePanelList(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	_, p, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	list, err := m.allowedPanels(ctx, p)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	platform.JSON(w, 200, IssuePanels{Plugins: list})
+}
+
+// getPluginPanels and putPluginPanels read and set a project's switch
+// (project administrators).
+func (m *Module) getPluginPanels(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	if !can["administer"] {
+		platform.Error(w, 403, "Only project administrators see this")
+		return
+	}
+	mode, on := m.panelsOn(ctx, p)
+	platform.JSON(w, 200, PluginPanelsSetting{Mode: mode, Effective: on})
+}
+
+func (m *Module) putPluginPanels(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	if !can["administer"] {
+		platform.Error(w, 403, "Only project administrators change this")
+		return
+	}
+	var in PluginPanelsSetting
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if !slices.Contains([]string{"default", "on", "off"}, in.Mode) {
+		platform.Error(w, 400, "mode must be default, on or off")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE work_projects SET plugin_panels=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), p.ID, in.Mode); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.project.plugin_panels", p.Key, "success", nil, in)
+	})
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	m.getPluginPanels(w, r)
+}
+
+// issuePanel draws a plugin's panel for an issue the caller may browse,
+// when an administrator granted the plugin a panel and the project shows
+// them. The handler gets the issue's key, project, type, status, labels
+// and summary: never its description, comments or fields.
 func (m *Module) issuePanel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -1479,7 +1752,8 @@ func (m *Module) issuePanel(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if len(in.Connection) > 100 {
+	plugin := r.PathValue("plugin")
+	if len(in.Connection) > 100 || len(plugin) > 100 {
 		platform.Error(w, 400, "connection is not valid")
 		return
 	}
@@ -1488,7 +1762,16 @@ func (m *Module) issuePanel(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	if err := m.allow(ctx, v.UserID, "issue-panel", issuePanelsPerMinute); err != nil {
+	allowed, err := m.allowedPanels(ctx, p)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !slices.Contains(allowed, plugin) {
+		platform.Error(w, 403, "This plugin's panel is not allowed on this project's issues; an administrator grants it in Work Settings")
+		return
+	}
+	if err := m.allow(ctx, v.UserID, "issue-panel:"+plugin, issuePanelsPerMinute); err != nil {
 		fail(w, err, "Issue")
 		return
 	}
@@ -1499,10 +1782,10 @@ func (m *Module) issuePanel(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	m.IssuePanel(w, r, r.PathValue("plugin"), in.Connection, map[string]any{
+	m.IssuePanel(w, r, plugin, in.Connection, map[string]any{
 		"issueKey": x.key, "projectKey": p.Key, "type": typeName, "status": statusName, "labels": labels, "summary": summary,
 	})
 }
 
-// issuePanelsPerMinute bounds plugin panel runs a person starts.
+// issuePanelsPerMinute bounds runs of one plugin's panel a person starts.
 const issuePanelsPerMinute = 60

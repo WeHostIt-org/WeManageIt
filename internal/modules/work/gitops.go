@@ -18,10 +18,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 
 	"wemanageit/internal/platform"
@@ -79,15 +81,31 @@ type ConfigImportResult struct {
 	Workflows []string `json:"workflows"`
 	Reused    []string `json:"reused"`
 	Notes     []string `json:"notes"`
+	// made are the workflows a make created, for a rollback.
+	made []string
 }
 
 // names maps a tenant's statuses, issue types and link types both ways.
 type names struct {
 	status, statusID, issueType, typeID, link, linkID map[string]string
+	// group and groupID name the groups conditions name: files carry
+	// group names, never IDs.
+	group, groupID map[string]string
 }
 
 func (m *Module) names(ctx context.Context) (names, error) {
-	n := names{map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}}
+	n := names{map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM iam_groups WHERE tenant_id=$1 LIMIT 5000`, tenantOf(ctx))
+	if err != nil {
+		return n, err
+	}
+	for rows.Next() {
+		var id, name string
+		if rows.Scan(&id, &name) == nil {
+			n.group[id], n.groupID[strings.ToLower(name)] = name, id
+		}
+	}
+	rows.Close()
 	statuses, err := m.statuses(ctx)
 	if err != nil {
 		return n, err
@@ -135,6 +153,22 @@ func (n names) toFile(name, description string, d Definition) (WorkflowFile, []s
 				}
 				if s.TypeID != "" {
 					s.TypeID = n.issueType[s.TypeID]
+				}
+				// Groups go by name; a person is never part of a file.
+				groups := []string{}
+				for _, g := range s.Groups {
+					if gname := n.group[g]; gname != "" {
+						groups = append(groups, gname)
+					} else {
+						notes = append(notes, fmt.Sprintf("%s, %s: a group that no longer exists was left out.", name, t.Name))
+					}
+				}
+				if len(s.Groups) > 0 {
+					s.Groups = groups
+				}
+				if s.Type == "assign" && uuidPattern.MatchString(s.To) {
+					s.To = "none"
+					notes = append(notes, fmt.Sprintf("%s, %s: assigning to a person was changed to no one; people are not part of the file.", name, t.Name))
 				}
 				switch s.Type {
 				case "webhook":
@@ -213,6 +247,19 @@ func (n names) fromFile(f WorkflowFile, notes *[]string) (Definition, error) {
 					if s.TypeID = n.typeID[strings.ToLower(s.TypeID)]; s.TypeID == "" {
 						return d, refuse(400, fmt.Sprintf("%s, %s: an issue type it names is not here", Cut(f.Name, 80), Cut(t.Name, 60)))
 					}
+				}
+				// Groups are named; one missing here refuses the file rather than
+				// change who passes a condition.
+				for gi, g := range s.Groups {
+					id := n.groupID[strings.ToLower(strings.TrimSpace(g))]
+					if id == "" {
+						return d, refuse(400, fmt.Sprintf("%s, %s: there is no group %q here; add it, or change the file", Cut(f.Name, 80), Cut(t.Name, 60), Cut(g, 80)))
+					}
+					s.Groups[gi] = id
+				}
+				if s.Type == "assign" && uuidPattern.MatchString(s.To) {
+					s.To = "none"
+					*notes = append(*notes, fmt.Sprintf("%s, %s: assigning to a person was changed to no one; people are not part of a file.", Cut(f.Name, 80), Cut(t.Name, 60)))
 				}
 			}
 		}
@@ -386,14 +433,19 @@ func (m *Module) makeWorkflows(r *http.Request, files []WorkflowFile, check, reu
 		if def, err = m.checkDefinition(ctx, def, false); err != nil {
 			return res, refuse(400, f.Name+": "+err.Error())
 		}
+		// Any workflow of the name counts, drafts and archived ones too, so
+		// a make never fails half-way on a name; only a published one in use
+		// may be reused.
 		var existing string
-		_ = m.DB.QueryRow(ctx, `SELECT id::text FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2) AND NOT archived AND published>0 LIMIT 1`, tenantOf(ctx), f.Name).Scan(&existing)
-		if existing != "" && reuse {
+		var usable bool
+		_ = m.DB.QueryRow(ctx, `SELECT id::text,NOT archived AND published>0 FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2)
+ ORDER BY (NOT archived AND published>0) DESC LIMIT 1`, tenantOf(ctx), f.Name).Scan(&existing, &usable)
+		if existing != "" && reuse && usable {
 			res.Reused = append(res.Reused, f.Name)
 			continue
 		}
 		if existing != "" {
-			return res, refuse(409, "A workflow named "+f.Name+" exists; rename the file's workflow")
+			return res, refuse(409, "A workflow named "+f.Name+" exists (published, draft or archived); rename the file's workflow")
 		}
 		todo = append(todo, planned{f, def})
 	}
@@ -408,6 +460,7 @@ func (m *Module) makeWorkflows(r *http.Request, files []WorkflowFile, check, reu
 		}
 		var wf Workflow
 		_ = json.Unmarshal(body, &wf)
+		res.made = append(res.made, wf.ID)
 		code, body = m.inner(r, m.saveDraft, "PUT", map[string]string{"id": wf.ID}, DraftInput{Definition: p.def, Version: wf.Version})
 		if code != 200 {
 			return res, innerError(code, body, p.f.Name)
@@ -579,29 +632,37 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 	}
 	var pr Project
 	_ = json.Unmarshal(body, &pr)
+	// From here a failure takes back everything this import made, so a
+	// failed import leaves no half-made project or workflows.
+	var made []string
+	undo := func(err error) {
+		m.undoProjectImport(ctx, r, pr.ID, in.Key, made)
+		fail(w, refuse(409, "The project could not be made, and nothing was kept: "+importMessage(err)), "Project")
+	}
 	for _, c := range f.Components {
 		if code, body := m.inner(r, m.createComponent, "POST", map[string]string{"project": pr.ID}, ComponentInput{Name: c.Name, Description: c.Description}); code != 201 {
-			res.Notes = append(res.Notes, innerError(code, body, "Component "+Cut(c.Name, 80)).Error())
+			undo(innerError(code, body, "Component "+Cut(c.Name, 80)))
+			return
 		}
 	}
-	made, err := m.makeWorkflows(r, f.Workflows, false, true)
+	mk, err := m.makeWorkflows(r, f.Workflows, false, true)
+	made = mk.made
 	if err != nil {
-		res.Notes = append(res.Notes, "The project was made, but not its workflows: "+importMessage(err))
-		platform.JSON(w, 201, res)
+		undo(err)
 		return
 	}
 	ids := map[string]string{}
-	for _, name := range append(made.Workflows, made.Reused...) {
+	for _, name := range append(mk.Workflows, mk.Reused...) {
 		var id string
 		var version int
 		var draft bool
 		_ = m.DB.QueryRow(ctx, `SELECT id::text,version,draft IS NOT NULL FROM work_workflows WHERE tenant_id=$1 AND lower(name)=lower($2) AND NOT archived ORDER BY published DESC LIMIT 1`, tenantOf(ctx), name).Scan(&id, &version, &draft)
-		if draft && containsString(made.Workflows, name) {
+		if draft && containsString(mk.Workflows, name) {
 			// A workflow made here for the new project is published so the
 			// project can use it; it has no issues yet.
 			if code, body := m.inner(r, m.publish, "POST", map[string]string{"id": id}, PublishInput{Version: version, Note: "Imported with project " + in.Key}); code != 200 {
-				res.Notes = append(res.Notes, innerError(code, body, name).Error())
-				continue
+				undo(innerError(code, body, name))
+				return
 			}
 		}
 		ids[strings.ToLower(name)] = id
@@ -621,13 +682,45 @@ func (m *Module) importProject(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if code, body := m.inner(r, m.putProjectWorkflows, "PUT", map[string]string{"project": pr.ID}, pw); code != 200 {
-			res.Notes = append(res.Notes, innerError(code, body, "Workflows").Error())
+			undo(innerError(code, body, "Workflows"))
+			return
 		}
 	}
-	res.Workflows, res.Reused, res.Check = made.Workflows, made.Reused, false
+	res.Workflows, res.Reused, res.Check = mk.Workflows, mk.Reused, false
 	platform.JSON(w, 201, res)
 }
 
+// undoProjectImport takes back what a failed project import made: the new
+// project (which has no issues yet) with its components, rights and
+// workflow choices, and the workflows made for it. It is the import's own
+// rollback, in one transaction.
+func (m *Module) undoProjectImport(ctx context.Context, r *http.Request, projectID, key string, workflows []string) {
+	bg := context.WithoutCancel(ctx)
+	t := tenantOf(ctx)
+	if workflows == nil {
+		workflows = []string{}
+	}
+	err := pgx.BeginFunc(bg, m.DB, func(tx pgx.Tx) error {
+		// Every statement names the tenant, the project and the workflows
+		// ($1, $2, $3), so each reads them all.
+		for _, q := range []string{
+			`DELETE FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
+			`DELETE FROM work_workflow_assignments WHERE tenant_id=$1 AND (project_id::text=$2 OR workflow_id::text=ANY($3))`,
+			`DELETE FROM work_project_rules WHERE tenant_id=$1 AND project_id::text=$2 AND $3::text[] IS NOT NULL`,
+			`DELETE FROM work_workflow_versions WHERE tenant_id=$1 AND workflow_id::text=ANY($3) AND $2::text IS NOT NULL`,
+			`DELETE FROM work_workflows WHERE tenant_id=$1 AND id::text=ANY($3) AND $2::text IS NOT NULL`,
+			`DELETE FROM work_projects WHERE tenant_id=$1 AND id::text=$2 AND $3::text[] IS NOT NULL AND NOT EXISTS(SELECT 1 FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2)`,
+		} {
+			if _, err := tx.Exec(bg, q, t, projectID, workflows); err != nil {
+				return err
+			}
+		}
+		return platform.AuditTx(bg, tx, r, "work.project.import.undo", key, "success", nil, map[string]any{"project": projectID, "workflows": workflows})
+	})
+	if err != nil {
+		slog.Error("work: a failed project import could not be taken back", "project", key, "error", err)
+	}
+}
 func mapValues(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for _, v := range m {

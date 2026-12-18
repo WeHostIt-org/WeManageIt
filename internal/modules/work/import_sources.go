@@ -22,8 +22,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"wemanageit/internal/probe"
 )
 
 // sourceError is a problem with the source that a person may read.
@@ -128,6 +126,12 @@ func bounded(s string, n int) string { return Cut(strings.ToValidUTF8(s, ""), n)
 
 // addIssue appends an item within the bounds.
 func (d *ImportData) addIssue(x ImportIssue) bool {
+	if d.ctx != nil && d.ctx.Err() != nil {
+		return false
+	}
+	if x.Number < 0 || x.Number > 1<<40 {
+		x.Number = 0
+	}
 	if len(d.Issues) >= importMaxIssues {
 		if len(d.Problems) < importProblemsMax {
 			d.Problems = append(d.Problems, fmt.Sprintf("Only the first %d items are imported; split the export for the rest.", importMaxIssues))
@@ -185,8 +189,8 @@ func (d *ImportData) addMilestone(ms ImportMilestone) {
 }
 
 // readExport reads an uploaded export.
-func readExport(source string, body []byte) (*ImportData, error) {
-	d := &ImportData{Issues: []ImportIssue{}, Milestones: []ImportMilestone{}, Problems: []string{}}
+func readExport(ctx context.Context, source string, body []byte) (*ImportData, error) {
+	d := &ImportData{Issues: []ImportIssue{}, Milestones: []ImportMilestone{}, Problems: []string{}, ctx: ctx}
 	var err error
 	switch source {
 	case "jira_csv":
@@ -207,6 +211,9 @@ func readExport(source string, body []byte) (*ImportData, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ctx.Err() != nil {
+		return nil, badSource("Reading the file took too long or was cancelled")
+	}
 	if len(d.Issues) == 0 {
 		return nil, badSource("The file holds no items to import")
 	}
@@ -223,6 +230,9 @@ func csvRows(body []byte) ([]string, [][]string, error) {
 	if err != nil {
 		return nil, nil, badSource("The file is not a CSV file with a header row")
 	}
+	if len(head) > importColumns {
+		return nil, nil, badSource("The file has more than %d columns; export fewer fields", importColumns)
+	}
 	var rows [][]string
 	for {
 		row, err := r.Read()
@@ -231,6 +241,9 @@ func csvRows(body []byte) ([]string, [][]string, error) {
 		}
 		if err != nil {
 			return nil, nil, badSource("The CSV file cannot be read near line %d", len(rows)+2)
+		}
+		if len(row) > len(head) {
+			row = row[:len(head)]
 		}
 		rows = append(rows, row)
 		if len(rows) > importMaxIssues+1 {
@@ -264,20 +277,20 @@ func readJiraCSV(d *ImportData, body []byte) error {
 		}
 		roles[i] = role
 	}
+	// Issue IDs to keys, for parents named by ID: one pass, one column each.
 	ids := map[string]string{}
-	for _, row := range rows {
-		for i, role := range roles {
-			if i < len(row) && role == "id" {
-				for j, r2 := range roles {
-					if r2 == "key" && j < len(row) {
-						ids[row[i]] = row[j]
-					}
-				}
+	idCol, keyCol := slices.Index(roles, "id"), slices.Index(roles, "key")
+	if idCol >= 0 && keyCol >= 0 {
+		for _, row := range rows {
+			if idCol < len(row) && keyCol < len(row) {
+				ids[row[idCol]] = row[keyCol]
 			}
 		}
 	}
 	for n, row := range rows {
 		x := ImportIssue{Fields: map[string]string{}}
+		// Repeated columns of a field are joined once, at the end of the row.
+		multi := map[string][]string{}
 		for i, role := range roles {
 			if i >= len(row) || strings.TrimSpace(row[i]) == "" {
 				continue
@@ -355,11 +368,11 @@ func readJiraCSV(d *ImportData, body []byte) error {
 			case "":
 			default:
 				name := strings.TrimPrefix(role, "field:")
-				if old := x.Fields[name]; old != "" {
-					v = old + ", " + v
-				}
-				x.Fields[name] = v
+				multi[name] = append(multi[name], v)
 			}
+		}
+		for name, vs := range multi {
+			x.Fields[name] = strings.Join(vs, ", ")
 		}
 		if x.Ref == "" {
 			x.Ref = "row-" + strconv.Itoa(n+2)
@@ -409,30 +422,43 @@ func adfText(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return ""
 	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var node struct {
-		Type    string            `json:"type"`
-		Text    string            `json:"text"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if json.Unmarshal(raw, &node) != nil {
+	// Decoded once, then walked with a depth and size limit.
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(node.Text)
-	for _, c := range node.Content {
-		b.WriteString(adfText(c))
-	}
-	switch node.Type {
-	case "paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule":
-		b.WriteString("\n")
-	case "hardBreak":
-		b.WriteString("\n")
-	}
+	adfWalk(v, 0, &b)
 	return b.String()
+}
+
+// adfDepth and adfBytes bound a document's walk.
+const (
+	adfDepth = 40
+	adfBytes = 256 << 10
+)
+
+func adfWalk(v any, depth int, b *strings.Builder) {
+	if depth > adfDepth || b.Len() > adfBytes {
+		return
+	}
+	switch x := v.(type) {
+	case string:
+		b.WriteString(x)
+	case map[string]any:
+		if t, ok := x["text"].(string); ok {
+			b.WriteString(t)
+		}
+		if list, ok := x["content"].([]any); ok {
+			for _, c := range list {
+				adfWalk(c, depth+1, b)
+			}
+		}
+		switch x["type"] {
+		case "paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule", "hardBreak":
+			b.WriteString("\n")
+		}
+	}
 }
 
 func readJiraJSON(d *ImportData, body []byte) error {
@@ -536,27 +562,38 @@ func readJiraJSON(d *ImportData, body []byte) error {
 // scalarText is a JSON value as text: strings, numbers, a named or valued
 // object, or a list of those.
 func scalarText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
+	// Decoded once; a list is read one level deep.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return ""
 	}
-	var n json.Number
-	if json.Unmarshal(raw, &n) == nil {
-		return n.String()
-	}
-	var o struct {
-		Value string `json:"value"`
-		Name  string `json:"name"`
-	}
-	if json.Unmarshal(raw, &o) == nil && (o.Value != "" || o.Name != "") {
-		return nonEmpty(o.Value, o.Name)
-	}
-	var list []json.RawMessage
-	if json.Unmarshal(raw, &list) == nil {
+	return scalarOf(v, 0)
+}
+
+func scalarOf(v any, depth int) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case json.Number:
+		return x.String()
+	case map[string]any:
+		s, _ := x["value"].(string)
+		n, _ := x["name"].(string)
+		return nonEmpty(s, n)
+	case []any:
+		if depth > 0 {
+			return ""
+		}
 		var out []string
-		for _, x := range list {
-			if v := scalarText(x); v != "" {
-				out = append(out, v)
+		size := 0
+		for _, e := range x {
+			if s := scalarOf(e, depth+1); s != "" {
+				out = append(out, s)
+				if size += len(s); size > 4000 || len(out) >= 100 {
+					break
+				}
 			}
 		}
 		return strings.Join(out, ", ")
@@ -941,11 +978,13 @@ func nonNil[T any](a, b *T) *T {
 type gitlabSource struct {
 	base, path, token string
 	client            *http.Client
+	// bytes counts what was read from GitLab, stopped at importMaxData.
+	bytes int64
 }
 
 var gitlabPath = regexp.MustCompile(`^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+){1,20}$`)
 
-func newGitLabSource(base, path, token string) (*gitlabSource, error) {
+func newGitLabSource(base, path, token string, allowPrivate bool) (*gitlabSource, error) {
 	u, err := url.Parse(strings.TrimSpace(base))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, refuse(400, "baseUrl must be a GitLab address such as https://gitlab.example.com")
@@ -960,7 +999,7 @@ func newGitLabSource(base, path, token string) (*gitlabSource, error) {
 	}
 	return &gitlabSource{base: strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), path: path, token: token, client: &http.Client{
 		Timeout:       60 * time.Second,
-		Transport:     &http.Transport{DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext, Proxy: nil, TLSHandshakeTimeout: 10 * time.Second},
+		Transport:     &http.Transport{DialContext: importDialer(allowPrivate).DialContext, Proxy: nil, TLSHandshakeTimeout: 10 * time.Second},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
@@ -977,21 +1016,50 @@ func (g *gitlabSource) get(ctx context.Context, path string, v any) (bool, error
 	req.Header.Set("Accept", "application/json")
 	resp, err := g.client.Do(req)
 	if err != nil {
-		return false, badSource("GitLab could not be reached at %s", g.base)
+		return false, badSource("GitLab could not be reached at %s (a private address needs Allow A Private Address)", g.base)
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == 401 || resp.StatusCode == 403:
-		return false, badSource("GitLab refused the token (it needs read_api on the project)")
-	case resp.StatusCode == 404:
-		return false, badSource("GitLab has no project %s, or the token cannot see it", g.path)
-	case resp.StatusCode != 200:
-		return false, badSource("GitLab answered %d", resp.StatusCode)
+	if err := gitlabStatus(resp.StatusCode); err != nil {
+		return false, err
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(v); err != nil {
+	left := importMaxData - g.bytes
+	if left <= 0 {
+		return false, badSource("The GitLab project has too much to import at once")
+	}
+	body := &countReader{r: io.LimitReader(resp.Body, min(32<<20, left+1))}
+	err = json.NewDecoder(body).Decode(v)
+	g.bytes += body.n
+	if g.bytes > importMaxData {
+		return false, badSource("The GitLab project has too much to import at once")
+	}
+	if err != nil {
 		return false, badSource("GitLab's answer could not be read")
 	}
 	return resp.Header.Get("X-Next-Page") != "", nil
+}
+
+// gitlabStatus says only whether GitLab refused or failed, never its code.
+func gitlabStatus(code int) error {
+	switch {
+	case code == 200:
+		return nil
+	case code >= 400 && code < 500:
+		return badSource("GitLab refused the request: check the address, the project path and that the token has read_api on the project")
+	default:
+		return badSource("GitLab could not answer; try again later")
+	}
+}
+
+// countReader counts what is read through it.
+type countReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 var gitlabUpload = regexp.MustCompile(`\]\((/uploads/([0-9a-f]{32})/([^)\s]{1,200}))\)`)
@@ -1027,7 +1095,10 @@ func (g *gitlabSource) read(ctx context.Context, beat func(int)) (*ImportData, e
 			break
 		}
 	}
-	for page := 1; ; page++ {
+	for page := 1; page <= importMaxIssues/100+1; page++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		var list []struct {
 			IID         int64    `json:"iid"`
 			Title       string   `json:"title"`
@@ -1077,13 +1148,13 @@ func (g *gitlabSource) read(ctx context.Context, beat func(int)) (*ImportData, e
 					return nil, err
 				}
 				for _, n := range notes {
-					if n.System {
+					if n.System || len(x.Comments) >= importMaxComments {
 						continue
 					}
 					t, _ := parseImportTime(n.CreatedAt)
 					x.Comments = append(x.Comments, ImportComment{Author: user(n.Author), Body: n.Body, Created: t})
 				}
-				if !more {
+				if !more || len(x.Comments) >= importMaxComments {
 					break
 				}
 			}
@@ -1122,32 +1193,28 @@ func (g *gitlabSource) read(ctx context.Context, beat func(int)) (*ImportData, e
 	return d, nil
 }
 
-// download reads one upload through the API, bounded.
-func (g *gitlabSource) download(ctx context.Context, a ImportAttachment) (importFile, error) {
-	m := regexp.MustCompile(`/uploads/([0-9a-f]{32})/([^/?#]{1,200})$`).FindStringSubmatch(a.URL)
+// open starts reading one upload through the API; the caller streams it,
+// bounded, and closes it.
+func (g *gitlabSource) open(ctx context.Context, a ImportAttachment) (string, io.ReadCloser, error) {
+	m := gitlabUploadURL.FindStringSubmatch(a.URL)
 	if m == nil || !strings.HasPrefix(a.URL, g.base+"/") {
-		return importFile{}, badSource("not a GitLab upload")
+		return "", nil, badSource("not a GitLab upload")
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", g.base+"/api/v4/projects/"+g.project()+"/uploads/"+m[1]+"/"+m[2], nil)
 	if err != nil {
-		return importFile{}, err
+		return "", nil, err
 	}
 	req.Header.Set("PRIVATE-TOKEN", g.token)
 	resp, err := g.client.Do(req)
 	if err != nil {
-		return importFile{}, badSource("GitLab could not be reached")
+		return "", nil, badSource("GitLab could not be reached")
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return importFile{}, badSource("GitLab answered %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, importMaxFile+1))
-	if err != nil {
-		return importFile{}, badSource("the file could not be read")
-	}
-	if len(data) > importMaxFile {
-		return importFile{}, badSource("larger than 25 MB")
+	if err := gitlabStatus(resp.StatusCode); err != nil {
+		resp.Body.Close()
+		return "", nil, err
 	}
 	name, _ := url.PathUnescape(m[2])
-	return importFile{name: cleanName(name), ctype: sniff(data), data: data}, nil
+	return cleanName(name), resp.Body, nil
 }
+
+var gitlabUploadURL = regexp.MustCompile(`/uploads/([0-9a-f]{32})/([^/?#]{1,200})$`)

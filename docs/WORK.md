@@ -455,21 +455,22 @@ Administrators bring issues from other trackers into a project on **Work Setting
 
 An import goes in three steps:
 
-1. **New Import** reads the source: a file of at most 64 MB, or a GitLab address, project path and a token with read_api. The token is kept sealed while the import needs it and dropped when it is done or closed; it is never shown again.
-2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. People are suggested by username or email. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
-3. **Run Import** creates the issues in the background as you, one at a time. Running a stopped import again skips the issues already made.
+1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), or a GitLab address, project path and a token with read_api. Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. GitLab on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
+2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
+3. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
 
 What an imported issue keeps:
 
 - its summary, description, type, status, priority, labels, due date and its created, updated and resolved times;
 - its reporter and assignee when they are matched to people here; otherwise their names are added to the description and the issue is unassigned;
-- its comments, always as **internal** comments, since the source's audience is not known; an unmatched author is named with "(imported)";
+- its comments, always as **internal** comments, since the source's audience is not known. They are written by you and named "<author> (imported by <you>)", whatever the mapping; the history says who imported the issue;
+- its parent, when the parent was imported too and is one level up in the same project; otherwise the problems list says why it was left out;
 - links to merge requests (GitLab), and the address it came from;
-- attachments: copied from GitLab when **Copy Attachments** is chosen and the file type is allowed in Work Settings, otherwise linked from the description.
+- attachments: copied from GitLab, one at a time after the issue is made, when **Copy Attachments** is chosen and the file's type and size are allowed in Work Settings; otherwise linked from the description under "Attachments not copied".
 
 **Keep the Source's Numbers** gives issues the source's numbers (ABC-12 becomes KEY-12) when the project has no issues yet and the numbers do not repeat.
 
-Old addresses and keys lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or key opens the issue for people who may browse it. A reverse proxy in front of the old tracker's address can send its issue links there. **Close Import** drops the stored copy of the source; the issues stay.
+Old addresses and keys lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or key opens the issue for people who may browse it; when several imports kept the same old key, the newest one you may browse wins. A reverse proxy in front of the old tracker's address can send its issue links there. **Close Import** drops the stored copy of the source; the issues stay. The stored copy is also dropped after **Keep Import Sources (Days)** in Work Settings (14 by default).
 
 ## Configuration as YAML
 
@@ -478,19 +479,26 @@ A project's configuration can be kept in Git, or shared as a template:
 - **Export Configuration**, on a project's Settings, downloads its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows. People, rights, boards, issues and versions are not part of it.
 - **Download YAML**, on a workflow, downloads the workflow alone.
 
-Files name statuses, issue types and link types by name, so they move between organisations and instances. Webhook addresses and Flows are left out, because they may hold credentials or belong to one instance; set them again after importing.
+Files name statuses, issue types, link types and groups by name, so they move between organisations and instances. People are never part of a file: an action that assigns to a person becomes "assign to no one", with a note. A group the file names must exist here, or the file is refused. Webhook addresses and Flows are left out, because they may hold credentials or belong to one instance; set them again after importing.
 
 On **Work Settings**, **Imports**, **Projects and Workflows From YAML**:
 
 - **Check File** says what the file would make and writes nothing.
-- **Make Project** makes a new project from a project file, with the key and name you give or the file's. Published workflows with the same name are used as they are; the file's other workflows are made and published for it, which needs an administrator.
-- **Make Workflow** makes a workflow from a workflow file as a draft to review and publish. A workflow with the same name is refused; rename it in the file.
+- **Make Project** makes a new project from a project file, with the key and name you give or the file's. Published workflows with the same name are used as they are; the file's other workflows are made and published for it, which needs an administrator. A draft or archived workflow with the same name is refused before anything is made. If making the project fails part-way, everything it made is taken back.
+- **Make Workflow** makes a workflow from a workflow file as a draft to review and publish. A workflow with the same name, published, draft or archived, is refused; rename it in the file.
 
 Everything goes through the same checks, rights and audit as the screens.
 
 ## Plugin Panels
 
-Plugins written for plugin API 13 may add a panel to every issue ([Plugins](PLUGINS.md#work-issue-panels-api-13)). It runs for the person looking, only when they may browse the issue, and is given the issue's key, project, type, status, labels and summary, never its description, comments or fields.
+Plugins written for plugin API 13 may add a panel to issues ([Plugins](PLUGINS.md#work-issue-panels-api-13)). It runs for the person looking, only when they may browse the issue, and is given the issue's key, project, type, status, labels and summary, never its description, comments or fields.
+
+Two switches decide where panels show:
+
+- **Plugins With Issue Panels** (**Work Settings**, **General**) lists the plugins allowed a panel. None are allowed until an administrator adds them.
+- **Plugin Panels** (a project's **Integrations** tab, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
+
+Each person runs one plugin's panels at most 60 times a minute.
 
 ## Releases
 
@@ -504,6 +512,8 @@ Plugins written for plugin API 13 may add a panel to every issue ([Plugins](PLUG
 - **Largest File (MB)**, 1 to 100.
 - **File Types Issues May Hold**, as extensions.
 - **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
+- **Keep Import Sources (Days)**, 1 to 365; 14 by default.
+- **Plugins With Issue Panels**, as plugin IDs.
 
 ## Command Line
 
