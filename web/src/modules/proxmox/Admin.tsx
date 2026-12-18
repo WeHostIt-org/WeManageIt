@@ -774,7 +774,7 @@ function NodesAdmin({ cluster, inventory }: Props) {
       <Panel title="Power">
         <p>
           {running > 0
-            ? `${running} guests run on ${node}. Plan a reboot under Start Order to stop and start them in order, or force it here with a reason.`
+            ? `${running} ${running === 1 ? "guest runs" : "guests run"} on ${node}. Plan a reboot under Start Order to stop and start them in order, or force it here with a reason.`
             : `No guests run on ${node}.`}
         </p>
         <div className="form-actions">
@@ -948,8 +948,8 @@ function PowerDialog({
         {running > 0 && (
           <>
             <p>
-              {running} guests run on {node}. They stop without the order and
-              checks Start Order gives them.
+              {running} {running === 1 ? "guest runs" : "guests run"} on {node}.
+              They stop without the order and checks Start Order gives them.
             </p>
             <Field label="Reason">
               <input
@@ -2302,7 +2302,7 @@ function NotificationsSection({ cluster, clusterName }: Props) {
                             : "neutral"
                       }
                     >
-                      {n.severity}
+                      {n.severity.charAt(0).toUpperCase() + n.severity.slice(1)}
                     </Status>
                   </td>
                   <td>
