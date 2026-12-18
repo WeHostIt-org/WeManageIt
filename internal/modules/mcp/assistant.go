@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform"
@@ -52,6 +53,30 @@ func (m *Module) AssistantRead(ctx context.Context, userID string, p platform.AI
 		return "", err
 	}
 	return secretscan.Mask(string(out), true), nil
+}
+
+// ContainerName resolves a container's name as the person sees it (its
+// summary), so logs for AI are decided by what is read, not by what a
+// request calls it.
+func (m *Module) ContainerName(ctx context.Context, userID string, p platform.AIPrincipal, server, container string) (string, error) {
+	r, err := m.assistantRequest(ctx, userID, p)
+	if err != nil {
+		return "", err
+	}
+	return m.containerName(r, server, container)
+}
+
+func (m *Module) containerName(r *http.Request, server, container string) (string, error) {
+	var out map[string]any
+	if err := m.api(r, "GET", "/api/environments/"+url.PathEscape(server)+"/containers/"+url.PathEscape(container)+"/summary", nil, &out); err != nil {
+		return "", err
+	}
+	for _, k := range []string{"name", "Name"} {
+		if s, ok := out[k].(string); ok && strings.TrimPrefix(s, "/") != "" {
+			return strings.TrimPrefix(s, "/"), nil
+		}
+	}
+	return "", errors.New("the container has no name")
 }
 
 // AssistantTools lists the tools the assistant may offer its person now.
@@ -107,7 +132,7 @@ func (m *Module) AssistantCall(ctx context.Context, userID string, p platform.AI
 // Logs tab, so only logs they could read already. Secrets are masked
 // before the text leaves this function; the caller decides the AI rules,
 // the window and the line count, and redacts again for the provider.
-func (m *Module) AssistantLogs(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until string) (string, int, error) {
+func (m *Module) AssistantLogs(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until, text string) (string, int, error) {
 	r, err := m.assistantRequest(ctx, userID, p)
 	if err != nil {
 		return "", 0, err
@@ -118,6 +143,9 @@ func (m *Module) AssistantLogs(ctx context.Context, userID string, p platform.AI
 	}
 	if until != "" {
 		q.Set("until", until)
+	}
+	if text != "" {
+		q.Set("q", text)
 	}
 	var out struct {
 		Logs    string `json:"logs"`

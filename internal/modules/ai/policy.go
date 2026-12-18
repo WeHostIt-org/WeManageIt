@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -391,7 +392,17 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	var in PolicyInput
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	before, err := m.policy(ctx, nil)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the AI policy")
+		return
+	}
+	// Fields left out keep their current values.
+	in := PolicyInput{Redaction: before.Redaction, ActEnabled: before.ActEnabled, RetentionDays: before.RetentionDays, ErrorHelp: before.ErrorHelp,
+		ContainerLogs: before.ContainerLogs, LogLines: before.LogLines, LogMinutes: before.LogMinutes, LogReadsPerHour: before.LogReadsPerHour,
+		Helpers: maps.Clone(before.Helpers), Digests: before.Digests, Knowledge: before.Knowledge, KnowledgeEmbedder: before.KnowledgeEmbedder,
+		KnowledgeModel: before.KnowledgeModel, Version: -1}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -406,12 +417,6 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 	in.LogLines, in.LogMinutes, in.LogReadsPerHour = orInt(in.LogLines, 200), orInt(in.LogMinutes, 60), orInt(in.LogReadsPerHour, 30)
 	if in.LogLines < 10 || in.LogLines > 1000 || in.LogMinutes < 1 || in.LogMinutes > 1440 || in.LogReadsPerHour < 1 || in.LogReadsPerHour > 500 {
 		platform.Error(w, 400, "Read 10 to 1,000 log lines, from 1 to 1,440 minutes back, 1 to 500 times an hour")
-		return
-	}
-	ctx, u := r.Context(), platform.CurrentUser(r)
-	before, err := m.policy(ctx, nil)
-	if err != nil {
-		platform.Error(w, 500, "Could not read the AI policy")
 		return
 	}
 	if before.Version != in.Version {
@@ -432,7 +437,8 @@ func (m *Module) putPolicy(w http.ResponseWriter, r *http.Request) {
 	// Loosening asks for a recent sign-in.
 	if (before.Redaction.loosens(in.Redaction) || (!before.ActEnabled && in.ActEnabled) || (!before.ContainerLogs && in.ContainerLogs) || (!before.ErrorHelp && in.ErrorHelp) ||
 		helpersWiden(before.Helpers, in.Helpers) || (!before.Digests && in.Digests) || (!before.Knowledge && in.Knowledge) ||
-		(in.Knowledge && in.KnowledgeEmbedder != before.KnowledgeEmbedder)) && m.StepUp != nil && !m.StepUp(w, r) {
+		(in.Knowledge && in.KnowledgeEmbedder != before.KnowledgeEmbedder) ||
+		in.LogLines > before.LogLines || in.LogMinutes > before.LogMinutes || in.LogReadsPerHour > before.LogReadsPerHour || in.RetentionDays > before.RetentionDays) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	red, _ := json.Marshal(in.Redaction)

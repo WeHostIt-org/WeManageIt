@@ -164,7 +164,10 @@ type Module struct {
 	AssistantCall  func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
 	// AssistantLogs reads a container's logs as the person for Error Help
 	// (AI4), with secrets masked; it answers the text and its line count.
-	AssistantLogs func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until string) (string, int, error)
+	AssistantLogs func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until, q string) (string, int, error)
+	// ContainerName resolves a container's name as the person sees it, so
+	// logs are decided by what is read (logs.go).
+	ContainerName func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string) (string, error)
 	// AssistantRead reads Core's API as the person for a helper (AI4): GET
 	// or a read-only POST, secrets masked; it answers the JSON as text.
 	AssistantRead func(ctx context.Context, userID string, p platform.AIPrincipal, method, path string, body any) (string, error)

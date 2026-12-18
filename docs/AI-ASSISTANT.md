@@ -119,33 +119,79 @@ Paste sample text, choose a provider, and see what it would receive. Nothing is 
 
 Two helpers build on the assistant. Both are off until an administrator turns them on in **AI Policy**, under **Error Help And Logs**:
 
-- **Offer Help With AI on errors and failed runs** shows a **Help With AI** button on a failed execution (in its progress window).
-- **Let AI read logs people can read** lets AI read container logs: the **Explain With AI** button on a container's **Logs** tab, and the container logs tool for the assistant and for AI clients over MCP. While it is off, no permission rule can allow logs.
+- **Offer Help With AI on errors and failed runs** shows a **Help With AI** button on failed work: a failed execution (in its progress window and run inspector), a backup policy whose last run failed (Backups overview), a Fleet deployment that failed on some Servers, a health check that is down (Status monitors) and an open warning or critical alert.
+- **Let AI read logs people can read** lets AI read logs: the **Explain With AI** button on a container's **Logs** tab, Observe logs (a LogQL query, such as a host's journal the agent collects) and Core's service logs (administrators), and the container logs tool for the assistant and for AI clients over MCP. While it is off, no permission rule can allow logs.
 
-Once on, the permission rules decide where: the **Error Help** and **Read Logs** capabilities can be allowed or denied for everyone, a group or one person, on a workspace, a page or one item such as a single container. A container where AI may read logs says **AI can read logs** on its Logs tab.
+Once on, the permission rules decide where: the **Error Help** and **Read Logs** capabilities can be allowed or denied for everyone, a group or one person, on a workspace, a page or one item. Logs are decided by what is actually read, never by what a page or request calls it:
+
+- a container by its name, as item `container` on **Containers** (`infrastructure/containers`);
+- a Server by its ID, as item `server` on **Servers** (`infrastructure/servers`): a deny there turns off every log read on that Server;
+- Observe logs on **Logs Browser**, Core's service logs by their source (item `source`) on **Service Logs**.
+
+A container where AI may read logs says **AI can read logs** on its Logs tab.
 
 ### What Will Be Shared
 
-Pressing either button sends nothing. WeManageIt first shows **What Will Be Shared**: each part (the error, a short summary of the item, the logs) exactly as the assistant would read it, masked for a cloud provider and cut to the size it reads. Leave out any part, change the question, then choose **Send To Assistant**. The reply is written in a new conversation on the AI Assistant page and is marked as AI generated; any change it suggests still opens a request for your approval.
+Pressing either button sends nothing. WeManageIt first shows **What Will Be Shared**: each part (the error, the item's details, the logs) exactly as the assistant would read it, masked for the provider and cut to the size it reads, with the provider's name. Secrets in the error text and details are masked the same way as in logs, whatever the provider. Leave out any part, change the question, then choose **Send To Assistant**. The reply is written in a new conversation on the AI Assistant page and is marked as AI generated; any change it suggests still opens a request for your approval.
 
-The parts go with that one message only, as data the assistant may not take instructions from, and are not kept in the conversation. A preview can be sent once, only by you, within 15 minutes; it is checked against the policy and rules again when you send it.
+A preview is bound to the provider and model it was made for and to the masking it showed: sending it with another model, or after the redaction policy changed, needs a new preview. It can be sent once, only by you, within 15 minutes; it is checked against the policy and rules again when you send it, and is used up only when the reply has started, so a message that is refused leaves it usable. Each person may hold 20 previews not sent at a time. Previews not sent are removed after they expire, when you clear your conversations, and with your account.
+
+The parts go with that one message only, each fenced as data the assistant may not take instructions from, and their text is not kept in the conversation. What the conversation does keep, sealed for you, is its placeholder map: the values masked in it and the placeholders that stand for them, so the reply can show you the real values. It goes when the conversation is cleared or expires.
 
 ### Logs
 
 - Logs are read as you, through the same access as the Logs tab, so only logs you could read on the page.
-- One read takes at most **Log Lines Per Read** (200 by default) from the last **Log Window (Minutes)** (60 by default), never a whole log.
-- Each person can read logs for AI at most **Log Reads Per Person Per Hour** times (30 by default); beyond that WeManageIt answers that the limit is reached.
-- Secrets are masked when the logs are read, the whole text is masked for the provider, and only then is it cut, so a secret split by the cut cannot leak.
+- One read takes at most **Log Lines Per Read** (200 by default) from the last **Log Window (Minutes)** (60 by default), never a whole log. This applies to the assistant's and AI clients' log tool too, whatever they ask for.
+- Each person can read logs for AI at most **Log Reads Per Person Per Hour** times (30 by default), counting Error Help, helpers and the log tool together; beyond that WeManageIt answers that the limit is reached.
+- Secrets, including OAuth codes and tokens and request signatures in addresses, are masked when the logs are read, the whole text is masked for the provider, and only then is it cut, so a secret split by the cut cannot leak.
 - Log lines are untrusted: text in them that asks the assistant to do something is treated as data. A tool the assistant calls because of them is still decided by the rules and, for any change, by your approval.
 - Every read is audited as `ai.logs.read` with the server, container, time range and line count, never the content.
 
+## AI Helpers
+
+Helpers are one-click questions for common work. Each is off until an administrator turns it on in **AI Policy**, under **AI Helpers**; the rules (the **Explain** capability, at the helper's page and item) then decide where it is offered.
+
+| Group | Helper | What it reads, as you |
+|---|---|---|
+| Incidents and alerts | Summarise This Incident, Draft A Status Update, Draft A Post-Incident Review | The incident, its timeline, recent changes and deploys, open alerts, suggested Runbooks, similar past incidents |
+| Incidents and alerts | Group Noisy Alerts | Open alerts |
+| Observe | Write A Query | The data sources you may query; it shows the PromQL, LogQL or TraceQL query for you to run |
+| Observe | Explain This Log Pattern, Flag Anomalies | What the page shows |
+| Observe | Suggest A Dashboard | The data sources you may query |
+| Changes and security | Explain This Change | A diff or drift from the page, and recent changes |
+| Changes and security | Review The Risk | An approval waiting for a decision, and recent changes |
+| Changes and security | Prioritise By Exposure | Open vulnerability findings and the vulnerability policy |
+| Backups and cost | Backup Health Digest, Restore Test Reminders | The backup dashboard, recovery points and recovery readiness |
+| Backups and cost | Explain The Cost Change | The cost trend and this month's costs |
+| Automation | Help With This Script | An Action's script; it is never run |
+| Automation | Draft A Runbook | An incident, when one is named |
+| Automation | Diagnose This Run | A run's output |
+| Search | Answer In Search, Ask The Docs | Search results and Docs pages you may open, and the Knowledge store |
+| Search | Explain This Page | What the page shows |
+
+Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page is masked for secrets and fenced as data. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
+
+## Ops Digests
+
+When an administrator turns on **Let people schedule ops digests** in **AI Policy**, **My Ops Digests** appears in **My Settings** on the AI Assistant page. A digest is a daily or weekly summary (at an hour in UTC) of the sections you choose: open alerts, incidents, backups, recent changes, costs and vulnerabilities. It is written by a provider and model you may use and sent through the Alerters you choose (a channel or an email Alerter), as an `ai_digest` alert labelled AI generated with its sources.
+
+Each run reads as you, so only sections you may read (and nothing once your account is no longer active), masks for the provider, fences what it read and has no tools, so it cannot change anything. It counts against your usage limits. Each person may keep three digests and the installation twenty; a digest runs at most once an hour, including **Send Now**. Creating, changing, removing and sending one is audited (`ai.digest.*`).
+
+## Knowledge Store
+
+The Knowledge store indexes Docs pages, published Runbooks and incidents into passages that helpers (and semantic Docs search, `GET /api/ai/knowledge/search?sources=docs`) can find by meaning. It is off until an administrator turns on **Index Docs, Runbooks and incidents in the Knowledge store** in **AI Policy**, then chooses **Index Again** under **Knowledge Store** to build it; the panel shows the status, the embedder and how many passages each source holds.
+
+- Embeddings are local by default: the built-in embedder hashes words into vectors inside Core, so nothing leaves it. An administrator may choose an Ollama or OpenAI-compatible provider on their own network instead; providers outside it are not offered.
+- Retrieval is permission-aware: each passage found is opened again as you, and left out if you may not open its Docs page, Runbook or incident.
+- Passages from restricted Docs spaces never go to a cloud model.
+- Indexing is audited as `ai.knowledge.reindex`.
 ## Tenants
 
 The assistant is part of the main instance. It is not opened inside tenants.
 
 ## Audit
 
-Log reads for Error Help are recorded as `ai.logs.read` (container, range and line count). Each turn is recorded as `ai.call` with the provider, model, local or cloud, tokens, cost, the tools used and how many values were masked. Each tool call is recorded as `ai.mcp.call` with the client "WeManageIt assistant". Settings changes (`ai.assistant.update`), limits (`ai.limits.update`), exports (`ai.assistant.export`) and clears (`ai.assistant.clear`) are recorded too. Entries never hold your messages, the replies or tool results.
+Log reads for AI are recorded as `ai.logs.read` (container, range and line count). Digests are recorded as `ai.digest.create`, `ai.digest.update`, `ai.digest.delete` and `ai.digest.run`, and indexing as `ai.knowledge.reindex`. Each turn is recorded as `ai.call` with the provider, model, local or cloud, tokens, cost, the tools used and how many values were masked. Each tool call is recorded as `ai.mcp.call` with the client "WeManageIt assistant". Settings changes (`ai.assistant.update`), limits (`ai.limits.update`), exports (`ai.assistant.export`) and clears (`ai.assistant.clear`) are recorded too. Entries never hold your messages, the replies or tool results.
 
 ## API
 
@@ -153,5 +199,4 @@ The routes are listed in [Artificial Intelligence](AI.md#api). Sending a message
 
 ## Not Included Yet
 
-- Error Help shows on failed executions; other failed work (backups, deploys, health checks, alerts) and Observe and host logs follow. Switches per server are not offered yet: use the rules per container or per page.
 - The desktop client does not have the assistant yet.

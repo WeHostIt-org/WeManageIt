@@ -42,6 +42,9 @@ func (f *fakeAI) AllowCall(ctx context.Context, p *platform.AIPrincipal, userID 
 	f.allowCalls.Add(1)
 	return nil
 }
+func (f *fakeAI) ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error) {
+	return ai.LogResult{}, errors.New("no logs here")
+}
 func (f *fakeAI) AuditCall(r *http.Request, p platform.AIPrincipal, tool, outcome, reason string) {}
 func (f *fakeAI) OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error) {
 	return ai.RequestView{}, nil

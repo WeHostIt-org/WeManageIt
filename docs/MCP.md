@@ -107,7 +107,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map` |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
 | Containers | `wmi_containers_list`, `wmi_containers_summary` |
-| Logs | `wmi_containers_logs` (at most 1,000 lines, secrets masked) |
+| Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |
 | Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
 | Dashboards | `wmi_dashboards_list` |
 | Alerts | `wmi_alerts_list` |
@@ -128,7 +128,7 @@ The Automation, Cloud, Firewall and Security analytics read tools described belo
 
 A read tool's calls can only read: anything but `GET` (and the read-only Observe query) is refused.
 
-`wmi_observe_query` is decided by the kind of data source it reads, besides Explore's `read.metrics`: a logs source (Loki, Elasticsearch and the like) needs the `logs` capability on the Logs browser and the **Logs** domain, traces need `read.state` on Traces, profiles `read.metrics` on Profiles, and SQL and other table sources, whose rows can hold anything, need `read.personal`. Its results are masked for secrets like container logs. Run output from `get_run` and `list_runs` is masked too, and `list_runs`'s text search reads only the masked output.
+`wmi_docs_get_page` is also decided for the page itself (item `page` with its ID), so a rule on one page applies. `wmi_observe_query` is decided by the kind of data source it reads, besides Explore's `read.metrics`: a logs source (Loki, Elasticsearch and the like) needs the `logs` capability on the Logs browser and the **Logs** domain, traces need `read.state` on Traces, profiles `read.metrics` on Profiles, and SQL and other table sources, whose rows can hold anything, need `read.personal`. Its results are masked for secrets like container logs. Run output from `get_run` and `list_runs` is masked too, and `list_runs`'s text search reads only the masked output.
 
 ### Propose and Act Tools
 

@@ -905,6 +905,8 @@ func (m *Module) clear(ctx context.Context, userID, id string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// Unsent previews go with the conversations they were for.
+	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_help_shares WHERE tenant_id=$1 AND user_id=$2`, tid(ctx), userID)
 	return tag.RowsAffected(), nil
 }
 
@@ -1034,6 +1036,7 @@ func (m *Module) WatchAssistant(ctx context.Context) {
 	for i := 0; ; i++ {
 		if i%60 == 0 {
 			m.SweepAssistant(ctx)
+			m.SweepShares(ctx)
 		} else {
 			m.sweepTurns(ctx)
 		}

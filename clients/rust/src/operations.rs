@@ -6148,7 +6148,7 @@ impl Client {
 
     /// Change the AI policy.
     ///
-    /// Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), and the log bounds: logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500 (0 keeps the defaults 200, 60 and 30). Loosening redaction or turning the act tier, Error Help or logs on needs a recent sign-in. Audited (ai.policy.update).
+    /// Current version required (409). Fields left out keep their current values. Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), the log bounds (logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500; 0 is the defaults 200, 60 and 30), helpers (a switch per helper key, merged into the current ones), digests, knowledge and its embedder (local, ai_ollama or ai_openai_compatible on the private network, with knowledgeModel). Loosening redaction, turning the act tier, Error Help, logs, a helper, digests or the Knowledge store on, changing the embedder, or raising a log bound or retention needs a recent sign-in. Audited (ai.policy.update).
     ///
     /// `PUT /api/ai/policy` · requires administrator.
     ///
@@ -6606,13 +6606,110 @@ impl Client {
 
     /// Preview what Error Help would share.
     ///
-    /// Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads a container's logs as the person through the Logs tab's access (only logs they could read), in the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput); a preview is used once, by its person, and decided again then.
+    /// Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads logs as the person (logs.kind container, the default; observe with datasource and a LogQL query; service with source, administrators) through the same access as the page (only logs they could read). What is read decides: the container's name is read from the container, and the rules on container/<name> and server/<id> apply whatever item the request names. In the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Error text and details are scanned for secrets whatever the provider. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput) with the same provider and model; a preview is used once, by its person, only when the reply starts, and decided again then (a changed masking needs a new preview). At most 20 previews not sent per person (429).
     ///
     /// `POST /api/ai/help/preview` · requires any role.
     ///
     /// Body schema: `AIHelpInput` in the OpenAPI contract.
     pub async fn preview_what_error_help_would_share<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/ai/help/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List AI helpers.
+    ///
+    /// Every helper with its category, page (node), the item kind it needs, whether it needs the person's words (needsQuery) or text from the page (needsText), and on: the AI policy's switch for it. Every helper is off until an administrator turns it on.
+    ///
+    /// `GET /api/ai/helpers` · requires any role.
+    pub async fn list_a_i_helpers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/helpers", query, None).await
+    }
+
+    /// Preview what an AI helper would share.
+    ///
+    /// Needs Use AI, the helper on in the AI policy and the rules to allow explain at its page and item (403 otherwise). The helper reads what it needs through the API as the person (403 when a required read is refused; others are left out and listed in skipped), adds passages from the Knowledge store it may use (only items the person may open; restricted Docs spaces never for a cloud model), and answers the parts masked for the reply's provider, with sources and the question to send. Nothing reaches a model: send the shareId with POST /api/ai/conversations/{id}/messages (help), once, within 15 minutes. The reply is labelled with the helper and lists the sources.
+    ///
+    /// `POST /api/ai/helpers/preview` · requires any role.
+    ///
+    /// Body schema: `AIHelperInput` in the OpenAPI contract.
+    pub async fn preview_what_a_i_helper_would_share<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/helpers/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Knowledge store's status.
+    ///
+    /// Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+    ///
+    /// `GET /api/ai/knowledge` · requires administrator.
+    pub async fn read_knowledge_store_s_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/knowledge", query, None).await
+    }
+
+    /// Index the Knowledge store again.
+    ///
+    /// Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+    ///
+    /// `POST /api/ai/knowledge/reindex` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn index_knowledge_store_again(&self) -> Result<Value> {
+        self.call("POST", "/api/ai/knowledge/reindex", &[], None).await
+    }
+
+    /// Search the Knowledge store by meaning.
+    ///
+    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, text cut to 300 characters. 409 when the store is off. Semantic Docs search uses sources=docs.
+    ///
+    /// `GET /api/ai/knowledge/search` · requires any role.
+    pub async fn search_knowledge_store_by_meaning(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/knowledge/search", query, None).await
+    }
+
+    /// List your ops digests.
+    ///
+    /// The caller's own scheduled digests with their next and last runs.
+    ///
+    /// `GET /api/ai/digests` · requires any role.
+    pub async fn list_your_ops_digests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/digests", query, None).await
+    }
+
+    /// Schedule an ops digest.
+    ///
+    /// Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent as an ai_digest alert labelled AI generated with its sources. Audited.
+    ///
+    /// `POST /api/ai/digests` · requires any role.
+    ///
+    /// Body schema: `AIDigestInput` in the OpenAPI contract.
+    pub async fn schedule_ops_digest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/digests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an ops digest.
+    ///
+    /// The caller's own; as creating. Audited.
+    ///
+    /// `PUT /api/ai/digests/{id}` · requires any role.
+    ///
+    /// Body schema: `AIDigestInput` in the OpenAPI contract.
+    pub async fn change_ops_digest<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/digests/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an ops digest.
+    ///
+    /// The caller's own. Audited.
+    ///
+    /// `DELETE /api/ai/digests/{id}` · requires any role.
+    pub async fn remove_ops_digest(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai/digests/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send an ops digest now.
+    ///
+    /// The caller's own, at most once an hour (429). Answers the digest with lastState sent or failed and lastError. Audited.
+    ///
+    /// `POST /api/ai/digests/{id}/run` · requires any role.
+    pub async fn send_ops_digest_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/digests/{id}/run", &[("id", id)]), &[], None).await
     }
 
     /// Test the redaction rules.

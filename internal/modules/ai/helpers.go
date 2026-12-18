@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretscan"
 )
 
 // schemaV7 is the rest of AI4: the helpers', digests' and Knowledge store's
@@ -40,6 +41,10 @@ ALTER TABLE ai_help_shares DROP CONSTRAINT IF EXISTS ai_help_shares_kind_check,
  ADD CONSTRAINT ai_help_shares_kind_check CHECK(kind ~ '^[a-z_]{1,40}$'),
  ADD COLUMN log_server text NOT NULL DEFAULT '',
  ADD COLUMN log_kind text NOT NULL DEFAULT '',
+ ADD COLUMN log_item text NOT NULL DEFAULT '',
+ ADD COLUMN provider text NOT NULL DEFAULT '',
+ ADD COLUMN model text NOT NULL DEFAULT '',
+ ADD COLUMN parts_hash text NOT NULL DEFAULT '',
  ADD COLUMN sources jsonb NOT NULL DEFAULT '[]';
 CREATE TABLE ai_digests(
  id uuid PRIMARY KEY, tenant_id bigint NOT NULL DEFAULT ` + tenantDefault + `, user_id text NOT NULL,
@@ -439,8 +444,12 @@ func (m *Module) helperPreview(w http.ResponseWriter, r *http.Request) {
 	if !h.NeedsText {
 		in.Text = ""
 	}
-	if err := m.helpAllowed(ctx, u.ID, h.Key, node, in.Item, "", ""); err != nil {
+	if err := m.helpAllowed(ctx, u.ID, h.Key, node, in.Item, logTarget{}); err != nil {
 		platform.Error(w, 403, err.Error())
+		return
+	}
+	if err := m.capPreviews(ctx, u.ID); err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
 		return
 	}
 	pv, ok := m.previewProvider(w, r, u, in.Provider, in.Model)
@@ -452,7 +461,7 @@ func (m *Module) helperPreview(w http.ResponseWriter, r *http.Request) {
 	var parts []helpPart
 	sources := []HelpSource{}
 	if in.Text != "" {
-		parts = append(parts, helpPart{ID: "page", Title: orName(h.TextTitle, "From the page"), Text: in.Text})
+		parts = append(parts, helpPart{ID: "page", Title: orName(h.TextTitle, "From the page"), Text: secretscan.Mask(in.Text, true)})
 		sources = append(sources, HelpSource{Title: orName(h.TextTitle, "From the page"), Ref: "page " + node})
 	}
 	principal := platform.AIPrincipal{Kind: "assistant", ID: "helper", UserID: u.ID, Client: assistantClient, Tier: "read"}

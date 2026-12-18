@@ -7,34 +7,40 @@ export type AIAssistantHere = { available: boolean; can: Record<string, boolean>
 export type AIAssistantPrefs = { errorHelpOff?: boolean; finishInBackground?: boolean; hiddenPages?: string[] | null; model?: string; position?: string; provider?: string; shareContext?: boolean; showButton?: boolean; };
 export type AIAssistantSettings = { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; };
 export type AIAssistantSettingsInput = { buttonGroups?: string[] | null; buttonMode: string; maxRunningPerson?: number; maxRunningTotal?: number; reason?: string; redactLocal?: boolean; replyTokens?: number; turnTokens?: number; turnTools?: number; updatedBy?: string; version: number; };
-export type AIAssistantState = { actEnabled: boolean; admin: boolean; buttonEnabled: boolean; canAct: boolean; canUse: boolean; groups: ({ id: string; name: string; })[] | null; killSwitch: boolean; limits: ({ capUsd: number | null; groupId: string; groupName: string; tokens: number | null; })[] | null; model: string; prefs: { errorHelpOff: boolean; finishInBackground: boolean; hiddenPages: string[] | null; model: string; position: string; provider: string; shareContext: boolean; showButton: boolean; }; provider: string; providers: ({ defaultModel: string; locality: string; models: string[] | null; name: string; title: string; usable: boolean; why: string; })[] | null; retentionDays: number; settings: { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; }; why: string; };
+export type AIAssistantState = { actEnabled: boolean; admin: boolean; buttonEnabled: boolean; canAct: boolean; canUse: boolean; digests: boolean; groups: ({ id: string; name: string; })[] | null; killSwitch: boolean; limits: ({ capUsd: number | null; groupId: string; groupName: string; tokens: number | null; })[] | null; model: string; prefs: { errorHelpOff: boolean; finishInBackground: boolean; hiddenPages: string[] | null; model: string; position: string; provider: string; shareContext: boolean; showButton: boolean; }; provider: string; providers: ({ defaultModel: string; locality: string; models: string[] | null; name: string; title: string; usable: boolean; why: string; })[] | null; retentionDays: number; settings: { buttonGroups: string[] | null; buttonMode: string; maxRunningPerson: number; maxRunningTotal: number; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; }; why: string; };
 export type AIChatInput = { context?: { filters?: Record<string, string> | null; item?: { id?: string; kind?: string; name?: string; } | null; node?: string; share?: boolean; title?: string; } | null; help?: { parts?: string[] | null; shareId?: string; } | null; model?: string; provider?: string; text: string; };
 export type AICleared = { cleared: number; };
 export type AIConsentInput = { domains?: string[] | null; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
 export type AIConsentRedirect = { redirect: string; };
 export type AIConsentRequest = { actEnabled: boolean; client: string; clientId: string; clientKind: string; clientUri: string; grantDays: number; maxTier: string; redirectHost: string; refusal: string; tier: string; username: string; };
-export type AIConversation = { createdAt: string; id: string; messages: ({ createdAt: string; error: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; model: string; provider: string; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; running: boolean; title: string; updatedAt: string; };
-export type AIConversationExport = { createdAt: string; exportedAt: string; kind: string; messages: ({ createdAt: string; error: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; title: string; };
+export type AIConversation = { createdAt: string; id: string; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; model: string; provider: string; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; running: boolean; title: string; updatedAt: string; };
+export type AIConversationExport = { createdAt: string; exportedAt: string; kind: string; messages: ({ createdAt: string; error: string; helper: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; shared: boolean; sources: ({ ref: string; title: string; })[] | null; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; title: string; };
 export type AIConversationSummary = { createdAt: string; id: string; messages: number; model: string; provider: string; running: boolean; title: string; updatedAt: string; };
+export type AIDigest = { cadence: string; enabled: boolean; hour: number; id: string; lastAt: string | null; lastError: string; lastState: string; model: string; name: string; nextAt: string; provider: string; route: string[] | null; sections: string[] | null; weekday: number; };
+export type AIDigestInput = { cadence: string; enabled?: boolean; hour?: number; model: string; name: string; provider: string; route: string[] | null; sections: string[] | null; weekday?: number; };
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type AIEffective = { decisions: Record<string, { allowed: boolean; layer: string; reason: string; rule: { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; } | null; }> | null; node: string; summary: string; userId: string; username: string; };
 export type AIFlowsModeInput = { mode: string; };
 export type AIGroupLimit = { capUsd?: number | null; groupId?: string; groupName?: string; tokens?: number | null; };
-export type AIHelpInput = { details?: Record<string, string> | null; error?: string; item?: { id?: string; kind?: string; name?: string; } | null; kind: string; logs?: { container?: string; minutes?: number; server?: string; until?: string; } | null; model?: string; node: string; provider?: string; title?: string; };
-export type AIHelpPreview = { expiresAt: string; kind: string; locality: string; model: string; parts: ({ cut: boolean; id: string; masked: number; text: string; title: string; })[] | null; provider: string; question: string; redacted: boolean; shareId: string; title: string; };
+export type AIHelpInput = { details?: Record<string, string> | null; error?: string; item?: { id?: string; kind?: string; name?: string; } | null; kind: string; logs?: { container?: string; datasource?: string; kind?: string; minutes?: number; query?: string; server?: string; source?: string; until?: string; } | null; model?: string; node: string; provider?: string; title?: string; };
+export type AIHelpPreview = { expiresAt: string; kind: string; locality: string; model: string; parts: ({ cut: boolean; id: string; masked: number; text: string; title: string; })[] | null; provider: string; providerTitle: string; question: string; redacted: boolean; shareId: string; skipped: string[] | null; sources: ({ ref: string; title: string; })[] | null; title: string; };
+export type AIHelper = { category: string; description: string; itemKind: string; key: string; needsQuery: boolean; needsText: boolean; node: string; on: boolean; title: string; };
+export type AIHelperInput = { helper: string; item?: { id?: string; kind?: string; name?: string; } | null; model?: string; node?: string; provider?: string; query?: string; text?: string; };
 export type AIKey = { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; };
 export type AIKeyCreate = { client?: string; days?: number; domains?: string[] | null; ipAllow?: string[] | null; name: string; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
 export type AIKeyCreated = { endpoint: string; id: string; key: string; };
 export type AIKeyInput = { groupId?: string; key: string; scope?: string; };
 export type AIKillSwitchInput = { on: boolean; reason?: string; };
+export type AIKnowledgeHit = { ref: string; score: number; source: string; text: string; title: string; };
+export type AIKnowledgeState = { by: string; chunks: number; embedder: string; error: string; finishedAt: string | null; items: number; on: boolean; skipped: number; startedAt: string | null; state: string; stored: Record<string, number> | null; };
 export type AIMe = { canUse: boolean; defaultModels: Record<string, string> | null; limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; totals: { calls: number; costUsd: number; tokens: number; }; usage: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
 export type AIModel = { id: string; title: string; };
 export type AIOverview = { actEnabled: boolean; admin: boolean; canUse: boolean; cloudEnabled: number; flowsMode: string; instance: { calls: number; costUsd: number; tokens: number; } | null; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; localReady: number; manager: boolean; me: { calls: number; costUsd: number; tokens: number; }; month: string; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; rules: number; };
 export type AIPermissionTree = { canGroups: boolean; canInstance: boolean; capabilities: ({ id: string; title: string; })[] | null; categories: ({ key: string; pages: ({ key: string; tabs: ({ key: string; title: string; })[] | null; title: string; })[] | null; title: string; })[] | null; groups: ({ id: string; name: string; })[] | null; layers: string[] | null; presets: ({ capabilities: string[] | null; id: string; title: string; })[] | null; };
 export type AIPermissionsDefinition = { kind: string; rules: ({ capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; })[] | null; version: number; };
 export type AIPermissionsImport = { definition: { kind?: string; rules?: ({ capability?: string; effect?: string; id?: string; itemId?: string; itemKind?: string; layer?: string; node?: string; reason?: string; subject?: string; subjectName?: string; updatedBy?: string; })[] | null; version?: number; }; reason?: string; replace?: boolean; version?: number; };
-export type AIPolicyInput = { actEnabled?: boolean; containerLogs?: boolean; errorHelp?: boolean; logLines?: number; logMinutes?: number; logReadsPerHour?: number; redaction?: { emails?: boolean; hostnames?: boolean; ips?: boolean; patterns?: string[] | null; secrets?: boolean; tokens?: boolean; }; retentionDays?: number; version: number; };
-export type AIPolicyView = { actEnabled: boolean; canEdit: boolean; containerLogs: boolean; errorHelp: boolean; flowCredentials: number; flowsMode: string; flowsNotice: string; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; logLines: number; logMinutes: number; logReadsPerHour: number; notice: { flows: ({ httpRequest: boolean; id: string; name: string; savedBy: string; })[] | null; people: ({ id: string; username: string; })[] | null; } | null; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; }; retentionDays: number; updatedBy: string; version: number; };
+export type AIPolicyInput = { actEnabled?: boolean; containerLogs?: boolean; digests?: boolean; errorHelp?: boolean; helpers?: Record<string, boolean> | null; knowledge?: boolean; knowledgeEmbedder?: string; knowledgeModel?: string; logLines?: number; logMinutes?: number; logReadsPerHour?: number; redaction?: { emails?: boolean; hostnames?: boolean; ips?: boolean; patterns?: string[] | null; secrets?: boolean; tokens?: boolean; }; retentionDays?: number; version: number; };
+export type AIPolicyView = { actEnabled: boolean; canEdit: boolean; containerLogs: boolean; digests: boolean; errorHelp: boolean; flowCredentials: number; flowsMode: string; flowsNotice: string; helpers: Record<string, boolean> | null; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; knowledge: boolean; knowledgeEmbedder: string; knowledgeModel: string; logLines: number; logMinutes: number; logReadsPerHour: number; notice: { flows: ({ httpRequest: boolean; id: string; name: string; savedBy: string; })[] | null; people: ({ id: string; username: string; })[] | null; } | null; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; }; retentionDays: number; updatedBy: string; version: number; };
 export type AIPresetInput = { apply?: boolean; layer: string; nodes?: string[] | null; preset: string; reason?: string; subject?: string; version?: number; };
 export type AIProvider = { adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; };
 export type AIProviderPolicyInput = { allowTenants?: boolean; cloudMode: string; defaultModel?: string; endpoint?: string; groups?: string[] | null; keyMode: string; models?: string[] | null; redaction?: { emails?: boolean; hostnames?: boolean; ips?: boolean; patterns?: string[] | null; secrets?: boolean; tokens?: boolean; } | null; version: number; };
@@ -120,7 +126,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "ai_digest" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -5531,7 +5537,7 @@ export interface Operations {
   readAIPolicy(query?: Query): Promise<AIPolicyView>;
   /**
    * Change the AI policy.
-   * Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), and the log bounds: logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500 (0 keeps the defaults 200, 60 and 30). Loosening redaction or turning the act tier, Error Help or logs on needs a recent sign-in. Audited (ai.policy.update).
+   * Current version required (409). Fields left out keep their current values. Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), the log bounds (logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500; 0 is the defaults 200, 60 and 30), helpers (a switch per helper key, merged into the current ones), digests, knowledge and its embedder (local, ai_ollama or ai_openai_compatible on the private network, with knowledgeModel). Loosening redaction, turning the act tier, Error Help, logs, a helper, digests or the Knowledge store on, changing the embedder, or raising a log bound or retention needs a recent sign-in. Audited (ai.policy.update).
    * `PUT /api/ai/policy` · requires administrator.
    */
   changeAIPolicy(body: AIPolicyInput): Promise<AIPolicyView>;
@@ -5807,10 +5813,70 @@ export interface Operations {
   setGroupOrInstanceAILimit(body: AIGroupLimit): Promise<AIGroupLimit[]>;
   /**
    * Preview what Error Help would share.
-   * Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads a container's logs as the person through the Logs tab's access (only logs they could read), in the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput); a preview is used once, by its person, and decided again then.
+   * Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads logs as the person (logs.kind container, the default; observe with datasource and a LogQL query; service with source, administrators) through the same access as the page (only logs they could read). What is read decides: the container's name is read from the container, and the rules on container/<name> and server/<id> apply whatever item the request names. In the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Error text and details are scanned for secrets whatever the provider. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput) with the same provider and model; a preview is used once, by its person, only when the reply starts, and decided again then (a changed masking needs a new preview). At most 20 previews not sent per person (429).
    * `POST /api/ai/help/preview` · requires any role.
    */
   previewWhatErrorHelpWouldShare(body: AIHelpInput): Promise<AIHelpPreview>;
+  /**
+   * List AI helpers.
+   * Every helper with its category, page (node), the item kind it needs, whether it needs the person's words (needsQuery) or text from the page (needsText), and on: the AI policy's switch for it. Every helper is off until an administrator turns it on.
+   * `GET /api/ai/helpers` · requires any role.
+   */
+  listAIHelpers(query?: Query): Promise<AIHelper[]>;
+  /**
+   * Preview what an AI helper would share.
+   * Needs Use AI, the helper on in the AI policy and the rules to allow explain at its page and item (403 otherwise). The helper reads what it needs through the API as the person (403 when a required read is refused; others are left out and listed in skipped), adds passages from the Knowledge store it may use (only items the person may open; restricted Docs spaces never for a cloud model), and answers the parts masked for the reply's provider, with sources and the question to send. Nothing reaches a model: send the shareId with POST /api/ai/conversations/{id}/messages (help), once, within 15 minutes. The reply is labelled with the helper and lists the sources.
+   * `POST /api/ai/helpers/preview` · requires any role.
+   */
+  previewWhatAIHelperWouldShare(body: AIHelperInput): Promise<AIHelpPreview>;
+  /**
+   * Read the Knowledge store's status.
+   * Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+   * `GET /api/ai/knowledge` · requires administrator.
+   */
+  readKnowledgeStoreSStatus(query?: Query): Promise<AIKnowledgeState>;
+  /**
+   * Index the Knowledge store again.
+   * Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+   * `POST /api/ai/knowledge/reindex` · requires administrator.
+   */
+  indexKnowledgeStoreAgain(): Promise<Job>;
+  /**
+   * Search the Knowledge store by meaning.
+   * q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, text cut to 300 characters. 409 when the store is off. Semantic Docs search uses sources=docs.
+   * `GET /api/ai/knowledge/search` · requires any role.
+   */
+  searchKnowledgeStoreByMeaning(query?: Query): Promise<AIKnowledgeHit[]>;
+  /**
+   * List your ops digests.
+   * The caller's own scheduled digests with their next and last runs.
+   * `GET /api/ai/digests` · requires any role.
+   */
+  listYourOpsDigests(query?: Query): Promise<AIDigest[]>;
+  /**
+   * Schedule an ops digest.
+   * Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent as an ai_digest alert labelled AI generated with its sources. Audited.
+   * `POST /api/ai/digests` · requires any role.
+   */
+  scheduleOpsDigest(body: AIDigestInput): Promise<AIDigest>;
+  /**
+   * Change an ops digest.
+   * The caller's own; as creating. Audited.
+   * `PUT /api/ai/digests/{id}` · requires any role.
+   */
+  changeOpsDigest(id: string, body: AIDigestInput): Promise<AIDigest>;
+  /**
+   * Remove an ops digest.
+   * The caller's own. Audited.
+   * `DELETE /api/ai/digests/{id}` · requires any role.
+   */
+  removeOpsDigest(id: string): Promise<unknown>;
+  /**
+   * Send an ops digest now.
+   * The caller's own, at most once an hour (429). Answers the digest with lastState sent or failed and lastError. Audited.
+   * `POST /api/ai/digests/{id}/run` · requires any role.
+   */
+  sendOpsDigestNow(id: string): Promise<AIDigest>;
   /**
    * Test the redaction rules.
    * Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.
@@ -14955,6 +15021,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeNotificationTemplate: ["PUT","/api/notify/templates/{id}",["id"],true],
   changeNotificationsSettings: ["PUT","/api/notify/settings",[],true],
   changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
+  changeOpsDigest: ["PUT","/api/ai/digests/{id}",["id"],true],
   changePlan: ["PUT","/api/tenancy/plans/{plan}",["plan"],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
@@ -15387,6 +15454,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   importWorkflowExportedFromN8n: ["POST","/api/flows/import/n8n",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
+  indexKnowledgeStoreAgain: ["POST","/api/ai/knowledge/reindex",[],false],
   initialiseOpenBaoInstallation: ["POST","/api/addons/openbao/installations/{installation}/init",["installation"],false],
   initialiseStepCaAddOn: ["POST","/api/addons/step-ca/initialise",[],true],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
@@ -15417,6 +15485,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
+  listAIHelpers: ["GET","/api/ai/helpers",[],false],
   listAIModelPrices: ["GET","/api/flows/ai/prices",[],false],
   listAIPermissionRules: ["GET","/api/ai/permissions/rules",[],false],
   listAIProviderSModels: ["GET","/api/ai/providers/{provider}/models",["provider"],false],
@@ -15809,6 +15878,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspacesPluginIsEnabledFor: ["GET","/api/plugins/{id}/workspaces",["id"],false],
   listYourConversations: ["GET","/api/ai/assistant/conversations",[],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],
+  listYourOpsDigests: ["GET","/api/ai/digests",[],false],
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourRecentDocsSearches: ["GET","/api/docs/recent-searches",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
@@ -15922,6 +15992,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   previewUnsavedActiveResponseRule: ["POST","/api/firewall/response/rules/preview",[],true],
   previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
+  previewWhatAIHelperWouldShare: ["POST","/api/ai/helpers/preview",[],true],
   previewWhatErrorHelpWouldShare: ["POST","/api/ai/help/preview",[],true],
   priceAIModel: ["PUT","/api/flows/ai/prices",[],true],
   prometheusCompatibleBuildInformation: ["GET","/api/prom/api/v1/status/buildinfo",[],false],
@@ -16140,6 +16211,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
   readKeptReport: ["GET","/api/firewall/reports/runs/{id}",["id"],false],
+  readKnowledgeStoreSStatus: ["GET","/api/ai/knowledge",[],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
   readKubernetesApplication: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   readKubernetesCPUAndMemoryHistory: ["GET","/api/environments/{id}/kubernetes/metrics",["id"],false],
@@ -16409,6 +16481,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeManualAsset: ["DELETE","/api/inventory/assets/{id}",["id"],false],
   removeMember: ["DELETE","/api/tenants/{id}/members/{user}",["id","user"],false],
   removeMyAIKey: ["POST","/api/ai/me/keys/{provider}/remove",["provider"],false],
+  removeOpsDigest: ["DELETE","/api/ai/digests/{id}",["id"],false],
   removeOverride: ["DELETE","/api/oncall/schedules/{id}/overrides/{override}",["id","override"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
@@ -16643,11 +16716,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
   scanServerSFilesNow: ["POST","/api/environments/{id}/fim/scan",["id"],false],
   scheduleFirewallReport: ["POST","/api/firewall/reports/schedules",[],true],
+  scheduleOpsDigest: ["POST","/api/ai/digests",[],true],
   scoreHistory: ["GET","/api/compliance/scores",[],false],
   searchDocsPages: ["GET","/api/docs/search",[],false],
   searchEverything: ["GET","/api/search",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchIndexStatus: ["GET","/api/search/status",[],false],
+  searchKnowledgeStoreByMeaning: ["GET","/api/ai/knowledge/search",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
   searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
@@ -16655,6 +16730,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
+  sendOpsDigestNow: ["POST","/api/ai/digests/{id}/run",["id"],false],
   sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendSecurityDigest: ["POST","/api/security-reports/send",[],true],

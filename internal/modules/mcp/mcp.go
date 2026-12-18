@@ -77,6 +77,8 @@ type AI interface {
 	OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error)
 	// ClientRequest reads a request the calling client itself made.
 	ClientRequest(ctx context.Context, p platform.AIPrincipal, id string) (ai.RequestView, error)
+	// ReadContainerLogs reads a container's logs for AI (ai/logs.go).
+	ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

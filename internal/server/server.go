@@ -2021,6 +2021,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
 		aiModule.AssistantLogs = mcpModule.AssistantLogs
 		aiModule.AssistantRead = mcpModule.AssistantRead
+	aiModule.ContainerName = mcpModule.ContainerName
 		aiModule.NotifyDigest = func(ctx context.Context, key, title, message string, route []string) error {
 			return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AIDigest, Level: "info", Title: title, Message: message, Route: route})
 		}

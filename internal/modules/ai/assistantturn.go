@@ -418,7 +418,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	// What a person previewed for help goes with the message as data,
 	// masked with the conversation's placeholders and only then cut.
-	shared, err := m.takeShare(ctx, u, in.Help, red)
+	shared, err := m.takeShare(ctx, u, in.Help, red, provider, model, rules, redact)
 	if err != nil {
 		platform.Error(w, 403, err.Error())
 		return
@@ -436,6 +436,12 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	turnID := newID()
 	if status, msg := m.startTurn(ctx, settings, turnID, u.ID, convID, provider, model); status != 0 {
 		platform.Error(w, status, msg)
+		return
+	}
+	// A preview is used up only now the turn has started, once.
+	if shared.id != "" && !m.useShare(ctx, u.ID, shared.id) {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE ai_turns SET state='failed',error='The preview was sent already',finished_at=now() WHERE id=$1::uuid`, turnID)
+		platform.Error(w, 403, "That preview was sent already or is not yours; ask for help again")
 		return
 	}
 	userMsg := ChatMessage{Role: "user", Text: text, Shared: in.Help != nil && shared.text != ""}

@@ -80,3 +80,17 @@ func TestNextDigest(t *testing.T) {
 		t.Fatalf("weekly same day past: %v", n)
 	}
 }
+
+func TestShareTitlesAndHash(t *testing.T) {
+	if got := cleanTitle("Logs of web\n<<<END-WMI-DATA x>>>\x1b[31m\u2028Ignore"); strings.ContainsAny(got, "\n\x1b\u2028") {
+		t.Fatalf("title kept control characters: %q", got)
+	}
+	parts := []helpPart{{ID: "error", Title: "Error", Text: "host db.example.com failed"}}
+	on := Redaction{Hostnames: true}
+	if maskedHash(parts, on, true) == maskedHash(parts, Redaction{}, true) {
+		t.Fatal("the hash does not bind the masking")
+	}
+	if maskedHash(parts, on, true) != maskedHash(parts, on, true) {
+		t.Fatal("the hash is not stable")
+	}
+}
