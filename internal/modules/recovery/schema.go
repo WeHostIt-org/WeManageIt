@@ -292,13 +292,34 @@ CREATE TABLE recovery_drill_results(
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 INSERT INTO module_migrations VALUES('recovery',4);`
 
+// schemaV5 is RO5: cutover state per step (the records it changes, the
+// values they held when the run started, when they were changed and put
+// back) and the DNS servers that check a cutover from outside.
+const schemaV5 = `ALTER TABLE recovery_run_steps ADD COLUMN cutover jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE recovery_settings ADD COLUMN cutover_resolvers jsonb NOT NULL DEFAULT '["1.1.1.1","8.8.8.8","9.9.9.9"]';
+INSERT INTO module_migrations VALUES('recovery',5);`
+
+// schemaV6 is RO6: each run keeps its newest seal (the sealed count and its
+// keyed hash), the audit trail's copies of seals are found by an index,
+// runs are found by when they ended, and report exports are counted per
+// person.
+const schemaV6 = `ALTER TABLE recovery_runs ADD COLUMN sealed_seq bigint NOT NULL DEFAULT 0, ADD COLUMN seal_mac text NOT NULL DEFAULT '';
+CREATE INDEX recovery_runs_finished ON recovery_runs(tenant_id,finished_at DESC) WHERE finished_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS audit_recovery_seal ON audit(resource,id DESC) WHERE action='recovery.run.seal';
+CREATE TABLE recovery_report_exports(
+ ` + tenantColumn + `,
+ actor_id text NOT NULL,
+ at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX recovery_report_exports_actor ON recovery_report_exports(tenant_id,actor_id,at DESC);
+INSERT INTO module_migrations VALUES('recovery',6);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
-	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results"}
+	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

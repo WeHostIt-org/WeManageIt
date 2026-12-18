@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { setPageExtra } from "../ai/assistant/store";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 import {
   BookOpen,
   Check,
@@ -105,6 +107,13 @@ export default function IncidentPage({
   }, [load]);
   // Runbook runs started from it add to its timeline.
   useLive(["api:/incidents", "api:/runbook-runs"], load);
+  // The assistant and its helpers see the incident that is open.
+  useEffect(() => {
+    setPageExtra("incidents/incidents", {
+      item: { kind: "incident", id: number, name: "INC-" + number },
+    });
+    return () => setPageExtra("incidents/incidents", null);
+  }, [number]);
   if (!i)
     return (
       <div className="workspace-page inc-page">
@@ -158,6 +167,25 @@ export default function IncidentPage({
         }
         actions={
           <div className="inc-actions">
+            <AIHelperButton
+              helper={
+                i.state === "resolved" ? "incident_review" : "incident_summary"
+              }
+              node="incidents/incidents"
+              item={{ kind: "incident", id: number, name: "INC-" + number }}
+            />
+            <AIHelperButton
+              helper="docs_suggest"
+              node="incidents/incidents"
+              item={{ kind: "incident", id: number, name: "INC-" + number }}
+            />
+            {i.state !== "resolved" && (
+              <AIHelperButton
+                helper="incident_status_update"
+                node="incidents/incidents"
+                item={{ kind: "incident", id: number, name: "INC-" + number }}
+              />
+            )}
             {can("acknowledge") && i.state !== "resolved" && (
               <button
                 type="button"

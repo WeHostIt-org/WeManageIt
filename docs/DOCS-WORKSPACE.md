@@ -15,7 +15,7 @@ The Docs workspace is separate from the built-in **WeManageIt Guide** (the Wiki,
 - a **visibility**:
   - **Restricted** (the default): only its owner, administrators and the people and groups its rights name can open it;
   - **Internal**: everyone who signs in can read it;
-  - **Public**: everyone who signs in can read it, and it is marked for publishing as a public site once public docs sites are available. Nothing is published yet, and no page is ever public without a publishing step;
+  - **Public**: everyone who signs in can read it, and it can have a [public site](#public-sites). No page reaches the site until it is published on its own;
 - an **owner**, who always has Admin rights. The creator owns a new space; the owner or an administrator can hand it to someone else;
 - an optional **home page**, opened when someone opens the space. Without one, the space shows an overview of its top pages.
 
@@ -145,6 +145,8 @@ Rights changes are recorded in **Activity** with the rules before and after.
 
 Pressing **Enter** or **Search** keeps the search in **Recent Searches**, your last 10, which only you see. **Clear Recent Searches** forgets them.
 
+When an administrator has turned on the [Knowledge store](AI-ASSISTANT.md#knowledge-store), **Search By Meaning** finds pages by what they are about rather than their exact words. It searches the same pages you may read: each match is opened again as you, and one you cannot open, or that changed since it was indexed, is left out. It needs the Use AI right, runs when you press **Search** (not as you type) and is limited to 120 searches an hour. Embeddings are made inside Core or on a provider on your own network, never by a cloud provider. Pages are ranked by how close their words are to your search, so anyone who can write a page can influence where it ranks. AI helpers that answer from Docs (**Ask The Docs**, **Answer In Search**) leave out pages in restricted spaces when they use a cloud provider, in search results as well as in the Knowledge store.
+
 The search box beside a page searches its space. Either way, search lists only pages you may read, up to 50 of them.
 
 ## Settings
@@ -209,6 +211,8 @@ Archives are treated as hostile:
 - These are skipped and named in the preview: names that leave the folder, links, special files, encrypted entries, and entries that unpack more than 100 times their packed size.
 - Archives inside the archive are kept as files and never opened.
 - The total, each file and the number of files are capped as the archive unpacks, whatever its headers claim.
+- An archive that unpacks to more than 100 times its own size is refused as a whole, even when every entry looks harmless on its own. Names deeper than 32 folders, or with a part longer than 255 characters, are skipped too.
+- The upload is stored as it arrives and read one file at a time, so neither the upload nor the import holds the whole archive or everything it unpacks to in memory. Docs takes four archive uploads at once; more are asked to try again shortly. The stored copy is removed once the import has read it, or when the import is cancelled or fails.
 
 ### Git Sync
 
@@ -238,9 +242,75 @@ Every export holds only what the person exporting may read: pages they may read,
 - **Addresses**: a page under a page the person may not read is placed by the pages they may read, so no hidden page's address shows in the export.
 - **Safety**: HTML exports leave out raw HTML and scripts, and blank dangerous link addresses. Printed pages load nothing from outside Docs.
 
+## Public Sites
+
+A space whose visibility is **Public** can have a site that anyone can read without signing in. Its administrators set it up with **Public Site** in the space's tools; a page's menu offers **Publish on Public Site**, which opens the same dialog.
+
+- **Address**: the site answers at `/pub/docs/<address>/` on this server. The address is 3 to 50 lowercase letters, digits and hyphens, and unique on the server.
+- **Own host name** (optional): give a name such as `docs.example.com`, add the TXT record the dialog shows (`_wemanageit-docs.<name>` holding the site's token) and choose **Verify Host Name**. Core only reads the DNS record and never fetches the name. Point the name at Core through your reverse proxy, which also handles certificates and, if you want it, bot protection in front of the site. Until it is verified, the name is left alone: requests for it go on to whatever else answers there. A name is only served while the site is online and the space is Public. On the verified name only the site answers: the app, the API and sign-in are not found there. Core's own names, a tenant's domain, status page names, the File Share name and names under the website preview domain cannot be taken, and once a site has verified a name, status pages, File Sharing and tenant domains cannot take it either. An unverified name blocks no other site: the first site to verify it keeps it. A claim not verified within a week expires (**Claim Expired**); save the name again for a new token. Core checks every verified name again each day and stops serving it as soon as its TXT record is gone; it then has a week to be verified again.
+- **Look**: a site title, an accent colour from a palette that keeps links readable (4.5:1 or more on white), and an optional plain-text footer. Every page shows the navigation of the published pages and a search box. Search finds only the text readers see on published pages, not what the site leaves out.
+- **Readers**: anyone, or anyone with a password. The password is stored hashed; a reader who types it gets a signed cookie for that site for seven days, attempts are limited per client and per site, and setting a new password signs every reader out.
+- **Search engines**: each page carries a description and, on a verified host name, its canonical address. `robots.txt` and `sitemap.xml` list only published pages. **Ask Search Engines Not to List the Site** (and a password) turns both off and marks every page noindex. On this server's own address, the server's robots rules still apply.
+- **Site Online** turns the whole site on or off at once.
+
+### Publishing
+
+Pages are published one at a time, from the dialog's page list. **Publish** takes the page as it is now (stable), with its title and address part; later edits are drafts that readers do not see until you publish again. If the page changed while you were reviewing it, publishing is refused, so you always publish what you checked. **Unpublish** takes a page off at once.
+
+The list shows, for each page, the link audit: what the site will leave out or show as plain text. These never reach a site:
+
+- links to pages that are not published, to other spaces, into WeManageIt (the app, the API or this server's names) and addresses with a user name or password: their text stays, the link goes;
+- live blocks and HTML written in the page;
+- files that the published revision of a page does not show, and files the malware scanner has not found clean.
+
+Images and files of a published page are served from the site itself, as Docs shows them (without where a photo was taken).
+
+A page's address on the site is made of its own address part and those of the published pages above it, as they were when each was published. A page above it that is not published is left out of the address, so its name never shows; a page renamed since it was published keeps its old address until it is published again.
+
+### What Readers Never See
+
+Each request checks the site, the space and the page again, so a change takes effect on the next request:
+
+- drafts, history, backlinks and page rights;
+- pages in the trash, pages with a deny for anyone on them or above them, and every page once the space is no longer Public;
+- anything from search but published pages.
+
+Pages are rendered once per revision and kept until anything is published, unpublished or the pages readers may see change. Responses carry a validator for conditional requests and ask browsers and proxies to check back each time, so nothing stale is kept outside Core. Each client (an IPv6 /64 counts as one) may make a limited number of requests a minute per site. Search results are never listed by search engines.
+
+The site's pages run no scripts: they load styles of their own and images from the site only, and may not be framed.
+
+## Comments and Watching
+
+Below every page, under **Comments**, anyone who may read the page can comment, and answer a comment (one level of answers). Answers go only to comments that were not deleted. Authors edit their own comments; the earlier text is kept, and the page's administrators see it under **Earlier Versions** (a comment can be edited 50 times). Authors and the page's administrators delete comments. A deleted comment keeps its place in the thread and says who deleted it; its text is no longer shown. A comment is at most 4,000 characters, a page holds at most 1,000 comments, and a person may post 30 a minute (counted in the database, so the limit holds however many Core nodes run).
+
+- **Mentions**: write `@username` to tell someone of your organisation (or tenant). They get a notification in their inbox only if they may read the page; otherwise nothing is sent, and the author is not told either way. A person is told of at most 20 mentions an hour.
+- **Watch Page** sends a notification of new comments (comments that arrive together come as one notification, such as **3 new comments on Backups**) and, at most every 15 minutes, of changes to the page. Every watcher who may read the page is told, however many there are. Commenting on a page watches it. **Stop Watching** always works, even for a page you can no longer open.
+
+Notifications are sent by Docs' background work just after the comment or change is saved. Each is decided when it is sent, with the person's rights as they would have them signing in at that moment: inside a tenant nobody counts as an instance administrator, and only active people of the organisation or tenant are told. A person who may not read the page at that moment is never told about it.
+
+Comments stay with the page in WeManageIt: they are not part of exports, Git sync, search, Knowledge or public sites.
+
+## Page Health
+
+**Page Health** in a space's tools lists the pages of the space that need care. Only pages you may read are checked and listed:
+
+- **Review Overdue** and **Review Due Soon** (within 14 days), from each page's review-by date, with the longest overdue first;
+- **No Owner**: pages without an owner;
+- **Orphaned**: top-level pages with no subpages that no page you can read links to (the space's home page never is);
+- **Mention Decommissioned Hosts**: pages that name a host [Inventory](INVENTORY.md) lists as removed, retired or disposed. Inventory is read as you, so only hosts you may see count;
+- **Dead Runbook Links**: pages with a Runbook block that leads to no runbook you can open, whether it was deleted or is hidden from you.
+
+The report checks at most 2,000 pages, 500 decommissioned host names and 50 runbooks; when Inventory does not answer, or a limit is reached, the report says what was not checked. A person can ask for it 10 times a minute.
+
+### Weekly Digest
+
+Once a week, every page owner whose pages are past their review-by date, or reach it within seven days, gets one notification listing them (up to 15, then how many more). Only pages the owner may still read are listed, and an owner who may read none of them gets nothing.
+
+Comments, watching, Page Health and the digest are in the full WeManageIt edition, with the rest of Docs.
+
 ## AI Clients
 
-An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
 
 ## Tenants
 
@@ -248,4 +318,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports, public sites, page health, comments, watching and the trash.

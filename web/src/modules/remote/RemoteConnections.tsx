@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FolderPlus,
   KeyRound,
+  Monitor,
   Play,
   Plus,
   RotateCcw,
@@ -58,8 +59,11 @@ import {
   setFavourite,
   takeHandoff,
   targetText,
+  forwardCommand,
+  service,
   type Catalogue,
   type AccessRight,
+  type CertificateCheck,
   type ConnectAccess,
   type JumpState,
   type Protocol,
@@ -70,6 +74,14 @@ import {
 import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
+const GraphicalView = lazy(() => import("./GraphicalView"));
+const FilesView = lazy(() => import("./FilesView"));
+const GatewaySettings = lazy(() => import("./GatewaySettings"));
+
+/** graphical says whether a connection opens a desktop (RDP or VNC
+ * through the graphical gateway) rather than a terminal. */
+const graphical = (c: RemoteConnection) =>
+  c.protocol === "rdp" || c.protocol === "vnc";
 
 /** opens says whether the person may open a connection now: access
  * policies may ask for an approved request first, or close it outside its
@@ -88,6 +100,10 @@ type Pane = {
   detail?: string;
   // recorded: the session is recorded; the pane says so.
   recorded?: boolean;
+  // graphical: a desktop, shown once in this tab.
+  graphical?: boolean;
+  // service: an SFTP files session ("files").
+  service?: string;
 };
 
 /** RemoteConnections is Remote Access's catalogue and launcher: every
@@ -111,12 +127,14 @@ export default function RemoteConnections({
     [editing, setEditing] = useState<RemoteConnection | "new" | null>(null),
     [folderEdit, setFolderEdit] = useState<RemoteFolder | "new" | null>(null),
     [access, setAccess] = useState(false),
+    [gateway, setGateway] = useState(false),
     [highlight, setHighlight] = useState(""),
     [asking, setAsking] = useState<{
       connection: RemoteConnection;
       breakGlass: boolean;
     } | null>(null),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [forwarding, setForwarding] = useState<RemoteConnection | null>(null);
   async function load() {
     try {
       const c = await loadCatalogue();
@@ -180,6 +198,12 @@ export default function RemoteConnections({
   );
 
   async function launch(c: RemoteConnection) {
+    // A browser cannot listen for a program to connect to: a port forward
+    // runs from the CLI (or the desktop app) on the person's computer.
+    if (service(c.protocol) === "forward") {
+      setForwarding(c);
+      return;
+    }
     if (panes.length >= maxPanes) {
       setError(
         `The split view shows up to ${maxPanes} terminals. Close one first.`,
@@ -187,10 +211,23 @@ export default function RemoteConnections({
       return;
     }
     try {
-      const t = await api<{ id: string; name: string; recorded?: boolean }>(
+      const t = await api<{
+        id: string;
+        name: string;
+        recorded?: boolean;
+        graphical?: string;
+        service?: string;
+      }>(
         "/terminals",
         "POST",
-        launchRequest(c),
+        graphical(c)
+          ? {
+              ...launchRequest(c),
+              // The desktop's size: Core keeps it within its limits.
+              width: Math.max(640, Math.min(window.innerWidth - 64, 3840)),
+              height: Math.max(480, Math.min(window.innerHeight - 220, 2160)),
+            }
+          : launchRequest(c),
       );
       setPanes((list) => [
         ...list,
@@ -201,6 +238,8 @@ export default function RemoteConnections({
           attempt: 0,
           state: "connecting",
           recorded: t.recorded,
+          graphical: !!t.graphical,
+          service: t.service,
         },
       ]);
       setError("");
@@ -267,6 +306,12 @@ export default function RemoteConnections({
                 <ShieldCheck size={16} />
                 Connect Access
               </button>
+              {admin && (
+                <button onClick={() => setGateway(true)}>
+                  <Monitor size={16} />
+                  Graphical Gateway
+                </button>
+              )}
               <button onClick={() => setFolderEdit("new")}>
                 <FolderPlus size={16} />
                 New Folder
@@ -550,8 +595,14 @@ export default function RemoteConnections({
                                   ? [
                                       {
                                         label: "Open In Terminals",
-                                        disabled: !c.launchable,
-                                        reason: c.reason,
+                                        disabled:
+                                          !c.launchable ||
+                                          graphical(c) ||
+                                          !!service(c.protocol),
+                                        reason:
+                                          graphical(c) || service(c.protocol)
+                                            ? "Opens here only"
+                                            : c.reason,
                                         onSelect: () =>
                                           onOpenInTerminals(launchRequest(c)),
                                       },
@@ -597,9 +648,11 @@ export default function RemoteConnections({
                   {p.state === "connected" && "Connected"}
                   {p.state === "connecting" && "Connecting…"}
                   {p.state === "ended" && "Session ended"}
-                  {p.state === "closed" && (p.detail || "Disconnected")}
+                  {p.state === "closed" &&
+                    !p.graphical &&
+                    (p.detail || "Disconnected")}
                 </span>
-                {p.state === "closed" && (
+                {p.state === "closed" && !p.graphical && (
                   <button
                     onClick={() =>
                       setPanes((list) =>
@@ -615,17 +668,33 @@ export default function RemoteConnections({
                     Reconnect
                   </button>
                 )}
-                <button
-                  onClick={() =>
-                    setPanes((list) =>
-                      list.filter((x) => x.terminal !== p.terminal),
-                    )
-                  }
-                  aria-label={"Detach from " + p.name}
-                >
-                  <ExternalLink size={16} aria-hidden="true" />
-                  Detach
-                </button>
+                {p.graphical ? (
+                  p.state !== "connected" && (
+                    <button
+                      onClick={() =>
+                        setPanes((list) =>
+                          list.filter((x) => x.terminal !== p.terminal),
+                        )
+                      }
+                      aria-label={"Close " + p.name}
+                    >
+                      <X size={16} aria-hidden="true" />
+                      Close
+                    </button>
+                  )
+                ) : (
+                  <button
+                    onClick={() =>
+                      setPanes((list) =>
+                        list.filter((x) => x.terminal !== p.terminal),
+                      )
+                    }
+                    aria-label={"Detach from " + p.name}
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />
+                    Detach
+                  </button>
+                )}
                 <button className="danger" onClick={() => void endSession(p)}>
                   <X size={16} />
                   End Session
@@ -636,17 +705,49 @@ export default function RemoteConnections({
                   <div className="terminal-host loading">Loading terminal…</div>
                 }
               >
-                <TerminalView
-                  id={p.terminal}
-                  attempt={p.attempt}
-                  onState={(state, detail) =>
-                    setPanes((list) =>
-                      list.map((x) =>
-                        x.terminal === p.terminal ? { ...x, state, detail } : x,
-                      ),
-                    )
-                  }
-                />
+                {p.service === "files" ? (
+                  <FilesView
+                    id={p.terminal}
+                    name={p.name}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                ) : p.graphical ? (
+                  <GraphicalView
+                    id={p.terminal}
+                    name={p.name}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                ) : (
+                  <TerminalView
+                    id={p.terminal}
+                    attempt={p.attempt}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                )}
               </Suspense>
             </div>
           ))}
@@ -655,6 +756,12 @@ export default function RemoteConnections({
             Terminals. It ends after the idle timeout with nobody attached, or
             when Core restarts.
           </p>
+          {panes.some((p) => p.graphical) && (
+            <p className="help-text terminal-hint">
+              A desktop opens in this tab only. Leaving the page or closing the
+              tab ends its session; open the connection again to continue.
+            </p>
+          )}
         </section>
       )}
       {editing && cat && (
@@ -690,6 +797,17 @@ export default function RemoteConnections({
       )}
       {access && cat && (
         <AccessDialog cat={cat} onClose={() => setAccess(false)} />
+      )}
+      {gateway && (
+        <Suspense fallback={null}>
+          <GatewaySettings onClose={() => setGateway(false)} />
+        </Suspense>
+      )}
+      {forwarding && (
+        <ForwardHelp
+          connection={forwarding}
+          onClose={() => setForwarding(null)}
+        />
       )}
       {asking && (
         <AccessAsk
@@ -729,6 +847,9 @@ function ConnectionDialog({
       connection?.host ? "host" : "server",
     ),
     [protocol, setProtocol] = useState<Protocol>(connection?.protocol ?? "ssh"),
+    [certificate, setCertificate] = useState<CertificateCheck>(
+      connection?.certificate || "verify",
+    ),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState(connection?.workspace ?? ""),
     [credentials, setCredentials] = useState<Credential[] | null>(null),
@@ -739,8 +860,14 @@ function ConnectionDialog({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const chosen = servers.find((s) => s.id === server);
+  // A desktop (RDP or VNC) signs in with a Remote Desktop Credential,
+  // which VNC may go without.
+  const desktop = protocol === "rdp" || protocol === "vnc",
+    kind = desktop ? "remote_desktop" : "ssh",
+    kindLabel = desktop ? "Remote Desktop Credential" : "SSH Credential",
+    optional = protocol === "vnc";
   const needsCredential =
-    through === "host" && (protocol === "ssh" || protocol === "sftp");
+    through === "host" && protocol !== "telnet" && protocol !== "tcp";
   useEffect(() => {
     if (!needsCredential || workspaces.length) return;
     api<Workspace[]>("/workspaces")
@@ -761,17 +888,17 @@ function ConnectionDialog({
     )
       .then((list) => {
         if (!live) return;
-        const ssh = list.filter((c) => c.type === "ssh");
-        setCredentials(ssh);
+        const fit = list.filter((c) => c.type === kind);
+        setCredentials(fit);
         setCredential((c) =>
-          ssh.some((x) => x.id === c) ? c : (ssh[0]?.id ?? ""),
+          fit.some((x) => x.id === c) ? c : optional ? "" : (fit[0]?.id ?? ""),
         );
       })
       .catch((e) => live && (setCredentials([]), setError(message(e))));
     return () => {
       live = false;
     };
-  }, [workspace, needsCredential]);
+  }, [workspace, needsCredential, kind, optional]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -788,11 +915,23 @@ function ConnectionDialog({
           host: host ? String(f.get("host") || "").trim() : "",
           port: host ? Number(f.get("port") || 0) : 0,
           login: host ? "" : String(f.get("login") || "").trim(),
-          workspace: needsCredential ? workspace : "",
+          workspace: needsCredential && credential ? workspace : "",
           credential: needsCredential ? credential : "",
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
           recording: f.get("recording") === "required" ? "required" : "",
+          ...(host && protocol === "rdp"
+            ? {
+                rdpSecurity: f.get("rdpSecurity") === "tls" ? "tls" : "nla",
+                certificate: certificate,
+                fingerprints:
+                  certificate === "pin" || certificate === "tofu"
+                    ? String(f.get("fingerprints") || "")
+                        .split(/[\s,]+/)
+                        .filter(Boolean)
+                    : [],
+              }
+            : {}),
         },
         connection?.id,
       );
@@ -899,11 +1038,26 @@ function ConnectionDialog({
                 {protocols.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
-                    {p.id !== "ssh" ? " (Catalogue Only)" : ""}
+                    {p.id === "telnet" ? " (Catalogue Only)" : ""}
                   </option>
                 ))}
               </select>
             </Field>
+            {protocol === "tcp" && (
+              <p className="help-text">
+                A port forward lets the person who opens it reach this host and
+                port from their own computer, through the CLI or the desktop
+                app. Every forward needs an approved access request, and is
+                refused where recording is required.
+              </p>
+            )}
+            {protocol === "sftp" && (
+              <p className="help-text">
+                SFTP opens a file browser. Moving files needs File Transfer in
+                an access policy; every transfer is audited with its size and
+                SHA-256.
+              </p>
+            )}
             <Field
               label="Host"
               hint="A host name or address the Server can reach, without a user or port. The Server's agent must allow Jump Connections."
@@ -940,7 +1094,8 @@ function ConnectionDialog({
                 defaultValue={
                   connection?.host && connection.protocol === protocol
                     ? connection.port
-                    : protocols.find((p) => p.id === protocol)?.port
+                    : protocols.find((p) => p.id === protocol)?.port ||
+                      undefined
                 }
               />
             </Field>
@@ -948,12 +1103,12 @@ function ConnectionDialog({
               <>
                 <Field
                   label="Workspace"
-                  hint="The workspace whose SSH Credential logs in."
+                  hint={`The workspace whose ${kindLabel} signs in.`}
                 >
                   <select
                     value={workspace}
                     onChange={(e) => setWorkspace(e.target.value)}
-                    required
+                    required={!optional}
                   >
                     {!workspace && <option value="">Choose a Workspace</option>}
                     {workspaces.map((w) => (
@@ -964,24 +1119,27 @@ function ConnectionDialog({
                   </select>
                 </Field>
                 <Field
-                  label="SSH Credential"
+                  label={kindLabel}
                   keepHint={credentials?.length === 0}
                   hint={
                     credentials && credentials.length === 0
-                      ? "No SSH Credentials in this workspace yet. Add one under Connections, Credentials."
-                      : "Logs in as its user. Its allowed hosts and pinned host keys apply, and each person launching needs use access to it."
+                      ? `No ${kindLabel}s in this workspace yet. Add one under Connections, Credentials.`
+                      : desktop
+                        ? "Signs in to the desktop. Core gives it to the graphical gateway only, never to the browser; its allowed hosts apply, and each person launching needs use access to it."
+                        : "Logs in as its user. Its allowed hosts and pinned host keys apply, and each person launching needs use access to it."
                   }
                 >
                   <select
                     value={credential}
                     onChange={(e) => setCredential(e.target.value)}
-                    required
-                    disabled={!credentials?.length}
+                    required={!optional}
+                    disabled={!credentials?.length && !optional}
                   >
+                    {optional && <option value="">No Credential</option>}
                     {credentials === null ? (
                       <option value="">Loading…</option>
                     ) : credentials.length === 0 ? (
-                      <option value="">No SSH Credentials</option>
+                      !optional && <option value="">No {kindLabel}s</option>
                     ) : (
                       credentials.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -1009,6 +1167,51 @@ function ConnectionDialog({
             defaultValue={connection?.description}
           />
         </Field>
+        {through === "host" && protocol === "rdp" && (
+          <>
+            <Field
+              label="RDP Security"
+              hint="NLA checks the Credential before the desktop shows anything. TLS Only shows the desktop's sign-in screen first; use it only for desktops without NLA."
+            >
+              <select
+                name="rdpSecurity"
+                defaultValue={connection?.rdpSecurity || "nla"}
+              >
+                <option value="nla">NLA</option>
+                <option value="tls">TLS Only</option>
+              </select>
+            </Field>
+            <Field
+              label="Desktop Certificate"
+              hint="Verify accepts only a certificate guacd trusts for the relay address, which few desktops have: most need Pin or Trust On First Use. Ignore is audited for every session."
+            >
+              <select
+                value={certificate}
+                onChange={(e) =>
+                  setCertificate(e.target.value as CertificateCheck)
+                }
+              >
+                <option value="verify">Verify</option>
+                <option value="pin">Pin Fingerprints</option>
+                <option value="tofu">Trust On First Use, Then Pin</option>
+                <option value="ignore">Ignore (Not Checked)</option>
+              </select>
+            </Field>
+            {(certificate === "pin" || certificate === "tofu") && (
+              <Field
+                label="Fingerprints"
+                hint="SHA-256 fingerprints of the desktop's certificate, separated by commas. With Trust On First Use, Core fills this in from the first session."
+              >
+                <input
+                  name="fingerprints"
+                  spellCheck={false}
+                  autoComplete="off"
+                  defaultValue={connection?.fingerprints?.join(", ") ?? ""}
+                />
+              </Field>
+            )}
+          </>
+        )}
         <Field
           label="Recording"
           hint="Always Record records every session of this connection, even when recording is off, and people cannot skip it. A session that cannot be recorded does not start."
@@ -1327,6 +1530,51 @@ function AccessDialog({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/** ForwardHelp explains how to use a port forward: from the CLI, which
+ * listens on the person's own computer, never on a network. */
+function ForwardHelp({
+  connection,
+  onClose,
+}: {
+  connection: RemoteConnection;
+  onClose: () => void;
+}) {
+  const command = forwardCommand(connection);
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal title={"Forward " + connection.name} onClose={onClose}>
+      <p>
+        A port forward carries a program&rsquo;s own connection, such as a
+        database client, to {targetText(connection)}. A browser cannot listen
+        for that program, so run this on your computer, then point the program
+        at the local address it prints:
+      </p>
+      <code className="remote-forward-command">{command}</code>
+      <p className="help-text">
+        Only you can use the forward, from your own computer. It lasts while
+        your approved access does, its connections are in the session log, and
+        what passes through it is not recorded.
+      </p>
+      <div className="form-actions">
+        <button
+          type="button"
+          onClick={() =>
+            void navigator.clipboard
+              ?.writeText(command)
+              .then(() => setCopied(true))
+              .catch(() => setCopied(false))
+          }
+        >
+          {copied ? "Copied" : "Copy Command"}
+        </button>
+        <button type="button" className="primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
     </Modal>
   );
 }

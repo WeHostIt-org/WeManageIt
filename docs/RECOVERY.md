@@ -5,7 +5,8 @@
 holds the plans that bring services back, checked with a dry run and published as versions, and **Recovery Runs** runs
 them: step by step, through the code that already restores backups and runs Actions, Procedures, Flows and Runbooks,
 with a live view of where the run stands. Recovery reads what WeManageIt already knows about backups, restore tests and
-the service map; only a run changes anything on Servers. Drills and DNS or route cutover come in later releases.
+the service map; only a run changes anything on Servers. A run can also switch DNS records or routes through a plugin
+(see [Cutover](#cutover)), and **Generate Failback** drafts the plan that goes back (see [Failback](#failback)).
 
 Recovery is in the full WeManageIt and in WeRecoverIt. Without the inventory (WeRecoverIt), only Servers are listed.
 WeRecoverIt runs restore, check, wait and manual steps; a plan with a step type the edition cannot run does not start
@@ -16,8 +17,8 @@ and says which.
 Each service has two objectives, both optional:
 
 - **RPO** (recovery point objective): the most data you can lose, so how old the newest copy may be.
-- **RTO** (recovery time objective): how long the service may be down. RTO is recorded now and shown as **Not
-  measured**; recovery drills measure it in a later release.
+- **RTO** (recovery time objective): how long the service may be down. [Drills](#measured-rto-and-rpo) measure it;
+  until a drill has, it shows as **Not measured**.
 
 A service is a Server, a Compose stack, a database, a Proxmox guest or a Kubernetes namespace. For each, Recovery finds
 the separate pieces of data it needs back and what copies each:
@@ -116,6 +117,9 @@ groups of the Default workspace (empty lets any approver answer), and **Let Whoe
 asked, or who last changed the draft, to answer too; it is off by default. Approver groups must exist when the settings
 are saved. **Most Plans Kept** caps the number of plans, archived ones included (500 by default, up to 10000).
 
+**Cutover DNS Servers** are the 1 to 5 public DNS servers a cutover asks to check its change from outside (1.1.1.1,
+8.8.8.8 and 9.9.9.9 by default).
+
 **Runs**: **Most Active Runs** caps the runs that are not over, across all plans (20 by default, 1 to 200), and **Send
 Run Notifications** (on by default) sends the run notifications described under [Notifications](#run-notifications).
 
@@ -145,6 +149,8 @@ or **Import Runbook**.
 | Manual | A task for a person, with instructions | Optional service or Server |
 | Approval | Waits for an Approval from someone other than the person who runs the plan | Optional service or Server |
 | Notify | Sends its message as a Recovery Plan Message notification | Optional service or Server |
+| Cutover | Switches DNS records or routes to new values (see [Cutover](#cutover)) | DNS or route provider, its records |
+| Maintenance | Shows or takes away a maintenance page in front of records | DNS or route provider, its records |
 
 Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. It may also have:
 
@@ -216,6 +222,12 @@ version that changed after it was asked for is dropped rather than published. **
 unlocks the draft. Archiving a plan withdraws
 a waiting publish; **Restore** brings an archived plan back.
 
+### Documentation
+
+**Documentation** on a plan links up to 10 pages that explain it: a page of the Docs workspace as
+`#docs/space/page.md`, or an https address. The links are part of the plan's versions and show on the plan page, and the
+[quarterly report](#quarterly-report) lists those of the plans run in its quarter.
+
 ## Running a plan
 
 ### Starting a run
@@ -235,9 +247,9 @@ approves it. A Change Calendar freeze that covers the plan's Servers holds the r
 and people who hold both `changes.override` and `recovery.approve`, starts it at once without the Approval and during a freeze; it is recorded and
 audited. Each execution a step starts still passes the Change Calendar on its own.
 
-When a version is published, Core stores its hash, signed with a key Core holds; versions and run records cannot be
-changed or deleted in the database. A version whose stored definition no longer matches its signed hash cannot start, and
-a run whose version no longer matches is stopped. A run copies the published version it runs, with its hash: publishing a
+When a version is published, Core stores its hash, signed with a key Core holds, and each entry of a run's record has a
+number and a keyed hash. A version whose stored definition no longer matches its signed hash cannot start, and a run whose
+version no longer matches is stopped; a record changed in the database shows as **Record Problem** on the run. A run copies the published version it runs, with its hash: publishing a
 newer version or archiving the plan never changes it. Starting locks the plan until the run is recorded, so an archive or a
 new version cannot slip in between. A plan has one run that is not over at a time unless it allows
 parallel runs; two people starting at once get one run.
@@ -257,6 +269,13 @@ A step with a timeout that runs over it is asked to stop, through the delegation
 may have partly run. When it could not be stopped, the step says so and the run keeps an eye on it: no retry and no
 rollback starts until that work ends. A check step with nothing to check fails. A step whose start ends with an error that
 does not show the work did not begin waits for a person to decide, like an interrupted one.
+
+An Action, Procedure, Flow or restore step without a timeout of its own is given one of 24 hours, so nothing waits on
+lost work forever. When its execution ends without an outcome (its Server went offline or its agent stopped reporting
+during the work, or Core restarted under it), it may have run partly, fully or not at all: it is never retried on its
+own, even with retries left, and waits for a person to decide, as above. In a drill, whose work only touches the drill
+target, such a step fails as interrupted and may run again. A safety backup that ends without an outcome fails the
+restore step, since nothing was restored.
 
 A step whose work comes in two parts (a restore over the original: the safety backup, then the restore) starts its second
 part as a new start: the run must still be running in the same mode, the claim is taken again, the person's rights are
@@ -308,9 +327,95 @@ step or service, since whoever reads them may not see those. Notify steps send t
 Message, whatever the setting. Route them like any notification event.
 
 A run's record is append-only: each event has a number and a keyed hash of its contents, and the run page shows
-**Record Problem** when an event was changed, removed or numbered out of order in the database.
+**Record Problem** when an event was changed, removed or numbered out of order in the database. All of this is read in
+one snapshot of the database.
 
-### YAML
+When a run ends, and with each action a person takes on it, Core seals its record: the run keeps the number of events
+sealed and a seal, a keyed hash of the run, that number and the last event's hash, and the audit trail gets a copy
+(`recovery.run.seal`). What the seal proves, against someone who can write the database but does not hold Core's
+signing key:
+
+- An event changed, removed or added shows, and so do the last events removed together with the run's count, up to
+  the newest seal: the seal cannot be made again without the key.
+- A seal changed by hand shows. A seal put back to an older one of the same run shows while the audit trail still
+  holds the newer copy; the audit trail is a hash chain of its own and can be forwarded out of Core, where it cannot
+  be rewritten.
+
+What it does not prove: events written after the newest seal are covered by their own hashes only, so the newest of
+them can be removed with the count without a trace; a run deleted as a whole is gone with its seal; and someone who
+holds Core's signing key can make any seal. When audit retention removes old audit entries, the seal on the run stays,
+so a shortened record still shows; only the check against a seal put back to an older one ends with the copies.
+
+## Cutover
+
+A **Cutover** step switches production traffic to the recovery site: it changes DNS records or routes at a provider. Core
+names no provider. A plugin that contributes cutover handlers (plugin API 12, see [PLUGINS.md](PLUGINS.md#dns-and-route-cutover-api-12))
+offers its configured connections as **DNS or Route Providers**; without such a plugin the step types say so and runs
+refuse them. WeRecoverIt has no plugins, so it offers neither Cutover nor Maintenance steps.
+
+In the plan editor, an administrator chooses the provider and **Choose Records** from what it has now, and gives each
+record its new value (it may use `{{vars.name}}`) and, optionally, a TTL of 30 to 86400 seconds (0 keeps the record's
+own). A step changes 1 to 50 records and never touches any other record or zone, and a record is switched by one cutover
+step of a plan only: a plan where two steps switch the same record is refused when saved. A **Maintenance** step shows a
+maintenance page in front of the chosen records (**On**) or takes it away (**Off**), where the provider can.
+
+**Before the run.** **Start Run** shows administrators every record each cutover changes: its value and TTL now, which the run saves, and
+the value and TTL it gets, and how long caches may keep the old value. A plan with cutover or maintenance steps always
+needs the run's Approval (Break-Glass does not skip it) and an administrator to start it; the plan's name is typed back,
+since a cutover is destructive. A record that changed between the preview and the start stops the start. Others who
+may run the plan see only which steps switch traffic, and AI clients see no records or values; the providers' answers
+are reused for 20 seconds, so opening Start Run again does not call them each time. The run's signed record keeps a key
+of the records it saved, and every apply and revert checks the saved records against that key and the signed plan: a
+change made to them in the database stops it.
+
+**During the run.** As the step starts, it checks again that each record still holds the saved value (or already holds the
+new one, after a retry) and changes nothing when one does not. It saves the records, and a maintenance step saves that
+the page is shown, before calling the provider, so Revert works even when the provider fails or Core stops meanwhile.
+A record that is the only one of its name and type must also no longer answer its old value. It then checks
+from outside: records public DNS shows as they are (A, AAAA, CNAME and TXT records no proxy stands in front of) are asked
+of every DNS server in **Cutover DNS Servers** (Settings: 1 to 5 public addresses, 1.1.1.1, 8.8.8.8 and 9.9.9.9 by
+default) every 30 seconds until all answer the new value; other records are read back from the provider, and the step
+says they were not checked from outside. Steps after it wait until the check passes.
+
+**Time estimates follow the TTLs.** A cutover waits up to twice the longest TTL involved (old or new) plus two minutes,
+between 2 and 120 minutes, then fails and leaves the records as they are. Lower a record's TTL a day ahead of a planned
+cutover so caches let go of the old value sooner; the TTL a cutover sets only matters for the next change.
+
+**Revert.** **Revert** on a cutover step (administrators, with a reason and a recent sign-in) puts back, in one step, the
+values the run saved. It checks every record first: if one now holds neither value, nothing is changed and the page says
+which. Only records the run changed are touched. On a maintenance step, Revert takes the step back. Cancelling a run, a
+timeout or a failure never reverts: the step's message says the records stay switched, and the run page shows
+**switched now** and offers Revert whatever state the step is in, as long as its records are applied and not reverted.
+
+**Run Again, Skip and decisions** on cutover and maintenance steps need an administrator with a recent sign-in. Running a
+reverted step again is a new round: it checks the records again, switches them again and shows Revert again; the run page
+lists the earlier rounds. Each apply and each revert is sent to the provider with its own key, so a provider never takes
+one for an earlier one. Every apply and revert is in the audit log with its records and values, and so is every refusal.
+**Cutover DNS Servers** are public addresses that name themselves (not shared, documentation, benchmarking, reserved,
+translation or tunnel ranges); AI clients cannot change Recovery settings.
+
+**Drills** never run cutover or maintenance steps: a drill with one is refused before it starts.
+
+## Failback
+
+**Generate Failback** on a plan (`recovery.manage`) drafts **Failback: plan name** from its published version (or its
+draft), to go back to the original site once it works again:
+
+- stages and steps run in reverse order, each step waiting for the steps that waited for it; rollback stages are left
+  out;
+- a cutover switches back to the values saved by the newest live run whose records of that step are switched and not
+  reverted; when no run has any, or a saved value looks like a secret (a TXT token, say), it becomes a manual step
+  listing the records to set back by hand;
+- a maintenance page shown is taken away, and the other way round;
+- a restore becomes a manual **Re-sync** step: data written at the recovery site since the cutover is not at the original
+  site, and WeManageIt does not copy it back by itself. The step says how: stop writes, back up or replicate from the
+  recovery site, restore at the original site, check the data, and only then switch traffic back;
+- Actions, Procedures, Flows and Runbooks become manual **Undo** steps that say what to look at, since what undoes them
+  depends on what they did.
+
+The draft's description lists what to check. It is an ordinary draft: review it, then publish it as any plan.
+
+## YAML
 
 **Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
 **Import YAML** takes one such document of up to 512 KiB, 12 levels deep, without anchors or aliases, with only known
@@ -400,11 +505,49 @@ With **Send Drill Notifications** on, drills send their own events, never the li
 Recovery Drill Needs Someone, Recovery Drill Step Waits, Recovery Drill Finished, Recovery Drill Failed, Recovery Drill
 Leftovers and Recovery Drill Schedule Paused. Their titles and text say Drill. With the setting off, drills send none.
 
+## Quarterly report
+
+**Recovery → Recovery Reports** shows one quarter (in UTC) at a time; choose another under **Quarter**. It holds:
+
+- **Summary**: drills that ended and how many succeeded, live runs, how many counted drill results met their RTO and RPO,
+  the services drilled out of those with objectives, and runs whose record was changed.
+- **Gaps**, worst first: a run whose record was changed in the database, a service whose longest recovery or largest data
+  loss was over its objective, a drill that failed or was cancelled, a service with objectives that no counted drill
+  measured, a drill result that did not count (and why), and a drilled service without objectives.
+- **Trend**: drills, counted results, the share that met RTO and RPO, and the median recovery time and data loss, for
+  the quarter and the three before it.
+- **Services**: each drilled service's RTO and RPO, its longest recovery and largest data loss in the quarter, and whether
+  they met the objectives.
+- **Runs and Drills** that ended in the quarter, each marked when its record was changed, and **Related Evidence**: the
+  documentation of the plans run, and the Compliance controls the report was recorded for (shown to people who may read
+  Compliance).
+
+**Download PDF** gives auditors the same report, with who generated it and when on every page; **Download CSV** gives
+the services, gaps and trend as tables. Both are audited (`recovery.report.export`), and each person may download up
+to 30 reports an hour. The report holds only what its reader may see, like every other Recovery page: someone who
+holds only `recovery.drill` reads a report of drills, with live runs left out of every part of it. A quarter that has
+not started has no report.
+
+Lists are newest first. A report reads at most 500 runs and 20,000 drill results; past that it says **Truncated** on
+the page, in the PDF, the CSV and the evidence, and counts the newest. A report is reused for 30 seconds per person and
+quarter, so a change can take that long to show.
+
+**Record As Evidence** saves a summary of the report, with a link to it, as the evidence of one Compliance control for
+that quarter (see [Compliance](COMPLIANCE.md#evidence-from-other-modules)). The summary holds counts only, never a
+service or plan name, because **everyone who may read Compliance reads its evidence**, whatever they may see in
+Recovery; the link leads to the report, which shows each reader only their part. Compliance's rules apply: it needs an
+operator or administrator by their own role, and it replaces evidence already recorded for that control and quarter.
+Recovery marks the evidence it records, and finds it by that mark; evidence typed on the control later replaces it and
+clears the mark. AI clients cannot record it. Editions without Compliance (WeRecoverIt) do not offer it.
+
+From the command line, `wmi recovery report` prints the report and `wmi recovery report --format pdf --out FILE` saves
+the PDF (see [CLI](CLI.md#recovery)). AI clients read it with the `wmi_recovery_report` tool (see [MCP](MCP.md)).
+
 ## Rights and visibility
 
 | Right | Gives |
 | --- | --- |
-| `recovery.view` | Recovery, Recovery Objectives and Recovery Plans, with dry runs, versions and YAML export |
+| `recovery.view` | Recovery, Recovery Objectives, Recovery Plans and Recovery Reports, with dry runs, versions and YAML export |
 | `recovery.manage` | The same, plus editing objectives, Evaluate Now, and building, importing, publishing and archiving plans |
 | `recovery.run` | Starting runs of plans that refer only to what its holder may use, and pausing, resuming, cancelling, rolling back, skipping, retrying and deciding about their steps |
 | `recovery.drill` | Starting drills of plans its holder may see and use, scheduling them, and working the steps of drills |
@@ -435,6 +578,11 @@ Inside tenants, Recovery is closed for now.
 
 AI clients and the assistant never start, approve, decide, pause, cancel or roll back recovery runs or drills, and never change plans or objectives: those calls are refused through MCP whatever the person's rights. A run's approvals and decisions are always a person's.
 
+They never read where production traffic is switched to. In a plan's draft, waiting version, published versions,
+comparisons and YAML export, cutover and maintenance steps come without their records, on or off, and the values of
+the variables those records use. In a run, those steps' messages, evidence and events read in neutral words, such as
+"The step switched what it changes.", and their saved records are left out.
+
 ## API
 
 `GET /api/recovery/overview`, `GET /api/recovery/services`, `PUT /api/recovery/objectives`,
@@ -444,4 +592,8 @@ read, change, archive, restore, validate, suggestions, publish, withdraw, versio
 `POST /api/recovery/runs/{id}/` pause, resume, cancel and rollback, and `steps/{step}/` complete, skip, retry and
 decide. Drills: `GET` and `POST /api/recovery/drill-targets`, `PUT /api/recovery/drill-targets/{id}`, `GET` and
 `POST /api/recovery/drill-schedules`, `PUT /api/recovery/drill-schedules/{id}`, `GET /api/recovery/plans/{id}/drill-preview`,
-`POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills. See the [API catalogue](API.md).
+`POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills.
+Cutover and failback: `GET /api/recovery/cutover-providers`, `GET /api/recovery/cutover-providers/{id}/records`,
+`POST /api/recovery/runs/{id}/steps/{step}/revert` and `POST /api/recovery/plans/{id}/failback`. Reports:
+`GET /api/recovery/reports/quarter` (JSON, CSV or PDF) and `POST /api/recovery/reports/quarter/evidence`. See the
+[API catalogue](API.md).

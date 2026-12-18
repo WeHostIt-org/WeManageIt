@@ -71,12 +71,12 @@ type PublishRequest struct {
 
 // refLabels name each kind of reference in messages.
 var refLabels = map[string]string{"service": "Service", "server": "Server", "action": "Action", "procedure": "Procedure", "flow": "Flow",
-	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential"}
+	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential", "cutover-provider": "DNS or route provider"}
 
 // useLevel is the level a person needs to put a reference in a step.
 func useLevel(kind string) int {
 	switch kind {
-	case "action", "procedure", "flow", "credential":
+	case "action", "procedure", "flow", "credential", "cutover-provider":
 		return 2
 	}
 	return 1
@@ -131,6 +131,15 @@ func (rs *resolver) state(ref Ref) refState {
 			st.Found = true
 			if rs.see.Service(s) {
 				st.Level, st.Name, st.Facts = 2, s.Name, &s
+			}
+		}
+	case "cutover-provider":
+		// Everyone may see which provider a plan switches traffic through;
+		// only administrators use it.
+		if p, ok := rs.m.cutoverProvider(rs.ctx, ref.ID); ok {
+			st = refState{Found: true, Level: 1, Name: p.Name}
+			if rs.u.Role == "admin" {
+				st.Level = 2
 			}
 		}
 	default:
@@ -658,6 +667,7 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.shown(r, pc, &p)
+	planForAI(r.Context(), &p)
 	platform.JSON(w, 200, p)
 }
 
@@ -1090,7 +1100,7 @@ func (m *Module) getVersion(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"definition": d, "refs": pc.rs.views(d)})
+	platform.JSON(w, 200, map[string]any{"definition": forAI(r.Context(), d), "refs": pc.rs.views(d)})
 }
 
 func (m *Module) diffPlan(w http.ResponseWriter, r *http.Request) {
@@ -1118,7 +1128,7 @@ func (m *Module) diffPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"changes": DiffValues(from, to)})
+	platform.JSON(w, 200, map[string]any{"changes": DiffValues(forAI(r.Context(), from), forAI(r.Context(), to))})
 }
 
 func (m *Module) exportPlan(w http.ResponseWriter, r *http.Request) {
@@ -1139,7 +1149,7 @@ func (m *Module) exportPlan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	raw, err := ExportYAML(p.Name, p.Description, d)
+	raw, err := ExportYAML(p.Name, p.Description, forAI(r.Context(), d))
 	if err != nil {
 		platform.Error(w, 500, "Could not export the plan")
 		return

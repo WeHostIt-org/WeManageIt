@@ -249,6 +249,9 @@ export default function Proxmox({
             </button>
           </>
         )}
+        <a className="button" href="#Proxmox Backup Server">
+          Backup Servers
+        </a>
         <button className="primary" onClick={() => setEditing(null)}>
           <Plus size={17} />
           Add Cluster

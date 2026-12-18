@@ -1,0 +1,1382 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Priorities and Resolutions are the fixed lists issues use.
+var (
+	Priorities  = []string{"highest", "high", "medium", "low", "lowest"}
+	Resolutions = []string{"done", "wont_do", "duplicate", "cannot_reproduce"}
+)
+
+// IssueRow is an issue in a list.
+type IssueRow struct {
+	ID             string     `json:"id"`
+	Key            string     `json:"key"`
+	ProjectID      string     `json:"projectId"`
+	Summary        string     `json:"summary"`
+	TypeID         string     `json:"typeId"`
+	TypeName       string     `json:"typeName"`
+	TypeIcon       string     `json:"typeIcon"`
+	TypeLevel      int        `json:"typeLevel"`
+	StatusID       string     `json:"statusId"`
+	StatusName     string     `json:"statusName"`
+	StatusCategory string     `json:"statusCategory"`
+	Resolution     string     `json:"resolution"`
+	Priority       string     `json:"priority"`
+	AssigneeID     string     `json:"assigneeId"`
+	AssigneeName   string     `json:"assigneeName"`
+	Labels         []string   `json:"labels"`
+	DueDate        *string    `json:"dueDate"`
+	ParentID       string     `json:"parentId"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	UpdatedAt      time.Time  `json:"updatedAt"`
+	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
+}
+
+// Issue is one issue with every field the caller may see.
+type Issue struct {
+	IssueRow
+	ProjectKey         string                     `json:"projectKey"`
+	Description        string                     `json:"description"`
+	ReporterID         string                     `json:"reporterId"`
+	ReporterName       string                     `json:"reporterName"`
+	ComponentIDs       []string                   `json:"componentIds"`
+	FixVersionIDs      []string                   `json:"fixVersionIds"`
+	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
+	OriginalEstimate   *int                       `json:"originalEstimate"`
+	RemainingEstimate  *int                       `json:"remainingEstimate"`
+	TimeSpent          int                        `json:"timeSpent"`
+	Votes              int                        `json:"votes"`
+	Revision           int                        `json:"revision"`
+	ResolvedAt         *time.Time                 `json:"resolvedAt"`
+	Fields             map[string]json.RawMessage `json:"fields"`
+	Parent             *IssueRow                  `json:"parent"`
+	Children           []IssueRow                 `json:"children"`
+	Can                []string                   `json:"can"`
+	Watching           bool                       `json:"watching"`
+	Voted              bool                       `json:"voted"`
+	Archived           bool                       `json:"archived"`
+}
+
+// IssueInput creates an issue. parentId is the parent's ID or key;
+// fields are custom field values by field ID.
+type IssueInput struct {
+	ProjectID          string                     `json:"projectId"`
+	TypeID             string                     `json:"typeId"`
+	Summary            string                     `json:"summary"`
+	Description        string                     `json:"description"`
+	Priority           string                     `json:"priority"`
+	AssigneeID         string                     `json:"assigneeId"`
+	Labels             []string                   `json:"labels"`
+	ComponentIDs       []string                   `json:"componentIds"`
+	FixVersionIDs      []string                   `json:"fixVersionIds"`
+	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
+	DueDate            *string                    `json:"dueDate"`
+	OriginalEstimate   *int                       `json:"originalEstimate"`
+	ParentID           string                     `json:"parentId"`
+	Fields             map[string]json.RawMessage `json:"fields"`
+}
+
+// IssueUpdate changes the fields it names, from the issue's current
+// revision. An empty dueDate, assigneeId or parentId clears it; an
+// estimate of -1 clears it; a null custom field value clears it.
+type IssueUpdate struct {
+	Revision           int                        `json:"revision"`
+	TypeID             *string                    `json:"typeId"`
+	Summary            *string                    `json:"summary"`
+	Description        *string                    `json:"description"`
+	Priority           *string                    `json:"priority"`
+	AssigneeID         *string                    `json:"assigneeId"`
+	ReporterID         *string                    `json:"reporterId"`
+	Labels             *[]string                  `json:"labels"`
+	ComponentIDs       *[]string                  `json:"componentIds"`
+	FixVersionIDs      *[]string                  `json:"fixVersionIds"`
+	AffectedVersionIDs *[]string                  `json:"affectedVersionIds"`
+	DueDate            *string                    `json:"dueDate"`
+	OriginalEstimate   *int                       `json:"originalEstimate"`
+	RemainingEstimate  *int                       `json:"remainingEstimate"`
+	ParentID           *string                    `json:"parentId"`
+	Fields             map[string]json.RawMessage `json:"fields"`
+}
+
+// TransitionInput moves an issue to a status.
+type TransitionInput struct {
+	StatusID   string `json:"statusId"`
+	Resolution string `json:"resolution"`
+	Revision   int    `json:"revision"`
+}
+
+// IssuePage is a page of issues.
+type IssuePage struct {
+	Items  []IssueRow `json:"items"`
+	Total  int        `json:"total"`
+	Offset int        `json:"offset"`
+	Limit  int        `json:"limit"`
+}
+
+// Change is one entry of an issue's history.
+type Change struct {
+	Field     string    `json:"field"`
+	From      string    `json:"from"`
+	To        string    `json:"to"`
+	ActorID   string    `json:"actorId"`
+	ActorName string    `json:"actorName"`
+	At        time.Time `json:"at"`
+}
+
+// MyWork is the caller's own issues.
+type MyWork struct {
+	Assigned []IssueRow `json:"assigned"`
+	Watching []IssueRow `json:"watching"`
+	Recent   []IssueRow `json:"recent"`
+}
+
+const rowColumns = `i.id::text,i.key,i.project_id::text,i.summary,i.type_id::text,t.name,t.icon,t.level,i.status_id::text,s.name,s.category,i.resolution,i.priority,
+ i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.created_at,i.updated_at,i.deleted_at`
+
+const rowJoins = ` FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
+
+func scanRow(row pgx.Row) (IssueRow, error) {
+	var x IssueRow
+	err := row.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeID, &x.TypeName, &x.TypeIcon, &x.TypeLevel, &x.StatusID, &x.StatusName, &x.StatusCategory,
+		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
+	if x.Labels == nil {
+		x.Labels = []string{}
+	}
+	return x, err
+}
+
+func collectRows(rows pgx.Rows, err error) ([]IssueRow, error) {
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (IssueRow, error) { return scanRow(row) })
+	if out == nil {
+		out = []IssueRow{}
+	}
+	return out, err
+}
+
+// issueRef is an issue as access checks need it.
+type issueRef struct {
+	id, key, projectID, typeID, statusID, assigneeID, reporterID string
+	revision                                                     int
+	deleted                                                      bool
+}
+
+// issue finds an issue by ID or key and decides the caller's permissions
+// in its project. An issue they may not browse is not found; one in the
+// trash is found only by those who may delete (and so restore) it.
+func (m *Module) issue(ctx context.Context, v Viewer, ref string) (issueRef, projectRow, Can, error) {
+	var x issueRef
+	t := tenantOf(ctx)
+	ref = strings.TrimSpace(ref)
+	where := ""
+	switch {
+	case uuidPattern.MatchString(ref):
+		where = "id::text=$2"
+	case issueKeyPat.MatchString(strings.ToUpper(ref)):
+		where, ref = "key=$2", strings.ToUpper(ref)
+	default:
+		return x, projectRow{}, nil, errNotFound
+	}
+	var deletedAt *time.Time
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,type_id::text,status_id::text,assignee_id,reporter_id,revision,deleted_at FROM work_issues WHERE tenant_id=$1 AND `+where,
+		t, ref).Scan(&x.id, &x.key, &x.projectID, &x.typeID, &x.statusID, &x.assigneeID, &x.reporterID, &x.revision, &deletedAt); err != nil {
+		return x, projectRow{}, nil, errNotFound
+	}
+	x.deleted = deletedAt != nil
+	p, can, err := m.project(ctx, v, x.projectID)
+	if err != nil {
+		return x, p, nil, err
+	}
+	if x.deleted && !can["delete"] {
+		return x, p, nil, errNotFound
+	}
+	return x, p, can, nil
+}
+
+// writable refuses changes to issues in the trash and in archived projects.
+func writable(x issueRef, p projectRow) error {
+	if x.deleted {
+		return refuse(409, "The issue is in the trash; restore it first")
+	}
+	if p.ArchivedAt != nil {
+		return refuse(409, "The project is archived; restore it first")
+	}
+	return nil
+}
+
+func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	v := m.viewer(r)
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	q := r.URL.Query()
+	trash := q.Get("trash") == "true"
+	var ids []string
+	for id, c := range cans {
+		if !trash || c["delete"] {
+			ids = append(ids, id)
+		}
+	}
+	if ref := q.Get("project"); ref != "" {
+		p, _, err := m.project(ctx, v, ref)
+		if err != nil {
+			fail(w, err, "Project")
+			return
+		}
+		if slices.Contains(ids, p.ID) {
+			ids = []string{p.ID}
+		} else {
+			ids = nil
+		}
+	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	if offset < 0 || offset > 100000 {
+		offset = 0
+	}
+	// The caller's projects are named in the query itself: issues of other
+	// projects are never read for them.
+	args := []any{tenantOf(ctx), ids}
+	cond := []string{"i.tenant_id=$1", "i.project_id::text=ANY($2)"}
+	add := func(c string, a any) {
+		args = append(args, a)
+		cond = append(cond, strings.ReplaceAll(c, "?", "$"+strconv.Itoa(len(args))))
+	}
+	if trash {
+		cond = append(cond, "i.deleted_at IS NOT NULL")
+	} else {
+		cond = append(cond, "i.deleted_at IS NULL")
+	}
+	if text := strings.TrimSpace(q.Get("q")); text != "" {
+		text = Cut(text, 200)
+		if issueKeyPat.MatchString(strings.ToUpper(text)) {
+			add("i.key=?", strings.ToUpper(text))
+		} else {
+			add("i.search @@ plainto_tsquery('simple',?)", text)
+		}
+	}
+	switch a := q.Get("assignee"); {
+	case a == "me":
+		add("i.assignee_id=?", v.UserID)
+	case a == "none":
+		cond = append(cond, "i.assignee_id=''")
+	case a != "":
+		add("i.assignee_id=?", a)
+	}
+	if s := q.Get("status"); s != "" {
+		add("i.status_id::text=?", s)
+	}
+	switch c := q.Get("category"); c {
+	case "todo", "in_progress", "done":
+		add("s.category=?", c)
+	case "open":
+		cond = append(cond, "s.category<>'done'")
+	}
+	if t := q.Get("type"); t != "" {
+		add("i.type_id::text=?", t)
+	}
+	if l := q.Get("label"); l != "" {
+		add("?=ANY(i.labels)", l)
+	}
+	if pr := q.Get("priority"); pr != "" {
+		add("i.priority=?", pr)
+	}
+	if p := q.Get("parent"); p != "" {
+		add("i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND (x.key=upper(?) OR x.id::text=?))", p)
+	}
+	if q.Get("watching") == "true" {
+		add("EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND wt.user_id=?)", v.UserID)
+	}
+	order := "i.updated_at DESC,i.id"
+	switch q.Get("sort") {
+	case "created":
+		order = "i.created_at DESC,i.id"
+	case "key":
+		order = "i.project_id,i.number"
+	case "priority":
+		order = "array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC,i.id"
+	case "due":
+		order = "i.due_date NULLS LAST,i.id"
+	}
+	where := " WHERE " + strings.Join(cond, " AND ")
+	var total int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+rowJoins+where, args...).Scan(&total); err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	args = append(args, limit, offset)
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+where+` ORDER BY `+order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...))
+	if err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	platform.JSON(w, 200, IssuePage{Items: items, Total: total, Offset: offset, Limit: limit})
+}
+
+// load reads one issue with its fields, as the caller may see it.
+func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, can Can) (Issue, error) {
+	t := tenantOf(ctx)
+	var is Issue
+	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
+ COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
+ COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at`+
+		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
+	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
+		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
+		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt)
+	if err != nil {
+		return is, err
+	}
+	if is.Labels == nil {
+		is.Labels = []string{}
+	}
+	is.ProjectKey = p.Key
+	is.Archived = p.ArchivedAt != nil
+	is.Can = can.List()
+	is.Fields = map[string]json.RawMessage{}
+	fields, err := m.fields(ctx)
+	if err != nil {
+		return is, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT field_id::text,value FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2`, t, x.id)
+	if err != nil {
+		return is, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var val []byte
+		if err := rows.Scan(&id, &val); err != nil {
+			return is, err
+		}
+		if i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == id }); i >= 0 && fields[i].visible(can) {
+			is.Fields[id] = val
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return is, err
+	}
+	if is.ParentID != "" {
+		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`, t, is.ParentID)); err == nil {
+			is.Parent = &par
+		}
+	}
+	if is.Children, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.parent_id::text=$2 AND i.deleted_at IS NULL ORDER BY i.number LIMIT 500`, t, x.id)); err != nil {
+		return is, err
+	}
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_watchers WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3),EXISTS(SELECT 1 FROM work_votes WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3)`,
+		t, x.id, v.UserID).Scan(&is.Watching, &is.Voted)
+	return is, nil
+}
+
+func (m *Module) getIssue(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if v.UserID != "" && r.URL.Query().Get("record") != "false" {
+		t := tenantOf(ctx)
+		_, _ = m.DB.Exec(ctx, `INSERT INTO work_recent(tenant_id,user_id,issue_id,viewed_at) VALUES($1,$2,$3,now()) ON CONFLICT(user_id,issue_id) DO UPDATE SET viewed_at=now()`, t, v.UserID, x.id)
+		_, _ = m.DB.Exec(ctx, `DELETE FROM work_recent WHERE tenant_id=$1 AND user_id=$2 AND issue_id NOT IN (SELECT issue_id FROM work_recent WHERE tenant_id=$1 AND user_id=$2 ORDER BY viewed_at DESC LIMIT 50)`, t, v.UserID)
+	}
+	platform.JSON(w, 200, is)
+}
+
+// checked are the system values of an issue after validation.
+type checked struct {
+	typeID, typeName                          string
+	level                                     int
+	summary, description, priority            string
+	assigneeID, assigneeName                  string
+	labels                                    []string
+	components, fixVersions, affectedVersions []string
+	dueDate                                   *string
+	originalEstimate, remainingEstimate       *int
+	parentID                                  *string
+}
+
+func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (IssueType, error) {
+	types, err := m.issueTypes(ctx)
+	if err != nil {
+		return IssueType{}, err
+	}
+	for _, t := range types {
+		if t.ID == typeID && !t.Archived && slices.Contains(p.IssueTypeIDs, t.ID) {
+			return t, nil
+		}
+	}
+	return IssueType{}, refuse(400, "The issue type is not enabled in this project")
+}
+
+// checkParent checks a parent for an issue at level: in the same project,
+// not in the trash, one level above (a sub-task's parent is a standard
+// issue). It answers the parent's ID.
+func (m *Module) checkParent(ctx context.Context, p projectRow, ref string, level int, self string) (string, error) {
+	var id, project string
+	var plevel int
+	var deleted *time.Time
+	err := m.DB.QueryRow(ctx, `SELECT i.id::text,i.project_id::text,t.level,i.deleted_at FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id
+ WHERE i.tenant_id=$1 AND (i.id::text=$2 OR i.key=upper($2))`, tenantOf(ctx), strings.TrimSpace(ref)).Scan(&id, &project, &plevel, &deleted)
+	if err != nil || project != p.ID || deleted != nil {
+		return "", refuse(400, "The parent must be an issue of the same project")
+	}
+	if id == self {
+		return "", refuse(400, "An issue cannot be its own parent")
+	}
+	want := level + 1
+	if level == -1 {
+		want = 0
+	}
+	if plevel != want {
+		return "", refuse(400, "The parent must be one level above the issue in the hierarchy")
+	}
+	return id, nil
+}
+
+func (m *Module) checkIDs(ctx context.Context, table, projectID string, ids []string, what string, current []string) ([]string, error) {
+	ids = unique(ids)
+	if len(ids) > 50 {
+		return nil, refuse(400, "At most 50 "+what)
+	}
+	for _, id := range ids {
+		if slices.Contains(current, id) {
+			continue
+		}
+		var ok bool
+		if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE tenant_id=$1 AND id::text=$2 AND project_id::text=$3 AND NOT archived)`,
+			tenantOf(ctx), id, projectID).Scan(&ok) != nil || !ok {
+			return nil, refuse(400, "Unknown "+what+" "+id)
+		}
+	}
+	return ids, nil
+}
+
+func checkLabels(labels []string) ([]string, error) {
+	labels = unique(labels)
+	if len(labels) > 20 {
+		return nil, refuse(400, "At most 20 labels")
+	}
+	for _, l := range labels {
+		if !labelPattern.MatchString(l) {
+			return nil, refuse(400, "Labels are letters, digits and _ . : / + - without spaces")
+		}
+	}
+	return labels, nil
+}
+
+func checkDate(d *string) (*string, error) {
+	if d == nil || *d == "" {
+		return nil, nil
+	}
+	if _, err := time.Parse("2006-01-02", *d); err != nil {
+		return nil, refuse(400, "Dates are written 2006-01-02")
+	}
+	return d, nil
+}
+
+func checkEstimate(e *int) (*int, error) {
+	if e == nil || *e == -1 {
+		return nil, nil
+	}
+	if *e < 0 || *e > 10000000 {
+		return nil, refuse(400, "Estimates are whole minutes")
+	}
+	return e, nil
+}
+
+// assignable checks an assignee: a person who may browse the project.
+func (m *Module) assignable(ctx context.Context, p projectRow, id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	name, ok := m.person(ctx, id)
+	if !ok {
+		return "", refuse(400, "The assignee is not a person here")
+	}
+	var role string
+	_ = m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1`, id).Scan(&role)
+	pv := m.viewerOf(ctx, platform.User{ID: id, Username: name, Role: role})
+	if !Evaluate(pv, p.LeadID, p.rules)["browse"] {
+		return "", refuse(400, "The assignee may not browse this project")
+	}
+	return name, nil
+}
+
+// fieldValues checks custom field values for an issue of a project and
+// type. On create, missing values take their default and required ones
+// must be there. It answers the values to write (nil clears).
+func (m *Module) fieldValues(ctx context.Context, r *http.Request, p projectRow, typeID string, can Can, in map[string]json.RawMessage, create bool) (map[string]*stored, []Field, error) {
+	fields, err := m.fields(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := map[string]*stored{}
+	if len(in) > 100 {
+		return nil, nil, refuse(400, "Too many fields")
+	}
+	for id, raw := range in {
+		i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == id })
+		if i < 0 || fields[i].Archived || !fields[i].appliesTo(p.ID, typeID) || !fields[i].visible(can) {
+			return nil, nil, refuse(400, "Unknown field "+id)
+		}
+		f := fields[i]
+		if !f.settable(can, create) {
+			return nil, nil, refuse(403, "You may not change "+f.Name)
+		}
+		s, err := f.normalize(raw)
+		if err != nil {
+			return nil, nil, refuse(400, f.Name+": "+err.Error())
+		}
+		if s != nil {
+			if err := m.checkRefs(ctx, r, p, f, s); err != nil {
+				return nil, nil, err
+			}
+		}
+		out[id] = s
+	}
+	if create {
+		for _, f := range fields {
+			if f.Archived || !f.appliesTo(p.ID, typeID) {
+				continue
+			}
+			if _, given := out[f.ID]; given && out[f.ID] != nil {
+				continue
+			}
+			if len(f.Default) > 0 {
+				s, err := f.normalize(f.Default)
+				if err == nil && s != nil {
+					out[f.ID] = s
+					continue
+				}
+			}
+			if f.Required && f.settable(can, true) {
+				return nil, nil, refuse(400, f.Name+" is required")
+			}
+		}
+	}
+	return out, fields, nil
+}
+
+// checkRefs checks that a value naming another row names one the caller
+// may see.
+func (m *Module) checkRefs(ctx context.Context, r *http.Request, p projectRow, f Field, s *stored) error {
+	for _, id := range s.refs {
+		ok := false
+		switch f.Type {
+		case "user":
+			_, ok = m.person(ctx, id)
+		case "group":
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iam_groups WHERE tenant_id=$1 AND id::text=$2)`, tenantOf(ctx), id).Scan(&ok)
+		case "version":
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_versions WHERE tenant_id=$1 AND id::text=$2 AND project_id::text=$3)`, tenantOf(ctx), id, p.ID).Scan(&ok)
+		case "asset", "alert", "runbook":
+			_, ok = m.reference(ctx, r, f.Type, id)
+		}
+		if !ok {
+			return refuse(400, f.Name+": not found")
+		}
+	}
+	return nil
+}
+
+func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	var in IssueInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	p, can, err := m.project(ctx, v, in.ProjectID)
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	if !can["create"] {
+		platform.Error(w, 403, "You may not create issues in this project")
+		return
+	}
+	if p.ArchivedAt != nil {
+		platform.Error(w, 409, "The project is archived; restore it first")
+		return
+	}
+	c, err := m.checkCreate(ctx, p, can, in)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	values, _, err := m.fieldValues(ctx, r, p, c.typeID, can, in.Fields, true)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	start := ""
+	for _, s := range statuses {
+		if !s.Archived && s.Category == "todo" {
+			start = s.ID
+			break
+		}
+	}
+	if start == "" {
+		for _, s := range statuses {
+			if !s.Archived {
+				start = s.ID
+				break
+			}
+		}
+	}
+	id := platform.ID()
+	var key string
+	t := tenantOf(ctx)
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var number int64
+		// The project's row is locked, so numbers are given one at a time.
+		if err := tx.QueryRow(ctx, `UPDATE work_projects SET next_number=next_number+1 WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL RETURNING next_number-1`, t, p.ID).Scan(&number); err != nil {
+			return refuse(409, "The project is archived; restore it first")
+		}
+		key = p.Key + "-" + strconv.FormatInt(number, 10)
+		if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,description,status_id,priority,reporter_id,reporter_name,assignee_id,assignee_name,
+ labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,search)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,
+ setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
+			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, v.UserID, v.Name, c.assigneeID, c.assigneeName,
+			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID); err != nil {
+			return err
+		}
+		for fid, s := range values {
+			if s == nil {
+				continue
+			}
+			if err := writeValue(ctx, tx, id, fid, s); err != nil {
+				return err
+			}
+		}
+		// The reporter watches what they report.
+		if v.UserID != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO work_watchers(tenant_id,issue_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, t, id, v.UserID); err != nil {
+				return err
+			}
+		}
+		if err := historyTx(ctx, tx, id, v, "created", "", key); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.issue.create", key, "success", nil, map[string]any{"summary": c.summary, "type": c.typeName, "fields": len(values)})
+	})
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var notices []Notice
+	if c.assigneeID != "" && c.assigneeID != v.UserID {
+		notices = append(notices, Notice{UserID: c.assigneeID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
+	}
+	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	m.send(ctx, p, notices)
+	x, p, can, err := m.issue(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	platform.JSON(w, 201, is)
+}
+
+func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in IssueInput) (checked, error) {
+	var c checked
+	var err error
+	ty, err := m.checkType(ctx, p, in.TypeID)
+	if err != nil {
+		return c, err
+	}
+	c.typeID, c.typeName, c.level = ty.ID, ty.Name, ty.Level
+	if c.summary, err = line(in.Summary, 255, "Summary"); err != nil {
+		return c, err
+	}
+	if c.summary == "" {
+		return c, refuse(400, "Summary is required")
+	}
+	if c.description, err = clean(in.Description, 131072, "Description"); err != nil {
+		return c, err
+	}
+	c.priority = in.Priority
+	if c.priority == "" {
+		c.priority = "medium"
+	}
+	if !slices.Contains(Priorities, c.priority) {
+		return c, refuse(400, "priority must be one of "+strings.Join(Priorities, ", "))
+	}
+	if in.AssigneeID != "" {
+		if !can["assign"] {
+			return c, refuse(403, "You may not assign issues in this project")
+		}
+		if c.assigneeName, err = m.assignable(ctx, p, in.AssigneeID); err != nil {
+			return c, err
+		}
+		c.assigneeID = in.AssigneeID
+	}
+	if c.labels, err = checkLabels(in.Labels); err != nil {
+		return c, err
+	}
+	if c.components, err = m.checkIDs(ctx, "work_components", p.ID, in.ComponentIDs, "components", nil); err != nil {
+		return c, err
+	}
+	if c.fixVersions, err = m.checkIDs(ctx, "work_versions", p.ID, in.FixVersionIDs, "versions", nil); err != nil {
+		return c, err
+	}
+	if c.affectedVersions, err = m.checkIDs(ctx, "work_versions", p.ID, in.AffectedVersionIDs, "versions", nil); err != nil {
+		return c, err
+	}
+	if c.dueDate, err = checkDate(in.DueDate); err != nil {
+		return c, err
+	}
+	if c.originalEstimate, err = checkEstimate(in.OriginalEstimate); err != nil {
+		return c, err
+	}
+	if in.ParentID != "" {
+		id, err := m.checkParent(ctx, p, in.ParentID, c.level, "")
+		if err != nil {
+			return c, err
+		}
+		c.parentID = &id
+	} else if c.level == -1 {
+		return c, refuse(400, "A sub-task needs a parent")
+	}
+	return c, nil
+}
+
+func writeValue(ctx context.Context, tx pgx.Tx, issueID, fieldID string, s *stored) error {
+	_, err := tx.Exec(ctx, `INSERT INTO work_field_values(tenant_id,issue_id,field_id,value,text_value,num_value,date_value) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(issue_id,field_id) DO UPDATE SET value=EXCLUDED.value,text_value=EXCLUDED.text_value,num_value=EXCLUDED.num_value,date_value=EXCLUDED.date_value`,
+		tenantOf(ctx), issueID, fieldID, s.value, s.text, s.num, s.date)
+	return err
+}
+
+func historyTx(ctx context.Context, tx pgx.Tx, issueID string, v Viewer, field, from, to string) error {
+	clip := func(s string) string { return Cut(s, 4000) }
+	_, err := tx.Exec(ctx, `INSERT INTO work_history(tenant_id,issue_id,field,from_value,to_value,actor_id,actor_name) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		tenantOf(ctx), issueID, field, clip(from), clip(to), v.UserID, v.Name)
+	return err
+}
+
+func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var in IssueUpdate
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	cur, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	onlyAssign := in.AssigneeID != nil && in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.ReporterID == nil && in.Labels == nil &&
+		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.DueDate == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
+		in.ParentID == nil && len(in.Fields) == 0
+	if !onlyAssign && !can["edit"] && !(len(in.Fields) > 0 && can["administer"]) {
+		platform.Error(w, 403, "You may not edit issues in this project")
+		return
+	}
+	if in.AssigneeID != nil && *in.AssigneeID != cur.AssigneeID && !can["assign"] {
+		platform.Error(w, 403, "You may not assign issues in this project")
+		return
+	}
+	if in.ReporterID != nil && *in.ReporterID != cur.ReporterID && !can["administer"] {
+		platform.Error(w, 403, "Only project administrators change the reporter")
+		return
+	}
+	type change struct{ field, from, to string }
+	var changes []change
+	sets := []string{}
+	args := []any{tenantOf(ctx), x.id, in.Revision}
+	set := func(col string, val any) {
+		args = append(args, val)
+		sets = append(sets, col+"=$"+strconv.Itoa(len(args)))
+	}
+	typeID, level := cur.TypeID, cur.TypeLevel
+	if in.TypeID != nil && *in.TypeID != cur.TypeID {
+		ty, err := m.checkType(ctx, p, *in.TypeID)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if ty.Level != cur.TypeLevel {
+			platform.Error(w, 400, "An issue changes only to a type at the same level")
+			return
+		}
+		typeID = ty.ID
+		set("type_id", ty.ID)
+		changes = append(changes, change{"type", cur.TypeName, ty.Name})
+	}
+	summary, description := cur.Summary, cur.Description
+	if in.Summary != nil {
+		s, err := line(*in.Summary, 255, "Summary")
+		if err != nil || s == "" {
+			platform.Error(w, 400, "Summary is required and one line of at most 255 characters")
+			return
+		}
+		if s != cur.Summary {
+			summary = s
+			set("summary", s)
+			changes = append(changes, change{"summary", cur.Summary, s})
+		}
+	}
+	var newMentions string
+	if in.Description != nil {
+		d, err := clean(*in.Description, 131072, "Description")
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if d != cur.Description {
+			description = d
+			set("description", d)
+			changes = append(changes, change{"description", cur.Description, d})
+			newMentions = d
+		}
+	}
+	if in.Priority != nil && *in.Priority != cur.Priority {
+		if !slices.Contains(Priorities, *in.Priority) {
+			platform.Error(w, 400, "priority must be one of "+strings.Join(Priorities, ", "))
+			return
+		}
+		set("priority", *in.Priority)
+		changes = append(changes, change{"priority", cur.Priority, *in.Priority})
+	}
+	newAssignee := ""
+	if in.AssigneeID != nil && *in.AssigneeID != cur.AssigneeID {
+		name, err := m.assignable(ctx, p, *in.AssigneeID)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		set("assignee_id", *in.AssigneeID)
+		set("assignee_name", name)
+		changes = append(changes, change{"assignee", cur.AssigneeName, name})
+		newAssignee = *in.AssigneeID
+	}
+	if in.ReporterID != nil && *in.ReporterID != cur.ReporterID {
+		name, ok := m.person(ctx, *in.ReporterID)
+		if !ok {
+			platform.Error(w, 400, "The reporter is not a person here")
+			return
+		}
+		set("reporter_id", *in.ReporterID)
+		set("reporter_name", name)
+		changes = append(changes, change{"reporter", cur.ReporterName, name})
+	}
+	if in.Labels != nil {
+		l, err := checkLabels(*in.Labels)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if strings.Join(l, ",") != strings.Join(cur.Labels, ",") {
+			set("labels", l)
+			changes = append(changes, change{"labels", strings.Join(cur.Labels, ", "), strings.Join(l, ", ")})
+		}
+	}
+	for _, list := range []struct {
+		in        *[]string
+		cur       []string
+		table     string
+		col, what string
+	}{{in.ComponentIDs, cur.ComponentIDs, "work_components", "component_ids", "components"}, {in.FixVersionIDs, cur.FixVersionIDs, "work_versions", "fix_version_ids", "fixVersions"},
+		{in.AffectedVersionIDs, cur.AffectedVersionIDs, "work_versions", "affected_version_ids", "affectedVersions"}} {
+		if list.in == nil {
+			continue
+		}
+		ids, err := m.checkIDs(ctx, list.table, p.ID, *list.in, list.what, list.cur)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if strings.Join(ids, ",") != strings.Join(list.cur, ",") {
+			set(list.col, ids)
+			changes = append(changes, change{list.what, strings.Join(list.cur, ", "), strings.Join(ids, ", ")})
+		}
+	}
+	if in.DueDate != nil {
+		d, err := checkDate(in.DueDate)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if deref(d) != deref(cur.DueDate) {
+			set("due_date", d)
+			changes = append(changes, change{"dueDate", deref(cur.DueDate), deref(d)})
+		}
+	}
+	for _, e := range []struct {
+		in  *int
+		cur *int
+		col string
+	}{{in.OriginalEstimate, cur.OriginalEstimate, "original_estimate"}, {in.RemainingEstimate, cur.RemainingEstimate, "remaining_estimate"}} {
+		if e.in == nil {
+			continue
+		}
+		n, err := checkEstimate(e.in)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		if intString(n) != intString(e.cur) {
+			set(e.col, n)
+			changes = append(changes, change{map[string]string{"original_estimate": "originalEstimate", "remaining_estimate": "remainingEstimate"}[e.col], intString(e.cur), intString(n)})
+		}
+	}
+	if in.ParentID != nil {
+		var parent *string
+		if *in.ParentID != "" {
+			id, err := m.checkParent(ctx, p, *in.ParentID, level, x.id)
+			if err != nil {
+				fail(w, err, "Issue")
+				return
+			}
+			parent = &id
+		} else if level == -1 {
+			platform.Error(w, 400, "A sub-task needs a parent")
+			return
+		}
+		if deref(parent) != cur.ParentID {
+			set("parent_id", parent)
+			changes = append(changes, change{"parent", cur.ParentID, deref(parent)})
+		}
+	}
+	values, fields, err := m.fieldValues(ctx, r, p, typeID, can, in.Fields, false)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	held := map[string]string{}
+	if typeID != cur.TypeID {
+		// A new type brings its own fields: values of fields that do not
+		// apply to it are cleared (their history keeps them), its defaults
+		// are given, and its required fields must have a value.
+		rows, err := m.DB.Query(ctx, `SELECT field_id::text,value::text FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2`, tenantOf(ctx), x.id)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		for rows.Next() {
+			var id, val string
+			if rows.Scan(&id, &val) == nil {
+				held[id] = val
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		for _, f := range fields {
+			_, given := values[f.ID]
+			_, has := held[f.ID]
+			switch {
+			case !f.appliesTo(p.ID, typeID):
+				if has {
+					values[f.ID] = nil
+				}
+			case given || has || f.Archived:
+			case len(f.Default) > 0:
+				if s, err := f.normalize(f.Default); err == nil && s != nil {
+					values[f.ID] = s
+				}
+			case f.Required && f.settable(can, false):
+				platform.Error(w, 400, f.Name+" is required for this type")
+				return
+			}
+		}
+	}
+	for fid, s := range values {
+		before := string(cur.Fields[fid])
+		if v, ok := held[fid]; ok {
+			before = v
+		}
+		after := ""
+		if s != nil {
+			after = string(s.value)
+		}
+		if before != after {
+			name := fid
+			if i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == fid }); i >= 0 {
+				name = fields[i].Name
+			}
+			changes = append(changes, change{"cf:" + fid + ":" + name, before, after})
+		} else {
+			delete(values, fid)
+		}
+	}
+	if len(changes) == 0 {
+		m.respondIssue(w, ctx, v, x.id, 200)
+		return
+	}
+	args = append(args, summary, description)
+	sets = append(sets, fmt.Sprintf("search=setweight(to_tsvector('simple',key||' '||$%d),'A')||setweight(to_tsvector('simple',left($%d,100000)),'C')", len(args)-1, len(args)))
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE work_issues SET `+strings.Join(sets, ",")+`,revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND revision=$3 AND deleted_at IS NULL`, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return refuse(409, "Someone changed this issue; reload it and try again")
+		}
+		for fid, s := range values {
+			if s == nil {
+				if _, err := tx.Exec(ctx, `DELETE FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2 AND field_id::text=$3`, tenantOf(ctx), x.id, fid); err != nil {
+					return err
+				}
+			} else if err := writeValue(ctx, tx, x.id, fid, s); err != nil {
+				return err
+			}
+		}
+		for _, c := range changes {
+			if err := historyTx(ctx, tx, x.id, v, c.field, c.from, c.to); err != nil {
+				return err
+			}
+		}
+		fieldsChanged := make([]string, 0, len(changes))
+		for _, c := range changes {
+			fieldsChanged = append(fieldsChanged, c.field)
+		}
+		return platform.AuditTx(ctx, tx, r, "work.issue.update", x.key, "success", nil, map[string]any{"fields": fieldsChanged})
+	})
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var notices []Notice
+	if newAssignee != "" && newAssignee != v.UserID {
+		notices = append(notices, Notice{UserID: newAssignee, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
+	}
+	if newMentions != "" {
+		old := map[string]bool{}
+		for _, n := range mentionPattern.FindAllStringSubmatch(cur.Description, -1) {
+			old[strings.ToLower(n[1])] = true
+		}
+		for _, n := range m.mentions(ctx, newMentions, v, x.key, summary) {
+			if !old[strings.ToLower(n.mention)] {
+				notices = append(notices, n.Notice)
+			}
+		}
+	}
+	m.send(ctx, p, notices)
+	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func intString(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+func (m *Module) respondIssue(w http.ResponseWriter, ctx context.Context, v Viewer, id string, status int) {
+	x, p, can, err := m.issue(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	platform.JSON(w, status, is)
+}
+
+func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["transition"] {
+		platform.Error(w, 403, "You may not change the status of issues in this project")
+		return
+	}
+	var in TransitionInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var to, from Status
+	for _, s := range statuses {
+		if s.ID == in.StatusID && !s.Archived {
+			to = s
+		}
+		if s.ID == x.statusID {
+			from = s
+		}
+	}
+	if to.ID == "" {
+		platform.Error(w, 400, "Unknown status")
+		return
+	}
+	if in.Resolution != "" && !slices.Contains(Resolutions, in.Resolution) {
+		platform.Error(w, 400, "resolution must be one of "+strings.Join(Resolutions, ", "))
+		return
+	}
+	resolution := ""
+	if to.Category == "done" {
+		resolution = in.Resolution
+		if resolution == "" {
+			resolution = "done"
+		}
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var oldRes string
+		if err := tx.QueryRow(ctx, `SELECT resolution FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, tenantOf(ctx), x.id).Scan(&oldRes); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE work_issues SET status_id=$4,resolution=$5,resolved_at=CASE WHEN $5='' THEN NULL ELSE COALESCE(resolved_at,now()) END,revision=revision+1,updated_at=now()
+ WHERE tenant_id=$1 AND id::text=$2 AND revision=$3 AND deleted_at IS NULL`, tenantOf(ctx), x.id, in.Revision, to.ID, resolution)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return refuse(409, "Someone changed this issue; reload it and try again")
+		}
+		if from.ID != to.ID {
+			if err := historyTx(ctx, tx, x.id, v, "status", from.Name, to.Name); err != nil {
+				return err
+			}
+		}
+		if oldRes != resolution {
+			if err := historyTx(ctx, tx, x.id, v, "resolution", oldRes, resolution); err != nil {
+				return err
+			}
+		}
+		return platform.AuditTx(ctx, tx, r, "work.issue.transition", x.key, "success", map[string]string{"status": from.Name}, map[string]string{"status": to.Name, "resolution": resolution})
+	})
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+func (m *Module) deleteIssue(w http.ResponseWriter, r *http.Request)  { m.trashIssue(w, r, true) }
+func (m *Module) restoreIssue(w http.ResponseWriter, r *http.Request) { m.trashIssue(w, r, false) }
+
+// trashIssue moves an issue to the trash or back. Nothing is removed: an
+// issue in the trash keeps its key, fields, comments and history.
+func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["delete"] {
+		platform.Error(w, 403, "You may not delete issues in this project")
+		return
+	}
+	if p.ArchivedAt != nil {
+		platform.Error(w, 409, "The project is archived; restore it first")
+		return
+	}
+	if del == x.deleted {
+		m.respondIssue(w, ctx, v, x.id, 200)
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if del {
+			var children int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_issues WHERE tenant_id=$1 AND parent_id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), x.id).Scan(&children); err != nil {
+				return err
+			}
+			if children > 0 {
+				return refuse(409, "The issue has child issues; move or delete them first")
+			}
+			_, err = tx.Exec(ctx, `UPDATE work_issues SET deleted_at=now(),deleted_by=$3,revision=revision+1 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, v.Name)
+		} else {
+			var parentTrashed bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues c JOIN work_issues p ON p.id=c.parent_id AND p.tenant_id=c.tenant_id
+ WHERE c.tenant_id=$1 AND c.id::text=$2 AND p.deleted_at IS NOT NULL)`, tenantOf(ctx), x.id).Scan(&parentTrashed); err != nil {
+				return err
+			}
+			if parentTrashed {
+				return refuse(409, "The parent issue is in the trash; restore it first")
+			}
+			_, err = tx.Exec(ctx, `UPDATE work_issues SET deleted_at=NULL,deleted_by='',revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id)
+		}
+		if err != nil {
+			return err
+		}
+		action := map[bool]string{true: "work.issue.delete", false: "work.issue.restore"}[del]
+		if err := historyTx(ctx, tx, x.id, v, map[bool]string{true: "trash", false: "restored"}[del], "", ""); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, action, x.key, "success", nil, nil)
+	})
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+func (m *Module) history(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	fields, err := m.fields(ctx)
+	if err != nil {
+		fail(w, err, "History")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT field,from_value,to_value,actor_id,actor_name,at FROM work_history WHERE tenant_id=$1 AND issue_id::text=$2 ORDER BY at,id LIMIT 2000`, tenantOf(ctx), x.id)
+	if err != nil {
+		fail(w, err, "History")
+		return
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Change])
+	if err != nil {
+		fail(w, err, "History")
+		return
+	}
+	out := []Change{}
+	keys := map[string]string{}
+	// keyOf names a linked issue only to a reader who may browse it.
+	keyOf := func(id string) string {
+		if id == "" || !uuidPattern.MatchString(id) {
+			return id
+		}
+		if k, ok := keys[id]; ok {
+			return k
+		}
+		k := "a hidden issue"
+		if o, _, _, err := m.issue(ctx, v, id); err == nil && !o.deleted {
+			k = o.key
+		}
+		keys[id] = k
+		return k
+	}
+	for _, c := range list {
+		if c.Field == "link" {
+			c.From, c.To = keyOf(c.From), keyOf(c.To)
+		}
+		// Values of fields the caller may not see are left out.
+		if rest, ok := strings.CutPrefix(c.Field, "cf:"); ok {
+			id, _, _ := strings.Cut(rest, ":")
+			if i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == id }); i >= 0 && !fields[i].visible(can) {
+				continue
+			}
+		}
+		out = append(out, c)
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Your work")
+		return
+	}
+	v := m.viewer(r)
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Your work")
+		return
+	}
+	ids := make([]string, 0, len(cans))
+	for id := range cans {
+		ids = append(ids, id)
+	}
+	t := tenantOf(ctx)
+	var out MyWork
+	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL`
+	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
+		fail(w, err, "Your work")
+		return
+	}
+	if out.Watching, err = collectRows(m.DB.Query(ctx, base+` AND EXISTS(SELECT 1 FROM work_watchers x WHERE x.tenant_id=$1 AND x.issue_id=i.id AND x.user_id=$3) AND s.category<>'done' ORDER BY i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
+		fail(w, err, "Your work")
+		return
+	}
+	if out.Recent, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` JOIN work_recent rc ON rc.issue_id=i.id AND rc.tenant_id=i.tenant_id AND rc.user_id=$3
+ WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
+		fail(w, err, "Your work")
+		return
+	}
+	platform.JSON(w, 200, out)
+}

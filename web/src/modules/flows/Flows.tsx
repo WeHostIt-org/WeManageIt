@@ -97,6 +97,7 @@ import {
 import { tabKeys } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -1579,6 +1580,15 @@ export default function Flows({
                 </button>
               ))}
             </div>
+            {editing.id && (
+              <div className="ai-helpers">
+                <AIHelperButton
+                  helper="docs_from_flow"
+                  node="automation/flows"
+                  item={{ kind: "flow", id: editing.id, name: editing.name }}
+                />
+              </div>
+            )}
             {compare &&
               tab === "graph" &&
               editing.id &&

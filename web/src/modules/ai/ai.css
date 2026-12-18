@@ -184,3 +184,27 @@ pre.ai-config {
   display: grid;
   gap: 4px;
 }
+
+/* AI Local Models (AILocalModels.tsx). */
+.ai-model-form {
+  display: grid;
+  gap: var(--space-12);
+}
+.ai-local-models .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-bottom: var(--space-16);
+}
+.ai-eval-case {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-12);
+  display: grid;
+  gap: var(--space-8);
+}
+.ai-eval-case h3 {
+  margin: 0;
+  font-size: 1rem;
+}

@@ -32,6 +32,7 @@ import {
 import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { RunHelp } from "./RunHelp";
 
 const sourceNames = {
   action: "Action",
@@ -364,6 +365,7 @@ function RunBody({
                 Its arguments, output and result were deleted after use.
               </p>
             )}
+            <RunHelp job={job} />
           </>
         )}
         {tab === "data" &&

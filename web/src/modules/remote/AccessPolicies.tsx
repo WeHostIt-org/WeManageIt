@@ -27,6 +27,7 @@ import {
   emptyPolicy,
   hoursText,
   loadAccessSettings,
+  loadChangeWindows,
   loadPolicies,
   policyProblems,
   removePolicy,
@@ -35,6 +36,8 @@ import {
   weekdays,
   type AccessPolicy,
   type AccessSettings,
+  type ChangeWindow,
+  type CommandRule,
 } from "./access-api";
 import "./remote.css";
 
@@ -211,6 +214,70 @@ function toggle<T>(list: T[], value: T, on: boolean) {
     : list.filter((x) => x !== value);
 }
 
+/** CommandRules edits a policy's command rules: RE2 patterns checked
+ * against each line typed in a terminal session. */
+function CommandRules({
+  rules,
+  onChange,
+}: {
+  rules: CommandRule[];
+  onChange: (rules: CommandRule[]) => void;
+}) {
+  const update = (i: number, patch: Partial<CommandRule>) =>
+    onChange(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="remote-command-rules">
+      <p className="help-text">
+        Command rules check each line typed in a terminal session. Deny stops
+        the line before it runs, Alert lets it run and records it in the audit
+        log, and Allow lets through only lines that match. They are a guard
+        rail, not a security boundary: scripts, pasted editors and history are
+        not seen.
+      </p>
+      {rules.map((r, i) => (
+        <div className="remote-command-rule" key={i}>
+          <Field label={`Pattern ${i + 1}`}>
+            <input
+              value={r.pattern}
+              maxLength={300}
+              spellCheck={false}
+              placeholder="^rm\s+-rf\s+/"
+              onChange={(e) => update(i, { pattern: e.target.value })}
+            />
+          </Field>
+          <Field label="Action">
+            <select
+              value={r.action}
+              onChange={(e) =>
+                update(i, { action: e.target.value as CommandRule["action"] })
+              }
+            >
+              <option value="deny">Deny</option>
+              <option value="alert">Alert</option>
+              <option value="allow">Allow</option>
+            </select>
+          </Field>
+          <button
+            type="button"
+            onClick={() => onChange(rules.filter((_, j) => j !== i))}
+            aria-label={`Remove Pattern ${i + 1}`}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {rules.length < 50 && (
+        <button
+          type="button"
+          onClick={() => onChange([...rules, { pattern: "", action: "deny" }])}
+        >
+          Add Command Rule
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PolicyDialog({
   policy,
   cat,
@@ -223,12 +290,26 @@ function PolicyDialog({
   onDone: () => void;
 }) {
   const principals = usePrincipals();
-  const [p, setP] = useState<AccessPolicy>(policy),
+  const [p, setP] = useState<AccessPolicy>({
+      ...policy,
+      commands: policy.commands ?? [],
+      blockedExtensions: policy.blockedExtensions ?? [],
+      changeWindows: policy.changeWindows ?? [],
+    }),
+    [blocked, setBlocked] = useState(
+      (policy.blockedExtensions ?? []).join(", "),
+    ),
+    [windows, setWindows] = useState<ChangeWindow[]>([]),
     [tags, setTags] = useState(policy.tags.join(", ")),
     [groups, setGroups] = useState<{ value: string; label: string }[]>([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const set = (patch: Partial<AccessPolicy>) => setP({ ...p, ...patch });
+  useEffect(() => {
+    loadChangeWindows()
+      .then(setWindows)
+      .catch(() => setWindows([]));
+  }, []);
   // Approver groups are chosen by ID from the approval workspace's groups.
   useEffect(() => {
     loadAccessSettings()
@@ -260,6 +341,10 @@ function PolicyDialog({
     const next = {
       ...p,
       tags: parseTags(tags),
+      blockedExtensions: blocked
+        .split(/[\s,]+/)
+        .map((x) => x.replace(/^\./, "").toLowerCase())
+        .filter(Boolean),
     };
     const problems = policyProblems(next);
     if (problems.length) {
@@ -465,13 +550,71 @@ function PolicyDialog({
           {p.clipboard && num("clipboardKb", "Clipboard Limit (KB)", 1024)}
           {check("fileTransfer", "Allow File Transfer")}
           {p.fileTransfer && num("transferMb", "Largest File (MB)", 10240)}
-          {(p.clipboard || p.fileTransfer) && (
-            <p className="remote-warning">
-              Terminal sessions have no clipboard or file channel yet, so these
-              apply once graphical and file sessions arrive. Text pasted into a
-              terminal is typed input.
-            </p>
+          {p.fileTransfer && check("drive", "Map A Drive (RDP)")}
+          {check("audio", "Play The Desktop's Sound")}
+          {check("fixedSize", "Keep The Desktop Size Fixed")}
+          {check("vncWithoutCredential", "Allow VNC Without A Credential")}
+          <p className="help-text">
+            The clipboard, files, a mapped drive and sound apply to RDP and VNC
+            desktops, which have each only when every policy that covers them
+            allows it. Terminal sessions have no clipboard or file channel: text
+            pasted into a terminal is typed input. Microphones are never passed
+            on. A VNC desktop without a Credential is open to whoever reaches
+            it, so it opens only when every policy that covers it allows that.
+          </p>
+          {p.fileTransfer && (
+            <>
+              <Field
+                label="Blocked File Types"
+                hint="Extensions SFTP transfers refuse, such as exe, ps1. Separate them with commas."
+              >
+                <input
+                  value={blocked}
+                  onChange={(e) => setBlocked(e.target.value)}
+                  placeholder="exe, ps1"
+                  spellCheck={false}
+                />
+              </Field>
+              {check("scanFiles", "Scan Files For Malware")}
+              <p className="help-text">
+                Scanned files go through the malware scanner of Docs settings
+                before download. A file it cannot scan, or larger than it takes,
+                is refused.
+              </p>
+            </>
           )}
+        </fieldset>
+        <fieldset>
+          <legend>Shared Sessions And Commands</legend>
+          {check("sharedTyping", "Allow Shared Typing")}
+          <p className="help-text">
+            The person who opens a terminal session may let others with Watch
+            access type in it, when every policy that covers both of them allows
+            it. Everyone sees who may type, the recording marks who typed, and
+            the owner can take it back at once.
+          </p>
+          <CommandRules
+            rules={p.commands}
+            onChange={(commands) => set({ commands })}
+          />
+        </fieldset>
+        <fieldset>
+          <legend>Change Calendar</legend>
+          {multi(
+            "Open During These Windows",
+            p.changeWindows,
+            windows.map((w) => ({ value: w.id, label: w.title })),
+            (v) => set({ changeWindows: v }),
+            windows.length
+              ? "The connections open only while one of these windows is on (and within the days above, if set). Hold Ctrl or Cmd to choose several."
+              : "No Change Calendar windows yet.",
+          )}
+          {check("changeFreezes", "Close Connections During Change Freezes")}
+          <p className="help-text">
+            While a freeze that blocks, asks for approval or defers covers a
+            connection's Server, its connections do not open and open sessions
+            end at the next check. Break-glass still opens them.
+          </p>
         </fieldset>
         <fieldset>
           <legend>Controls</legend>

@@ -66,6 +66,7 @@ import { tabKeys } from "../../components/workspace";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -1106,6 +1107,13 @@ export default function Actions({
                     </button>
                   ))}
                 </div>
+                {draft.id && (
+                  <AIHelperButton
+                    helper="action_script"
+                    node="automation/actions"
+                    item={{ kind: "action", id: draft.id, name: draft.name }}
+                  />
+                )}
               </div>
               <div
                 className="script-pane editor-code"

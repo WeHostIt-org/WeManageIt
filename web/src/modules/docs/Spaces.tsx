@@ -14,6 +14,7 @@ import {
   Download,
   FileText,
   GitBranch,
+  Globe,
   GripVertical,
   History as HistoryIcon,
   Pencil,
@@ -22,6 +23,7 @@ import {
   Settings2,
   ShieldCheck,
   Unlink,
+  HeartPulse,
   Upload,
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -53,6 +55,8 @@ import {
 } from "./Linking";
 import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
 import { ExportDialog, GitSyncDialog, ImportDialog } from "./Imports";
+import { PublicSiteDialog } from "./PublicSite";
+import { HealthDialog } from "./Health";
 import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
@@ -303,10 +307,12 @@ type Dialog =
   | { kind: "properties" }
   | { kind: "aliases" }
   | { kind: "links" }
+  | { kind: "health" }
   | { kind: "assets" }
   | { kind: "runbook" }
   | { kind: "imports" }
   | { kind: "git" }
+  | { kind: "site" }
   | { kind: "export" };
 
 function SpaceView({
@@ -565,6 +571,14 @@ function SpaceView({
               },
             ]
           : []),
+        ...(page.access === "admin" && space.visibility === "public"
+          ? [
+              {
+                label: "Publish on Public Site",
+                onSelect: () => setDialog({ kind: "site" }),
+              },
+            ]
+          : []),
         {
           label: "Download Markdown",
           onSelect: () => download(`/api/docs/pages/${page.id}/export`),
@@ -649,6 +663,15 @@ function SpaceView({
             >
               <Unlink size={16} aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Page Health"
+              title="Page Health"
+              onClick={() => setDialog({ kind: "health" })}
+            >
+              <HeartPulse size={16} aria-hidden="true" />
+            </button>
             {spaceAdmin && (
               <>
                 <button
@@ -686,6 +709,15 @@ function SpaceView({
                   onClick={() => setDialog({ kind: "git" })}
                 >
                   <GitBranch size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Public Site"
+                  title="Public Site"
+                  onClick={() => setDialog({ kind: "site" })}
+                >
+                  <Globe size={16} aria-hidden="true" />
                 </button>
               </>
             )}
@@ -793,6 +825,9 @@ function SpaceView({
       {dialog?.kind === "export" && (
         <ExportDialog space={space} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === "site" && (
+        <PublicSiteDialog space={space} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "git" && (
         <GitSyncDialog
           space={space}
@@ -874,6 +909,9 @@ function SpaceView({
       )}
       {dialog?.kind === "links" && (
         <BrokenLinksDialog space={space} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "health" && (
+        <HealthDialog space={space} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "move" && page && (
         <MovePage

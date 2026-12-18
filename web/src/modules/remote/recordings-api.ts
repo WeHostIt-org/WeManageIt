@@ -24,6 +24,27 @@ export type RemoteSession = {
   replica?: string;
   elsewhere?: boolean;
   note?: string;
+  /** Shared typing: who the owner lets type, whether the caller is one,
+   * and whether the caller owns a session they can share. */
+  typists?: { id: string; name: string }[];
+  canType?: boolean;
+  canShare?: boolean;
+};
+
+/** A Teleport session, as the cluster's audit log reported it. */
+export type TeleportSession = {
+  connection: string;
+  connectionName: string;
+  cluster?: string;
+  id: string;
+  node: string;
+  user: string;
+  login: string;
+  impersonator?: string;
+  startedAt: string;
+  endedAt?: string | null;
+  recordingUrl: string;
+  serverId?: string;
 };
 
 export type SessionRecording = {
@@ -92,7 +113,19 @@ export const loadSessions = (state: "" | "live" | "ended" = "") =>
   api<RemoteSession[]>("/remote/sessions" + (state ? "?state=" + state : ""));
 export const terminateSession = (session: string, reason: string) =>
   api("/remote/sessions/" + id(session) + "/terminate", "POST", { reason });
-/** watchPath is the read-only WebSocket of a live session. */
+export const addTypist = (session: string, userId: string) =>
+  api("/remote/sessions/" + id(session) + "/typists", "POST", { userId });
+export const removeTypist = (session: string, userId: string) =>
+  api("/remote/sessions/" + id(session) + "/typists/" + id(userId), "DELETE");
+export const loadTeleportSessions = (live = false) =>
+  api<TeleportSession[]>(
+    "/remote/teleport-sessions" + (live ? "?state=live" : ""),
+  );
+/** teleportLink keeps a Teleport player link only when it is https. */
+export const teleportLink = (url: string) =>
+  /^https:\/\/[^\s]+$/i.test(url) ? url : "";
+/** watchPath is the WebSocket of a live session: read only, except for
+ * a person the owner lets type. */
 export const watchPath = (session: string) =>
   "/api/remote/sessions/" + id(session) + "/watch";
 

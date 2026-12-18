@@ -13,6 +13,7 @@ import {
   Bot,
   MessageSquare,
   FlaskConical,
+  FileChartColumn,
   Building2,
   GitBranch,
   Workflow,
@@ -120,6 +121,9 @@ import {
   Camera,
   Wrench,
   BookText,
+  ListTodo,
+  FolderKanban,
+  CircleDot,
 } from "lucide-react";
 import {
   api,
@@ -403,6 +407,11 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Work workspace (docs/WORK.md).
+const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
+const WorkProjects = lazy(() => import("./modules/work/Projects"));
+const WorkIssues = lazy(() => import("./modules/work/Issues"));
+const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
 const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
@@ -497,6 +506,7 @@ const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
+const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
 const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
 const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
 const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
@@ -526,6 +536,7 @@ const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
 const Recovery = lazy(() => import("./modules/recovery/Recovery"));
 const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
@@ -533,6 +544,9 @@ const RecoveryObjectives = lazy(
 const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
 const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
 const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
+const RecoveryReports = lazy(
+  () => import("./modules/recovery/RecoveryReports"),
+);
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -2162,6 +2176,11 @@ export default function App() {
     ["Docs search", SearchIcon],
     ["Docs trash", Trash2],
     ["Docs settings", Settings2],
+    // Work: everyone sees the projects shared with them (docs/WORK.md).
+    ["Your work", ListTodo],
+    ["Work projects", FolderKanban],
+    ["Issues", CircleDot],
+    ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2269,7 +2288,10 @@ export default function App() {
     ["AI providers", KeyRound],
     ["AI permissions", ShieldCheck],
     ...(admin
-      ? [["AI policy", SlidersHorizontal] as [Page, typeof Server]]
+      ? ([
+          ["AI policy", SlidersHorizontal],
+          ["AI local models", Cpu],
+        ] as [Page, typeof Server][])
       : []),
     ...(admin || automation.length > 0
       ? ([
@@ -2319,6 +2341,7 @@ export default function App() {
           ["Recovery plans", ListOrdered],
           ["Recovery runs", PlayCircle],
           ["Recovery drills", FlaskConical],
+          ["Recovery reports", FileChartColumn],
         ] as typeof nav)
       : []),
     ...(admin
@@ -2326,6 +2349,7 @@ export default function App() {
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
+          ["Proxmox Backup Server", DatabaseBackup],
           ["Identity & access", UserCog],
           ["Tenants", Building2],
           ["Import", ImportIcon],
@@ -2943,6 +2967,9 @@ export default function App() {
                 )}
                 {page === "AI providers" && <AIProviders admin={admin} />}
                 {page === "AI policy" && admin && <AIPolicy />}
+                {page === "AI local models" && admin && (
+                  <AILocalModels admin={admin} />
+                )}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}
                 {page === "AI usage" && (
                   <AIUsagePage workspace={workspace} admin={admin} />
@@ -3322,6 +3349,10 @@ export default function App() {
                 {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
+                {page === "Your work" && <WorkYourWork />}
+                {page === "Work projects" && <WorkProjects />}
+                {page === "Issues" && <WorkIssues />}
+                {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}
@@ -3508,6 +3539,7 @@ export default function App() {
                     tab={backupTab}
                   />
                 )}
+                {page === "Proxmox Backup Server" && admin && <BackupServers />}
                 {page === "Recovery" && (admin || recoveryAccess) && (
                   <Recovery />
                 )}
@@ -3521,6 +3553,9 @@ export default function App() {
                 )}
                 {page === "Recovery drills" && (admin || recoveryAccess) && (
                   <RecoveryDrills />
+                )}
+                {page === "Recovery reports" && (admin || recoveryAccess) && (
+                  <RecoveryReports />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

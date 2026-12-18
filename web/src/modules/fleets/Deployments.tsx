@@ -15,6 +15,7 @@ import {
   type Group,
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelpButton } from "../ai/assistant/AIHelp";
 
 type Repo = { id: string; name: string };
 const blank = (): Partial<Deployment> => ({
@@ -188,6 +189,28 @@ export default function Deployments({
                           <span className="row-detail">
                             {failed} failed last time
                           </span>
+                        )}
+                        {failed > 0 && (
+                          <AIHelpButton
+                            kind="error"
+                            node="infrastructure/fleets"
+                            title={x.name}
+                            item={{
+                              kind: "deployment",
+                              id: x.id,
+                              name: x.name,
+                            }}
+                            error={`The deployment ${x.name} failed on ${failed} of ${x.targets.length} Servers.`}
+                            details={Object.fromEntries(
+                              x.targets
+                                .filter((t) => t.state === "failed")
+                                .slice(0, 20)
+                                .map((t) => [
+                                  t.environment,
+                                  `failed${t.jobId ? `, run ${t.jobId}` : ""}`,
+                                ]),
+                            )}
+                          />
                         )}
                       </td>
                     </tr>

@@ -104,6 +104,14 @@ func (e drillRestoreExecutor) Poll(ctx context.Context, w recovery.Work, raw str
 			return recovery.Outcome{State: "failed", Message: "The execution finished without a restore test record, so nothing shows the data came back", Link: out.Link}, nil
 		}
 		return out, nil
+	case status == "interrupted" || status != "passed" && out.State == recovery.StUnknown:
+		// The drill target dropped during the test: it ran on the target
+		// only, so the engine may run it again.
+		msg := "The restore test was interrupted: the drill target's agent stopped answering"
+		if problem != "" {
+			msg += " (" + problem + ")"
+		}
+		out.State, out.Message = recovery.StUnknown, msg
 	case status != "passed":
 		msg := "The restore test did not pass"
 		if problem != "" {
@@ -152,8 +160,12 @@ func (s recoveryRunSources) cleanDrill(ctx context.Context, c recovery.DrillClea
 			done = false
 			continue
 		}
-		if _, _, _, cleaned, _, ok := s.restoreTestOf(ctx, ref.Job); ok && !cleaned {
-			leftovers = append(leftovers, st.Title+": the restore test's temporary directory on the drill target was not removed")
+		if status, _, _, cleaned, _, ok := s.restoreTestOf(ctx, ref.Job); ok && !cleaned {
+			if status == "interrupted" {
+				leftovers = append(leftovers, st.Title+": the restore test was interrupted, so its temporary directory on the drill target may remain; the agent removes it when it starts again")
+			} else {
+				leftovers = append(leftovers, st.Title+": the restore test's temporary directory on the drill target was not removed")
+			}
 		}
 	}
 	return leftovers, done

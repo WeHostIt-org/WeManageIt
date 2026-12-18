@@ -28,7 +28,23 @@ type Definition struct {
 	// ParallelRuns lets the plan run more than once at a time; by default
 	// a plan has at most one active run.
 	ParallelRuns bool `json:"parallelRuns,omitempty" yaml:"parallelRuns,omitempty"`
+	// Docs are the plan's documentation: pages of the Docs workspace
+	// (#docs/space/path) or https pages, shown with the plan, its runs and
+	// the quarterly report.
+	Docs []DocLink `json:"docs,omitempty" yaml:"docs,omitempty"`
 }
+
+// DocLink is one page of a plan's documentation.
+type DocLink struct {
+	Title string `json:"title" yaml:"title"`
+	Link  string `json:"link" yaml:"link"`
+}
+
+// maxDocs bounds a plan's documentation links.
+const maxDocs = 10
+
+// docLinkPattern is a Docs workspace page or an https page.
+var docLinkPattern = regexp.MustCompile(`^(#docs/[A-Za-z0-9._~-]{1,100}/[^\s<>]{1,400}|https://[^\s<>]{1,490})$`)
 
 // Variable is one plan variable and its default value.
 type Variable struct {
@@ -106,6 +122,33 @@ type Step struct {
 	// says what it replaces.
 	Destructive bool   `json:"destructive,omitempty" yaml:"destructive,omitempty"`
 	Replaces    string `json:"replaces,omitempty" yaml:"replaces,omitempty"`
+	// Provider is the DNS or route provider a cutover or maintenance step
+	// works through: a plugin connection, <plugin>|<connection>.
+	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
+	// Records are the exact records a cutover step changes, with the value
+	// each gets, or those a maintenance step puts a maintenance page in
+	// front of. Nothing else at the provider is touched.
+	Records []RecordChange `json:"records,omitempty" yaml:"records,omitempty"`
+	// Maintenance is on (show the maintenance page) or off for a
+	// maintenance step.
+	Maintenance string `json:"maintenance,omitempty" yaml:"maintenance,omitempty"`
+}
+
+// RecordChange is one record a cutover changes: which (its zone and ID at
+// the provider, with its type and name for people) and its new value. The
+// value it holds now is read when a run starts, shown, and saved so the
+// cutover can be put back.
+type RecordChange struct {
+	Zone     string `json:"zone" yaml:"zone"`
+	ZoneName string `json:"zoneName,omitempty" yaml:"zoneName,omitempty"`
+	ID       string `json:"id" yaml:"id"`
+	Type     string `json:"type" yaml:"type"`
+	Name     string `json:"name" yaml:"name"`
+	// To is the new value; it may use {{vars.name}}. Empty in a
+	// maintenance step.
+	To string `json:"to,omitempty" yaml:"to,omitempty"`
+	// TTL is the new TTL in seconds; 0 keeps the record's own.
+	TTL int `json:"ttl,omitempty" yaml:"ttl,omitempty"`
 }
 
 // Step types.
@@ -121,10 +164,18 @@ const (
 	// StepApproval waits for an Approval; StepNotify sends a notification.
 	StepApproval = "approval"
 	StepNotify   = "notify"
+	// StepCutover switches DNS records or routes; StepMaintenance shows or
+	// takes away a maintenance page (RO5).
+	StepCutover     = "cutover"
+	StepMaintenance = "maintenance"
 )
 
 // StepTypes are the step types a plan may use; any other is refused.
-var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait, StepApproval, StepNotify}
+var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait, StepApproval, StepNotify, StepCutover, StepMaintenance}
+
+// Cutover reports a cutover or maintenance step: it changes where
+// production traffic goes.
+func (s Step) Cutover() bool { return s.Type == StepCutover || s.Type == StepMaintenance }
 
 // Restore modes.
 const (
@@ -142,7 +193,7 @@ var mayBeDestructive = map[string]bool{StepAction: true, StepProcedure: true, St
 
 // IsDestructive reports whether a step overwrites or removes something.
 func (s Step) IsDestructive() bool {
-	return s.Destructive || s.Type == StepRestore && s.RestoreMode == RestoreReplace
+	return s.Destructive || s.Type == StepRestore && s.RestoreMode == RestoreReplace || s.Cutover()
 }
 
 // fields says which reference fields each step type takes: a field not
@@ -158,6 +209,10 @@ var fields = map[string][]string{
 	StepWait:      {},
 	StepApproval:  {"service", "target"},
 	StepNotify:    {"service", "target"},
+	// Cutover and maintenance steps take a provider and records; Server
+	// targets do not apply.
+	StepCutover:     {"service", "provider", "records"},
+	StepMaintenance: {"service", "provider", "records"},
 }
 
 // Limits of one plan.
@@ -239,6 +294,9 @@ func refsOf(s Step) []Ref {
 	}
 	if s.Credential != "" {
 		out = append(out, Ref{"credential", s.Credential})
+	}
+	if s.Provider != "" {
+		out = append(out, Ref{"cutover-provider", s.Provider})
 	}
 	return out
 }
@@ -334,6 +392,21 @@ func normalize(d *Definition) error {
 	}
 	if len(d.Environments) > maxEnvironments {
 		return planErr("A plan has at most %d environments", maxEnvironments)
+	}
+	if len(d.Docs) > maxDocs {
+		return planErr("A plan links at most %d documentation pages", maxDocs)
+	}
+	for i := range d.Docs {
+		x := &d.Docs[i]
+		x.Title, x.Link = strings.TrimSpace(x.Title), strings.TrimSpace(x.Link)
+		switch {
+		case x.Title == "" || len(x.Title) > 120:
+			return planErr("Each documentation link has a title of up to 120 characters")
+		case !docLinkPattern.MatchString(x.Link):
+			return planErr("Documentation link %s is a Docs page (#docs/space/page) or an https address", x.Title)
+		case secretLike(x.Link) || secretLike(x.Title):
+			return planErr("Documentation link %s holds what looks like a secret", x.Title)
+		}
 	}
 	vars := map[string]bool{}
 	for i := range d.Variables {
@@ -454,6 +527,22 @@ func normalize(d *Definition) error {
 	if cycle := cycleOf(*d); cycle != "" {
 		return planErr("Steps wait for each other in a circle, starting at %s", cycle)
 	}
+	// One record is switched by one cutover step only: two would each save
+	// the record's value when the run starts, and a revert of the later one
+	// would put back a value the earlier one set.
+	switched := map[string]string{}
+	for _, p := range d.steps() {
+		if p.Step.Type != StepCutover {
+			continue
+		}
+		for _, r := range p.Step.Records {
+			key := p.Step.Provider + "\x00" + r.Zone + "\x00" + r.ID
+			if other, ok := switched[key]; ok {
+				return planErr("Steps %s and %s both switch record %s; let one step switch it (Revert puts its saved value back)", other, p.Step.Title, r.Name)
+			}
+			switched[key] = p.Step.Title
+		}
+	}
 	return nil
 }
 
@@ -509,8 +598,12 @@ func normalizeStep(s *Step) error {
 	if s.RestoreMode == RestoreAlongside {
 		s.RestoreMode = ""
 	}
+	s.Provider, s.Maintenance = strings.TrimSpace(s.Provider), strings.TrimSpace(s.Maintenance)
 	set := map[string]bool{"service": s.Service != "", "target": s.Target != "", "item": s.Item != "", "backup": s.Backup != "",
-		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0}
+		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0, "provider": s.Provider != "", "records": len(s.Records) > 0}
+	if s.Maintenance != "" && s.Type != StepMaintenance {
+		return planErr("Step %s: only maintenance steps turn a maintenance page on or off", s.Title)
+	}
 	for f, used := range set {
 		if used && !slices.Contains(allowed, f) {
 			return planErr("Step %s: a %s step takes no %s", s.Title, s.Type, f)
@@ -563,6 +656,10 @@ func normalizeStep(s *Step) error {
 		if strings.TrimSpace(s.Instructions) == "" || len(s.Instructions) > 2000 {
 			return planErr("Step %s: a notify step needs a message of up to 2000 characters", s.Title)
 		}
+	case StepCutover, StepMaintenance:
+		if err := normalizeRecords(s); err != nil {
+			return err
+		}
 	}
 	if s.Type != StepWait && s.Minutes != 0 {
 		return planErr("Step %s: only wait steps take minutes", s.Title)
@@ -574,6 +671,57 @@ func normalizeStep(s *Step) error {
 	}
 	if len(s.Arguments) == 0 {
 		s.Arguments = nil
+	}
+	return nil
+}
+
+// Cutover limits.
+const (
+	maxRecords = 50
+	minTTL     = 30
+	maxTTL     = 86400
+)
+
+var (
+	providerPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}\|[A-Za-z0-9._:-]{0,100}$`)
+	recordTypePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_-]{0,19}$`)
+)
+
+// normalizeRecords checks a cutover or maintenance step's provider and
+// records: each named once, by zone and ID, with a new value for a cutover
+// and none for a maintenance page.
+func normalizeRecords(s *Step) error {
+	switch {
+	case !providerPattern.MatchString(s.Provider):
+		return planErr("Step %s: choose the DNS or route provider", s.Title)
+	case len(s.Records) == 0 || len(s.Records) > maxRecords:
+		return planErr("Step %s: choose 1 to %d records", s.Title, maxRecords)
+	case s.Type == StepMaintenance && s.Maintenance != "on" && s.Maintenance != "off":
+		return planErr("Step %s: a maintenance step turns the page on or off", s.Title)
+	}
+	seen := map[string]bool{}
+	for i := range s.Records {
+		r := &s.Records[i]
+		r.Zone, r.ZoneName, r.ID = strings.TrimSpace(r.Zone), strings.TrimSpace(r.ZoneName), strings.TrimSpace(r.ID)
+		r.Type, r.Name, r.To = strings.ToUpper(strings.TrimSpace(r.Type)), strings.TrimSpace(r.Name), strings.TrimSpace(r.To)
+		key := r.Zone + "\x00" + r.ID
+		switch {
+		case r.Zone == "" || len(r.Zone) > 200 || r.ID == "" || len(r.ID) > 200 || len(r.ZoneName) > 300:
+			return planErr("Step %s: each record names its zone and record", s.Title)
+		case seen[key]:
+			return planErr("Step %s: record %s is named twice", s.Title, r.Name)
+		case !recordTypePattern.MatchString(r.Type) || r.Name == "" || len(r.Name) > 300:
+			return planErr("Step %s: each record has a type and a name", s.Title)
+		case s.Type == StepCutover && (r.To == "" || len(r.To) > 2000):
+			return planErr("Step %s: record %s needs its new value, up to 2000 characters", s.Title, r.Name)
+		case s.Type == StepMaintenance && (r.To != "" || r.TTL != 0):
+			return planErr("Step %s: a maintenance step changes no values", s.Title)
+		case r.TTL != 0 && (r.TTL < minTTL || r.TTL > maxTTL):
+			return planErr("Step %s: a TTL is %d to %d seconds, or 0 to keep the record's own", s.Title, minTTL, maxTTL)
+		case secretLike(r.To):
+			return planErr("Step %s: the new value of %s looks like a secret", s.Title, r.Name)
+		}
+		seen[key] = true
 	}
 	return nil
 }
@@ -620,6 +768,9 @@ func variablesUsed(s Step) []string {
 	texts := []string{s.Instructions}
 	for _, v := range s.Arguments {
 		texts = append(texts, v)
+	}
+	for _, r := range s.Records {
+		texts = append(texts, r.To)
 	}
 	for _, t := range texts {
 		for _, m := range varUse.FindAllStringSubmatch(t, -1) {
@@ -839,6 +990,23 @@ func stepValue(s Step, field string) string {
 		return yes(s.Destructive)
 	case "replaces":
 		return s.Replaces
+	case "provider":
+		return s.Provider
+	case "records":
+		parts := make([]string, 0, len(s.Records))
+		for _, r := range s.Records {
+			line := r.Type + " " + r.Name + " (" + r.Zone + "/" + r.ID + ")"
+			if r.To != "" {
+				line += " -> " + r.To
+			}
+			if r.TTL > 0 {
+				line += fmt.Sprintf(" TTL %d", r.TTL)
+			}
+			parts = append(parts, line)
+		}
+		return strings.Join(parts, "\n")
+	case "maintenance":
+		return s.Maintenance
 	}
 	return ""
 }
@@ -1015,6 +1183,9 @@ func stepFields(a, b Step) []string {
 	add("restoreMode", a.RestoreMode != b.RestoreMode)
 	add("destructive", a.Destructive != b.Destructive)
 	add("replaces", a.Replaces != b.Replaces)
+	add("provider", a.Provider != b.Provider)
+	add("records", !reflect.DeepEqual(a.Records, b.Records))
+	add("maintenance", a.Maintenance != b.Maintenance)
 	return f
 }
 

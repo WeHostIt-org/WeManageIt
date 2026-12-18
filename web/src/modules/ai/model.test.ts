@@ -1,5 +1,12 @@
 import { assert, test } from "../observe/lib/testing";
 import { runState } from "./AIEvaluations";
+import {
+  gpuShare,
+  providerEndpoint,
+  providerFor,
+  pullProgress,
+} from "./AILocalModels";
+import { evalState } from "./AssistantEvals";
 import { killSwitchText } from "./KillSwitchBanner";
 import {
   badPattern,
@@ -38,6 +45,7 @@ const aiPages: Page[] = [
   "AI permissions",
   "AI usage",
   "AI evaluations",
+  "AI local models",
 ];
 
 test("AI pages live in the Artificial intelligence workspace", () => {
@@ -201,5 +209,66 @@ test("the kill switch banner says who and why", () => {
   );
   assert.ok(
     killSwitchText({ killBy: "", killReason: "" }).endsWith("stopped."),
+  );
+});
+
+test("local model servers: provider, address and GPU share", () => {
+  assert.equal(providerFor("ollama"), "ai_ollama");
+  assert.equal(providerFor("vllm"), "ai_openai_compatible");
+  assert.equal(providerFor("llamacpp"), "ai_openai_compatible");
+  assert.equal(
+    providerEndpoint("http://10.0.0.5:11434"),
+    "http://10.0.0.5:11434/v1",
+  );
+  assert.equal(
+    providerEndpoint("http://10.0.0.5:8000/v1/"),
+    "http://10.0.0.5:8000/v1",
+  );
+  assert.equal(gpuShare({ vramUsed: 0, gpuMemoryMb: 0 }), null);
+  assert.equal(
+    gpuShare({ vramUsed: 12 * 1024 * 1024 * 1024, gpuMemoryMb: 16384 }),
+    75,
+  );
+});
+
+test("assistant evaluations: run state in words", () => {
+  assert.equal(evalState(null).text, "Never Run");
+  const run = {
+    id: "r",
+    runAs: "ana",
+    startedAt: "",
+    tokens: 0,
+    results: [],
+    error: "",
+    evalVersion: 1,
+    evalHash: "1a2b",
+  };
+  assert.equal(
+    evalState({ ...run, state: "running", passed: 0, failed: 0 }).tone,
+    "neutral",
+  );
+  assert.equal(
+    evalState({ ...run, state: "passed", passed: 3, failed: 0 }).text,
+    "All 3 Passed",
+  );
+  assert.equal(
+    evalState({ ...run, state: "failed", passed: 1, failed: 2 }).text,
+    "1 Of 3 Passed",
+  );
+  assert.equal(
+    evalState({ ...run, state: "stopped", passed: 0, failed: 0 }).tone,
+    "bad",
+  );
+});
+
+test("pullProgress shows Ollama's status and the share done", () => {
+  assert.equal(pullProgress({ pullStatus: "", pullTotal: 0, pullDone: 0 }), "");
+  assert.equal(
+    pullProgress({ pullStatus: "pulling 1234", pullTotal: 200, pullDone: 50 }),
+    "pulling 1234, 25%",
+  );
+  assert.equal(
+    pullProgress({ pullStatus: "", pullTotal: 10, pullDone: 99 }),
+    "100%",
   );
 });

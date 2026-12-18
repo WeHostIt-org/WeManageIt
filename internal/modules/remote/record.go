@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -487,6 +488,33 @@ func (r *recording) Input(p []byte) {
 	}
 }
 
+// Marker notes who types next in a shared session.
+func (r *recording) Marker(text string) {
+	if len(text) > 200 {
+		text = text[:200]
+	}
+	r.add(kindMarker, []byte(text))
+}
+
+// Command notes a line the command policy denied or alerted on, as an
+// audit entry with the line masked like the recording.
+func (r *recording) Command(userID, name, line, action, pattern string) {
+	b := []byte(line)
+	r.mu.Lock()
+	r.mask.mask(b)
+	conn, target, session, tn := r.conn, r.target, r.session, r.tenant
+	r.mu.Unlock()
+	masked := strings.ToValidUTF8(string(b), "?")
+	if len(masked) > 500 {
+		masked = strings.ToValidUTF8(masked[:500], "")
+	}
+	outcome := map[string]string{"deny": "denied", "alert": "alert"}[action]
+	ctx, cancel := context.WithTimeout(tenant.With(context.Background(), tn), 10*time.Second)
+	defer cancel()
+	_ = platform.WriteAudit(ctx, r.m.DB, platform.AuditEntry{Actor: name, ActorID: userID, Action: "remote.session.command", Resource: "remote-connection:" + conn,
+		Outcome: outcome, Details: map[string]any{"session": session, "target": target, "line": masked, "rule": pattern}})
+}
+
 func (r *recording) Resize(cols, rows int) {
 	if cols > 0 && rows > 0 {
 		r.add(kindResize, []byte(fmt.Sprintf("%dx%d", cols, rows)))
@@ -614,8 +642,8 @@ func (r *recording) take(final bool) []event {
 	var out, rest []event
 	var off [2]int
 	for _, e := range r.pending {
-		if e.kind == kindResize {
-			// A resize goes with the output before it.
+		if e.kind == kindResize || e.kind == kindMarker {
+			// A resize or marker goes with the output before it.
 			if off[0] <= hold[0] && len(rest) == 0 {
 				out = append(out, e)
 			} else {

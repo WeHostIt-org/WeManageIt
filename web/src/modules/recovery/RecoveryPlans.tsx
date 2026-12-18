@@ -19,6 +19,7 @@ import {
   FlaskConical,
   ShieldCheck,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -55,15 +56,19 @@ import {
   stepProblems,
   stepTitle,
   stepTypeLabels,
+  switchesTraffic,
   variablesIn,
   waitCandidates,
   type Catalog,
   type CatalogEntry,
   type Change,
   type Definition,
+  type DocLink,
+  docLinkValid,
   type Plan,
   type PlanSummary,
   type Step,
+  type RecordChange,
   type StepType,
   type Suggestion,
   type Validation,
@@ -677,6 +682,23 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
       setBusy(false);
     }
   }
+  // failback drafts the plan that goes back (docs/RECOVERY.md#failback)
+  // and opens it.
+  async function failback() {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      const made = await api<Plan>(
+        `/recovery/plans/${encodeURIComponent(plan.id)}/failback`,
+        "POST",
+        {},
+      );
+      location.hash = plansLink(made.id);
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
   if (!plan || !draft) {
     return (
       <>
@@ -787,6 +809,16 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
         >
           <Download size={16} aria-hidden="true" /> Export YAML
         </button>
+        {plan.canManage && !plan.archived && (
+          <button
+            type="button"
+            disabled={busy || dirty}
+            onClick={() => void failback()}
+            title="Drafts a plan that goes back to the original site"
+          >
+            <Undo2 size={16} aria-hidden="true" /> Generate Failback
+          </button>
+        )}
         {plan.canManage ? (
           plan.archived ? (
             <button
@@ -1152,6 +1184,7 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
         </label>
       )}
       <Variables draft={draft} canEdit={canEdit} onChange={change} />
+      <Documentation draft={draft} canEdit={canEdit} onChange={change} />
       <DryRun plan={plan} draft={draft} dirty={dirty} />
       <Suggestions
         plan={plan}
@@ -1511,7 +1544,8 @@ function StepEditor({
             </small>
           </fieldset>
         )}
-        {s.type !== "wait" && (
+        {f.includes("provider") && <TrafficFields step={s} onChange={set} />}
+        {s.type !== "wait" && !switchesTraffic(s.type) && (
           <Field
             label={s.type === "notify" ? "Message" : "Instructions"}
             required={["manual", "approval", "notify"].includes(s.type)}
@@ -1705,6 +1739,94 @@ function StepEditor({
   );
 }
 
+// Documentation links a plan to its pages in the Docs workspace or on the
+// web; runs and the quarterly report show them.
+function Documentation({
+  draft,
+  canEdit,
+  onChange,
+}: {
+  draft: Definition;
+  canEdit: boolean;
+  onChange: (d: Definition) => void;
+}) {
+  const docs = draft.docs ?? [];
+  const set = (list: DocLink[]) =>
+    onChange({ ...draft, docs: list.length ? list : undefined });
+  return (
+    <Panel title="Documentation" meta={`${docs.length} of 10 pages`}>
+      <p className="help-text">
+        Link the pages that explain this plan: a Docs page as
+        #docs/space/page.md, or an https address.
+      </p>
+      {docs.length === 0 && !canEdit && (
+        <p className="muted">No documentation linked.</p>
+      )}
+      <ul className="plain-list recovery-docs">
+        {docs.map((d, i) => (
+          <li key={i}>
+            {canEdit ? (
+              <div className="recovery-doc-row">
+                <input
+                  aria-label={`Page ${i + 1} title`}
+                  placeholder="Title"
+                  maxLength={120}
+                  value={d.title}
+                  onChange={(e) =>
+                    set(
+                      docs.map((x, k) =>
+                        k === i ? { ...x, title: e.target.value } : x,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  aria-label={`Page ${i + 1} link`}
+                  aria-invalid={d.link !== "" && !docLinkValid(d.link)}
+                  placeholder="#docs/space/page.md"
+                  maxLength={500}
+                  value={d.link}
+                  onChange={(e) =>
+                    set(
+                      docs.map((x, k) =>
+                        k === i ? { ...x, link: e.target.value } : x,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove page ${i + 1}`}
+                  onClick={() => set(docs.filter((_, k) => k !== i))}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <a
+                href={d.link}
+                {...(d.link.startsWith("https://")
+                  ? { target: "_blank", rel: "noreferrer" }
+                  : {})}
+              >
+                {d.title}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit && docs.length < 10 && (
+        <button
+          type="button"
+          onClick={() => set([...docs, { title: "", link: "" }])}
+        >
+          <Plus size={16} aria-hidden="true" /> Add Page
+        </button>
+      )}
+    </Panel>
+  );
+}
 function Variables({
   draft,
   canEdit,
@@ -2241,5 +2363,274 @@ function PublishDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+type CutoverProviderView = {
+  id: string;
+  name: string;
+  label: string;
+  maintenance: boolean;
+};
+type CutoverRecordView = {
+  id: string;
+  type: string;
+  name: string;
+  content: string;
+  ttl: number;
+  outside: boolean;
+};
+type CutoverZoneView = {
+  id: string;
+  name: string;
+  records: CutoverRecordView[];
+};
+
+// TrafficFields edits what a cutover or maintenance step changes: the
+// provider, the records chosen from what it has now, and each record's new
+// value and TTL (docs/RECOVERY.md#cutover).
+function TrafficFields({
+  step,
+  onChange,
+}: {
+  step: Step;
+  onChange: (patch: Partial<Step>) => void;
+}) {
+  const [providers, setProviders] = useState<CutoverProviderView[] | null>(
+    null,
+  );
+  const [zones, setZones] = useState<CutoverZoneView[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    api<CutoverProviderView[]>("/recovery/cutover-providers")
+      .then(setProviders)
+      .catch((e) => setError(message(e)));
+  }, []);
+  const records = step.records ?? [];
+  const provider = providers?.find((p) => p.id === step.provider);
+  async function pick() {
+    if (!step.provider) return;
+    setPicking(true);
+    setError("");
+    try {
+      setZones(
+        await api<CutoverZoneView[]>(
+          `/recovery/cutover-providers/${encodeURIComponent(step.provider)}/records`,
+        ),
+      );
+    } catch (e) {
+      setError(message(e));
+      setPicking(false);
+    }
+  }
+  const chosen = (zone: string, id: string) =>
+    records.some((r) => r.zone === zone && r.id === id);
+  function toggle(z: CutoverZoneView, r: CutoverRecordView) {
+    onChange({
+      records: chosen(z.id, r.id)
+        ? records.filter((x) => !(x.zone === z.id && x.id === r.id))
+        : [
+            ...records,
+            {
+              zone: z.id,
+              zoneName: z.name,
+              id: r.id,
+              type: r.type,
+              name: r.name,
+              to: "",
+            },
+          ],
+    });
+  }
+  function setRecord(i: number, patch: Partial<RecordChange>) {
+    onChange({
+      records: records.map((r, j) => (j === i ? { ...r, ...patch } : r)),
+    });
+  }
+  const q = filter.trim().toLowerCase();
+  return (
+    <fieldset className="recovery-choice">
+      <legend>
+        {step.type === "cutover" ? "Records to Switch" : "Maintenance Page"}
+      </legend>
+      <ErrorBox error={error} />
+      {providers && providers.length === 0 && (
+        <p className="notice warning" role="status">
+          No plugin offers DNS or route cutover. Install and configure one that
+          does, under Plugins.
+        </p>
+      )}
+      <Field
+        label="DNS or Route Provider"
+        required
+        hint="A configured connection of a plugin that switches traffic."
+      >
+        <select
+          value={step.provider ?? ""}
+          onChange={(e) => {
+            setZones(null);
+            setPicking(false);
+            onChange({ provider: e.target.value, records: [] });
+          }}
+        >
+          <option value="">Choose a Provider</option>
+          {(providers ?? []).map((p) => (
+            <option
+              key={p.id}
+              value={p.id}
+              disabled={step.type === "maintenance" && !p.maintenance}
+            >
+              {p.name}
+              {step.type === "maintenance" && !p.maintenance
+                ? " (no maintenance page)"
+                : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {step.type === "maintenance" && (
+        <Field label="Maintenance Page" required>
+          <select
+            value={step.maintenance || "on"}
+            onChange={(e) =>
+              onChange({ maintenance: e.target.value as "on" | "off" })
+            }
+          >
+            <option value="on">Show It</option>
+            <option value="off">Take It Away</option>
+          </select>
+        </Field>
+      )}
+      {records.length > 0 && (
+        <div className="table-wrap">
+          <table className="recovery-records">
+            <caption className="sr-only">Chosen records</caption>
+            <thead>
+              <tr>
+                <th scope="col">Record</th>
+                {step.type === "cutover" && <th scope="col">New Value</th>}
+                {step.type === "cutover" && <th scope="col">TTL Seconds</th>}
+                <th scope="col">
+                  <span className="sr-only">Remove</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.map((r, i) => (
+                <tr key={r.zone + "/" + r.id}>
+                  <td className="recovery-wrap">
+                    <strong>{r.type}</strong> {r.name}
+                    {r.zoneName && (
+                      <span className="muted"> · {r.zoneName}</span>
+                    )}
+                  </td>
+                  {step.type === "cutover" && (
+                    <td>
+                      <input
+                        aria-label={`New value of ${r.name}`}
+                        maxLength={2000}
+                        value={r.to ?? ""}
+                        onChange={(e) => setRecord(i, { to: e.target.value })}
+                      />
+                    </td>
+                  )}
+                  {step.type === "cutover" && (
+                    <td>
+                      <input
+                        aria-label={`TTL of ${r.name}`}
+                        type="number"
+                        min={30}
+                        max={86400}
+                        placeholder="Keep"
+                        value={r.ttl ?? ""}
+                        onChange={(e) =>
+                          setRecord(i, {
+                            ttl: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          })
+                        }
+                      />
+                    </td>
+                  )}
+                  <td>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove ${r.name}`}
+                      onClick={() =>
+                        onChange({
+                          records: records.filter((_, j) => j !== i),
+                        })
+                      }
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {step.provider && !picking && (
+        <button type="button" onClick={() => void pick()}>
+          <Plus size={16} aria-hidden="true" /> Choose Records
+        </button>
+      )}
+      {picking && !zones && !error && <LoadingPlaceholder label="Loading…" />}
+      {picking && zones && (
+        <div className="recovery-record-picker">
+          <Field label="Find a Record">
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </Field>
+          {zones.map((z) => {
+            const shown = z.records
+              .filter(
+                (r) =>
+                  !q ||
+                  r.name.toLowerCase().includes(q) ||
+                  r.content.toLowerCase().includes(q),
+              )
+              .slice(0, 200);
+            if (shown.length === 0) return null;
+            return (
+              <fieldset key={z.id} className="recovery-choice">
+                <legend>{z.name}</legend>
+                {shown.map((r) => (
+                  <label key={r.id} className="check recovery-wrap">
+                    <input
+                      type="checkbox"
+                      checked={chosen(z.id, r.id)}
+                      onChange={() => toggle(z, r)}
+                    />{" "}
+                    <strong>{r.type}</strong> {r.name}{" "}
+                    <span className="muted">
+                      {r.content} · TTL {r.ttl}
+                      {r.outside ? "" : " · not checked from outside"}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            );
+          })}
+          <button type="button" onClick={() => setPicking(false)}>
+            Done
+          </button>
+        </div>
+      )}
+      <small className="help-text">
+        {step.type === "cutover"
+          ? "The run saves each record's value when it starts, checks the change from outside before going on, and Revert puts the saved values back. New values may use {{vars.name}}."
+          : "Shows or takes away the provider's maintenance page in front of these records."}
+        {provider ? ` Provider: ${provider.name}.` : ""}
+      </small>
+    </fieldset>
   );
 }

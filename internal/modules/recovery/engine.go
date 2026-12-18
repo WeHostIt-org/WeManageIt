@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,6 +98,13 @@ type Work struct {
 	// target's Server, and the work must stay on it and change nothing it
 	// does not remove again.
 	Drill bool
+	// tenant and approval are the run's tenant and the Approval it started
+	// with, for Recovery's own executors (cutover).
+	tenant   int64
+	approval string
+	// fence is the step's claim the work runs under: Recovery's own
+	// executors save state only while it holds (a revert takes it away).
+	fence int64
 	// DrillPolicyEnv says an administrator let restores on this drill
 	// target run the backup policy's variables and check hooks.
 	DrillPolicyEnv bool
@@ -105,9 +113,25 @@ type Work struct {
 // stContinue is what Poll answers when a Continuer's next effect is due.
 const stContinue = "continue"
 
+// StUnknown is what Poll answers when the work ended without an outcome:
+// Core lost track of it (its Server dropped, its agent stopped reporting,
+// or Core restarted under it), so it may have run partly, fully or not at
+// all. It is never retried on its own: a person decides, except in a drill,
+// whose work only ever touches its drill target and may run again.
+const StUnknown = "unknown"
+
+// workGiveUp bounds execution work started without a timeout of its own:
+// a step whose work has not ended after this long is stopped and failed like a
+// timeout, so nothing waits on lost work forever.
+const workGiveUp = 24 * time.Hour
+
+// executionWork are the step types whose work is an execution or agent
+// task; Runbook runs and Approvals wait on people, who have no such bound.
+var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true}
+
 // Outcome is where a step's work stands.
 type Outcome struct {
-	// State is running, succeeded or failed.
+	// State is running, succeeded, failed or StUnknown.
 	State string
 	// Ref finds the work again (an execution ID); Link opens it.
 	Ref, Link string
@@ -220,6 +244,9 @@ type stepRow struct {
 	SnapLabel  string
 	LooseRef   string
 	Evidence   []Evidence
+	// Cutover is a cutover or maintenance step's saved records (cutover
+	// column), as stored.
+	Cutover []byte
 	// RetriedBy is the person who last chose to run the step again;
 	// PastRefs are the work of its earlier attempts, for a drill's cleanup.
 	RetriedBy string
@@ -438,7 +465,7 @@ func definitionHash(d Definition) string {
 }
 
 const stepColumns = `step_id,stage_index,step_index,type,rollback,state,attempt,not_before,lease_until,fence,ref_kind,ref,link,started_at,finished_at,deadline,message,done_by,
- skip_by,snapshot,snapshot_label,loose_ref,evidence,retried_by,past_refs`
+ skip_by,snapshot,snapshot_label,loose_ref,evidence,cutover,retried_by,past_refs`
 
 func loadSteps(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -454,7 +481,7 @@ func loadSteps(ctx context.Context, q interface {
 		r := &stepRow{}
 		var ev []byte
 		if err := rows.Scan(&r.StepID, &r.Stage, &r.Index, &r.Type, &r.Rollback, &r.State, &r.Attempt, &r.NotBefore, &r.LeaseUntil, &r.Fence, &r.RefKind, &r.Ref,
-			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev, &r.RetriedBy, &r.PastRefs); err != nil {
+			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev, &r.Cutover, &r.RetriedBy, &r.PastRefs); err != nil {
 			return nil, nil, err
 		}
 		_ = json.Unmarshal(ev, &r.Evidence)
@@ -510,45 +537,123 @@ func eventMAC(key []byte, seq int64, body string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// verifyEvents checks a run's record: every event numbered 1 to the run's
-// count, each with the hash Core gave it. It says what is wrong, or "".
-func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
-	var count int64
-	if err := m.DB.QueryRow(ctx, `SELECT event_seq FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count); err != nil {
-		return "The run's record could not be read"
-	}
-	rows, err := m.DB.Query(ctx, `SELECT seq,at,actor,actor_id,kind,step_id,message,mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY seq,id`, t, runID)
+// sealAction is the audit entry that copies a run's seal into the audit
+// trail, which is a chain of its own and may be forwarded out of Core.
+const sealAction = "recovery.run.seal"
+
+// sealMAC keys a run's seal: the run, the number of its events and the hash
+// of the last one, under the event key, so only Core makes a seal that
+// matches.
+func sealMAC(key []byte, t int64, runID string, n int64, last string) string {
+	h := hmac.New(sha256.New, key)
+	fmt.Fprintf(h, "wemanageit recovery run seal v1\n%d\n%s\n%d\n%s", t, runID, n, last)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// seal anchors the run's record, in the transaction that wrote its latest
+// event (docs/RECOVERY.md#the-run-view): the run keeps the sealed count and
+// its keyed seal, and the audit trail gets a copy. The copy on the run
+// survives audit retention; the one in the audit trail shows a seal that
+// was put back to an older one.
+func (m *Module) seal(ctx context.Context, tx pgx.Tx, t int64, runID string) error {
+	var n int64
+	var mac string
+	err := tx.QueryRow(ctx, `SELECT r.event_seq,COALESCE(e.mac,'') FROM recovery_runs r LEFT JOIN recovery_run_events e ON e.tenant_id=r.tenant_id AND e.run_id=r.id AND e.seq=r.event_seq
+ WHERE r.tenant_id=$1 AND r.id::text=$2 FOR UPDATE OF r`, t, runID).Scan(&n, &mac)
 	if err != nil {
-		return "The run's record could not be read"
+		return err
 	}
-	defer rows.Close()
+	s := sealMAC(m.eventKey(), t, runID, n, mac)
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET sealed_seq=$3,seal_mac=$4 WHERE tenant_id=$1 AND id::text=$2`, t, runID, n, s); err != nil {
+		return err
+	}
+	return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: systemActor, Action: sealAction, Resource: "recovery-run:" + runID, Outcome: "success",
+		Category: "execution", Details: map[string]any{"events": n, "last": mac, "seal": s}})
+}
+
+// verifyEvents checks a run's record: every event numbered 1 to the run's
+// count, each with the hash Core gave it, the run's keyed seal matching its
+// sealed event, and the newest seal in the audit trail no newer than the
+// run's. The three are read in one snapshot. It says what is wrong, or "".
+func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
+	const unread = "The run's record could not be read"
+	tx, err := m.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return unread
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var count, sealed int64
+	var sealMac string
+	if err := tx.QueryRow(ctx, `SELECT event_seq,sealed_seq,seal_mac FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count, &sealed, &sealMac); err != nil {
+		return unread
+	}
+	rows, err := tx.Query(ctx, `SELECT seq,at,actor,actor_id,kind,step_id,message,mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY seq,id`, t, runID)
+	if err != nil {
+		return unread
+	}
 	key := m.eventKey()
-	var want int64 = 1
+	macs := []string{""}
+	problem := ""
 	for rows.Next() {
 		var seq int64
 		var at time.Time
 		var actor, actorID, kind, step, message, mac string
 		if err := rows.Scan(&seq, &at, &actor, &actorID, &kind, &step, &message, &mac); err != nil {
-			return "The run's record could not be read"
+			rows.Close()
+			return unread
 		}
+		want := int64(len(macs))
 		switch {
+		case problem != "":
 		case seq < want:
-			return fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
+			problem = fmt.Sprintf("The run's record has event %d twice: it was changed in the database", seq)
 		case seq > want:
-			return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+			problem = fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
 		case !hmac.Equal([]byte(mac), []byte(eventMAC(key, seq, eventBody(t, runID, at, actor, actorID, kind, step, message)))):
-			return fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
+			problem = fmt.Sprintf("Event %d of the run's record was changed in the database", seq)
 		}
-		want++
+		macs = append(macs, mac)
 	}
+	rows.Close()
 	if rows.Err() != nil {
-		return "The run's record could not be read"
+		return unread
 	}
-	if want-1 < count {
-		return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", want)
+	if problem != "" {
+		return problem
 	}
-	if want-1 != count {
-		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", want-1, count)
+	held := int64(len(macs) - 1)
+	if held < count {
+		return fmt.Sprintf("Event %d of the run's record is missing: it was removed in the database", held+1)
+	}
+	if held != count {
+		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", held, count)
+	}
+	// The run's own seal.
+	if sealed > count {
+		return fmt.Sprintf("The run's record ends at event %d, but it was sealed at event %d: events were removed in the database", count, sealed)
+	}
+	if sealed > 0 && !hmac.Equal([]byte(sealMac), []byte(sealMAC(key, t, runID, sealed, macs[sealed]))) {
+		return "The run's seal does not match its record: the run or its seal was changed in the database"
+	}
+	// The audit trail's copy of the newest seal, while retention keeps it.
+	var raw []byte
+	if tx.QueryRow(ctx, `SELECT details FROM audit WHERE action=$1 AND resource=$2 ORDER BY id DESC LIMIT 1`, sealAction, "recovery-run:"+runID).Scan(&raw) != nil {
+		return ""
+	}
+	var a struct {
+		Events int64  `json:"events"`
+		Last   string `json:"last"`
+	}
+	if json.Unmarshal(raw, &a) != nil || a.Events == 0 {
+		return ""
+	}
+	switch {
+	case a.Events > count:
+		return fmt.Sprintf("The run's record ends at event %d, but the audit trail sealed it at event %d: events were removed in the database", count, a.Events)
+	case a.Events > sealed && sealed > 0:
+		return "The run's seal is older than the one in the audit trail: it was put back in the database"
+	case macs[a.Events] != a.Last:
+		return fmt.Sprintf("Event %d of the run's record is not the one the audit trail sealed: it was changed in the database", a.Events)
 	}
 	return ""
 }
@@ -816,7 +921,8 @@ type stopped struct {
 // the transaction committed.
 func stopActive(ctx context.Context, tx pgx.Tx, t int64, run runRow, now time.Time, note string) ([]stopped, error) {
 	rows, err := tx.Query(ctx, `UPDATE recovery_run_steps s SET state='cancelled',fence=s.fence+1,lease_until=NULL,finished_at=$3,
- message=CASE WHEN o.state='starting' THEN 'Was starting when the run ended: it may have started; asked to stop'
+ message=CASE WHEN o.type IN ('cutover','maintenance') AND o.cutover ? 'appliedAt' AND NOT o.cutover ? 'revertedAt' THEN 'The run ended. Its records stay switched: Revert puts the saved values back'
+  WHEN o.state='starting' THEN 'Was starting when the run ended: it may have started; asked to stop'
   WHEN o.state='running' THEN 'Asked to stop when the run ended; it may have partly run'
   WHEN o.state='waiting' THEN 'Was waiting; stopped when the run ended' ELSE $4 END
  FROM recovery_run_steps o WHERE o.tenant_id=s.tenant_id AND o.run_id=s.run_id AND o.step_id=s.step_id
@@ -893,6 +999,9 @@ func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []stri
 		return err
 	}
 	if err := m.event(ctx, tx, t, run.ID, systemActor, "", "run."+to, "", message); err != nil {
+		return err
+	}
+	if err := m.seal(ctx, tx, t, run.ID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1057,7 +1166,7 @@ func (m *Module) mayStill(ctx context.Context, t int64, run runRow, u platform.U
 
 // work is what an executor needs for one step.
 func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platform.User, attempt int) Work {
-	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName}
+	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName, tenant: t, approval: run.ApprovalID}
 	if run.Kind == kindDrill {
 		// A drill acts on its isolated target only, never on the Servers the
 		// plan names.
@@ -1101,6 +1210,13 @@ func fill(s Step, values map[string]string) Step {
 		s.Arguments = args
 	}
 	s.Instructions = sub(s.Instructions)
+	if len(s.Records) > 0 {
+		recs := slices.Clone(s.Records)
+		for i := range recs {
+			recs[i].To = sub(recs[i].To)
+		}
+		s.Records = recs
+	}
 	return s
 }
 
@@ -1142,6 +1258,7 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		return
 	}
 	w := m.work(ctx, t, run, s, u, attempt)
+	w.fence = fence
 	now := m.now()
 	switch s.Type {
 	case StepWait:
@@ -1152,6 +1269,9 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		var deadline *time.Time
 		if s.TimeoutMinutes > 0 {
 			d := now.Add(time.Duration(s.TimeoutMinutes) * time.Minute)
+			deadline = &d
+		} else if executionWork[s.Type] {
+			d := now.Add(workGiveUp)
 			deadline = &d
 		}
 		who := owner
@@ -1239,6 +1359,9 @@ func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence 
 		var deadline *time.Time
 		if s.TimeoutMinutes > 0 {
 			d := now.Add(time.Duration(s.TimeoutMinutes) * time.Minute)
+			deadline = &d
+		} else if executionWork[s.Type] {
+			d := now.Add(workGiveUp)
 			deadline = &d
 		}
 		tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='running',ref_kind='work',ref=$5,link=COALESCE(NULLIF($6,''),link),message=$7,
@@ -1341,13 +1464,21 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	}
 	u, _ := m.runner(ctx, run)
 	w := m.work(ctx, t, run, s, u, r.Attempt)
+	w.fence = r.Fence
 	if timedOut {
 		// A timeout really stops the work, with the delegation it started
 		// under; work that cannot be stopped stays known to the run.
 		stop := ex.Cancel(ctx, w, r.Ref)
-		msg := fmt.Sprintf("Timed out after %d minutes and was stopped; it may have partly run", s.TimeoutMinutes)
-		if !stop.Stopped {
-			msg = fmt.Sprintf("Timed out after %d minutes and could not be stopped (%s); it may still be running", s.TimeoutMinutes, stop.Message)
+		limit := fmt.Sprintf("%d minutes", s.TimeoutMinutes)
+		if s.TimeoutMinutes == 0 {
+			limit = fmt.Sprintf("%d hours, the longest work without a timeout may run", int(workGiveUp.Hours()))
+		}
+		msg := "Timed out after " + limit + " and was stopped; it may have partly run"
+		switch {
+		case s.Cutover():
+			msg = "Timed out after " + limit + ". Its records stay switched: Revert puts the saved values back"
+		case !stop.Stopped:
+			msg = "Timed out after " + limit + " and could not be stopped (" + stop.Message + "); it may still be running"
 		}
 		if m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, clip(msg, 2000), r.Link, "[]", true) && !stop.Stopped {
 			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET loose_ref=$4 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID, r.Ref)
@@ -1376,6 +1507,20 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	case stSucceeded, stFailed:
 		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, out.State == stSucceeded, clip(out.Message, 2000), out.Link, string(ev), false)
 		m.publishRun(ctx)
+	case StUnknown:
+		msg := clip(out.Message, 1500)
+		if run.Kind == kindDrill {
+			// A drill's work runs on its drill target only, so running it
+			// again changes nothing anyone relies on.
+			m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, "Interrupted, its outcome unknown: "+msg, out.Link, string(ev), false)
+			m.publishRun(ctx)
+			return
+		}
+		if len(out.Evidence) > 0 {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET evidence=evidence||$5::jsonb,link=COALESCE(NULLIF($6,''),link) WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state='running'`,
+				t, run.ID, s.ID, r.Fence, string(ev), safeLink(out.Link))
+		}
+		m.toDecision(ctx, t, run, s, r.Fence, stRunning, "Its work ended without an outcome ("+msg+"), so it may have run partly, fully or not at all. Check, then choose Mark Done, Run Again or Mark Failed")
 	}
 }
 

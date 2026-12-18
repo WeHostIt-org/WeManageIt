@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,14 +35,18 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
+	"wemanageit/internal/terminal"
 )
 
 // The protocols a connection may use. RA1 launches SSH; the others are
 // catalogued now and launch in later phases (RA4 and RA5).
-var protocols = map[string]int{"ssh": 22, "sftp": 22, "rdp": 3389, "vnc": 5900, "telnet": 23}
+// tcp (a port forward) has no default port: the connection names one.
+var protocols = map[string]int{"ssh": 22, "sftp": 22, "rdp": 3389, "vnc": 5900, "telnet": 23, "tcp": 0}
 
 // Launchable reports whether this version can launch a protocol.
-func Launchable(protocol string) bool { return protocol == "ssh" }
+func Launchable(protocol string) bool {
+	return protocol == "ssh" || protocol == "rdp" || protocol == "vnc" || protocol == "sftp" || protocol == "tcp"
+}
 
 // ServersFolder is the automatic folder of every agent-managed server's
 // SSH connection. Connect access granted on it covers all of them.
@@ -64,6 +69,14 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Calendar is the Change Calendar (changes.Module): the windows a
+	// policy may use as its hours, and the freezes that may close
+	// connections. Nil: a policy naming windows is closed, and one closing
+	// for freezes refuses (fail closed).
+	Calendar Calendar
+	// Gateways lists the installed guacd add-ons graphical sessions may use:
+	// addons.Module.Gateways.
+	Gateways func(ctx context.Context) ([]Gateway, error)
 	// Resources and Service read a connection's Credential as the person
 	// launching it, and record the use: the connresources module.
 	Resources credentials.Resources
@@ -75,6 +88,22 @@ type Module struct {
 	Running   func(terminalID string) bool
 	Terminate func(terminalID, reason string) bool
 	Watch     func(w http.ResponseWriter, r *http.Request, terminalID string, check func(context.Context) error, started func() error, feed func() (terminals.WatchFeed, error))
+	// Invite, Uninvite, Typing and Typists share typing in a live terminal
+	// session (terminals.Module): letting a person type, taking it back,
+	// whether a person types now, and who may.
+	Invite   func(terminalID, ownerID string, t terminals.Typist) error
+	Uninvite func(terminalID, ownerID, userID string) error
+	Typing   func(terminalID, userID string) bool
+	Typists  func(terminalID string) []terminals.Typist
+	// Backend finds the caller's own files or forward session
+	// (terminals.Module.Backend), and Scanner checks downloads for malware
+	// when a policy asks (docs.Module).
+	Backend func(terminalID, ownerID string) (terminal.Session, func(), bool)
+	Scanner Scanner
+	// Secure is set when Core serves HTTPS (WebSocket origin checks).
+	Secure bool
+	// Teleport lists Teleport sessions for the Sessions page; nil lists none.
+	Teleport TeleportSessions
 	// CoreID names this Core among the replicas sharing the database
 	// (replicas.Module.ID); sessions record the Core that runs them.
 	CoreID func() string
@@ -132,7 +161,7 @@ func (m *Module) now() time.Time {
 // The module's tables, all tenant-owned.
 var tables = []string{"remote_connection_folders", "remote_connections", "remote_connection_access", "remote_favourites",
 	"remote_sessions", "remote_recordings", "remote_recording_chunks", "remote_recording_shares", "remote_recording_settings",
-	"remote_policies", "remote_access_settings", "remote_access_requests"}
+	"remote_policies", "remote_access_settings", "remote_access_requests", "remote_gateway_settings"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS remote_connection_folders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text NOT NULL,
@@ -151,7 +180,7 @@ CREATE TABLE IF NOT EXISTS remote_connection_access(id uuid PRIMARY KEY DEFAULT 
  created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS remote_favourites(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  connection_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
-` + recordingSchema + accessSchema
+` + recordingSchema + accessSchema + gatewaySchema
 
 // accessSchema is RA3's: access policies, the access request settings,
 // requests (approved ones are time-boxed grants; break-glass uses are
@@ -192,6 +221,16 @@ ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS fingerprint text NOT
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approval_keys text[] NOT NULL DEFAULT '{}';
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approved_keys text[] NOT NULL DEFAULT '{}';
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timestamptz;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS audio boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS drive boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS vnc_without_credential boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS shared_typing boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS commands jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS blocked_extensions text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS scan_files boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS change_windows text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS change_freezes boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS fixed_size boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
 `
 
@@ -201,6 +240,9 @@ CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_reques
 const recordingSchema = `
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'connect' CHECK(access IN ('connect','watch'));
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS recording text NOT NULL DEFAULT '' CHECK(recording IN ('','required'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS rdp_security text NOT NULL DEFAULT '' CHECK(rdp_security IN ('','nla','tls'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS certificate text NOT NULL DEFAULT '' CHECK(certificate IN ('','verify','pin','tofu','ignore'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS fingerprints text[] NOT NULL DEFAULT '{}';
 ALTER TABLE IF EXISTS remote_sessions ADD COLUMN IF NOT EXISTS replica text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS remote_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),terminal_id text NOT NULL,
  connection_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',environment_id text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',
@@ -250,6 +292,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS remote_favourites_key ON remote_favourites(ten
 CREATE UNIQUE INDEX IF NOT EXISTS remote_access_settings_tenant ON remote_access_settings(tenant_id);
 CREATE INDEX IF NOT EXISTS remote_policies_tenant ON remote_policies(tenant_id);
 CREATE INDEX IF NOT EXISTS remote_access_requests_tenant ON remote_access_requests(tenant_id,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS remote_gateway_settings_tenant ON remote_gateway_settings(tenant_id);
 `
 
 // New creates the tables on first start and makes them tenant-owned.
@@ -264,6 +307,16 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
+	}
+	// RA5 adds port forwards (tcp) to the protocols a connection may use:
+	// the check is replaced once, when it does not name tcp yet.
+	var check string
+	_ = tx.QueryRow(ctx, `SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid='remote_connections'::regclass AND c.conname='remote_connections_protocol_check'`).Scan(&check)
+	if !strings.Contains(check, "'tcp'") {
+		if _, err = tx.Exec(ctx, `ALTER TABLE remote_connections DROP CONSTRAINT IF EXISTS remote_connections_protocol_check;
+ ALTER TABLE remote_connections ADD CONSTRAINT remote_connections_protocol_check CHECK(protocol IN ('ssh','sftp','rdp','vnc','telnet','tcp'))`); err != nil {
+			return nil, err
+		}
 	}
 	// The module filters every query by tenant_id, so it needs the column
 	// from the first start.
@@ -299,6 +352,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/remote/sessions", m.listSessions)
 	mux.HandleFunc("POST /api/remote/sessions/{id}/terminate", m.terminate)
 	mux.HandleFunc("GET /api/remote/sessions/{id}/watch", m.watchSession)
+	mux.HandleFunc("GET /api/remote/teleport-sessions", m.listTeleportSessions)
+	mux.HandleFunc("GET /api/remote/change-windows", m.listChangeWindows)
+	mux.HandleFunc("GET /api/remote/files/{terminal}", m.listFiles)
+	mux.HandleFunc("GET /api/remote/files/{terminal}/download", m.downloadFile)
+	mux.HandleFunc("PUT /api/remote/files/{terminal}/upload", m.uploadFile)
+	mux.HandleFunc("POST /api/remote/files/{terminal}/folders", m.makeFolder)
+	mux.HandleFunc("GET /api/remote/forwards/{terminal}/connect", m.connectForward)
+	mux.HandleFunc("POST /api/remote/sessions/{id}/typists", m.addTypist)
+	mux.HandleFunc("DELETE /api/remote/sessions/{id}/typists/{user}", m.removeTypist)
 	mux.HandleFunc("GET /api/remote/recordings", m.listRecordings)
 	mux.HandleFunc("GET /api/remote/recordings/{id}", m.getRecording)
 	mux.HandleFunc("DELETE /api/remote/recordings/{id}", m.removeRecording)
@@ -324,6 +386,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/remote/requests/{id}/review", m.reviewRequest)
 	mux.HandleFunc("GET /api/remote/reviews", m.listReviews)
 	mux.HandleFunc("POST /api/remote/access/{id}/review", m.confirmAccess)
+	mux.HandleFunc("GET /api/remote/gateway", m.readGateway)
+	mux.HandleFunc("PUT /api/remote/gateway", m.saveGateway)
 }
 
 var _ terminals.Recorder = (*Module)(nil)

@@ -586,6 +586,11 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 	id, handler := r.PathValue("id"), r.PathValue("handler")
 	p, own, err := m.Plugin(r.Context(), id)
+	if b, ok := m.Builtins[id]; err != nil && ok && b != nil && b.Handle != nil {
+		// A retired plugin built into Core answers its old call route.
+		b.Handle(w, r, in.Connection, handler, in.Args, in.Confirmed)
+		return
+	}
 	if err != nil {
 		if !ownAdmin(r.Context()) {
 			// Others learn nothing about what is installed.

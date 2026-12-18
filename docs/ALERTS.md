@@ -46,6 +46,7 @@
 | Scheduled dashboard report | info | A [scheduled report](OBSERVABILITY.md#snapshots) runs; it goes only to the Alerters the report names, whatever their minimum level, and email attaches its CSVs | One-time event |
 | Cost budget or cost source | warning at a budget's Warn At, or when the forecast reaches Alert At; critical at Alert At. A cost source failing for 24 hours is a warning | A [budget](COST.md#budgets) is checked (every five minutes), or a plugin cost source keeps failing | The month ends, the budget is archived or spend falls back; the source is read again |
 | Cloud provisioning needs attention | warning | A [Cloud](CLOUD.md) provider connection has failed to answer for an hour | The provider answers again |
+| Model server down, GPU memory high | critical when a [local model server](AI-LOCAL-MODELS.md#alerts-and-observe) that answered before stops answering; warning when its loaded models use its alert share of the GPU memory | The model server check, every minute | It answers again; the loaded models use less |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
@@ -138,6 +139,7 @@ Each Alerter chooses:
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
 - **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status Settings chooses it on every existing monitor.
+- **Let everyone send their AI ops digests through it** (off by default): people who are not administrators may choose this Alerter for their [AI ops digests](AI-ASSISTANT.md#ops-digests). Administrators may choose any enabled Alerter. Digests are sent straight to the Alerter and never appear in the alerts list.
 
 ## Delivery
 

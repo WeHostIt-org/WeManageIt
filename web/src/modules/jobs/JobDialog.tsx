@@ -20,6 +20,7 @@ import {
 import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { RunHelp } from "./RunHelp";
 
 const tone = (job: Job) =>
   job.resolvedAt
@@ -279,6 +280,7 @@ export function JobDialog({
                 ))}
               </section>
             )}
+            <RunHelp job={job} />
             {(job.state === "failed" || job.state === "cancelled") && (
               <section className="job-resolve" aria-label="Resolution">
                 {job.resolvedAt ? (

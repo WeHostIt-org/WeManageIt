@@ -77,6 +77,9 @@ var patterns = []pattern{
 	{PlatformToken, regexp.MustCompile(`\b(wmi_[A-Za-z0-9_-]{16,})\b`), 1, nil, []string{"wmi_"}},
 	{JWT, regexp.MustCompile(`\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})\b`), 1, nil, []string{"eyj"}},
 	{Bearer, regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})`), 1, opaque, []string{"bearer"}},
+	// OAuth codes and tokens, and request signatures, in a URL query or
+	// fragment (?code=, &access_token=, #id_token=, X-Amz-Signature=).
+	{Bearer, regexp.MustCompile(`(?i)[?&#;\s](?:code|access_token|id_token|refresh_token|client_secret|x-amz-signature|x-goog-signature|signature|sig)=([A-Za-z0-9._~%+/=-]{8,})`), 1, realValue, []string{"code=", "token=", "secret=", "signature=", "sig="}},
 	{BasicAuth, regexp.MustCompile(`(?i)\bauthorization\s*[:=]\s*["']?basic\s+([A-Za-z0-9+/=]{8,})`), 1, nil, []string{"authorization"}},
 	{URLPassword, regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]{1,20}://[^/\s:@"']{1,128}:([^@\s/"']{1,256})@`), 1, realValue, []string{"://"}},
 	{Password, regexp.MustCompile(`(?i)(?:^|\s)--?(?:password|passwd|pass|pwd|secret|token|api-key|access-key|client-secret)(?:\s+|=)("[^"]{4,}"|'[^']{4,}'|[^\s"'-][^\s"']{3,})`), 1, realValue, []string{"pass", "pwd", "secret", "token", "api-key", "access-key"}},

@@ -108,7 +108,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.compliance.schema'))`); err != nil {
 		return nil, err
 	}
-	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5} {
+	for i, ddl := range []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6} {
 		version := i + 1
 		var applied bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='compliance' AND version=$1)`, version).Scan(&applied); err != nil {

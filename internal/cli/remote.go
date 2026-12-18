@@ -87,6 +87,10 @@ func (c *CLI) connect(ctx context.Context, args []string) error {
 	if !conn.Launchable {
 		return usageError(conn.Reason)
 	}
+	if conn.Protocol == "rdp" || conn.Protocol == "vnc" {
+		// A desktop is drawn in the browser; a terminal cannot show it.
+		return usageError("" + strings.ToUpper(conn.Protocol) + " desktops open in the browser: Remote Connections, Open")
+	}
 	if !*fresh {
 		var open []struct {
 			terminalInfo

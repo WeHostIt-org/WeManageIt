@@ -29,6 +29,7 @@ import {
   type Space,
 } from "./model";
 import { canEdit } from "./ui";
+import { PageComments } from "./Comments";
 
 /** reviewState says whether a page's review-by date has passed, in words
  * (never colour alone). */
@@ -182,6 +183,7 @@ export function PageExtras({ page }: { page: Page }) {
           )}
         </section>
       )}
+      <PageComments page={page} />
     </div>
   );
 }

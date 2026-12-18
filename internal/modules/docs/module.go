@@ -41,7 +41,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests", "docs_import_chunks", "docs_comment_edits", "docs_notices", "docs_limits"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -380,6 +380,114 @@ CREATE INDEX IF NOT EXISTS docs_import_items_path ON docs_import_items(tenant_id
 CREATE INDEX IF NOT EXISTS docs_git_sync_due ON docs_git_sync(next_at) WHERE enabled;
 INSERT INTO module_migrations VALUES('docs',7) ON CONFLICT DO NOTHING;`
 
+// schemaV8 is DW5: public sites. A site's address is unique across
+// tenants, as it is served without one; so is a host name once its DNS
+// record proved it (an unproved claim blocks nobody and expires).
+const schemaV8 = `
+CREATE TABLE IF NOT EXISTS docs_public_sites(
+ space_id uuid PRIMARY KEY REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ enabled boolean NOT NULL DEFAULT false,
+ slug text NOT NULL CHECK(slug ~ '^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$'),
+ title text NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
+ accent text NOT NULL DEFAULT 'teal',
+ footer text NOT NULL DEFAULT '' CHECK(length(footer)<=300),
+ noindex boolean NOT NULL DEFAULT false,
+ hostname text NOT NULL DEFAULT '' CHECK(length(hostname)<=253),
+ host_token text NOT NULL DEFAULT '',
+ host_state text NOT NULL DEFAULT 'none' CHECK(host_state IN ('none','pending','verified','failed','expired')),
+ host_error text NOT NULL DEFAULT '',
+ checked_at timestamptz,
+ host_claimed_at timestamptz,
+ gate text NOT NULL DEFAULT 'none' CHECK(gate IN ('none','password')),
+ password_hash text NOT NULL DEFAULT '',
+ gate_secret bytea NOT NULL,
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_public_pages(
+ page_id uuid PRIMARY KEY REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ revision integer NOT NULL,
+ slug text NOT NULL DEFAULT '',
+ title text NOT NULL,
+ body text NOT NULL,
+ published_by text NOT NULL DEFAULT '',
+ published_by_name text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV8 = `
+CREATE UNIQUE INDEX IF NOT EXISTS docs_public_sites_slug ON docs_public_sites(slug);
+CREATE UNIQUE INDEX IF NOT EXISTS docs_public_sites_host ON docs_public_sites(hostname) WHERE host_state='verified';
+CREATE INDEX IF NOT EXISTS docs_public_sites_claims ON docs_public_sites(hostname) WHERE hostname<>'';
+CREATE INDEX IF NOT EXISTS docs_public_pages_space ON docs_public_pages(tenant_id,space_id);
+INSERT INTO module_migrations VALUES('docs',8) ON CONFLICT DO NOTHING;`
+
+// schemaV9 is DW6: comments, page watching, the owners' weekly digest\n// and uploaded archives stored in chunks as they arrive (importchunks.go).
+// A deleted comment keeps its row (deleted_at); only its text is no
+// longer shown.
+const schemaV9 = `
+CREATE TABLE IF NOT EXISTS docs_comments(
+ id uuid PRIMARY KEY,
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ parent_id uuid REFERENCES docs_comments(id) ON DELETE RESTRICT,
+ author_id text NOT NULL,
+ author_name text NOT NULL DEFAULT '',
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ edited_at timestamptz,
+ deleted_at timestamptz,
+ deleted_by text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS docs_watches(
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ notified_at timestamptz,
+ PRIMARY KEY(page_id,user_id));
+CREATE TABLE IF NOT EXISTS docs_digests(
+ owner_id text NOT NULL,
+ week text NOT NULL,
+ pages integer NOT NULL DEFAULT 0,
+ sent_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_import_chunks(
+ job_id uuid NOT NULL,
+ n integer NOT NULL CHECK(n>=0),
+ data bytea NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(job_id,n));
+CREATE TABLE IF NOT EXISTS docs_comment_edits(
+ comment_id uuid NOT NULL REFERENCES docs_comments(id) ON DELETE RESTRICT,
+ n integer NOT NULL,
+ body text NOT NULL,
+ edited_by text NOT NULL DEFAULT '',
+ edited_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(comment_id,n));
+CREATE TABLE IF NOT EXISTS docs_notices(
+ id uuid PRIMARY KEY,
+ page_id uuid NOT NULL,
+ kind text NOT NULL CHECK(kind IN ('mention','comment','edit')),
+ recipient_id text NOT NULL DEFAULT '',
+ actor_id text NOT NULL DEFAULT '',
+ actor_name text NOT NULL DEFAULT '',
+ comment_id uuid,
+ excerpt text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ sent_at timestamptz,
+ outcome text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS docs_limits(
+ key text NOT NULL CHECK(length(key) BETWEEN 1 AND 200),
+ window_start timestamptz NOT NULL DEFAULT now(),
+ hits integer NOT NULL DEFAULT 0);`
+
+const indexesV9 = `
+CREATE INDEX IF NOT EXISTS docs_comments_page ON docs_comments(tenant_id,page_id,created_at);
+CREATE INDEX IF NOT EXISTS docs_watches_user ON docs_watches(tenant_id,user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS docs_digests_once ON docs_digests(tenant_id,owner_id,week);
+CREATE INDEX IF NOT EXISTS docs_notices_pending ON docs_notices(created_at) WHERE sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS docs_notices_page ON docs_notices(tenant_id,page_id) WHERE sent_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS docs_limits_key ON docs_limits(tenant_id,key);
+CREATE INDEX IF NOT EXISTS docs_pages_review ON docs_pages(tenant_id,review_by) WHERE review_by IS NOT NULL AND deleted_at IS NULL;
+INSERT INTO module_migrations VALUES('docs',9) ON CONFLICT DO NOTHING;`
+
 // dropLegacySearch removes the search trigger and its function, which
 // versions 3 and 4 created before Core set search vectors itself:
 // snapshots carry tables, not functions, and refuse a schema that holds
@@ -419,6 +527,11 @@ type Module struct {
 	GitFiles  func(ctx context.Context, repoID, dir string, maxFile int64, maxFiles int) (files map[string][]byte, skipped []string, err error)
 	GitCommit func(ctx context.Context, repoID string, owned []string, files map[string][]byte, message, author string) (commit string, changed bool, err error)
 	GitHead   func(ctx context.Context, repoID string) (string, error)
+	// CoreNames are Core's own host names: public sites never take them,
+	// and links to them are shown as plain text there.
+	CoreNames func() []string
+	// sites remembers the host names of public sites (publicserve.go).
+	sites siteCache
 	// GitBranch is the branch a repository uses; GitDeploys names what
 	// deploys from it (Stacks, sites and the like).
 	GitBranch  func(ctx context.Context, repoID string) string
@@ -426,6 +539,14 @@ type Module struct {
 	// UserCan says a person may call method and path now, for work done
 	// on their behalf (Git sync runs as its owner).
 	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
+	// HostTaken says a host name belongs to a tenant's domain, a status
+	// page, the File Share page or website previews: public sites neither
+	// claim nor answer on it, and links to it are shown as plain text.
+	HostTaken func(ctx context.Context, host string) bool
+	// Inbox puts a notification in a person's inbox once tx commits
+	// (comments, mentions, watched pages and the owners' digest). Nil
+	// sends none.
+	Inbox func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error
 }
 
 // New prepares the module's tables.
@@ -547,6 +668,38 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV8); err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"docs_public_sites", "docs_public_pages"} {
+			if err = tenancy.Own(ctx, tx, table); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV8); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=9)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV9); err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"docs_comments", "docs_watches", "docs_digests", "docs_import_chunks", "docs_comment_edits", "docs_notices", "docs_limits"} {
+			if err = tenancy.Own(ctx, tx, table); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV9); err != nil {
+			return nil, err
+		}
+	}
 	var legacy bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname='docs_pages_search')`).Scan(&legacy); err != nil {
 		return nil, err
@@ -576,6 +729,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/docs/spaces/{space}", m.deleteSpace)
 	mux.HandleFunc("POST /api/docs/spaces/{space}/restore", m.restoreSpace)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/tree", m.tree)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/site", m.getSite)
+	mux.HandleFunc("PUT /api/docs/spaces/{space}/site", m.putSite)
+	mux.HandleFunc("POST /api/docs/spaces/{space}/site/verify", m.verifySite)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/site/pages", m.sitePages)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/health", m.spaceHealth)
+	mux.HandleFunc("GET /api/docs/pages/{id}/comments", m.listComments)
+	mux.HandleFunc("POST /api/docs/pages/{id}/comments", m.addComment)
+	mux.HandleFunc("PUT /api/docs/comments/{id}", m.editComment)
+	mux.HandleFunc("DELETE /api/docs/comments/{id}", m.deleteComment)
+	mux.HandleFunc("PUT /api/docs/pages/{id}/watch", m.watchPage)
+	mux.HandleFunc("DELETE /api/docs/pages/{id}/watch", m.unwatchPage)
+	mux.HandleFunc("POST /api/docs/pages/{id}/publish", m.publishPage)
+	mux.HandleFunc("POST /api/docs/pages/{id}/unpublish", m.unpublishPage)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/permissions", m.spacePermissions)
 	mux.HandleFunc("PUT /api/docs/spaces/{space}/permissions", m.putSpacePermissions)

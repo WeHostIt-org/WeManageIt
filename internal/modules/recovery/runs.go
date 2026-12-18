@@ -55,6 +55,9 @@ type RunPreview struct {
 	// Restores names the backup each restore step will restore, chosen now
 	// and kept for every attempt; starting must name the same ones.
 	Restores []RestoreChoice `json:"restores"`
+	// Cutovers are the records each cutover and maintenance step changes,
+	// with the values they hold now and the time caches may keep them.
+	Cutovers []CutoverPreview `json:"cutovers"`
 }
 
 // RestoreChoice is the backup a restore step restores.
@@ -92,6 +95,9 @@ type StartInput struct {
 	// Snapshots are the backups the preview chose, by restore step; a
 	// newer choice answers 409.
 	Snapshots map[string]string `json:"snapshots"`
+	// Cutovers are the keys of the cutovers the preview showed, by step;
+	// records that changed since answer 409.
+	Cutovers map[string]string `json:"cutovers"`
 }
 
 // RunSummary is a run in the list.
@@ -153,6 +159,9 @@ type RunStep struct {
 	// StillRunning says work the step started could not be stopped and may
 	// still run.
 	StillRunning bool `json:"stillRunning"`
+	// Cutover is a cutover or maintenance step's saved records: each with
+	// the value it held when the run started and the one it gets.
+	Cutover *CutoverState `json:"cutover,omitempty"`
 	// RetriedBy is who last chose to run the step again; it is not who did
 	// it.
 	RetriedBy string `json:"retriedBy"`
@@ -277,6 +286,9 @@ func (m *Module) runnable() map[string]bool {
 			out[k] = true
 		}
 	}
+	if m.Cutover != nil {
+		out[StepCutover], out[StepMaintenance] = true, true
+	}
 	return out
 }
 
@@ -381,6 +393,12 @@ func destructiveSteps(d Definition) []DestructiveStep {
 				continue
 			}
 			what := s.Replaces
+			if what == "" && s.Type == StepCutover {
+				what = "Production traffic: the DNS records or routes it names get new values. The run saves the old values, so one revert puts them back"
+			}
+			if what == "" && s.Type == StepMaintenance {
+				what = "Production traffic: visitors see or stop seeing a maintenance page"
+			}
 			if what == "" && s.Type == StepRestore {
 				what = "The data of the service on the target Server, overwritten with the backup; a safety backup is taken first"
 			}
@@ -437,7 +455,8 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	out := RunPreview{Destructive: []DestructiveStep{}, Problems: []string{}, Environments: []string{}, Restores: []RestoreChoice{}, CanRun: m.may(r, RightRun), CanBreakGlass: m.mayBreakGlass(r)}
+	cut := false
+	out := RunPreview{Destructive: []DestructiveStep{}, Problems: []string{}, Environments: []string{}, Restores: []RestoreChoice{}, Cutovers: []CutoverPreview{}, CanRun: m.may(r, RightRun), CanBreakGlass: m.mayBreakGlass(r)}
 	switch {
 	case p.Archived:
 		out.Problems = append(out.Problems, "Restore the plan before running it")
@@ -461,6 +480,25 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
 			}
 		}
+		cut = hasCutover(d)
+		// Where production traffic goes, and the providers' answers, are for
+		// administrators: others, and AI, see only which steps switch it.
+		_, ai := platform.AIPrincipalFrom(ctx)
+		switch {
+		case !cut:
+		case !isAdmin(r) || ai:
+			out.Cutovers = cutoverTitles(d)
+		default:
+			if values, err := d.values(r.URL.Query().Get("environment")); err == nil {
+				out.Cutovers = m.cutoverChoices(ctx, pc.t, d, values, false)
+			}
+			for _, c := range out.Cutovers {
+				if c.Problem != "" {
+					out.Problems = append(out.Problems, c.Title+": "+c.Problem)
+				}
+			}
+		}
+		out.Problems = append(out.Problems, m.cutoverProblems(r, d)...)
 		out.Version, out.Hash = p.PublishedVersion, hash
 		out.Destructive = destructiveSteps(d)
 		for i, ds := range out.Destructive {
@@ -482,7 +520,8 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if s, err := m.settings(ctx, m.DB, pc.t); err == nil {
-		out.NeedsApproval = s.RunApproval && m.OpenRunApproval != nil
+		// A run that switches traffic always waits for its Approval.
+		out.NeedsApproval = (s.RunApproval || cut) && m.OpenRunApproval != nil
 	}
 	if !out.CanRun {
 		out.Problems = append(out.Problems, "Starting runs needs the Recovery run right")
@@ -569,6 +608,28 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		}
 		snapshots[c.StepID] = c
 	}
+	// Each cutover changes exactly the records the person saw, from the
+	// values they saw.
+	cut := hasCutover(d)
+	if probs := m.cutoverProblems(r, d); len(probs) > 0 {
+		platform.Error(w, 403, probs[0])
+		return
+	}
+	cutovers := map[string][]byte{}
+	if cut {
+		values, _ := d.values(in.Environment)
+		for _, c := range m.cutoverChoices(ctx, pc.t, d, values, true) {
+			if c.Problem != "" {
+				platform.Error(w, 400, c.Title+": "+c.Problem)
+				return
+			}
+			if in.Cutovers[c.StepID] != c.Key {
+				platform.Error(w, 409, "The records a cutover changes are not what you reviewed; review the run again")
+				return
+			}
+			cutovers[c.StepID], _ = json.Marshal(c.CutoverState)
+		}
+	}
 	s, err := m.settings(ctx, m.DB, pc.t)
 	if err != nil {
 		platform.Error(w, 500, "Could not start the run")
@@ -592,7 +653,9 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	values, _ := d.values(in.Environment)
 	vals, _ := json.Marshal(values)
 	raw, _ := json.Marshal(d)
-	approval := s.RunApproval && !in.BreakGlass && m.OpenRunApproval != nil
+	// Break-glass skips a freeze, never the Approval of a run that switches
+	// traffic.
+	approval := (s.RunApproval && !in.BreakGlass || cut) && m.OpenRunApproval != nil
 	state := runRunning
 	if approval {
 		state = runApproval
@@ -652,8 +715,12 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	for i, st := range d.Stages {
 		for j, step := range st.Steps {
 			c := snapshots[step.ID]
-			if _, err := tx.Exec(ctx, `INSERT INTO recovery_run_steps(tenant_id,run_id,step_id,stage_index,step_index,type,rollback,state,snapshot,snapshot_label) VALUES($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9)`,
-				pc.t, id, step.ID, i, j, step.Type, st.Rollback, c.Snapshot, c.Label); err != nil {
+			saved := cutovers[step.ID]
+			if saved == nil {
+				saved = []byte("{}")
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO recovery_run_steps(tenant_id,run_id,step_id,stage_index,step_index,type,rollback,state,snapshot,snapshot_label,cutover) VALUES($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10)`,
+				pc.t, id, step.ID, i, j, step.Type, st.Rollback, c.Snapshot, c.Label, saved); err != nil {
 				platform.Error(w, 500, "Could not start the run")
 				return
 			}
@@ -665,10 +732,28 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if approval {
 		msg = fmt.Sprintf("%s asked to start version %d. Reason: %s", pc.u.Username, p.PublishedVersion, in.Reason)
+		if in.BreakGlass {
+			msg += ". Break-glass: no Change Calendar freeze held it; a run that switches traffic still waits for its Approval"
+		}
 	}
 	if err := m.event(ctx, tx, pc.t, id, pc.u.Username, pc.u.ID, "run.started", "", msg); err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
+	}
+	// The key of what each cutover saved goes into the run's signed record:
+	// a start or revert checks the saved records against it.
+	for _, p := range d.steps() {
+		raw := cutovers[p.Step.ID]
+		if raw == nil {
+			continue
+		}
+		var st CutoverState
+		_ = json.Unmarshal(raw, &st)
+		if err := m.event(ctx, tx, pc.t, id, pc.u.Username, pc.u.ID, kindCutoverSaved, p.Step.ID,
+			fmt.Sprintf("%s: saved the values of %d records, as reviewed. Key %s", p.Step.Title, len(st.Records), cutoverKey(st))); err != nil {
+			platform.Error(w, 500, "Could not start the run")
+			return
+		}
 	}
 	if err := platform.AuditTx(ctx, tx, r, "recovery.run.start", "recovery-run:"+id, "success", nil,
 		map[string]any{"plan": p.ID, "version": p.PublishedVersion, "environment": in.Environment, "breakGlass": in.BreakGlass, "approval": approval}); err != nil {
@@ -855,6 +940,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	}
 	u := realUser(r)
 	run.Steps = []RunStep{}
+	cutoverSteps := map[string]bool{}
 	for _, row := range list {
 		p, ok := steps[row.StepID]
 		if !ok {
@@ -871,6 +957,22 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		}
 		if s.Type == StepManual || s.Type == StepApproval {
 			rs.Instructions = clip(fill(s, values).Instructions, 10000)
+		}
+		if s.Cutover() {
+			var st CutoverState
+			if json.Unmarshal(row.Cutover, &st) == nil && st.Records != nil {
+				st.Switched = st.switched()
+				st.CanRevert = run.Kind == kindLive && run.CanAct && isAdmin(r) && st.Switched && row.State != stStarting
+				// AI clients learn where traffic stands, not the records and values.
+				if isAI(ctx) {
+					st = CutoverState{Minutes: st.Minutes, AppliedAt: st.AppliedAt, RevertedAt: st.RevertedAt, History: st.History, Switched: st.Switched, Records: []SavedRecord{}}
+				}
+				rs.Cutover = &st
+			}
+			if isAI(ctx) {
+				rs.Message, rs.Evidence, rs.Link = cutoverStepWords(row.State), []Evidence{}, ""
+				cutoverSteps[s.ID] = true
+			}
 		}
 		if s.Type == StepManual && row.State == stWaiting {
 			rs.CanComplete = mayComplete(isAdmin(r), run.CanAct, u.Username, owner)
@@ -894,6 +996,9 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		if err := evRows.Scan(&e.ID, &e.At, &e.Actor, &e.Kind, &e.StepID, &e.Message); err != nil {
 			evRows.Close()
 			return run, err
+		}
+		if isAI(ctx) && (cutoverSteps[e.StepID] || strings.HasPrefix(e.Kind, "cutover.")) {
+			e.Message = cutoverEventWords(e.Kind)
 		}
 		run.Events = append(run.Events, e)
 	}
@@ -1125,6 +1230,10 @@ func (m *Module) finishAction(w http.ResponseWriter, r *http.Request, tx pgx.Tx,
 		details["step"] = stepID
 	}
 	if err := platform.AuditTx(ctx, tx, r, "recovery."+action, "recovery-run:"+run.ID, "success", nil, details); err != nil {
+		platform.Error(w, 500, "Could not change the run")
+		return false
+	}
+	if err := m.seal(ctx, tx, pc.t, run.ID); err != nil {
 		platform.Error(w, 500, "Could not change the run")
 		return false
 	}
@@ -1575,6 +1684,14 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 			return
 		}
 	}
+	// A cutover or maintenance step switches production traffic: running it
+	// again, deciding about it or skipping it is an administrator's choice,
+	// with a recent sign-in.
+	if s.Cutover() && !isAdmin(r) {
+		m.auditCutover(ctx, pc.u, run.ID, s.ID, "recovery.cutover."+kind, "refused", map[string]any{"reason": "not an administrator"})
+		platform.Error(w, 403, "Running a cutover or maintenance step again, deciding about it or skipping it needs an administrator")
+		return
+	}
 	// A manual step with a named owner is skipped only by that owner, an
 	// approver or an administrator.
 	if owner := stageOwner(run.def, s.ID); kind == "skip" && s.Type == StepManual && owner != "" && !strings.EqualFold(owner, pc.u.Username) && !isAdmin(r) &&
@@ -1593,7 +1710,7 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 		platform.Error(w, 400, "Type the step's title to confirm: running it again replaces data")
 		return
 	}
-	if (again && s.IsDestructive() || passGate) && m.StepUp != nil && !m.StepUp(w, r) {
+	if (again && s.IsDestructive() || passGate || s.Cutover()) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	now := m.now()
@@ -1611,6 +1728,14 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 	}
 	if in.Note != "" && kind != "skip" {
 		msg += ": " + in.Note
+	}
+	// Where traffic goes is said plainly: skipping or deciding does not
+	// put records back.
+	if s.Cutover() && !again {
+		var st CutoverState
+		if json.Unmarshal(row.Cutover, &st) == nil && st.switched() {
+			msg += ". Its records stay switched: Revert puts the saved values back"
+		}
 	}
 	// Running a step again is not doing it: who chose that is kept apart,
 	// so the step still counts when it then succeeds by its own work.

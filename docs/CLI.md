@@ -71,6 +71,21 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Recovery
+
+Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These
+commands only read: runs and drills are started, approved and decided in the app. `--json` prints what the API answers.
+
+```sh
+wmi recovery overview                               # readiness score and services by protection
+wmi recovery plans
+wmi recovery runs --kind drill --active             # also --plan ID
+wmi recovery run 3f6c…                              # one run's steps and what to do next
+wmi recovery drills --plan 3f6c…                    # measured RTO and RPO of drills
+wmi recovery report --quarter 2026-Q4               # summary, trend and gaps
+wmi recovery report --format pdf --out q4.pdf       # also csv or json
+```
+
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
 
 ```sh
@@ -165,6 +180,7 @@ pages.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `cloud` only reads [Cloud](CLOUD.md): it never creates, resizes, stops or destroys a server. Names and messages read from a provider are printed without control characters.
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
+- `ai evals` lists the [assistant and helper evaluations](AI-EVALUATIONS.md); `ai evals run NAME` runs one as the key's person, waits up to ten minutes, prints each case and exits 1 when a case failed or the run stopped, for CI; `ai evals runs NAME` lists recent runs. `ai models` lists the [local model servers](AI-LOCAL-MODELS.md) and `ai models check NAME` checks one now, exiting 1 when it is down. The key's person needs Use AI and Manage AI.
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
 ## Terminals
@@ -195,7 +211,8 @@ wmi connect server:<id> --new       # always open another session
 ```
 
 - **`wmi connect`** opens a [Remote Access](REMOTE-ACCESS.md) connection as a terminal, with the same checks as the browser: Connect access, the Terminal permission on the connection's server, and the server's rules. It reattaches to a running terminal of the same connection unless `--new` is given; `--name` names the session.
-- Connections that cannot be opened yet, such as RDP entries, are listed with the reason and refused.
+- Connections that cannot be opened, such as Telnet entries, are listed with the reason and refused. RDP and VNC desktops open in the browser only: `wmi connect` says so and opens nothing.
+- Administrators read and set the [graphical gateway](REMOTE-ACCESS.md#graphical-sessions) with `wmi call readGraphicalGatewaySettings` and `wmi call saveGraphicalGatewaySettings`.
 
 ```sh
 wmi sessions --live                 # live Remote Access sessions you may see
@@ -205,6 +222,22 @@ wmi recordings export <recording> -o session.cast
 ```
 
 - **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
+```sh
+wmi remote end <session> --reason "Rotating keys"   # administrators
+wmi remote share <session> <user-id>                # let a person type in your session
+wmi remote unshare <session> <user-id>
+wmi remote files "Orders files" ls /var/log
+wmi remote files "Orders files" get /var/log/app.log -o app.log
+wmi remote files "Orders files" put ./fix.sql /tmp/fix.sql [--overwrite]
+wmi remote files "Orders files" mkdir /tmp/upload
+wmi remote forward "Orders DB" --listen 127.0.0.1:15432
+wmi remote teleport --live                          # platform administrators
+```
+
+- **`wmi remote files`** opens an [SFTP files session](REMOTE-ACCESS.md#files) for each command and closes it after, with the same access, policies, limits, scan and audit as the browser.
+- **`wmi remote forward`** opens a [port forward](REMOTE-ACCESS.md#port-forwards), which needs an approved access request (`wmi access request`), and listens on a loopback IP address only (`127.0.0.1` or `[::1]`, not a name); each program that connects gets its own connection through Core. Ctrl+C ends it.
+- **`wmi remote share`** and **`unshare`** choose who may type in your live terminal session ([Typing together](REMOTE-ACCESS.md#typing-together)).
+
 - **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
 
 ```sh

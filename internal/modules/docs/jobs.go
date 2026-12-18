@@ -88,7 +88,7 @@ func (m *Module) Run(ctx context.Context) {
 
 // Drain does batches until nothing is left (rescans: those due).
 func (m *Module) Drain(ctx context.Context) error {
-	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch} {
+	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch, m.siteBatch, m.digestBatch, m.noticeBatch} {
 		for {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -351,4 +351,59 @@ func (m *Module) rescan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 202, p)
+}
+
+// siteRecheck is how often a proved host name is checked again.
+const siteRecheck = 24 * time.Hour
+
+// siteBatch lets unproved claims on host names expire after a week, and
+// checks proved names again daily: a name whose TXT record is gone, or
+// that a tenant or another module now holds, stops being served at once
+// and gets a week to be proved again.
+func (m *Module) siteBatch(ctx context.Context) (int, error) {
+	changed, err := m.DB.Exec(ctx, `UPDATE docs_public_sites SET host_state='expired',host_token='',host_error='The claim expired before its DNS record proved the name; save the host name again for a new token'
+ WHERE host_state IN ('pending','failed') AND host_claimed_at < now()-interval '7 days'`)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT tenant_id,space_id::text,hostname,host_token FROM docs_public_sites WHERE host_state='verified' AND (checked_at IS NULL OR checked_at < now()-make_interval(secs=>$1)) ORDER BY checked_at NULLS FIRST LIMIT 20`, siteRecheck.Seconds())
+	if err != nil {
+		return 0, err
+	}
+	type due struct {
+		t                  int64
+		space, host, token string
+	}
+	var list []due
+	for rows.Next() {
+		var d due
+		if err := rows.Scan(&d.t, &d.space, &d.host, &d.token); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, d := range list {
+		state, msg, unsure := m.checkHost(ctx, d.host, d.token)
+		switch {
+		case unsure:
+			// DNS did not answer: try again in an hour.
+			_, err = m.DB.Exec(ctx, `UPDATE docs_public_sites SET checked_at=now()-make_interval(secs=>$4) WHERE tenant_id=$1 AND space_id=$2 AND hostname=$3`, d.t, d.space, d.host, (siteRecheck - time.Hour).Seconds())
+		case state == "verified":
+			_, err = m.DB.Exec(ctx, `UPDATE docs_public_sites SET checked_at=now(),host_error='' WHERE tenant_id=$1 AND space_id=$2 AND hostname=$3`, d.t, d.space, d.host)
+		default:
+			_, err = m.DB.Exec(ctx, `UPDATE docs_public_sites SET host_state='failed',host_error=$4,checked_at=now(),host_claimed_at=now() WHERE tenant_id=$1 AND space_id=$2 AND hostname=$3 AND host_state='verified'`, d.t, d.space, d.host, msg)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if changed.RowsAffected() > 0 || len(list) > 0 {
+		m.sites.forget()
+	}
+	return len(list), nil
 }

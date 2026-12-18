@@ -77,6 +77,10 @@ type AI interface {
 	OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error)
 	// ClientRequest reads a request the calling client itself made.
 	ClientRequest(ctx context.Context, p platform.AIPrincipal, id string) (ai.RequestView, error)
+	// ReadContainerLogs reads a container's logs for AI (ai/logs.go).
+	ReadContainerLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, in ai.LogRead) (ai.LogResult, error)
+	// GrantObserveLogs bounds an Observe log query for AI (ai/loggrant.go).
+	GrantObserveLogs(ctx context.Context, u platform.User, p platform.AIPrincipal, datasource, query, from, to string) (ai.LogGrant, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -483,15 +487,15 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// be recorded, and an AI client could not be.
 	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI {
 		if sessionPath(path) {
-			return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+			return errors.New("AI clients cannot open terminals, exec sessions, kubectl, consoles, or Remote Access sessions and recordings")
 		}
 		// Recovery runs and drills are started, approved and decided by
 		// people only, and no AI client answers an Approval; so are IaC plans
 		// (they run with Credentials) and their approvals, and Remote Access
-		// requests, reviews, break-glass and policies; Docs page actions (running a live block, making a
-		// Runbook from a page) are a person's too.
+		// requests, reviews, break-glass, policies and the gateway; Docs page actions (running a live block, making a
+		// Runbook from a page, publishing on or setting up a public site) and the AI settings, digests and previews are a person's too.
 		if method != "GET" && personOnly(path) {
-			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions")
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass, Docs page actions or public sites, change AI settings or Work, or set up Proxmox Backup Servers")
 		}
 	}
 	// Recovery runs and drills are started, approved and decided by people
@@ -821,6 +825,17 @@ func (m *Module) call(r *http.Request, name string, a map[string]any) (any, erro
 		}
 		return out, err
 	case "get_run":
+		// A run's output is content: an AI client reads it only where the
+		// rules allow that run, as item execution/<id>, like the page.
+		if p, isAI := principal(r); isAI {
+			if m.AI == nil {
+				return nil, errRefused{"the AI permission engine is not available"}
+			}
+			if d := m.AI.DecideFor(r.Context(), currentUserID(r))(ai.Question{UserID: currentUserID(r), Node: "automation/executions", Capability: "read.state",
+				ItemKind: "execution", ItemID: arg(a, "id"), Tier: p.Tier}); !d.Allowed {
+				return nil, errRefused{d.Reason}
+			}
+		}
 		return m.run(r, arg(a, "id"))
 	case "firewall_blocks", "firewall_exposure_findings", "firewall_top_attackers", "firewall_investigate_ip":
 		if !m.Firewall {
@@ -1040,24 +1055,57 @@ func (e apiError) Error() string { return e.msg }
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
-		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
-		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || strings.HasPrefix(p, "/api/proxmox-pbs") || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
+		(strings.HasPrefix(p, "/api/docs/pages/") && (strings.HasSuffix(p, "/runbook") || strings.HasSuffix(p, "/publish") || strings.HasSuffix(p, "/unpublish"))) ||
+		(strings.HasPrefix(p, "/api/docs/spaces/") && (strings.HasSuffix(p, "/site") || strings.HasSuffix(p, "/site/verify"))) ||
+		strings.HasPrefix(p, "/api/ai/")
+}
+
+// remoteAIMay: the two changing Remote Access calls an AI client may make,
+// as Remote Access lets it: asking, as its person, for access to a
+// connection (wmi_remote_request_access), and checking a recording.
+func remoteAIMay(p string) bool {
+	return p == "/api/remote/requests" || (strings.HasPrefix(p, "/api/remote/recordings/") && strings.HasSuffix(p, "/verify") && strings.Count(p, "/") == 5)
 }
 
 // recoveryWorkPath says whether an API path starts, works or schedules a
-// recovery run or drill, or sets a Server apart as a drill target.
+// recovery run or drill, reverts a cutover, generates a failback plan, or
+// sets a Server apart as a drill target.
 func recoveryWorkPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	if !strings.HasPrefix(p, "/api/recovery/") {
 		return false
 	}
 	return strings.HasPrefix(p, "/api/recovery/runs/") || strings.HasPrefix(p, "/api/recovery/drill-schedules") || strings.HasPrefix(p, "/api/recovery/drill-targets") ||
-		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills")))
+		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills") || strings.HasSuffix(p, "/failback")))
 }
 
 // sessionPath says whether an API path opens an interactive session.
 func sessionPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/terminals") || strings.HasSuffix(p, "/exec") || strings.Contains(p, "/kubernetes/exec/") ||
-		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/"))
+		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/")) ||
+		remoteSessionPath(p)
+}
+
+// remoteSessionPath: Remote Access routes that open, join or act inside a
+// session, or read what one showed: watching, shared typing, SFTP files,
+// port forwards, ending a session, and a recording's content and shares.
+// AI clients may list sessions and recordings, check a recording and ask
+// for access, nothing more; no setting changes this.
+func remoteSessionPath(p string) bool {
+	if !strings.HasPrefix(p, "/api/remote/") {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/remote/files/") || strings.HasPrefix(p, "/api/remote/forwards/") {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/sessions/"); ok {
+		return strings.Contains(rest, "/")
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/recordings/"); ok {
+		_, sub, nested := strings.Cut(rest, "/")
+		return nested && sub != "verify"
+	}
+	return false
 }

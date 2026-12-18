@@ -46,10 +46,11 @@ type Relayer interface {
 // reserved are paths no plugin may be granted: managing plugins, the
 // relay (which every token reaches anyway), and what would let a plugin
 // take Core itself or its secrets: upgrades, settings, registry
-// credentials, Actions isolation and placement, and backup downloads (any
-// path ending in /download, below).
+// credentials, Actions isolation and placement, backup downloads (any
+// path ending in /download, below), and Proxmox Backup Server's servers and
+// operations, which carry its tokens and every change it can make.
 var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime", "/api/versions", "/api/settings", "/api/registries",
-	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads"}
+	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads", "/api/proxmox-pbs-migration"}
 
 const relayPath = "/api/plugin-runtime/relay"
 
@@ -98,6 +99,11 @@ func (m *Module) describe(names []string) []Operation {
 
 func grantsReserved(path string) bool {
 	if strings.HasSuffix(path, "/download") || strings.Contains(path, "/download/") {
+		return true
+	}
+	// Every backup server route below the list: calls, changes, tests,
+	// events and webhook secrets.
+	if strings.HasPrefix(path, "/api/proxmox-pbs/") {
 		return true
 	}
 	for _, p := range reserved {

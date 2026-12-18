@@ -41,6 +41,7 @@ import {
   type Person,
 } from "./shared";
 import { tabKeys } from "../../components/workspace";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 
 function FindingDialog({
   id,
@@ -931,16 +932,22 @@ export default function Vulnerabilities({
         title="Vulnerabilities"
         description="Known vulnerabilities in your Servers' images and packages, prioritized by exploitation, exposure and criticality."
         action={
-          admin && (
-            <button
-              className="primary"
-              disabled={!servers.length}
-              onClick={() => setScanning(true)}
-            >
-              <ScanSearch size={17} />
-              Scan a Server
-            </button>
-          )
+          <>
+            <AIHelperButton
+              helper="vuln_prioritise"
+              node="security-access/vulnerabilities"
+            />
+            {admin && (
+              <button
+                className="primary"
+                disabled={!servers.length}
+                onClick={() => setScanning(true)}
+              >
+                <ScanSearch size={17} />
+                Scan a Server
+              </button>
+            )}
+          </>
         }
       />
       <ErrorBox error={error} />

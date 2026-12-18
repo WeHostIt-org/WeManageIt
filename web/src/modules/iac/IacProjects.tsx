@@ -58,6 +58,7 @@ import type { RunnerServer } from "./IacRunners";
 import { runLink } from "./RunTable";
 import { StateDialog } from "./IacState";
 import "./iac.css";
+import { formatDateTime } from "../../lib/datetime";
 
 /** ReadmeView shows the README the newest trusted plan read from the
  * project's folder, as plain text: it is repository content. */
@@ -1424,7 +1425,7 @@ function EnvironmentForm({
                 ? env.scheduleNote + " Save the environment to set it again."
                 : `Runs as ${env.scheduleOwner}` +
                   (env.scheduleNext
-                    ? `, next ${new Date(env.scheduleNext).toLocaleString()}.`
+                    ? `, next ${formatDateTime(env.scheduleNext)}.`
                     : ".")}
             </p>
           )}

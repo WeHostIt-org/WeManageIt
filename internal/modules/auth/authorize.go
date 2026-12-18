@@ -250,6 +250,8 @@ func (m *Module) operations() []Operation {
 var noDelegation = map[string]bool{
 	"PUT /api/environments/{id}":          true,
 	"PUT /api/environments/{id}/security": true,
+	"PUT /api/proxmox/{id}":               true,
+	"PUT /api/proxmox-pbs/{id}":           true,
 }
 
 // serveAs runs the request as someone with role, recording why.
