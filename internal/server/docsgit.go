@@ -73,6 +73,26 @@ func wireDocsSources(d *docs.Module, g *gitmodule.Module, c *connresources.Modul
 		}
 		return commit, changed, err
 	}
+	d.GitBranch = func(ctx context.Context, repoID string) string {
+		repo, _, err := g.Credentials(ctx, repoID)
+		if err != nil {
+			return ""
+		}
+		return repo.Branch
+	}
+	d.GitDeploys = func(ctx context.Context, repoID string) []string {
+		u, err := g.RepositoryUsages(ctx, repoID, func(string, string) bool { return true })
+		if err != nil {
+			return []string{"(the repository's users could not be read)"}
+		}
+		var out []string
+		for _, it := range u.Items {
+			if it.Kind != "webhook" {
+				out = append(out, it.Kind+" "+it.Name)
+			}
+		}
+		return out
+	}
 	d.GitHead = func(ctx context.Context, repoID string) (string, error) {
 		repo, cred, err := g.Credentials(ctx, repoID)
 		if err != nil {

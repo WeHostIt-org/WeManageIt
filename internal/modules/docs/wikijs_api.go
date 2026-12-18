@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"wemanageit/internal/modules/credentials"
@@ -116,14 +117,32 @@ type guestRule struct {
 	Locales []string `json:"locales"`
 }
 
-// guestsRead says guests may read a page, conservatively: an allow of
-// read:pages matches it and no deny does. A rule matched by a pattern
-// (REGEX) cannot be judged the same way here, so with one every page
-// counts as private.
-func guestsRead(rules []guestRule, known bool, p apiListed) bool {
+// guestGroup is Wiki.js's Guests group as the import reads it.
+type guestGroup struct {
+	// Permissions are the group's global permissions: without read:pages
+	// there, no page rule lets guests read.
+	Permissions []string    `json:"permissions"`
+	PageRules   []guestRule `json:"pageRules"`
+}
+
+// guestsRead says guests may read a page, conservatively: the group's
+// global permissions hold read:pages, an allow of read:pages matches the
+// page and no deny does. Anything the import cannot judge the same way as
+// Wiki.js (a pattern rule, an unknown match, a group it could not read or
+// that has no permissions, as a disabled group has) makes the page
+// private.
+func guestsRead(g guestGroup, known bool, p apiListed) bool {
 	if !known || !p.IsPublished || p.IsPrivate {
 		return false
 	}
+	global := false
+	for _, perm := range g.Permissions {
+		global = global || perm == "read:pages"
+	}
+	if !global {
+		return false
+	}
+	rules := g.PageRules
 	allow := false
 	for _, r := range rules {
 		reads := false
@@ -179,15 +198,19 @@ func (a wikiAPI) apiList(ctx context.Context, locale string) ([]apiListed, []str
 	var notes []string
 	var rules struct {
 		Groups struct {
-			Single struct {
-				PageRules []guestRule `json:"pageRules"`
-			} `json:"single"`
+			Single *guestGroup `json:"single"`
 		} `json:"groups"`
 	}
 	// Group 2 is Wiki.js's Guests group: who may read without signing in.
-	known := a.query(ctx, `{groups{single(id:2){pageRules{deny match roles path locales}}}}`, nil, &rules) == nil
+	known := a.query(ctx, `{groups{single(id:2){permissions pageRules{deny match roles path locales}}}}`, nil, &rules) == nil && rules.Groups.Single != nil
+	group := guestGroup{}
 	if !known {
-		notes = append(notes, "The Guests group's rules could not be read with this key, so every page imports as private")
+		notes = append(notes, "The Guests group's rights could not be read with this key, so every page imports as private")
+	} else {
+		group = *rules.Groups.Single
+		if !slices.Contains(group.Permissions, "read:pages") {
+			notes = append(notes, "Guests may not read pages in this wiki (or the group is turned off), so every page imports as private")
+		}
 	}
 	var out []apiListed
 	others := 0
@@ -196,11 +219,11 @@ func (a wikiAPI) apiList(ctx context.Context, locale string) ([]apiListed, []str
 			others++
 			continue
 		}
-		p.Public = guestsRead(rules.Groups.Single.PageRules, known, p)
+		p.Public = guestsRead(group, known, p)
 		out = append(out, p)
 	}
 	if others > 0 {
-		notes = append(notes, fmt.Sprintf("Left %d pages in other languages, which import separately (one language per import)", others))
+		notes = append(notes, fmt.Sprintf("Left %s in other languages, which import separately (one language per import)", plural(others, "page", "pages")))
 	}
 	if len(out) > defaultImportLimits.Files {
 		return nil, nil, fmt.Errorf("The wiki has more than %d pages in this language", defaultImportLimits.Files)

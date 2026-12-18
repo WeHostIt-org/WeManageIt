@@ -50,15 +50,17 @@ When the import is done, **Download Redirect Map** gives each old address with i
 
 ## Importing Again
 
-Run the same import again to bring in what changed in the wiki since the last one. A page changed in the wiki is updated, unless it was also changed here; then it is kept as it is and reported. New wiki pages are created. Nothing is duplicated.
+Run the same import again to bring in what changed in the wiki since the last one. A page changed in the wiki is updated, unless it was also changed here; then it is kept as it is and reported. New wiki pages are created. Nothing is duplicated. A page the wiki now keeps from guests becomes private here too.
 
 ## Undoing
 
 **Undo Import** puts back what the import changed:
 
 - pages it created go to the trash, where they can be restored;
-- pages it updated get their earlier text back, as a new version;
+- pages it updated get their earlier text and tags back, as a new version;
 - pages changed here since the import are kept, and the dialog lists them.
+
+Any administrator of the space can undo an import for 30 days after it finished.
 
 ## Keeping a Repository in Step
 

@@ -188,7 +188,7 @@ Reading runs in the background and ends with a preview. Nothing is written until
 
 Each issue is named with the page it belongs to. Nothing is left out without a note.
 
-- **Rights**: rights are never wider than in the source. A page that the source let guests read imports readable by the space's readers. Every other page imports as private, for the space's administrators only, until someone opens it up. Rights from Wiki.js groups other than Guests are not carried over. Git storage and exports hold no rights, so their pages all import as private.
+- **Rights**: rights are never wider than in the source. A page imports readable by the space's readers only when the Wiki.js Guests group may read pages at all (its permissions hold read:pages) and one of its page rules lets guests read that page. Every other page imports as private, for the space's administrators only, until someone opens it up: so does every page when the Guests group cannot be read or has no read permission, and when a rule cannot be judged the way Wiki.js does (a pattern rule). A folder page the import makes is private unless a page under it is readable. Importing again makes a page private when the source now holds it private, in the same step as its text. Rights from Wiki.js groups other than Guests are not carried over. Git storage and exports hold no rights, so their pages all import as private.
 - **Secrets**: a page holding something that looks like a secret (a key, token or password) also imports as private. The preview and report name the kind of secret and its line, never its value. Remove the secret, then open the page up.
 - **Content**: page titles, paths, tags, authors and publication state are kept. Pages written in the visual editor are converted from HTML to Markdown. Links between pages and to uploads are pointed at their new places.
 - **Files**: uploads go through the same checks and malware scanner as any other file. An upload no page shows is kept on a private Imported Files page.
@@ -197,10 +197,12 @@ Each issue is named with the page it belongs to. Nothing is left out without a n
 Imports can be repeated: each source page updates the page it became the first time, rather than making a copy. **Undo Import** works as follows:
 
 - pages the import created go to the trash, where they can be restored;
-- pages it updated get their earlier text back, as a new version;
+- pages it updated get their earlier text and tags back, as a new version;
 - pages changed since the import are kept and reported.
 
-Large wikis import in small steps that carry on after a restart. At most three imports read or run at once per tenant.
+Any administrator of the space can undo an import, for 30 days after it finished; the undo runs with their rights. Rights the import added (a deny for a private page) stay, as they only narrow who reads.
+
+Large wikis import in small steps that carry on after a restart. A tenant has at most three unfinished imports (reading, waiting with a preview, running or being undone), a person at most two, and together they hold at most 1 GB. A preview nobody starts expires after three days. Once an import finishes, fails, is cancelled or undone, its archive and the pages' text and files it read are cleared: the report, the redirect map and undo keep working from what remains.
 
 Archives are treated as hostile:
 
@@ -212,15 +214,17 @@ Archives are treated as hostile:
 
 **Git Sync** in a space's tools keeps the space and a folder of a repository of the Git integration in step. Pages are Markdown files with front matter (`id`, `title`, `tags`): the page at `guide/setup` is `guide/setup.md`. A sync runs on its schedule (every 5 to 1440 minutes), or at once with **Sync Now**. **Preview Sync** says what a sync would change without changing anything. Each sync has a direction:
 
-- **Push** writes the pages to the repository in one commit. Only files the sync wrote before are replaced or removed, for example when a page moved or went to the trash. Other files in the folder are left alone.
-- **Pull** reads the files back. A changed file becomes a new version of its page. A new file becomes a new page under the page of its folder. A removed file never removes a page: it is reported.
+- **Push** writes the pages to the repository in one commit. Only files the sync wrote before, inside its folder, are replaced or removed, for example when a page moved or went to the trash. Files it only read, and other files of the repository, are left alone. A page whose text looks like it holds a secret (a key, token or password) is left out of the push and named in the report; its earlier file stays as it was.
+- **Pull** reads the files back. A changed file becomes a new version of its page. A new file becomes a new page under the page of its folder. A file never replaces a page the sync has not written or read before: that is reported once as a conflict. A removed file never removes a page: it is reported.
 - **Both Ways** pulls, then pushes.
 
 When a page and its file both changed since the last sync, **When Both Sides Changed** decides which text wins. The other side's text stays in its own history: the page's versions, or the repository's commits.
 
-The sync runs as the person who set it up, who must still administer the space. It writes only pages they may edit.
+The sync runs as the person who set it up, who must still administer the space and may still change the repository. Each run checks both; when they no longer may change the repository, the sync turns itself off and says why. It writes only pages they may edit. Setting it up needs the right to change the repository. A push or both-ways sync is refused for a repository that a Stack, site, build or other deployment uses, because the pages would land on the branch they deploy from: use a repository of its own, or only pull. **Sync Now** waits for a sync already running and can be used a few times in ten minutes.
 
-Pages not every signed-in person may read stay out of the repository, because anyone who can read the repository would read them. This covers every page of a restricted space, and pages with a deny above them. Only an instance administrator can include them, by typing the space's key to confirm. The choice is recorded with their name and shown in the dialog.
+Pages not every signed-in person may read stay out of the repository, because anyone who can read the repository would read them. This covers every page of a restricted space, and pages with a deny for anyone (everyone, a group or a person) on them, on a page above them or on the space. Only an instance administrator can include them, by typing the space's key to confirm. The choice is recorded with their name and shown in the dialog, and it is asked again when the repository, its branch or the folder changes.
+
+A page that became restricted after it was pushed stays in the repository's history: the next push removes its file, but earlier commits still hold it. To purge it, rewrite the repository's history with your Git host's tools (for example a history filter that removes the file), then force-push and ask everyone with a copy to fetch it again.
 
 Core never checks the repository out, so no hooks run. Only regular files are read, and links are never followed.
 
@@ -230,7 +234,8 @@ Every export holds only what the person exporting may read: pages they may read,
 
 - **Space**: the **Export** menu in a space's tools downloads the space as a zip of Markdown files with front matter, or as a zip of static HTML pages with a contents page. The menu also opens the whole space laid out for printing, where the browser's Print command saves it as a PDF.
 - **Page**: a page's menu adds **Download HTML** and **Print or Save as PDF** to **Download Markdown**.
-- **Limits**: an export holds at most 5000 pages and 512 MB.
+- **Limits**: an export holds at most 5000 pages and 256 MB. Files are read one at a time as the zip is written. A person makes one export at a time, and a tenant three at once.
+- **Addresses**: a page under a page the person may not read is placed by the pages they may read, so no hidden page's address shows in the export.
 - **Safety**: HTML exports leave out raw HTML and scripts, and blank dangerous link addresses. Printed pages load nothing from outside Docs.
 ## Tenants
 

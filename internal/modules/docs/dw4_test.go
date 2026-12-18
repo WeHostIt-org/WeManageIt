@@ -160,7 +160,7 @@ func TestWikiFiles(t *testing.T) {
 		t.Errorf("notes %v", legacy.Notes)
 	}
 	joined := strings.Join(notes, " ")
-	if !strings.Contains(joined, "hidden files") || !strings.Contains(joined, "de (1 files)") {
+	if !strings.Contains(joined, "hidden files") || !strings.Contains(joined, "de (1 file)") {
 		t.Errorf("notes %v", notes)
 	}
 	body := rewriteLinks("See [home](/en/home#top) and ![logo](/en/img/logo.png \"Logo\").\n```\n[code](/en/home)\n```\n<img src=\"/img/logo.png\">", "en", func(p string) (string, bool) {
@@ -253,7 +253,7 @@ func TestImportFromArchive(t *testing.T) {
 	h.drain()
 	job = decode[ImportJob](t, h.call(root, "GET", "/api/docs/imports/"+job.ID, nil, 200))
 	c := job.Counts
-	if job.State != "ready" || c.Pages != 6 || c.Create != 6+c.Folders || c.Private != 6 || c.Secrets != 1 || c.Converted != 1 || c.Assets != 2 || c.Folders < 4 {
+	if job.State != "ready" || c.Pages != 6 || c.Create != 6+c.Folders || c.Private != 6+c.Folders || c.Secrets != 1 || c.Converted != 1 || c.Assets != 2 || c.Folders < 4 {
 		t.Fatalf("preview %+v %+v", job.State, c)
 	}
 	var keys ImportItem
@@ -275,7 +275,7 @@ func TestImportFromArchive(t *testing.T) {
 	h.call(root, "POST", "/api/docs/imports/"+job.ID+"/start", nil, 200)
 	h.drain()
 	job = decode[ImportJob](t, h.call(root, "GET", "/api/docs/imports/"+job.ID, nil, 200))
-	if job.State != "done" || job.Counts.Failed != 0 || job.Counts.Created != 6+job.Counts.Folders+2 {
+	if job.State != "done" || job.Counts.Failed != 0 || job.Counts.Created != 6+job.Counts.Folders+2+1 { // and the Imported Files page
 		t.Fatalf("run %s %+v %+v", job.State, job.Counts, job.Items)
 	}
 	pageAt := func(p string) Page { return h.pageAt(root, s.ID, p, 200) }
@@ -412,7 +412,7 @@ func TestImportFromAPI(t *testing.T) {
  {"id":4,"path":"public/old","locale":"en","isPublished":true,"isPrivate":false,"tags":[]},
  {"id":5,"path":"public/intro","locale":"fr","isPublished":true,"isPrivate":false,"tags":[]}]}}}`)
 		case strings.Contains(q.Query, "groups"):
-			fmt.Fprint(w, `{"data":{"groups":{"single":{"pageRules":[
+			fmt.Fprint(w, `{"data":{"groups":{"single":{"permissions":["read:pages"],"pageRules":[
  {"deny":false,"match":"START","roles":["read:pages","read:assets"],"path":"public","locales":[]},
  {"deny":true,"match":"EXACT","roles":["read:pages"],"path":"public/secret","locales":[]}]}}}}`)
 		case strings.Contains(q.Query, "single(id"):
@@ -443,7 +443,9 @@ func TestImportFromAPI(t *testing.T) {
 	job := decode[ImportJob](t, h.call(root, "POST", "/api/docs/imports", map[string]any{"spaceId": s.ID, "source": "api", "url": srv.URL, "locale": "en", "workspaceId": "w", "credentialId": cred}, 202))
 	h.drain()
 	job = decode[ImportJob](t, h.call(root, "GET", "/api/docs/imports/"+job.ID, nil, 200))
-	if job.State != "ready" || job.Counts.Pages != 4 || job.Counts.Private != 2 || job.Counts.Assets != 1 {
+	// Private: public/secret, team/notes and the folder team, which holds no
+	// readable page.
+	if job.State != "ready" || job.Counts.Pages != 4 || job.Counts.Private != 3 || job.Counts.Assets != 1 {
 		t.Fatalf("preview %s %s %+v %v", job.State, job.Error, job.Counts, job.Notes)
 	}
 	for _, u := range fc.users {

@@ -592,6 +592,7 @@ export type GitReport = {
   restricted: number;
   removed: string[];
   refused: string[];
+  secrets?: string[];
 };
 
 export type GitSync = {
@@ -621,16 +622,38 @@ const syncStatus: Record<string, string> = {
   error: "Failed",
 };
 
+/** count is n with the word for one or for more. */
+function count(n: number, one: string, many: string) {
+  return n === 1 ? `1 ${one}` : `${n} ${many}`;
+}
+
 /** GitReportView says what a sync did, or would do. */
 function GitReportView({ r }: { r: GitReport }) {
+  const secrets = r.secrets ?? [];
   return (
     <div className="docs-git-report">
       <p>
         {r.dryRun ? "A sync now would push " : "Pushed "}
-        {r.pushed} pages, take {r.pulled} changed and {r.created} new files.
+        {count(r.pushed, "page", "pages")}, take{" "}
+        {count(r.pulled, "changed file", "changed files")} and{" "}
+        {count(r.created, "new file", "new files")}.
         {r.restricted > 0 &&
-          ` ${r.restricted} restricted pages are left out of the repository.`}
+          ` ${count(r.restricted, "restricted page is", "restricted pages are")} left out of the repository.`}
       </p>
+      {secrets.length > 0 && (
+        <>
+          <h3>Left Out for Secrets</h3>
+          <p>
+            These pages look like they hold a password, key or token, so they
+            are not pushed. Remove the secret, then sync again.
+          </p>
+          <ul>
+            {secrets.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {r.conflicts.length > 0 && (
         <>
           <h3>Changed on Both Sides</h3>
