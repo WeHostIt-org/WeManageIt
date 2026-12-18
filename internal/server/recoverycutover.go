@@ -64,7 +64,7 @@ func (c recoveryCutover) Apply(ctx context.Context, provider, key string, change
 	}
 	out := make([]recovery.CutoverResult, 0, len(res))
 	for _, r := range res {
-		out = append(out, recovery.CutoverResult{ID: r.ID, OK: r.OK, Content: r.Content, TTL: r.TTL, Error: r.Error})
+		out = append(out, recovery.CutoverResult{Zone: r.Zone, ID: r.ID, OK: r.OK, Content: r.Content, TTL: r.TTL, Error: r.Error})
 	}
 	return out, nil
 }

@@ -965,11 +965,16 @@ function CutoverDetail({ step: s }: { step: RunStep }) {
       <summary>
         {c.records.length} {c.records.length === 1 ? "record" : "records"}
         {c.providerName ? ` at ${c.providerName}` : ""}
-        {c.revertedAt
-          ? ` · reverted by ${c.revertedBy}`
-          : c.appliedAt
-            ? " · changed"
-            : " · not changed yet"}
+        {c.switched
+          ? " · switched now; Revert puts the saved values back"
+          : c.revertedAt
+            ? ` · saved values put back by ${c.revertedBy}`
+            : c.appliedAt
+              ? " · changed nothing"
+              : " · not changed yet"}
+        {c.history && c.history.length > 0
+          ? ` · ${c.history.length} earlier ${c.history.length === 1 ? "round" : "rounds"} reverted`
+          : ""}
       </summary>
       <ul className="plain-list">
         {c.records.map((r) => (

@@ -66125,6 +66125,8 @@ pub struct RecoveryRunPreviewCutoversItem {
     pub can_revert: bool,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "history", skip_serializing_if = "::std::option::Option::is_none")]
+    pub history: ::std::option::Option<::std::vec::Vec<RecoveryRunPreviewCutoversItemHistoryItem>>,
     #[serde(rename = "key")]
     pub key: ::std::string::String,
     #[serde(rename = "maintenance")]
@@ -66145,10 +66147,23 @@ pub struct RecoveryRunPreviewCutoversItem {
     pub reverted_by: ::std::string::String,
     #[serde(rename = "stepId")]
     pub step_id: ::std::string::String,
+    #[serde(rename = "switched")]
+    pub switched: bool,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryRunPreviewCutoversItemHistoryItem {
+    #[serde(rename = "appliedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revertedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reverted_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revertedBy")]
+    pub reverted_by: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66326,6 +66341,8 @@ pub struct RecoveryRunStepsItemCutover {
     pub can_revert: bool,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "history", skip_serializing_if = "::std::option::Option::is_none")]
+    pub history: ::std::option::Option<::std::vec::Vec<RecoveryRunStepsItemCutoverHistoryItem>>,
     #[serde(rename = "maintenance")]
     pub maintenance: ::std::string::String,
     #[serde(rename = "minutes")]
@@ -66336,6 +66353,19 @@ pub struct RecoveryRunStepsItemCutover {
     pub provider_name: ::std::string::String,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
     pub records: ::std::option::Option<::std::vec::Vec<RecoveryRunStepsItemCutoverRecordsItem>>,
+    #[serde(rename = "revertedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reverted_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revertedBy")]
+    pub reverted_by: ::std::string::String,
+    #[serde(rename = "switched")]
+    pub switched: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryRunStepsItemCutoverHistoryItem {
+    #[serde(rename = "appliedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revertedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub reverted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revertedBy")]

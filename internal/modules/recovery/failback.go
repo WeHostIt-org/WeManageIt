@@ -109,6 +109,16 @@ func failbackStep(s Step, saved CutoverState) (Step, string) {
 				applied = append(applied, r)
 			}
 		}
+		// A value that looks like a secret (a TXT record's token) is not
+		// copied into a plan: the step lists the records to set back by hand.
+		if slices.ContainsFunc(applied, func(r SavedRecord) bool { return secretLike(r.From) }) {
+			lines := []string{"These records held values before the cutover that look like secrets, so they are not copied into the plan. Set each one back by hand at the provider, from your own records:"}
+			for _, r := range applied {
+				lines = append(lines, fmt.Sprintf("- %s %s", r.Type, r.Name))
+			}
+			manual("Switch back: ", strings.Join(lines, "\n"))
+			return n, "Step " + s.Title + ": a saved value looks like a secret, so it became a manual step"
+		}
 		if len(applied) > 0 {
 			n.Type, n.Title, n.Provider = StepCutover, clipTitle("Switch back: ", s.Title), s.Provider
 			for _, r := range applied {
@@ -205,10 +215,16 @@ func (m *Module) failbackPlan(w http.ResponseWriter, r *http.Request) {
 	m.insertPlan(w, r, pc, name, desc, fd, "recovery.plan.failback", map[string]any{"from": p.ID, "notes": len(notes)})
 }
 
-// lastSaved reads the cutovers the plan's last live run saved.
+// lastSaved reads, for each cutover step, what the newest live run that
+// switched its records saved: one whose records are applied and not
+// reverted, since those are where traffic goes now. A later run that
+// changed nothing, or was reverted, does not hide it.
 func (m *Module) lastSaved(ctx context.Context, t int64, planID string) (map[string]CutoverState, error) {
-	rows, err := m.DB.Query(ctx, `SELECT s.step_id,s.cutover FROM recovery_run_steps s WHERE s.tenant_id=$1 AND s.type='cutover' AND s.run_id=(
- SELECT r.id FROM recovery_runs r WHERE r.tenant_id=$1 AND r.plan_id::text=$2 AND r.kind='live' AND r.started_at IS NOT NULL ORDER BY r.created_at DESC LIMIT 1)`, t, planID)
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (s.step_id) s.step_id,s.cutover FROM recovery_run_steps s
+ JOIN recovery_runs r ON r.tenant_id=s.tenant_id AND r.id=s.run_id
+ WHERE s.tenant_id=$1 AND r.plan_id::text=$2 AND r.kind='live' AND r.started_at IS NOT NULL AND s.type='cutover'
+ AND s.cutover ? 'appliedAt' AND NOT s.cutover ? 'revertedAt' AND jsonb_path_exists(s.cutover,'$.records[*] ? (@.applied == true)')
+ ORDER BY s.step_id,r.created_at DESC`, t, planID)
 	if err != nil {
 		return nil, err
 	}

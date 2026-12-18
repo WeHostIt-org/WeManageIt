@@ -102,6 +102,9 @@ type Work struct {
 	// with, for Recovery's own executors (cutover).
 	tenant   int64
 	approval string
+	// fence is the step's claim the work runs under: Recovery's own
+	// executors save state only while it holds (a revert takes it away).
+	fence int64
 	// DrillPolicyEnv says an administrator let restores on this drill
 	// target run the backup policy's variables and check hooks.
 	DrillPolicyEnv bool
@@ -840,7 +843,8 @@ type stopped struct {
 // the transaction committed.
 func stopActive(ctx context.Context, tx pgx.Tx, t int64, run runRow, now time.Time, note string) ([]stopped, error) {
 	rows, err := tx.Query(ctx, `UPDATE recovery_run_steps s SET state='cancelled',fence=s.fence+1,lease_until=NULL,finished_at=$3,
- message=CASE WHEN o.state='starting' THEN 'Was starting when the run ended: it may have started; asked to stop'
+ message=CASE WHEN o.type IN ('cutover','maintenance') AND o.cutover ? 'appliedAt' AND NOT o.cutover ? 'revertedAt' THEN 'The run ended. Its records stay switched: Revert puts the saved values back'
+  WHEN o.state='starting' THEN 'Was starting when the run ended: it may have started; asked to stop'
   WHEN o.state='running' THEN 'Asked to stop when the run ended; it may have partly run'
   WHEN o.state='waiting' THEN 'Was waiting; stopped when the run ended' ELSE $4 END
  FROM recovery_run_steps o WHERE o.tenant_id=s.tenant_id AND o.run_id=s.run_id AND o.step_id=s.step_id
@@ -1173,6 +1177,7 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		return
 	}
 	w := m.work(ctx, t, run, s, u, attempt)
+	w.fence = fence
 	now := m.now()
 	switch s.Type {
 	case StepWait:
@@ -1378,6 +1383,7 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	}
 	u, _ := m.runner(ctx, run)
 	w := m.work(ctx, t, run, s, u, r.Attempt)
+	w.fence = r.Fence
 	if timedOut {
 		// A timeout really stops the work, with the delegation it started
 		// under; work that cannot be stopped stays known to the run.
@@ -1387,7 +1393,10 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 			limit = fmt.Sprintf("%d hours, the longest work without a timeout may run", int(workGiveUp.Hours()))
 		}
 		msg := "Timed out after " + limit + " and was stopped; it may have partly run"
-		if !stop.Stopped {
+		switch {
+		case s.Cutover():
+			msg = "Timed out after " + limit + ". Its records stay switched: Revert puts the saved values back"
+		case !stop.Stopped:
 			msg = "Timed out after " + limit + " and could not be stopped (" + stop.Message + "); it may still be running"
 		}
 		if m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, clip(msg, 2000), r.Link, "[]", true) && !stop.Stopped {

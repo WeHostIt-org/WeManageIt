@@ -332,16 +332,23 @@ refuse them. WeRecoverIt has no plugins, so it offers neither Cutover nor Mainte
 
 In the plan editor, an administrator chooses the provider and **Choose Records** from what it has now, and gives each
 record its new value (it may use `{{vars.name}}`) and, optionally, a TTL of 30 to 86400 seconds (0 keeps the record's
-own). A step changes 1 to 50 records and never touches any other record or zone. A **Maintenance** step shows a
+own). A step changes 1 to 50 records and never touches any other record or zone, and a record is switched by one cutover
+step of a plan only: a plan where two steps switch the same record is refused when saved. A **Maintenance** step shows a
 maintenance page in front of the chosen records (**On**) or takes it away (**Off**), where the provider can.
 
-**Before the run.** **Start Run** shows every record each cutover changes: its value and TTL now, which the run saves, and
+**Before the run.** **Start Run** shows administrators every record each cutover changes: its value and TTL now, which the run saves, and
 the value and TTL it gets, and how long caches may keep the old value. A plan with cutover or maintenance steps always
 needs the run's Approval (Break-Glass does not skip it) and an administrator to start it; the plan's name is typed back,
-since a cutover is destructive. A record that changed between the preview and the start stops the start.
+since a cutover is destructive. A record that changed between the preview and the start stops the start. Others who
+may run the plan see only which steps switch traffic, and AI clients see no records or values; the providers' answers
+are reused for 20 seconds, so opening Start Run again does not call them each time. The run's signed record keeps a key
+of the records it saved, and every apply and revert checks the saved records against that key and the signed plan: a
+change made to them in the database stops it.
 
 **During the run.** As the step starts, it checks again that each record still holds the saved value (or already holds the
-new one, after a retry) and changes nothing when one does not. It saves the records before changing them. It then checks
+new one, after a retry) and changes nothing when one does not. It saves the records, and a maintenance step saves that
+the page is shown, before calling the provider, so Revert works even when the provider fails or Core stops meanwhile.
+A record that is the only one of its name and type must also no longer answer its old value. It then checks
 from outside: records public DNS shows as they are (A, AAAA, CNAME and TXT records no proxy stands in front of) are asked
 of every DNS server in **Cutover DNS Servers** (Settings: 1 to 5 public addresses, 1.1.1.1, 8.8.8.8 and 9.9.9.9 by
 default) every 30 seconds until all answer the new value; other records are read back from the provider, and the step
@@ -353,8 +360,16 @@ cutover so caches let go of the old value sooner; the TTL a cutover sets only ma
 
 **Revert.** **Revert** on a cutover step (administrators, with a reason and a recent sign-in) puts back, in one step, the
 values the run saved. It checks every record first: if one now holds neither value, nothing is changed and the page says
-which. Only records the run changed are touched. On a maintenance step, Revert takes the step back. Cancelling a run
-never reverts: the records stay as they are until someone reverts them.
+which. Only records the run changed are touched. On a maintenance step, Revert takes the step back. Cancelling a run, a
+timeout or a failure never reverts: the step's message says the records stay switched, and the run page shows
+**switched now** and offers Revert whatever state the step is in, as long as its records are applied and not reverted.
+
+**Run Again, Skip and decisions** on cutover and maintenance steps need an administrator with a recent sign-in. Running a
+reverted step again is a new round: it checks the records again, switches them again and shows Revert again; the run page
+lists the earlier rounds. Each apply and each revert is sent to the provider with its own key, so a provider never takes
+one for an earlier one. Every apply and revert is in the audit log with its records and values, and so is every refusal.
+**Cutover DNS Servers** are public addresses that name themselves (not shared, documentation, benchmarking, reserved,
+translation or tunnel ranges); AI clients cannot change Recovery settings.
 
 **Drills** never run cutover or maintenance steps: a drill with one is refused before it starts.
 
@@ -365,7 +380,8 @@ draft), to go back to the original site once it works again:
 
 - stages and steps run in reverse order, each step waiting for the steps that waited for it; rollback stages are left
   out;
-- a cutover switches back to the values the plan's last live run saved; when no run saved any, it becomes a manual step
+- a cutover switches back to the values saved by the newest live run whose records of that step are switched and not
+  reverted; when no run has any, or a saved value looks like a secret (a TXT token, say), it becomes a manual step
   listing the records to set back by hand;
 - a maintenance page shown is taken away, and the other way round;
 - a restore becomes a manual **Re-sync** step: data written at the recovery site since the cutover is not at the original

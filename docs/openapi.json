@@ -132065,6 +132065,47 @@
                                 }
                               ]
                             },
+                            "history": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "appliedAt": {
+                                        "anyOf": [
+                                          {
+                                            "format": "date-time",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "revertedAt": {
+                                        "anyOf": [
+                                          {
+                                            "format": "date-time",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "revertedBy": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "maintenance": {
                               "type": "string"
                             },
@@ -132139,6 +132180,9 @@
                             },
                             "revertedBy": {
                               "type": "string"
+                            },
+                            "switched": {
+                              "type": "boolean"
                             }
                           },
                           "type": "object"
@@ -132456,6 +132500,47 @@
                         }
                       ]
                     },
+                    "history": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "appliedAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revertedAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revertedBy": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "key": {
                       "type": "string"
                     },
@@ -132539,6 +132624,9 @@
                     },
                     "stepId": {
                       "type": "string"
+                    },
+                    "switched": {
+                      "type": "boolean"
                     },
                     "title": {
                       "type": "string"

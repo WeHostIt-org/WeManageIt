@@ -481,12 +481,21 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cut = hasCutover(d)
-		if values, err := d.values(r.URL.Query().Get("environment")); err == nil {
-			out.Cutovers = m.cutoverChoices(ctx, d, values)
-		}
-		for _, c := range out.Cutovers {
-			if c.Problem != "" {
-				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
+		// Where production traffic goes, and the providers' answers, are for
+		// administrators: others, and AI, see only which steps switch it.
+		_, ai := platform.AIPrincipalFrom(ctx)
+		switch {
+		case !cut:
+		case !isAdmin(r) || ai:
+			out.Cutovers = cutoverTitles(d)
+		default:
+			if values, err := d.values(r.URL.Query().Get("environment")); err == nil {
+				out.Cutovers = m.cutoverChoices(ctx, pc.t, d, values, false)
+			}
+			for _, c := range out.Cutovers {
+				if c.Problem != "" {
+					out.Problems = append(out.Problems, c.Title+": "+c.Problem)
+				}
 			}
 		}
 		out.Problems = append(out.Problems, m.cutoverProblems(r, d)...)
@@ -609,7 +618,7 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	cutovers := map[string][]byte{}
 	if cut {
 		values, _ := d.values(in.Environment)
-		for _, c := range m.cutoverChoices(ctx, d, values) {
+		for _, c := range m.cutoverChoices(ctx, pc.t, d, values, true) {
 			if c.Problem != "" {
 				platform.Error(w, 400, c.Title+": "+c.Problem)
 				return
@@ -730,6 +739,21 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	if err := m.event(ctx, tx, pc.t, id, pc.u.Username, pc.u.ID, "run.started", "", msg); err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
+	}
+	// The key of what each cutover saved goes into the run's signed record:
+	// a start or revert checks the saved records against it.
+	for _, p := range d.steps() {
+		raw := cutovers[p.Step.ID]
+		if raw == nil {
+			continue
+		}
+		var st CutoverState
+		_ = json.Unmarshal(raw, &st)
+		if err := m.event(ctx, tx, pc.t, id, pc.u.Username, pc.u.ID, kindCutoverSaved, p.Step.ID,
+			fmt.Sprintf("%s: saved the values of %d records, as reviewed. Key %s", p.Step.Title, len(st.Records), cutoverKey(st))); err != nil {
+			platform.Error(w, 500, "Could not start the run")
+			return
+		}
 	}
 	if err := platform.AuditTx(ctx, tx, r, "recovery.run.start", "recovery-run:"+id, "success", nil,
 		map[string]any{"plan": p.ID, "version": p.PublishedVersion, "environment": in.Environment, "breakGlass": in.BreakGlass, "approval": approval}); err != nil {
@@ -936,8 +960,8 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		if s.Cutover() {
 			var st CutoverState
 			if json.Unmarshal(row.Cutover, &st) == nil && st.Records != nil {
-				st.CanRevert = run.Kind == kindLive && run.CanAct && isAdmin(r) && st.AppliedAt != nil && st.RevertedAt == nil && row.State != stStarting &&
-					slices.ContainsFunc(st.Records, func(x SavedRecord) bool { return x.Applied })
+				st.Switched = st.switched()
+				st.CanRevert = run.Kind == kindLive && run.CanAct && isAdmin(r) && st.Switched && row.State != stStarting
 				rs.Cutover = &st
 			}
 		}
@@ -1644,6 +1668,14 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 			return
 		}
 	}
+	// A cutover or maintenance step switches production traffic: running it
+	// again, deciding about it or skipping it is an administrator's choice,
+	// with a recent sign-in.
+	if s.Cutover() && !isAdmin(r) {
+		m.auditCutover(ctx, pc.u, run.ID, s.ID, "recovery.cutover."+kind, "refused", map[string]any{"reason": "not an administrator"})
+		platform.Error(w, 403, "Running a cutover or maintenance step again, deciding about it or skipping it needs an administrator")
+		return
+	}
 	// A manual step with a named owner is skipped only by that owner, an
 	// approver or an administrator.
 	if owner := stageOwner(run.def, s.ID); kind == "skip" && s.Type == StepManual && owner != "" && !strings.EqualFold(owner, pc.u.Username) && !isAdmin(r) &&
@@ -1662,7 +1694,7 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 		platform.Error(w, 400, "Type the step's title to confirm: running it again replaces data")
 		return
 	}
-	if (again && s.IsDestructive() || passGate) && m.StepUp != nil && !m.StepUp(w, r) {
+	if (again && s.IsDestructive() || passGate || s.Cutover()) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	now := m.now()
@@ -1680,6 +1712,14 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 	}
 	if in.Note != "" && kind != "skip" {
 		msg += ": " + in.Note
+	}
+	// Where traffic goes is said plainly: skipping or deciding does not
+	// put records back.
+	if s.Cutover() && !again {
+		var st CutoverState
+		if json.Unmarshal(row.Cutover, &st) == nil && st.switched() {
+			msg += ". Its records stay switched: Revert puts the saved values back"
+		}
 	}
 	// Running a step again is not doing it: who chose that is kept apart,
 	// so the step still counts when it then succeeds by its own work.

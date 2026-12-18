@@ -78,8 +78,10 @@ type CutoverChange struct {
 	TTL  int    `json:"ttl"`
 }
 
-// CutoverResult is what a provider says about one change.
+// CutoverResult is what a provider says about one change, matched to it by
+// zone and ID.
 type CutoverResult struct {
+	Zone    string `json:"zone"`
 	ID      string `json:"id"`
 	OK      bool   `json:"ok"`
 	Content string `json:"content"`
@@ -119,8 +121,66 @@ type CutoverState struct {
 	CheckedAt  *time.Time `json:"checkedAt,omitempty"`
 	RevertedAt *time.Time `json:"revertedAt,omitempty"`
 	RevertedBy string     `json:"revertedBy,omitempty"`
+	// History are the earlier rounds of a step run again after a revert:
+	// each applied, then reverted.
+	History []CutoverRound `json:"history,omitempty"`
+	// Switched says records of this step hold the values it set now, as far
+	// as the run knows: they were applied and not reverted. The run page
+	// says so whatever state the step is in.
+	Switched bool `json:"switched"`
 	// CanRevert says the person may put the saved values back now.
 	CanRevert bool `json:"canRevert"`
+}
+
+// CutoverRound is one earlier round of a cutover step: applied, then
+// reverted.
+type CutoverRound struct {
+	AppliedAt  *time.Time `json:"appliedAt,omitempty"`
+	RevertedAt *time.Time `json:"revertedAt,omitempty"`
+	RevertedBy string     `json:"revertedBy,omitempty"`
+}
+
+// switched reports records applied and not reverted.
+func (st CutoverState) switched() bool {
+	return st.AppliedAt != nil && st.RevertedAt == nil && slices.ContainsFunc(st.Records, func(x SavedRecord) bool { return x.Applied })
+}
+
+// cutoverKey is what a person reviews and the run's signed record keeps:
+// the provider, the page and each record's identity, saved value and new
+// value. What happens to the records later is not part of it.
+func cutoverKey(st CutoverState) string {
+	type rec struct {
+		Zone, ID, Type, Name, From string
+		FromTTL                    int
+		To                         string
+		TTL                        int
+		Outside                    bool
+	}
+	k := struct {
+		Provider, Maintenance string
+		Records               []rec
+	}{Provider: st.Provider, Maintenance: st.Maintenance, Records: []rec{}}
+	for _, r := range st.Records {
+		k.Records = append(k.Records, rec{r.Zone, r.ID, r.Type, r.Name, r.From, r.FromTTL, r.To, r.TTL, r.Outside})
+	}
+	raw, _ := json.Marshal(k)
+	return hashOf(raw)
+}
+
+// changeKey identifies one set of changes to a provider: the same changes
+// sent again carry the same key, other changes another one.
+func changeKey(prefix string, changes []CutoverChange) string {
+	raw, _ := json.Marshal(changes)
+	return prefix + ":" + strings.TrimPrefix(hashOf(raw), "sha256:")
+}
+
+// resultFor finds the provider's answer about one change, by zone and ID.
+func resultFor(results []CutoverResult, c CutoverChange) (CutoverResult, bool) {
+	i := slices.IndexFunc(results, func(x CutoverResult) bool { return x.Zone == c.Zone && x.ID == c.ID })
+	if i < 0 {
+		return CutoverResult{}, false
+	}
+	return results[i], true
 }
 
 // CutoverPreview is a cutover or maintenance step as starting the run
@@ -201,16 +261,84 @@ func findRecord(zones []CutoverZone, zone, id string) (CutoverRecord, string, bo
 	return CutoverRecord{}, "", false
 }
 
+// cutRead is one cached answer of a provider.
+type cutRead struct {
+	at        time.Time
+	providers []CutoverProvider
+	zones     []CutoverZone
+	err       error
+}
+
+// cutReadFor is how long a preview reuses what a provider answered; a
+// start reads the records again before changing them.
+const cutReadFor = 20 * time.Second
+
+// maxCutReads caps the answers kept, oldest dropped first.
+const maxCutReads = 200
+
+// cutoverReads reads a tenant's providers, or one provider's records
+// (provider != ""), through a short cache: a preview opened again, or by
+// several people, calls the provider once in cutReadFor. fresh reads the
+// provider whatever the cache holds: a start compares with the records as
+// they are.
+func (m *Module) cutoverReads(ctx context.Context, t int64, provider string, fresh bool) cutRead {
+	key := fmt.Sprintf("%d\x00%s", t, provider)
+	now := m.now()
+	m.cutMu.Lock()
+	if c, ok := m.cutReads[key]; ok && !fresh && now.Sub(c.at) < cutReadFor && now.Sub(c.at) >= 0 {
+		m.cutMu.Unlock()
+		return c
+	}
+	m.cutMu.Unlock()
+	c := cutRead{at: now}
+	if provider == "" {
+		c.providers, c.err = m.Cutover.Providers(ctx)
+	} else {
+		c.zones, c.err = m.Cutover.Records(ctx, provider)
+	}
+	m.cutMu.Lock()
+	defer m.cutMu.Unlock()
+	if m.cutReads == nil {
+		m.cutReads = map[string]cutRead{}
+	}
+	if len(m.cutReads) >= maxCutReads {
+		oldest := ""
+		for k, v := range m.cutReads {
+			if oldest == "" || v.at.Before(m.cutReads[oldest].at) {
+				oldest = k
+			}
+		}
+		delete(m.cutReads, oldest)
+	}
+	m.cutReads[key] = c
+	return c
+}
+
+// cutoverTitles is what someone who is not an administrator sees of a
+// run's cutovers before it starts: which steps switch traffic, not the
+// records or where they point.
+func cutoverTitles(d Definition) []CutoverPreview {
+	out := []CutoverPreview{}
+	for _, p := range d.steps() {
+		if p.Step.Cutover() {
+			out = append(out, CutoverPreview{StepID: p.Step.ID, Title: p.Step.Title, Type: p.Step.Type, CutoverState: CutoverState{Records: []SavedRecord{}},
+				Problem: "Only an administrator sees the records it changes and starts a run that switches traffic"})
+		}
+	}
+	return out
+}
+
 // cutoverChoices reads, for each cutover and maintenance step, the records
 // it names as they are now, with the run's values filled in.
-func (m *Module) cutoverChoices(ctx context.Context, d Definition, values map[string]string) []CutoverPreview {
+func (m *Module) cutoverChoices(ctx context.Context, t int64, d Definition, values map[string]string, fresh bool) []CutoverPreview {
 	out := []CutoverPreview{}
 	read := map[string][]CutoverZone{}
 	readErr := map[string]error{}
 	var providers []CutoverProvider
 	var provErr error
 	if m.Cutover != nil {
-		providers, provErr = m.Cutover.Providers(ctx)
+		pr := m.cutoverReads(ctx, t, "", fresh)
+		providers, provErr = pr.providers, pr.err
 	}
 	for _, p := range d.steps() {
 		s := fill(p.Step, values)
@@ -241,7 +369,8 @@ func (m *Module) cutoverChoices(ctx context.Context, d Definition, values map[st
 		}
 		zones, ok := read[s.Provider]
 		if !ok && readErr[s.Provider] == nil {
-			zones, readErr[s.Provider] = m.Cutover.Records(ctx, s.Provider)
+			zr := m.cutoverReads(ctx, t, s.Provider, fresh)
+			zones, readErr[s.Provider] = zr.zones, zr.err
 			read[s.Provider] = zones
 		}
 		if readErr[s.Provider] != nil {
@@ -272,8 +401,7 @@ func (m *Module) cutoverChoices(ctx context.Context, d Definition, values map[st
 		if s.Type == StepMaintenance {
 			out[at].Minutes = 1
 		}
-		raw, _ := json.Marshal(out[at].CutoverState)
-		out[at].Key = hashOf(raw)
+		out[at].Key = cutoverKey(out[at].CutoverState)
 	}
 	return out
 }
@@ -305,58 +433,156 @@ func (m *Module) loadCutover(ctx context.Context, t int64, runID, stepID string)
 	return st, err
 }
 
-func (m *Module) saveCutover(ctx context.Context, q platform.Execer, t int64, runID, stepID string, st CutoverState) error {
-	st.CanRevert = false
+// errStaleCutover is a save that lost its claim: a revert (or a newer
+// claim) changed the step since its state was read.
+var errStaleCutover = errors.New("the step changed since its records were read")
+
+// saveCutover writes a step's saved records under the claim fence it read
+// them with, so a revert is never overwritten by work that read the state
+// before it.
+func (m *Module) saveCutover(ctx context.Context, q platform.Execer, t int64, runID, stepID string, fence int64, st CutoverState) error {
+	st.CanRevert, st.Switched = false, false
 	raw, _ := json.Marshal(st)
-	_, err := q.Exec(ctx, `UPDATE recovery_run_steps SET cutover=$4 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, runID, stepID, raw)
+	tag, err := q.Exec(ctx, `UPDATE recovery_run_steps SET cutover=$4 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$5`, t, runID, stepID, raw, fence)
+	if err == nil && tag.RowsAffected() != 1 {
+		err = errStaleCutover
+	}
 	return err
+}
+
+// kindCutoverSaved is the signed run event that keeps the key of what a
+// cutover saved when its run started.
+const kindCutoverSaved = "cutover.saved"
+
+// cutoverTrusted checks a step's saved records before anything acts on
+// them: the run's record is intact, its plan copy carries Core's
+// signature, the saved records match the key the run's signed record kept,
+// and each matches the step of the signed plan with the run's values. A
+// change made in the database to any of them stops the cutover.
+func (m *Module) cutoverTrusted(ctx context.Context, t int64, runID, stepID string, st CutoverState) error {
+	run, err := scanRunRow(m.DB.QueryRow(ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID))
+	if err != nil {
+		return errors.New("The run cannot be read")
+	}
+	if p := m.versionProblem(ctx, t, run); p != "" {
+		return errors.New(p)
+	}
+	if p := m.verifyEvents(ctx, t, runID); p != "" {
+		return errors.New(p)
+	}
+	var message string
+	if err := m.DB.QueryRow(ctx, `SELECT message FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 AND kind=$3 AND step_id=$4 ORDER BY seq LIMIT 1`,
+		t, runID, kindCutoverSaved, stepID).Scan(&message); err != nil {
+		return errors.New("The run's signed record holds no saved records for this step")
+	}
+	if !strings.HasSuffix(message, "Key "+cutoverKey(st)) {
+		return errors.New("The saved records do not match the run's signed record: they were changed in the database")
+	}
+	var step *Step
+	for _, p := range run.def.steps() {
+		if p.Step.ID == stepID {
+			s := fill(p.Step, run.Values)
+			step = &s
+		}
+	}
+	if step == nil || step.Provider != st.Provider || step.Type == StepMaintenance && step.Maintenance != st.Maintenance || len(step.Records) != len(st.Records) {
+		return errors.New("The saved records do not match the signed plan")
+	}
+	for i, rc := range step.Records {
+		x := st.Records[i]
+		if rc.Zone != x.Zone || rc.ID != x.ID || !strings.EqualFold(rc.Type, x.Type) || step.Type == StepCutover && (rc.To != x.To || rc.TTL != x.TTL) {
+			return errors.New("The saved records do not match the signed plan")
+		}
+	}
+	return nil
+}
+
+// recordsAudit lists records and values for the audit log.
+func recordsAudit(recs []SavedRecord, only func(SavedRecord) bool) []map[string]any {
+	out := []map[string]any{}
+	for _, r := range recs {
+		if only == nil || only(r) {
+			out = append(out, map[string]any{"zone": r.ZoneName, "type": r.Type, "name": r.Name, "from": r.From, "to": r.To, "ttl": r.TTL})
+		}
+	}
+	return out
+}
+
+// auditCutover records an apply, a revert or a refusal of either.
+func (m *Module) auditCutover(ctx context.Context, u platform.User, runID, stepID, action, outcome string, details map[string]any) {
+	details["step"] = stepID
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: action, Resource: "recovery-run:" + runID,
+		Outcome: outcome, Category: "change", Details: details})
 }
 
 // cutoverExec runs cutover and maintenance steps.
 type cutoverExec struct{ m *Module }
 
 // Start checks again that an administrator runs the run and it has its
-// Approval, checks each record still holds its saved value, and changes
-// only the records the plan names.
+// Approval, that the saved records are the signed ones, that each record
+// still holds its saved value, and changes only the records the plan
+// names. A step run again after a revert is a new round: the revert is
+// kept in its history, and the records switch again.
 func (e cutoverExec) Start(ctx context.Context, w Work) (Outcome, error) {
 	m := e.m
+	refuse := func(why string) (Outcome, error) {
+		m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", "refused", map[string]any{"reason": why})
+		return Outcome{}, NotStarted(errors.New(why))
+	}
 	if w.Drill {
-		return Outcome{}, NotStarted(errors.New("A drill never changes production traffic"))
+		return refuse("A drill never changes production traffic")
 	}
 	if w.User.Role != "admin" {
-		return Outcome{}, NotStarted(errors.New("Only a run an administrator started switches traffic, and they are no longer one; nothing was changed"))
+		return refuse("Only a run an administrator started switches traffic, and they are no longer one; nothing was changed")
 	}
 	if w.approval == "" {
-		return Outcome{}, NotStarted(errors.New("This run started without its Approval, so it switches no traffic; nothing was changed"))
+		return refuse("This run started without its Approval, so it switches no traffic; nothing was changed")
 	}
 	st, err := m.loadCutover(ctx, w.tenant, w.RunID, w.StepID)
 	if err != nil || len(st.Records) == 0 {
-		return Outcome{}, NotStarted(errors.New("The run saved no records for this step, so nothing was changed"))
+		return refuse("The run saved no records for this step, so nothing was changed")
+	}
+	if err := m.cutoverTrusted(ctx, w.tenant, w.RunID, w.StepID, st); err != nil {
+		return refuse(err.Error() + "; nothing was changed")
+	}
+	if st.RevertedAt != nil {
+		st.History = append(st.History, CutoverRound{AppliedAt: st.AppliedAt, RevertedAt: st.RevertedAt, RevertedBy: st.RevertedBy})
+		st.AppliedAt, st.CheckedAt, st.RevertedAt, st.RevertedBy = nil, nil, nil, ""
+		for i := range st.Records {
+			st.Records[i].Applied = false
+		}
 	}
 	zones, err := m.Cutover.Records(ctx, st.Provider)
 	if err != nil {
-		return Outcome{}, NotStarted(errors.New("Could not read the records, so nothing was changed: " + clip(err.Error(), 300)))
+		return refuse("Could not read the records, so nothing was changed: " + clip(err.Error(), 300))
 	}
-	key := fmt.Sprintf("%s:%s:%d", w.RunID, w.StepID, w.Attempt)
+	prefix := fmt.Sprintf("%s:%s:%d", w.RunID, w.StepID, w.Attempt)
 	now := m.now()
 	if w.Step.Type == StepMaintenance {
 		refs := make([]CutoverChange, 0, len(st.Records))
 		for _, r := range st.Records {
 			if _, _, ok := findRecord(zones, r.Zone, r.ID); !ok {
-				return Outcome{}, NotStarted(errors.New("Record " + r.Name + " is no longer at the provider, so nothing was changed"))
+				return refuse("Record " + r.Name + " is no longer at the provider, so nothing was changed")
 			}
 			refs = append(refs, CutoverChange{Zone: r.Zone, ID: r.ID, Type: r.Type, Name: r.Name})
 		}
-		if err := m.Cutover.Maintenance(ctx, st.Provider, key, st.Maintenance == "on", refs); err != nil {
-			return Outcome{}, err
-		}
+		// Saved as applied first: whatever the provider then does, or if
+		// Core stops meanwhile, Revert can take the page back.
 		for i := range st.Records {
 			st.Records[i].Applied = true
 		}
 		st.AppliedAt = &now
-		_ = m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, st)
+		if err := m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, w.fence, st); err != nil {
+			return refuse("Could not save the step before changing it, so nothing was changed")
+		}
+		on := st.Maintenance == "on"
+		m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", "started", map[string]any{"maintenance": st.Maintenance, "records": recordsAudit(st.Records, nil)})
+		if err := m.Cutover.Maintenance(ctx, st.Provider, changeKey(prefix+":maintenance-"+st.Maintenance, refs), on, refs); err != nil {
+			m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", "failed", map[string]any{"error": clip(err.Error(), 300)})
+			return Outcome{State: stFailed, Message: clip("The provider answered with an error ("+err.Error()+"); the page may have changed. Revert takes it back", 2000)}, nil
+		}
 		what := "shown"
-		if st.Maintenance == "off" {
+		if !on {
 			what = "taken away"
 		}
 		return Outcome{State: stSucceeded, Message: fmt.Sprintf("The maintenance page is %s for %d records", what, len(st.Records))}, nil
@@ -368,50 +594,56 @@ func (e cutoverExec) Start(ctx context.Context, w Work) (Outcome, error) {
 		cur, _, ok := findRecord(zones, r.Zone, r.ID)
 		switch {
 		case !ok:
-			return Outcome{}, NotStarted(errors.New("Record " + r.Name + " is no longer at the provider, so nothing was changed"))
+			return refuse("Record " + r.Name + " is no longer at the provider, so nothing was changed")
 		case sameValue(cur.Content, r.To) && (r.TTL == 0 || cur.TTL == r.TTL):
 			st.Records[i].Applied = true
 		case !sameValue(cur.Content, r.From) && !sameValue(cur.Content, r.To):
-			return Outcome{}, NotStarted(fmt.Errorf("Record %s changed since the run started: it holds %s, not %s. Nothing was changed; check it, then run the step again or skip it",
+			return refuse(fmt.Sprintf("Record %s changed since the run started: it holds %s, not %s. Nothing was changed; check it, then run the step again or skip it",
 				r.Name, clip(cur.Content, 200), clip(r.From, 200)))
 		default:
 			changes = append(changes, CutoverChange{Zone: r.Zone, ID: r.ID, Type: r.Type, Name: r.Name, From: cur.Content, To: r.To, TTL: r.TTL})
 		}
 	}
+	// Saved before the change: a revert knows the records the run may have
+	// changed even if Core stops while the provider works.
+	st.AppliedAt = &now
+	for i := range st.Records {
+		if slices.ContainsFunc(changes, func(c CutoverChange) bool { return c.Zone == st.Records[i].Zone && c.ID == st.Records[i].ID }) {
+			st.Records[i].Applied = true
+		}
+	}
+	if err := m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, w.fence, st); err != nil {
+		return refuse("Could not save the records before changing them, so nothing was changed")
+	}
 	failed := []string{}
 	if len(changes) > 0 {
-		// Saved before the change: a revert knows the records the run may
-		// have changed even if Core stops while the provider works.
-		st.AppliedAt = &now
-		for i := range st.Records {
-			if slices.ContainsFunc(changes, func(c CutoverChange) bool { return c.Zone == st.Records[i].Zone && c.ID == st.Records[i].ID }) {
-				st.Records[i].Applied = true
-			}
-		}
-		if err := m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, st); err != nil {
-			return Outcome{}, NotStarted(errors.New("Could not save the records before changing them, so nothing was changed"))
-		}
-		results, err := m.Cutover.Apply(ctx, st.Provider, key, changes)
+		m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", "started", map[string]any{"provider": st.Provider,
+			"records": recordsAudit(st.Records, func(r SavedRecord) bool {
+				return slices.ContainsFunc(changes, func(c CutoverChange) bool { return c.Zone == r.Zone && c.ID == r.ID })
+			})})
+		results, err := m.Cutover.Apply(ctx, st.Provider, changeKey(prefix, changes), changes)
 		if err != nil {
-			return Outcome{}, err
+			m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", "failed", map[string]any{"error": clip(err.Error(), 300)})
+			return Outcome{State: stFailed, Message: clip("The provider answered with an error ("+err.Error()+"); records may have changed. Revert puts the saved values back", 2000)}, nil
 		}
 		for _, c := range changes {
-			i := slices.IndexFunc(results, func(x CutoverResult) bool { return x.ID == c.ID })
-			if i < 0 || !results[i].OK {
+			res, ok := resultFor(results, c)
+			if !ok || !res.OK {
 				why := "no answer"
-				if i >= 0 && results[i].Error != "" {
-					why = results[i].Error
+				if ok && res.Error != "" {
+					why = res.Error
 				}
 				failed = append(failed, c.Name+" ("+clip(why, 200)+")")
 			}
 		}
+		outcome := "success"
+		if len(failed) > 0 {
+			outcome = "partial"
+		}
+		m.auditCutover(ctx, w.User, w.RunID, w.StepID, "recovery.cutover.apply", outcome, map[string]any{"refused": failed})
 	}
-	if st.AppliedAt == nil {
-		st.AppliedAt = &now
-	}
-	_ = m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, st)
 	if len(failed) > 0 {
-		return Outcome{State: stFailed, Message: clip(fmt.Sprintf("Changed %d of %d records; the provider refused %s. Revert puts the saved values back",
+		return Outcome{State: stFailed, Message: clip(fmt.Sprintf("Changed %d of %d records; the provider refused %s. The changed records stay switched: Revert puts the saved values back",
 			len(changes)-len(failed), len(changes), strings.Join(failed, ", ")), 2000)}, nil
 	}
 	return Outcome{State: stRunning, Ref: "cutover", Message: fmt.Sprintf("Changed %d records; checking from outside for up to %d minutes", len(st.Records), st.Minutes)}, nil
@@ -419,7 +651,8 @@ func (e cutoverExec) Start(ctx context.Context, w Work) (Outcome, error) {
 
 // Poll checks from outside that each record answers its new value: public
 // DNS servers for records public DNS shows as they are, else the provider
-// reading the record back.
+// reading the record back. A record that is the only one of its name and
+// type must also no longer answer its old value.
 func (e cutoverExec) Poll(ctx context.Context, w Work, ref string) (Outcome, error) {
 	m := e.m
 	st, err := m.loadCutover(ctx, w.tenant, w.RunID, w.StepID)
@@ -428,13 +661,15 @@ func (e cutoverExec) Poll(ctx context.Context, w Work, ref string) (Outcome, err
 	}
 	now := m.now()
 	if st.RevertedAt != nil {
-		return Outcome{State: stFailed, Message: "Reverted by " + st.RevertedBy}, nil
+		return Outcome{State: stFailed, Message: "Reverted by " + st.RevertedBy + ": the records hold their saved values again"}, nil
 	}
 	if st.CheckedAt != nil && now.Sub(*st.CheckedAt) < checkEvery {
 		return Outcome{State: stRunning}, nil
 	}
 	st.CheckedAt = &now
-	_ = m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, st)
+	if errors.Is(m.saveCutover(ctx, m.DB, w.tenant, w.RunID, w.StepID, w.fence, st), errStaleCutover) {
+		return Outcome{}, errStaleCutover // read again next pass
+	}
 	settings, err := m.settings(ctx, m.DB, w.tenant)
 	if err != nil {
 		return Outcome{}, err
@@ -447,22 +682,59 @@ func (e cutoverExec) Poll(ctx context.Context, w Work, ref string) (Outcome, err
 		}
 		return zones, zonesErr
 	}
+	// alone says a record is the only one of its name and type in its
+	// zone, so its old value must be gone from public DNS.
+	alone := func(r SavedRecord) (bool, bool) {
+		zs, err := readBack()
+		if err != nil {
+			return false, false
+		}
+		n := 0
+		for _, z := range zs {
+			if z.ID != r.Zone {
+				continue
+			}
+			for _, x := range z.Records {
+				if strings.EqualFold(x.Name, r.Name) && strings.EqualFold(x.Type, r.Type) {
+					n++
+				}
+			}
+		}
+		return n == 1, true
+	}
 	ev := []Evidence{}
 	waiting := []string{}
 	for _, r := range st.Records {
+		if !r.Applied {
+			continue
+		}
 		if r.Outside && m.Lookup != nil && slices.Contains([]string{"A", "AAAA", "CNAME", "TXT"}, r.Type) {
+			only, known := alone(r)
+			if !known {
+				waiting = append(waiting, r.Name+" (provider)")
+				continue
+			}
+			oldGone := only && !sameValue(r.From, r.To)
 			seen := 0
 			for _, res := range settings.CutoverResolvers {
 				vals, err := m.Lookup(ctx, res, r.Name, r.Type)
-				if err == nil && slices.ContainsFunc(vals, func(v string) bool { return sameValue(v, r.To) }) {
-					seen++
+				if err != nil || !slices.ContainsFunc(vals, func(v string) bool { return sameValue(v, r.To) }) {
+					continue
 				}
+				if oldGone && slices.ContainsFunc(vals, func(v string) bool { return sameValue(v, r.From) }) {
+					continue
+				}
+				seen++
 			}
 			if seen < len(settings.CutoverResolvers) {
 				waiting = append(waiting, fmt.Sprintf("%s (%d of %d DNS servers)", r.Name, seen, len(settings.CutoverResolvers)))
 				continue
 			}
-			ev = append(ev, Evidence{At: now, Kind: "check", Text: fmt.Sprintf("%s %s answers %s from %s", r.Type, r.Name, r.To, strings.Join(settings.CutoverResolvers, ", "))})
+			text := fmt.Sprintf("%s %s answers %s from %s", r.Type, r.Name, r.To, strings.Join(settings.CutoverResolvers, ", "))
+			if oldGone {
+				text += ", and no longer " + r.From
+			}
+			ev = append(ev, Evidence{At: now, Kind: "check", Text: text})
 			continue
 		}
 		zs, err := readBack()
@@ -477,7 +749,7 @@ func (e cutoverExec) Poll(ctx context.Context, w Work, ref string) (Outcome, err
 		return Outcome{State: stSucceeded, Message: fmt.Sprintf("All %d records answer their new values", len(st.Records)), Evidence: ev}, nil
 	}
 	if st.AppliedAt != nil && now.After(st.AppliedAt.Add(time.Duration(st.Minutes)*time.Minute)) && w.Step.TimeoutMinutes == 0 {
-		return Outcome{State: stFailed, Message: clip(fmt.Sprintf("After %d minutes these still do not answer their new values: %s. The records stay changed; revert them if needed",
+		return Outcome{State: stFailed, Message: clip(fmt.Sprintf("After %d minutes these still do not answer their new values: %s. The records stay switched: Revert puts the saved values back",
 			st.Minutes, strings.Join(waiting, ", ")), 2000), Evidence: ev}, nil
 	}
 	return Outcome{State: stRunning, Message: clip("Waiting for caches: "+strings.Join(waiting, ", "), 2000)}, nil
@@ -486,7 +758,7 @@ func (e cutoverExec) Poll(ctx context.Context, w Work, ref string) (Outcome, err
 // Cancel cannot take a DNS change back: a revert does, with the saved
 // values.
 func (e cutoverExec) Cancel(ctx context.Context, w Work, ref string) Stop {
-	return Stop{Stopped: true, Message: "The records stay changed; revert the step to put the saved values back"}
+	return Stop{Stopped: true, Message: "The records stay switched: Revert puts the saved values back"}
 }
 
 // RevertInput puts a cutover's saved values back.
@@ -498,12 +770,17 @@ type RevertInput struct {
 // run started, or takes back a maintenance step. Only records this run
 // changed are touched, and only while they still hold the new value.
 func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
+	u := realUser(r)
+	refused := func(code int, why string) {
+		m.auditCutover(r.Context(), u, r.PathValue("id"), r.PathValue("step"), "recovery.cutover.revert", "refused", map[string]any{"reason": why})
+		platform.Error(w, code, why)
+	}
 	if !m.may(r, RightRun) {
-		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
+		refused(403, "Working recovery runs needs the Recovery run right")
 		return
 	}
 	if !isAdmin(r) {
-		platform.Error(w, 403, "Reverting a cutover needs an administrator")
+		refused(403, "Reverting a cutover needs an administrator")
 		return
 	}
 	var in RevertInput
@@ -516,7 +793,7 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.Cutover == nil {
-		platform.Error(w, 409, "DNS and route cutovers are not available: no plugin offers them")
+		refused(409, "DNS and route cutovers are not available: no plugin offers them")
 		return
 	}
 	pc, err := m.planContext(r)
@@ -539,32 +816,40 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(row.Cutover, &st)
 	switch {
 	case run.Kind != kindLive:
-		platform.Error(w, 409, "A drill changes no traffic, so there is nothing to revert")
+		refused(409, "A drill changes no traffic, so there is nothing to revert")
 		return
 	case !s.Cutover():
-		platform.Error(w, 409, "Only cutover and maintenance steps are reverted")
+		refused(409, "Only cutover and maintenance steps are reverted")
 		return
 	case row.State == stStarting:
-		platform.Error(w, 409, "The step is starting; revert it when it has started")
+		refused(409, "The step is starting; revert it when it has started")
 		return
 	case st.RevertedAt != nil:
-		platform.Error(w, 409, "The step was already reverted")
+		refused(409, "The step was already reverted")
 		return
-	case st.AppliedAt == nil || !slices.ContainsFunc(st.Records, func(x SavedRecord) bool { return x.Applied }):
-		platform.Error(w, 409, "The step changed nothing, so there is nothing to revert")
+	case !st.switched():
+		refused(409, "The step changed nothing, so there is nothing to revert")
+		return
+	}
+	if err := m.cutoverTrusted(ctx, pc.t, run.ID, s.ID, st); err != nil {
+		refused(409, err.Error()+"; nothing was put back. Set the records by hand at the provider")
 		return
 	}
 	if m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
-	key := "revert:" + run.ID + ":" + s.ID
+	prefix := fmt.Sprintf("revert:%s:%s:%d", run.ID, s.ID, len(st.History))
 	msg := ""
+	applied := func(x SavedRecord) bool { return x.Applied }
 	if s.Type == StepMaintenance {
 		refs := []CutoverChange{}
 		for _, x := range st.Records {
-			refs = append(refs, CutoverChange{Zone: x.Zone, ID: x.ID, Type: x.Type, Name: x.Name})
+			if x.Applied {
+				refs = append(refs, CutoverChange{Zone: x.Zone, ID: x.ID, Type: x.Type, Name: x.Name})
+			}
 		}
-		if err := m.Cutover.Maintenance(ctx, st.Provider, key, st.Maintenance != "on", refs); err != nil {
+		if err := m.Cutover.Maintenance(ctx, st.Provider, changeKey(prefix, refs), st.Maintenance != "on", refs); err != nil {
+			m.auditCutover(ctx, u, run.ID, s.ID, "recovery.cutover.revert", "failed", map[string]any{"error": clip(err.Error(), 300)})
 			platform.Error(w, 502, "The provider did not take the maintenance step back: "+clip(err.Error(), 300))
 			return
 		}
@@ -572,7 +857,7 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 	} else {
 		zones, err := m.Cutover.Records(ctx, st.Provider)
 		if err != nil {
-			platform.Error(w, 502, "Could not read the records, so nothing was put back: "+clip(err.Error(), 300))
+			refused(502, "Could not read the records, so nothing was put back: "+clip(err.Error(), 300))
 			return
 		}
 		// Every record is checked before any is changed: one that holds
@@ -585,11 +870,11 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 			cur, _, ok := findRecord(zones, x.Zone, x.ID)
 			switch {
 			case !ok:
-				platform.Error(w, 409, "Record "+x.Name+" is no longer at the provider; nothing was put back")
+				refused(409, "Record "+x.Name+" is no longer at the provider; nothing was put back")
 				return
 			case sameValue(cur.Content, x.From):
 			case !sameValue(cur.Content, x.To):
-				platform.Error(w, 409, fmt.Sprintf("Record %s changed since the cutover: it holds %s. Nothing was put back; set it by hand, then revert again", x.Name, clip(cur.Content, 200)))
+				refused(409, fmt.Sprintf("Record %s changed since the cutover: it holds %s. Nothing was put back; set it by hand, then revert again", x.Name, clip(cur.Content, 200)))
 				return
 			default:
 				ttl := 0
@@ -600,21 +885,24 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(changes) > 0 {
-			results, err := m.Cutover.Apply(ctx, st.Provider, key, changes)
+			m.auditCutover(ctx, u, run.ID, s.ID, "recovery.cutover.revert", "started", map[string]any{"provider": st.Provider, "reason": in.Reason,
+				"records": recordsAudit(st.Records, applied)})
+			results, err := m.Cutover.Apply(ctx, st.Provider, changeKey(prefix, changes), changes)
 			if err != nil {
+				m.auditCutover(ctx, u, run.ID, s.ID, "recovery.cutover.revert", "failed", map[string]any{"error": clip(err.Error(), 300)})
 				platform.Error(w, 502, "The provider did not answer; check the records, then revert again: "+clip(err.Error(), 300))
 				return
 			}
-			refused := []string{}
+			refusedBy := []string{}
 			for _, c := range changes {
-				i := slices.IndexFunc(results, func(x CutoverResult) bool { return x.ID == c.ID })
-				if i < 0 || !results[i].OK {
-					refused = append(refused, c.Name)
+				if res, ok := resultFor(results, c); !ok || !res.OK {
+					refusedBy = append(refusedBy, c.Name)
 				}
 			}
-			if len(refused) > 0 {
-				_ = m.event(ctx, m.DB, pc.t, run.ID, pc.u.Username, pc.u.ID, "step.revert_failed", s.ID, s.Title+": the provider refused to put back "+strings.Join(refused, ", "))
-				platform.Error(w, 502, "The provider refused to put back "+strings.Join(refused, ", ")+"; revert again or set them by hand")
+			if len(refusedBy) > 0 {
+				m.auditCutover(ctx, u, run.ID, s.ID, "recovery.cutover.revert", "partial", map[string]any{"refused": refusedBy})
+				_ = m.event(ctx, m.DB, pc.t, run.ID, pc.u.Username, pc.u.ID, "step.revert_failed", s.ID, s.Title+": the provider refused to put back "+strings.Join(refusedBy, ", "))
+				platform.Error(w, 502, "The provider refused to put back "+strings.Join(refusedBy, ", ")+"; revert again or set them by hand")
 				return
 			}
 		}
@@ -622,19 +910,26 @@ func (m *Module) revertStep(w http.ResponseWriter, r *http.Request) {
 	}
 	now := m.now()
 	st.RevertedAt, st.RevertedBy = &now, pc.u.Username
-	if err := m.saveCutover(ctx, tx, pc.t, run.ID, s.ID, st); err != nil {
+	st.CanRevert, st.Switched = false, false
+	raw, _ := json.Marshal(st)
+	// A new fence: work that read the step before the revert writes nothing.
+	if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET cutover=$4,fence=fence+1,lease_until=NULL WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
+		pc.t, run.ID, s.ID, raw); err != nil {
 		platform.Error(w, 500, "Could not record the revert; the records were put back")
 		return
 	}
 	// A step still checking from outside stops: what it checks for is gone.
-	if row.State == stRunning || row.State == stDecision {
-		if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state='failed',finished_at=$4,message=$5,fence=fence+1,lease_until=NULL WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
+	// One waiting to run again does not switch the records back on its own:
+	// running it again is a new choice.
+	if row.State == stRunning || row.State == stDecision || row.State == stPending {
+		if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state='failed',finished_at=$4,message=$5 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
 			pc.t, run.ID, s.ID, now, clip("Reverted by "+pc.u.Username+": "+in.Reason, 2000)); err != nil {
 			platform.Error(w, 500, "Could not record the revert; the records were put back")
 			return
 		}
 	}
-	if m.finishAction(w, r, tx, pc, run, "step.reverted", s.ID, s.Title+": "+msg+" by "+pc.u.Username+". Reason: "+in.Reason, map[string]any{"records": len(st.Records)}) {
+	if m.finishAction(w, r, tx, pc, run, "step.reverted", s.ID, s.Title+": "+msg+" by "+pc.u.Username+". Reason: "+in.Reason,
+		map[string]any{"records": recordsAudit(st.Records, applied), "round": len(st.History) + 1}) {
 		m.respondRun(w, r, pc, run.ID)
 	}
 }

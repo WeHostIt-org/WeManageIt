@@ -192,6 +192,10 @@ export type CutoverState = {
   checkedAt?: string;
   revertedAt?: string;
   revertedBy?: string;
+  // history are earlier rounds of a step run again after a revert.
+  history?: { appliedAt?: string; revertedAt?: string; revertedBy?: string }[];
+  // switched says the step's records hold the values it set now.
+  switched: boolean;
   canRevert: boolean;
 };
 

@@ -21,6 +21,9 @@ type fakeCutover struct {
 	maintenance []bool
 	refuse      bool
 	broken      bool
+	keys        []string // idempotency keys of Apply and Maintenance
+	reads       int      // Records calls
+	maintErr    error
 }
 
 const provider = "dns-example|main"
@@ -39,6 +42,7 @@ func (f *fakeCutover) Providers(context.Context) ([]CutoverProvider, error) {
 func (f *fakeCutover) Records(_ context.Context, p string) ([]CutoverZone, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.reads++
 	if f.broken {
 		return nil, errors.New("provider down")
 	}
@@ -49,31 +53,33 @@ func (f *fakeCutover) Records(_ context.Context, p string) ([]CutoverZone, error
 	return []CutoverZone{z}, nil
 }
 
-func (f *fakeCutover) Apply(_ context.Context, _, _ string, changes []CutoverChange) ([]CutoverResult, error) {
+func (f *fakeCutover) Apply(_ context.Context, _, key string, changes []CutoverChange) ([]CutoverResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.keys = append(f.keys, key)
 	f.applied = append(f.applied, changes)
 	out := []CutoverResult{}
 	for _, c := range changes {
 		r := f.records[c.ID]
 		if f.refuse || r == nil || !sameValue(r.Content, c.From) {
-			out = append(out, CutoverResult{ID: c.ID, Error: "refused"})
+			out = append(out, CutoverResult{Zone: c.Zone, ID: c.ID, Error: "refused"})
 			continue
 		}
 		r.Content = c.To
 		if c.TTL != 0 {
 			r.TTL = c.TTL
 		}
-		out = append(out, CutoverResult{ID: c.ID, OK: true, Content: r.Content, TTL: r.TTL})
+		out = append(out, CutoverResult{Zone: c.Zone, ID: c.ID, OK: true, Content: r.Content, TTL: r.TTL})
 	}
 	return out, nil
 }
 
-func (f *fakeCutover) Maintenance(_ context.Context, _, _ string, on bool, _ []CutoverChange) error {
+func (f *fakeCutover) Maintenance(_ context.Context, _, key string, on bool, _ []CutoverChange) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.keys = append(f.keys, key)
 	f.maintenance = append(f.maintenance, on)
-	return nil
+	return f.maintErr
 }
 
 func (f *fakeCutover) value(id string) string {
@@ -229,6 +235,8 @@ func TestCutoverRefusesRecordsThatChanged(t *testing.T) {
 		t.Fatalf("start after the record changed: %d %s", code, msg)
 	}
 	c.cut.records["r1"].Content = "203.0.113.10"
+	// A preview reuses the provider's answer for a short while.
+	c.clock = c.clock.Add(cutReadFor)
 	run, code, msg := c.startCutover("admin", "admin", plan.ID, "Shop")
 	if code != 202 {
 		t.Fatalf("start: %d %s", code, msg)

@@ -35,6 +35,10 @@ type Seer struct {
 // Module serves Recovery.
 type Module struct {
 	DB *pgxpool.Pool
+	// cutReads caches what DNS and route providers answered for previews
+	// (cutoverReads), so opening Start Run does not call them each time.
+	cutMu    sync.Mutex
+	cutReads map[string]cutRead
 	// Hosts reads the backup coverage of every Server with the agent; nil
 	// in editions without backup policies.
 	Hosts func(ctx context.Context, testDays int) ([]HostData, error)
@@ -162,7 +166,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/recovery/objectives", m.saveObjectives)
 	mux.HandleFunc("POST /api/recovery/evaluate", m.evaluate)
 	mux.HandleFunc("GET /api/recovery/settings", m.getSettings)
-	mux.HandleFunc("PUT /api/recovery/settings", m.putSettings)
+	mux.HandleFunc("PUT /api/recovery/settings", noAI(m.putSettings))
 	mux.HandleFunc("GET /api/recovery/plans", m.listPlans)
 	mux.HandleFunc("POST /api/recovery/plans", m.createPlan)
 	mux.HandleFunc("POST /api/recovery/plans/import", m.importPlan)
@@ -260,12 +264,37 @@ func defaultSettings() Settings {
 // so one cache does not decide what "outside" sees.
 var defaultResolvers = []string{"1.1.1.1", "8.8.8.8", "9.9.9.9"}
 
+// notPublic are address ranges that are not on the public internet, or
+// that lead somewhere other than the address they name (translation and
+// tunnel prefixes): shared address space, protocol assignments,
+// documentation, benchmarking, reserved, NAT64, 6to4, Teredo, ORCHIDv2 and
+// unique-local addresses.
+var notPublic = func() []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, p := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24",
+		"203.0.113.0/24", "240.0.0.0/4", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:2::/48", "2001:10::/28", "2001:20::/28",
+		"2001:db8::/32", "2002::/16", "3fff::/20", "fc00::/7"} {
+		out = append(out, netip.MustParsePrefix(p))
+	}
+	return out
+}()
+
+// publicAddress reports an address on the public internet that names
+// itself: global unicast, not private, not mapped from IPv4, and outside
+// every range in notPublic.
+func publicAddress(a netip.Addr) bool {
+	if a.Is4In6() || a.Zone() != "" || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsMulticast() {
+		return false
+	}
+	return !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
 // resolversValid checks the cutover resolvers: 1 to 5 public IP addresses.
 func resolversValid(list []string) ([]string, error) {
 	out := []string{}
 	for _, v := range list {
 		a, err := netip.ParseAddr(strings.TrimSpace(v))
-		if err != nil || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() {
+		if err != nil || !publicAddress(a) {
 			return nil, errors.New("Each cutover resolver is a public IP address")
 		}
 		if !slices.Contains(out, a.String()) {

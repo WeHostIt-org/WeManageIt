@@ -496,6 +496,22 @@ func normalize(d *Definition) error {
 	if cycle := cycleOf(*d); cycle != "" {
 		return planErr("Steps wait for each other in a circle, starting at %s", cycle)
 	}
+	// One record is switched by one cutover step only: two would each save
+	// the record's value when the run starts, and a revert of the later one
+	// would put back a value the earlier one set.
+	switched := map[string]string{}
+	for _, p := range d.steps() {
+		if p.Step.Type != StepCutover {
+			continue
+		}
+		for _, r := range p.Step.Records {
+			key := p.Step.Provider + "\x00" + r.Zone + "\x00" + r.ID
+			if other, ok := switched[key]; ok {
+				return planErr("Steps %s and %s both switch record %s; let one step switch it (Revert puts its saved value back)", other, p.Step.Title, r.Name)
+			}
+			switched[key] = p.Step.Title
+		}
+	}
 	return nil
 }
 

@@ -54,8 +54,10 @@ type CutoverChange struct {
 	TTL  int    `json:"ttl"`
 }
 
-// CutoverResult is what the plugin says about one change.
+// CutoverResult is what the plugin says about one change; Core matches it
+// to the change by zone and ID.
 type CutoverResult struct {
+	Zone    string `json:"zone"`
 	ID      string `json:"id"`
 	OK      bool   `json:"ok"`
 	Content string `json:"content"`
