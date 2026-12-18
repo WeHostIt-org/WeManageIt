@@ -120545,6 +120545,9 @@
               "budgetSkips": {
                 "type": "integer"
               },
+              "bumps": {
+                "type": "integer"
+              },
               "bypasses": {
                 "type": "integer"
               },
@@ -120587,6 +120590,9 @@
               },
               "liveMisses": {
                 "type": "integer"
+              },
+              "pendingBumps": {
+                "type": "boolean"
               },
               "refused": {
                 "type": "integer"

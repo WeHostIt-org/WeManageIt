@@ -7,6 +7,7 @@ The layer has three parts:
 - **Answers from other systems** (Proxmox clusters, container registries, cloud providers, reverse DNS) are kept for a short, configurable time, for pages only.
 - **Agents' last-seen times and usage samples** are kept in Valkey and written to PostgreSQL in batches.
 - **Live Server state** (each Server's latest usage and the active usage alerts) is read from Valkey. Container lists and other Docker state already are ([CACHE.md](CACHE.md)).
+- **Kept results** that Core computes from its own data (people's permissions, summary pages, search results and the plugin catalogue) are kept per person until something they show changes.
 
 Settings are in **Settings → Updates & Platform → Performance**, for administrators.
 
@@ -35,6 +36,10 @@ The slowest pages before were those that wait on another system: a Proxmox clust
 | Image Version Checks | 300 s | 0–3600 | The tags and digests Core compares a running image with |
 | Cloud Providers | 30 s | 0–3600 | A cloud provider's lists (servers, volumes, networks) |
 | Reverse DNS | 600 s | 0–3600 | The names behind addresses in firewall investigations |
+| People's Permissions | 5 s | 0–30 | A person's groups, rights, role templates and resource permissions, per tenant and tenant role |
+| Summary Pages | 120 s | 0–3600 | The vulnerability overview, compliance posture, cost summary and service map |
+| Search Results | 30 s | 0–3600 | A person's search, ended by any change |
+| Plugin Catalogue | 300 s | 0–3600 | The plugin and add-on catalogue |
 | Last-Seen Times Every | 10 s | 0–15 | How often kept last-seen times are written; 0 writes each at once |
 | Usage Samples Every | 10 s | 0–60 | How often kept samples are written; 0 writes each at once |
 | Serve Live Server State From Valkey | On | | Off: pages read the latest usage and alerts from PostgreSQL |
@@ -55,6 +60,27 @@ Only pages use cached answers: requests made by a person's browser, desktop clie
 - When several pages ask for the same answer at once, Core reads it once. That read runs on its own time limit, so a page that is closed neither stops it for the others nor counts as Valkey failing.
 
 Forgetting does not look through Valkey's keys: each scope (an integration, a credential, a connection) has a random generation, every answer carries the one it was read under, and forgetting replaces it.
+
+## Kept results
+
+Some reads compute a result from many rows. Core keeps such a result in Valkey per tenant, tenant role, person and question, together with the **generations** it was computed under, and serves it only while those generations are unchanged and its lifetime has not run out. A generation is a token per area (people's permissions, each summary page, search, the catalogue) that every change to that area replaces:
+
+- **Every change made through Core** (any `POST`, `PUT`, `PATCH` or `DELETE`, signed in or not, including sign-in, single sign-on returns, SCIM and invitations) replaces the generation of people's permissions and of search, and of the summary pages that show the changed path, as its response starts: after the change is committed and before anyone, the person who made it included, can ask again. Requests refused before they ran (401, 429) and read-only queries (Observe panels) change nothing.
+- **Changes the live channel hears** (table triggers such as vulnerability findings, finished jobs, Docker state) replace the generations of the summary pages that show them; when the live channel missed events, every generation is replaced.
+- **Changes outside a request** that touch permissions (a scheduled directory sync) replace the permissions generation themselves.
+- A **Refresh** (`X-WMI-Refresh: 1`) computes afresh.
+
+A summary page's background work that Core does not announce (a cost import outside a job, for example) shows within the Summary Pages lifetime. Results are computed when first read after a change, not ahead of time: they depend on who reads them.
+
+Measured on a development machine against a shared, loaded test PostgreSQL (`TestMeasureKeptPermissions`, 300 checks): a permission check took 0.77 ms from PostgreSQL and 0.44 ms from a kept copy. The gain grows with the number of groups, role templates and permissions a person has, and with the load on PostgreSQL.
+
+**People's permissions** are the most sensitive kept result:
+
+- Only the person's groups, rights, role templates and resource permissions are kept, never their session, account state, sign-in elevation or step-up, which are read from PostgreSQL on every request. Signing out, revoking a session, suspending or disabling an account and step-up therefore take effect at once.
+- Every change to groups, members, rights, role templates and their assignments, resource permissions, access settings or tenant membership replaces the generation before its response is sent, so the next request reads PostgreSQL. A grant or role assignment that ends at a set time ends the kept copy at that time too.
+- The lifetime is short (5 seconds by default, at most 30) as a second bound.
+- The kept copy is per tenant and tenant role; the tenant role itself is read on every request.
+- When Valkey does not answer, or a replacement could not be written yet, Core reads permissions from PostgreSQL (fail closed): a Core whose change could not be announced serves no kept result until it is, and retries every second. The one remaining window is another Core that reaches Valkey while the changing Core does not: it may serve a kept copy until its lifetime ends (at most the permissions lifetime).
 
 ## Batched writes
 
@@ -95,8 +121,9 @@ The cache instance must have a password; Core refuses to start without one. If i
 **Trust assumption.** Valkey is trusted not to be readable or writable by an attacker: Core requires a password for it (and for a separate cache instance), it is not published outside its private network and, where you configure it, Core reaches it over TLS. If someone on that network does reach it anyway:
 
 - **Nothing they read is useful.** Values are sealed with Core's vault (AES-GCM, with the master key in `/data`); key names hold no names, addresses, paths or tokens, only keyed hashes (HMAC) of them, and agent and Server IDs. No secrets, passwords or tokens are ever cached: connection credentials stay in PostgreSQL, sealed; an answer names its credential only by a hash.
-- **They cannot forge or move a value.** Each value is sealed for its own key and tenant: a value copied to another key or another tenant, or written by someone without the master key, does not open and is ignored (the card counts these as rejected). Permissions are never cached by this layer: every request is authorised from PostgreSQL before anything cached is used.
+- **They cannot forge or move a value.** Each value is sealed for its own key and tenant: a value copied to another key or another tenant, or written by someone without the master key, does not open and is ignored (the card counts these as rejected). Sessions, account state, elevation and step-up are never kept.
 - **They can replay a value Core sealed for the same key earlier.** Each value carries the time it was made and is served only within its lifetime, so a replayed answer or live value is at most as old as the lifetime allows, a replayed last-seen time is older than the one written (the write never moves a time backwards), and an alert list kept before an alert changed lives under a generation nobody reads any more.
+- **They cannot raise anyone's rights.** Kept permissions are sealed for their key, which names the tenant, tenant role and person; a replayed copy carries the generation it was computed under, which is served only while that generation is current. A generation carries a number above the one it replaced and a keyed hash only Core can make, and each Core refuses a generation older than the newest it saw, so putting back an old generation (to make a copy from before a change match again) makes Core read PostgreSQL instead. The remaining window is a Core started after the change that never saw the newer generation, for at most the permissions lifetime (30 seconds at most); keep Valkey on a private network with a password, and TLS where it crosses hosts.
 - **They can delete or fill Valkey, or replace generations**, which makes Core read live (slower), and loses waiting samples (a gap in the usage chart). It cannot make a Server look offline to Core's decisions: the agents table is written directly at least every 20 seconds. Filling a Valkey that does not evict also refuses rate limit writes; size and protect it accordingly ([CACHE.md](CACHE.md)).
 
 **Tenants.** Every key carries the tenant it was kept for, and a value opens only for that tenant. A tenant's page never receives another tenant's cached answer, last-seen time or alert list.
@@ -114,6 +141,8 @@ All keys are under `wmi:<schema>:perf:v1:`, so Cores of other installations shar
 | `…:pending:<seen or sample>` | The keys of waiting values (a set) | 2 hours after the last flush |
 | `…:live:t<tenant>:<name>:<hash>` | A Server's latest usage, or the active alerts under their generation | 3 minutes, 15 seconds |
 | `…:livegen:t<tenant>:<name>` | The active alerts' generation (random) | 1 hour |
+| `…:cmp:t<tenant>:<kind>:<hash>` | A kept result (permissions, summary page, search, catalogue), with its generations | Its lifetime, or a grant's end |
+| `…:gen:<area>` | An area's generation (a number and a keyed hash), in Core's own Valkey | None: a handful of keys, never evicted; a lost one is replaced |
 
 ## Several Cores
 

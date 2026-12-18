@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 119 | 117 |
+| Platform | 123 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1455** | **371** |
+| **Total** | **1459** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2005,6 +2005,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2804 — Every cached key expires; Core stops caching above a configurable share of Valkey's memory so rate limits and batched writes always fit, and cached answers can have a separate Valkey that evicts (`VALKEY_CACHE_URL`, password required).
 - [x] WMI-2805 — Cached values sealed for their own key and tenant, key names hashed, and no secrets or tokens cached, so a value copied, moved or written by someone without the master key is ignored.
 - [x] WMI-2806 — Performance settings and status for administrators (lifetimes, batch intervals, live state, memory share, connection and counters), audited, with Core reading and writing PostgreSQL directly while Valkey is off or down.
+- [x] WMI-2807 — People's permissions (groups, rights, role templates, resource permissions) kept per tenant, tenant role and person for a few seconds, ended by every change to them before its response is sent, by grants that expire, and read from PostgreSQL whenever Valkey or a change's announcement fails; sessions, account state and step-up never kept.
+- [x] WMI-2808 — Generations that only Core can make and that each Core refuses to see go back, so an older generation put back in Valkey brings back nothing from before a change.
+- [x] WMI-2809 — The vulnerability overview, compliance posture, cost summary and service map kept per person and query until a change or live update they show, with Refresh computing them afresh.
+- [x] WMI-2810 — Repeated searches and the plugin catalogue kept per person and query, ended by any change.
 
 ### Artificial intelligence
 

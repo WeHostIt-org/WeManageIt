@@ -21,15 +21,17 @@ type Route struct {
 }
 
 // Routes are the computed page reads Core keeps: roll-ups, search and the
-// plugin catalogue.
+// plugin catalogue. Infrastructure Overview is not one: it shows usage that
+// changes every few seconds without an announcement, and already reads it
+// from the live state in Valkey.
 var Routes = []Route{
 	{"/api/vulnerabilities", Rollups, "vulnerabilities"},
 	{"/api/compliance/overview", Rollups, "compliance"},
 	{"/api/costs/summary", Rollups, "costs"},
 	{"/api/inventory/graph", Rollups, "inventory"},
-	{"/api/infrastructure/overview", Rollups, "infrastructure"},
 	{"/api/search", Search, SearchArea},
 	{"/api/marketplace", Catalog, "catalog"},
+	{"/api/marketplace/catalogs", Catalog, "catalog"},
 }
 
 // areaPrefixes say which changes (an API write's path, or a live event's
@@ -40,7 +42,6 @@ var areaPrefixes = map[string][]string{
 	"compliance":      {"/compliance", "/inventory", "/environments", "/vulnerabilities", "/policies", "/jobs"},
 	"costs":           {"/costs", "/cloud", "/jobs"},
 	"inventory":       {"/inventory", "/environments", "/stacks", "/containers", "/kubernetes", "/jobs"},
-	"infrastructure":  {"/environments", "/monitoring", "/alerts", "/containers", "/stacks", "/agents", "/kubernetes", "/swarm", "/updates", "/images", "/jobs"},
 	"catalog":         {"/plugins", "/marketplace", "/addons"},
 }
 

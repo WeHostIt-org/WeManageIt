@@ -2,7 +2,10 @@ package perfcache
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,9 +19,13 @@ import (
 // that can affect an area replaces its token (Bump) before the change's
 // response is sent, so no result computed before it is served afterwards.
 //
-// Tokens are random, never counters, so a token that was lost (Valkey
-// restarted) never comes back and matches an old result. They live in
-// Core's own Valkey (Data), which does not evict, and have no expiry.
+// A token is a number (the time it was made, in milliseconds, and always
+// above the token it replaces) with a keyed hash of the area and number, so
+// nobody without the master key can make one. Each Core remembers the
+// highest number it saw per area and refuses a lower one: someone who
+// writes Valkey cannot put back an older token to bring back results from
+// before a change. Tokens live in Core's own Valkey (Data), which does not
+// evict, and have no expiry; a lost token is made again with a newer time.
 
 // AccessArea is the generation of people's permissions: groups, rights,
 // role assignments, resource permissions, roles and tenant memberships.
@@ -50,7 +57,7 @@ func (l *Layer) tokens(ctx context.Context, areas []string) ([]string, bool) {
 		if s == "" {
 			// First use: one Core sets it; the others read what it set.
 			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-			_, err := l.Data.Do(c, "SET", keys[i], newToken(), "NX")
+			_, err := l.Data.Do(c, "SET", keys[i], l.genToken(areas[i], l.nextNumber(areas[i])), "NX")
 			cancel()
 			if err != nil {
 				l.failed(ctx, err)
@@ -60,9 +67,51 @@ func (l *Layer) tokens(ctx context.Context, areas []string) ([]string, bool) {
 				return nil, false
 			}
 		}
+		if !l.current(areas[i], s) {
+			return nil, false
+		}
 		out[i] = s
 	}
 	return out, true
+}
+
+// genToken is area's generation numbered n.
+func (l *Layer) genToken(area string, n int64) string {
+	num := strconv.FormatInt(n, 10)
+	return num + "." + l.mac(32, "generation", area, num)
+}
+
+// current checks a token read for area: made with the master key, and not
+// older than the newest this Core saw. A newer one becomes the newest.
+func (l *Layer) current(area, token string) bool {
+	num, sum, ok := strings.Cut(token, ".")
+	n, err := strconv.ParseInt(num, 10, 64)
+	if !ok || err != nil || !hmac.Equal([]byte(sum), []byte(l.mac(32, "generation", area, num))) {
+		l.stats.rejected.Add(1)
+		return false
+	}
+	for {
+		v, _ := l.newest.LoadOrStore(area, n)
+		seen := v.(int64)
+		if n < seen {
+			// An older token put back: nothing computed under it is served.
+			l.stats.rejected.Add(1)
+			return false
+		}
+		if n == seen || l.newest.CompareAndSwap(area, seen, n) {
+			return true
+		}
+	}
+}
+
+// nextNumber is the number of a new token for area: now, and above every
+// token this Core saw.
+func (l *Layer) nextNumber(area string) int64 {
+	n := time.Now().UnixMilli()
+	if v, ok := l.newest.Load(area); ok && v.(int64) >= n {
+		n = v.(int64) + 1
+	}
+	return n
 }
 
 // Bump replaces the tokens of areas, so results computed before are no
@@ -84,9 +133,22 @@ func (l *Layer) Bump(ctx context.Context, areas ...string) bool {
 }
 
 func (l *Layer) writeTokens(ctx context.Context, areas []string) bool {
+	// Learn the current tokens first, so the new ones are above them even
+	// when another Core's clock runs ahead.
+	keys := make([]string, len(areas))
+	for i, a := range areas {
+		keys[i] = l.genKey(a)
+	}
+	for i, v := range l.mget(ctx, l.Data, keys) {
+		if s, _ := v.(string); s != "" {
+			l.current(areas[i], s)
+		}
+	}
 	args := []string{"MSET"}
 	for _, a := range areas {
-		args = append(args, l.genKey(a), newToken())
+		token := l.genToken(a, l.nextNumber(a))
+		l.current(a, token)
+		args = append(args, l.genKey(a), token)
 	}
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()

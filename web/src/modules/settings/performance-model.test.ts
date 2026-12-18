@@ -1,5 +1,6 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  allKinds,
   answerKinds,
   formatBytes,
   maxLifetime,
@@ -61,4 +62,12 @@ test("memory reads in plain units and shares", () => {
 test("Proxmox answers are kept at most two minutes", () => {
   assert.equal(maxLifetime("proxmox"), 120);
   assert.equal(maxLifetime("registry"), 3600);
+  assert.equal(maxLifetime("permissions"), 30);
+});
+
+test("every kind has one place on the card", () => {
+  const kinds = allKinds.map((k) => k.kind);
+  assert.equal(new Set(kinds).size, kinds.length);
+  assert.ok(kinds.includes("permissions") && kinds.includes("catalog"));
+  assert.equal(answerKinds.length + 4, kinds.length);
 });

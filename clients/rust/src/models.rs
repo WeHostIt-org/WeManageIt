@@ -60733,6 +60733,8 @@ pub struct PerformanceStatusMemory {
 pub struct PerformanceStatusStats {
     #[serde(rename = "budgetSkips")]
     pub budget_skips: i64,
+    #[serde(rename = "bumps")]
+    pub bumps: i64,
     #[serde(rename = "bypasses")]
     pub bypasses: i64,
     #[serde(rename = "down")]
@@ -60747,6 +60749,8 @@ pub struct PerformanceStatusStats {
     pub live_hits: i64,
     #[serde(rename = "liveMisses")]
     pub live_misses: i64,
+    #[serde(rename = "pendingBumps")]
+    pub pending_bumps: bool,
     #[serde(rename = "refused")]
     pub refused: i64,
     #[serde(rename = "rejected")]

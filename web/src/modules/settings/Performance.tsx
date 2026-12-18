@@ -8,7 +8,9 @@ import { Ago, Facts, Status } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 import { poll } from "../../lib/poll";
 import {
+  allKinds,
   answerKinds,
+  computedKinds,
   maxLifetime,
   formatBytes,
   memoryShare,
@@ -126,6 +128,14 @@ export function Performance() {
           </Status>
         </p>
       )}
+      {status?.stats.pendingBumps && (
+        <p role="alert">
+          <Status tone="warn">
+            A change could not be announced to Valkey yet, so this Core computes
+            every result afresh until it can.
+          </Status>
+        </p>
+      )}
       {status?.stats.down && (
         <p role="alert">
           <Status tone="warn">
@@ -170,6 +180,43 @@ export function Performance() {
                       lifetimes: {
                         ...form.lifetimes,
                         [k.kind]: seconds(e.target.value),
+                      },
+                    })
+                  }
+                />
+              </Field>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset disabled={!form.enabled} className="performance-fields">
+          <legend>Kept Results (Seconds)</legend>
+          <p className="help-text muted small">
+            Results Core computes from its own data, kept per person and tenant
+            until something they show changes, and at most this long. Any change
+            to groups, rights, roles or permissions ends every kept permission
+            at once. 0 computes them on every request.
+          </p>
+          <div className="form-grid performance-grid">
+            {computedKinds.map((k) => (
+              <Field
+                key={k.kind}
+                label={k.label}
+                keepHint
+                hint={`0 to ${maxLifetime(k.kind)}.`}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={maxLifetime(k.kind)}
+                  value={form.lifetimes[k.kind] ?? 0}
+                  onChange={(e) =>
+                    set({
+                      lifetimes: {
+                        ...form.lifetimes,
+                        [k.kind]: Math.min(
+                          maxLifetime(k.kind),
+                          seconds(e.target.value),
+                        ),
                       },
                     })
                   }
@@ -309,7 +356,7 @@ export function Performance() {
                 </tr>
               </thead>
               <tbody>
-                {answerKinds.map((k) => {
+                {allKinds.map((k) => {
                   const s = status.stats.kinds.find((x) => x.kind === k.kind);
                   return (
                     <tr key={k.kind}>

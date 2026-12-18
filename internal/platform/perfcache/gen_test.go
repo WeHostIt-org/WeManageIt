@@ -306,3 +306,32 @@ func TestAreasFor(t *testing.T) {
 		t.Fatal("AllAreas misses access")
 	}
 }
+
+func TestOlderOrForgedGenerationIsRefused(t *testing.T) {
+	l, _, client := layer(t, Defaults())
+	ctx := context.Background()
+	var calls atomic.Int64
+	l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "before", time.Time{}))
+	old, _ := client.Do(ctx, "GET", l.genKey(AccessArea))
+	// The change: access is replaced.
+	l.Bump(ctx, AccessArea)
+	l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "after", time.Time{}))
+	// Someone who writes Valkey puts the old generation back, so the copy
+	// kept before the change would match again.
+	client.Do(ctx, "SET", l.genKey(AccessArea), old.(string))
+	if v, _ := l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "live", time.Time{})); string(v) != "live" {
+		t.Fatalf("an older generation put back served %q", v)
+	}
+	// A generation made without the master key is refused too.
+	client.Do(ctx, "SET", l.genKey(AccessArea), "99999999999999.0123456789abcdef0123456789abcdef")
+	if v, _ := l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "live2", time.Time{})); string(v) != "live2" {
+		t.Fatalf("a forged generation served %q", v)
+	}
+	// The next real change makes a newer generation and serving resumes.
+	l.Bump(ctx, AccessArea)
+	l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "fresh", time.Time{}))
+	n := calls.Load()
+	if v, _ := l.Computed(ctx, Permissions, []string{AccessArea}, []string{"u1"}, computedFn(&calls, "x", time.Time{})); string(v) != "fresh" || calls.Load() != n {
+		t.Fatalf("after a real change: %q", v)
+	}
+}

@@ -61,8 +61,8 @@ const (
 	// resource permissions, replaced by every change to them (AccessArea).
 	Permissions Kind = "permissions"
 	// Rollups are summary pages computed from many rows (the vulnerability
-	// overview, compliance posture, cost summary, service map,
-	// Infrastructure Overview), replaced by the changes they show.
+	// overview, compliance posture, cost summary, service map), replaced by
+	// the changes they show.
 	Rollups Kind = "rollups"
 	// Search is a search's results, replaced by every change.
 	Search Kind = "search"
@@ -224,6 +224,7 @@ type Layer struct {
 	stats     counters
 	seen      sync.Map // key -> int64 unix ms last flushed by this Core
 	bumps     pendingBumps
+	newest    sync.Map // area -> int64, the newest generation this Core saw
 }
 
 // purpose is the vault purpose of every sealed value.

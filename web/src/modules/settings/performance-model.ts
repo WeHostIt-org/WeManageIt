@@ -2,7 +2,16 @@
 // (GET /api/performance/settings and /api/performance/status), and the
 // small calculations the Performance card makes with them.
 
-export type AnswerKind = "proxmox" | "registry" | "versions" | "cloud" | "dns";
+export type AnswerKind =
+  | "proxmox"
+  | "registry"
+  | "versions"
+  | "cloud"
+  | "dns"
+  | "permissions"
+  | "rollups"
+  | "search"
+  | "catalog";
 
 export type PerformanceSettings = {
   enabled: boolean;
@@ -43,6 +52,8 @@ export type PerformanceStatus = {
     liveMisses: number;
     lastError: string;
     down: boolean;
+    bumps: number;
+    pendingBumps: boolean;
   };
   seenBatching: boolean;
   sampleBatching: boolean;
@@ -55,6 +66,7 @@ export type PerformanceStatus = {
 /** maxLifetime is the most seconds a kind of answer may be kept. Proxmox
  * clusters change outside Core too, so theirs is short. */
 export function maxLifetime(kind: AnswerKind) {
+  if (kind === "permissions") return 30;
   return kind === "proxmox" ? 120 : 3600;
 }
 
@@ -66,6 +78,18 @@ export const answerKinds: { kind: AnswerKind; label: string }[] = [
   { kind: "dns", label: "Reverse DNS" },
 ];
 
+/** computedKinds are the results Core computes from its own data and keeps
+ * until something they show changes. */
+export const computedKinds: { kind: AnswerKind; label: string }[] = [
+  { kind: "permissions", label: "People's Permissions" },
+  { kind: "rollups", label: "Summary Pages" },
+  { kind: "search", label: "Search Results" },
+  { kind: "catalog", label: "Plugin Catalogue" },
+];
+
+/** allKinds are every kind the card shows counts for. */
+export const allKinds = [...answerKinds, ...computedKinds];
+
 /** sameSettings reports whether two settings say the same (the version
  * aside), so the card knows whether there is anything to save. */
 export function sameSettings(a: PerformanceSettings, b: PerformanceSettings) {
@@ -75,7 +99,7 @@ export function sameSettings(a: PerformanceSettings, b: PerformanceSettings) {
     a.sampleBatchSeconds === b.sampleBatchSeconds &&
     a.liveState === b.liveState &&
     a.cacheMemoryPercent === b.cacheMemoryPercent &&
-    answerKinds.every(
+    allKinds.every(
       ({ kind }) => (a.lifetimes[kind] ?? 0) === (b.lifetimes[kind] ?? 0),
     )
   );
