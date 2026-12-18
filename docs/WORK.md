@@ -548,13 +548,13 @@ An issue's **Helpers** panel offers AI helpers once an administrator allows AI f
 | Draft Reply | Comment; AI propose | A reply to the reporter, placed in the comment box as internal for you to edit before adding |
 | Explain Alert | Browse; AI explain | What an alert or failure in the ticket likely means and the first checks to make |
 
-Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. At most 30 comments are sent.
+Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. A reply draft never uses internal comments, whatever the model. Up to the 30 newest comments are sent, within 20,000 bytes in all: when the ticket is long, the oldest comments are left out first.
 
-**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary.
+**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary. Each person runs at most 30 such searches a minute.
 
-**Turn a Thread Into an Issue**, in **Create Issue**, sends a pasted email thread or chat (at most 20,000 characters) and fills in the summary and description for you to check. It needs the right to create issues in the project and AI propose.
+**Turn a Thread Into an Issue**, in **Create Issue**, sends a pasted email thread or chat (at most 20,000 characters) and fills in the summary and description for you to check. Images and web addresses are taken out of the draft, and links keep only their text. It needs the right to create issues in the project and AI propose.
 
-Each person runs at most 20 helpers a minute. Every call is audited as `work.ai.<helper>`. Helpers are not available inside tenants.
+Each person runs at most 20 helpers a minute. A helper counts as an AI answer being written, under the same limits per person and for the installation as the AI Assistant, and at most two run on one issue at once. Helpers are offered only when a provider you may use is set up. Every call is audited as `work.ai.<helper>`. Helpers are not available inside tenants.
 
 ## AI Clients
 

@@ -22,6 +22,14 @@ const helperLabels: Record<AIHelper, string> = {
 
 const enc = encodeURIComponent;
 
+/** draftText is the text of an AI reply draft waiting to be placed in
+ * the comment box, or null when there is none. */
+export function draftText(
+  draft: { text: string; n: number } | null | undefined,
+): string | null {
+  return draft && draft.text.trim() ? draft.text : null;
+}
+
 /** AIHelpers offers the AI helpers the person may use on an issue, and
  * possible duplicates, which need no AI. Answers are shown as plain text
  * and change nothing until the person applies them. */
@@ -130,8 +138,8 @@ export function AIHelpers({
           )}
           {answer.helper === "reply" && (
             <p className="work-note">
-              The draft is in the comment box under Comments. Check it before
-              you add it.
+              The draft is in the comment box under Comments. It never draws on
+              internal comments. Check it before you add it.
             </p>
           )}
           <p className="work-muted">
@@ -247,7 +255,7 @@ export function ThreadDraft({
             }
           }}
         >
-          {busy ? "Drafting�" : "Draft Issue"}
+          {busy ? "Drafting…" : "Draft Issue"}
         </Button>
       </div>
     </fieldset>

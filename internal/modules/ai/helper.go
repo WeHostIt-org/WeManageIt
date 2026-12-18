@@ -3,8 +3,10 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/modules/flows/llm"
@@ -45,8 +47,102 @@ type HelperResult struct {
 	Redacted bool `json:"redacted"`
 }
 
-// helperRunes caps what one helper sends.
-const helperRunes = 24000
+// helperBytes caps what one helper sends, in bytes, after masking; callers
+// budget their prompts under it (Work keeps 20,000 bytes).
+const helperBytes = 24000
+
+// schemaV6 lets helper calls hold a running turn: they count under the
+// assistant's per-person and installation limits on replies running at
+// once, with the item they are about for a per-item limit.
+const schemaV6 = `ALTER TABLE ai_turns ALTER COLUMN conversation_id DROP NOT NULL;
+ALTER TABLE ai_turns ADD COLUMN kind text NOT NULL DEFAULT 'chat' CHECK(kind IN ('chat','helper'));
+ALTER TABLE ai_turns ADD COLUMN item text NOT NULL DEFAULT '';
+CREATE INDEX ai_turns_running_item ON ai_turns(tenant_id, item) WHERE state='running' AND item<>'';
+INSERT INTO module_migrations VALUES('ai',6);`
+
+// HelperReady says a helper could run for a person: the permission
+// engine allows it, the kill switch is off, and a chat provider with a
+// key is available to them. No model is called.
+func (m *Module) HelperReady(ctx context.Context, u platform.User, q Question) bool {
+	if tenant.Of(ctx) != tenant.Platform {
+		return false
+	}
+	q.UserID = u.ID
+	if !m.Decide(ctx, q).Allowed {
+		return false
+	}
+	if p, err := m.policy(ctx, nil); err != nil || p.KillSwitch {
+		return false
+	}
+	_, provider, model := m.assistantProviders(ctx, u, m.prefs(ctx, u.ID))
+	if provider == "" || model == "" {
+		return false
+	}
+	if prov, ok := llm.ProviderOf(provider); !ok || !prov.Chat {
+		return false
+	}
+	_, err := m.ResolveKey(ctx, u.ID, provider)
+	return err == nil
+}
+
+// helperPerItem caps the helpers running at once on one item, for
+// everyone together.
+const helperPerItem = 2
+
+// startHelper takes a running slot for a helper call under the same lock
+// and limits as assistant replies. release ends it; while it runs, it
+// beats so the sweep does not end it.
+func (m *Module) startHelper(ctx context.Context, s AssistantSettings, userID, provider, model, item string) (release func(), err error) {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprint("ai_turns:", tid(ctx))); err != nil {
+		return nil, err
+	}
+	var mine, all, here int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE user_id=$2), count(*), count(*) FILTER (WHERE item=$3 AND $3<>'') FROM ai_turns
+ WHERE tenant_id=$1 AND state='running' AND heartbeat_at >= now() - make_interval(secs => $4)`, tid(ctx), userID, item, turnStale.Seconds()).Scan(&mine, &all, &here); err != nil {
+		return nil, err
+	}
+	switch {
+	case mine >= s.MaxRunningPerson:
+		return nil, refuse("busy", "you have %d AI answers being written already; wait for one to end", mine)
+	case all >= s.MaxRunningTotal:
+		return nil, refuse("busy", "AI is writing as many answers as this installation allows at once; try again shortly")
+	case here >= helperPerItem:
+		return nil, refuse("busy", "AI helpers are already running on this item; wait for them to end")
+	}
+	id := platform.ID()
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_turns(id,tenant_id,user_id,kind,item,provider,model) VALUES($1::uuid,$2,$3,'helper',$4,$5,$6)`,
+		id, tid(ctx), userID, item, provider, clip(model, 200)); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	stop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(turnStale / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE ai_turns SET heartbeat_at=now() WHERE id=$1::uuid AND state='running'`, id)
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(stop)
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE ai_turns SET state='done',finished_at=now() WHERE id=$1::uuid AND state='running'`, id)
+		})
+	}, nil
+}
 
 // Help runs one helper call for a person. Errors that are the policy's or
 // the person's to fix are Refusals (errors.Is ErrRefused); others say what
@@ -86,12 +182,24 @@ func (m *Module) Help(ctx context.Context, c HelperCall) (HelperResult, error) {
 	if err != nil {
 		return HelperResult{}, errors.New("could not read the AI policy")
 	}
+	item := ""
+	if c.ItemID != "" {
+		item = c.ItemKind + ":" + c.ItemID
+	}
+	endHelper, err := m.startHelper(ctx, settings, c.User.ID, provider, model, item)
+	if err != nil {
+		if errors.Is(err, ErrRefused) {
+			return HelperResult{}, err
+		}
+		return HelperResult{}, errors.New("could not start the AI helper")
+	}
+	defer endHelper()
 	rules, redact := m.redactionFor(ctx, pp, policy, settings)
 	red := NewRedactor(Redaction{}, nil)
 	if redact {
 		red = NewRedactor(rules, nil)
 	}
-	text, _ := red.MaskThenCut(c.Prompt(local), helperRunes)
+	text, _ := red.MaskThenCut(c.Prompt(local), helperBytes)
 	maxTokens := c.MaxTokens
 	if maxTokens <= 0 || maxTokens > settings.ReplyTokens {
 		maxTokens = settings.ReplyTokens

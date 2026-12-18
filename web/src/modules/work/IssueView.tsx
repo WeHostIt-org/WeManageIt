@@ -21,7 +21,7 @@ import {
 } from "../../components/workspace";
 import { DocsMarkdown } from "../docs/render";
 import { IssuePanels } from "../marketplace/Contributions";
-import { AIHelpers } from "./AIHelpers";
+import { AIHelpers, draftText } from "./AIHelpers";
 import {
   can,
   deskApi,
@@ -304,7 +304,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             ]}
           >
             {tab === "comments" && (
-              <Comments issue={issue} writable={writable} draft={draft} />
+              <Comments
+                issue={issue}
+                writable={writable}
+                draft={draft}
+                onDraftUsed={() => setDraft(null)}
+              />
             )}
             {tab === "history" && <History issue={issue} fields={fields} />}
             {tab === "worklog" && (
@@ -826,19 +831,25 @@ function Comments({
   issue,
   writable,
   draft,
+  onDraftUsed,
 }: {
   issue: Issue;
   writable: boolean;
   draft?: { text: string; n: number } | null;
+  onDraftUsed?: () => void;
 }) {
   const [list, setList] = useState<Comment[] | null>(null);
   const [body, setBody] = useState("");
   // An AI reply draft lands in the box as internal, for the person to
   // read and change before adding it.
   useEffect(() => {
-    if (draft?.text) {
-      setBody(draft.text);
+    const text = draftText(draft);
+    if (text !== null) {
+      setBody(text);
       setVisibility("internal");
+      // Used once: the draft is cleared so it never comes back over what
+      // the person writes.
+      onDraftUsed?.();
     }
   }, [draft]);
   const [visibility, setVisibility] = useState("internal");

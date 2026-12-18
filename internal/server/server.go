@@ -2233,6 +2233,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		res, err := aiModule.Help(ctx, ai.HelperCall{User: u, Feature: q.Feature, Node: "work/issues", Capability: q.Capability, ItemKind: q.ItemKind, ItemID: q.ItemID,
 			System: q.System, Prompt: q.Prompt, MaxTokens: q.MaxTokens})
 		if err != nil {
+			var rf *ai.Refusal
+			if errors.As(err, &rf) && rf.Policy == "busy" {
+				return work.AIAnswer{}, work.AIBusy(err.Error())
+			}
 			if errors.Is(err, ai.ErrRefused) {
 				return work.AIAnswer{}, work.AIRefusal(err.Error())
 			}
@@ -2241,7 +2245,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return work.AIAnswer{Text: res.Text, Provider: res.Provider, Model: res.Model, Locality: res.Locality, Redacted: res.Redacted}, nil
 	}
 	workModule.AIAllowed = func(ctx context.Context, u platform.User, capability, itemKind, itemID string) bool {
-		return tenant.Of(ctx) == tenant.Platform && aiModule.Decide(ctx, ai.Question{UserID: u.ID, Node: "work/issues", Capability: capability, ItemKind: itemKind, ItemID: itemID}).Allowed
+		return aiModule.HelperReady(ctx, u, ai.Question{Node: "work/issues", Capability: capability, ItemKind: itemKind, ItemID: itemID})
 	}
 	// The Work feed is read as its token's owner, allowed the Work
 	// calendar now, checked on every read.
