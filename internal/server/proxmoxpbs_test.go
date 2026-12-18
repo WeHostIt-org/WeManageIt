@@ -306,6 +306,16 @@ func TestProxmoxBackupServer(t *testing.T) {
 		t.Fatalf("read-only step: %v", err)
 	}
 	hook("/hooks/plugin-events/wemanageit.pbs/notifications/"+pluginConn, "plugin-hook-secret", 200)
+	// The plugin's call route answers with the built-in operation.
+	var compat struct {
+		Result []map[string]any `json:"result"`
+	}
+	f.decode(f.call(admin, "POST", "/api/plugins/wemanageit.pbs/call/datastores", map[string]any{"connection": pluginConn, "args": map[string]any{}}, 200), &compat)
+	if len(compat.Result) != 1 || compat.Result[0]["store"] != "store1" {
+		t.Fatalf("compat %+v", compat)
+	}
+	f.call(admin, "POST", "/api/plugins/wemanageit.pbs/call/startGc", map[string]any{"connection": "old-pbs", "args": map[string]any{"store": "store1"}}, 403)
+	f.call(f.operator, "POST", "/api/plugins/wemanageit.pbs/call/datastores", map[string]any{"connection": "old-pbs"}, 403)
 	var audits int
 	db.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action IN ('proxmox.pbs.startGc','proxmox.pbs.forgetSnapshot','proxmox.pbs.save','proxmox.pbs.carry_over')`).Scan(&audits)
 	if audits < 5 {

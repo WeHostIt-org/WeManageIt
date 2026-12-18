@@ -87,7 +87,7 @@ A name already in use gets a number. Nothing of the plugin or the old table is d
 
 While the plugin is installed it keeps working as before, and WeManageIt does not poll the servers itself, so nothing is reported twice. When the page says everything is built in, uninstall the plugin under **Integrations → Marketplace**. The plugin's webhook address (`/hooks/plugin-events/wemanageit.pbs/notifications/<connection>`) keeps working afterwards, so PBS servers sending to it need no change.
 
-Scripts that called the plugin's handlers use the same names through `POST /api/proxmox-pbs/<server ID>/call/<handler>` with `{"args": {…}, "confirm": "…"}`; the server ID is the old connection's ID.
+Scripts, Schedules and Actions that call the plugin's route, `POST /api/plugins/wemanageit.pbs/call/<handler>` with `{"connection": "<server ID or name>", "args": {…}}`, keep working once the plugin is removed: Core answers with the built-in operation of the same name, under the same rules (administrators only, Allow changes, a recent sign-in, the Change Calendar, and `confirmed` holding the typed confirmation where one is asked for). New scripts use `POST /api/proxmox-pbs/<server ID>/call/<handler>` with `{"args": {…}, "confirm": "…"}`; the server ID is the old connection's ID.
 
 ## Verification
 

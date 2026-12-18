@@ -83,6 +83,40 @@ func (m *Module) callPBS(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, PBSCallResult{Result: res})
 }
 
+// PBSCompat answers the retired plugin's call route,
+// POST /api/plugins/wemanageit.pbs/call/<handler> with {"connection",
+// "args", "confirmed"}, with the built-in operation of the same name, so
+// Schedules, Actions and scripts made for the plugin keep working. The
+// same rules apply as on the built-in route: administrators only, Allow
+// changes, typed confirmation, a recent sign-in and the Change Calendar.
+func (m *Module) PBSCompat(w http.ResponseWriter, r *http.Request, connection, name string, args map[string]any, confirm string) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	h, ok := pbsHandlers[name]
+	if !ok {
+		platform.Error(w, 404, "Proxmox Backup Server has no operation "+truncate(name, 60))
+		return
+	}
+	id, err := m.PBSConnection(r.Context(), connection)
+	if err != nil {
+		platform.Error(w, 404, err.Error())
+		return
+	}
+	res, err := m.RunPBS(r.Context(), w, r, platform.CurrentUser(r), id, name, h, pbsArgs(args), confirm)
+	if err != nil {
+		if !errors.Is(err, errAnswered) {
+			pbsFail(w, err)
+		}
+		return
+	}
+	if res == nil {
+		res = map[string]any{}
+	}
+	// The plugin answered {"result": …} too.
+	platform.JSON(w, 200, PBSCallResult{Result: res})
+}
+
 // errAnswered says the request was answered already (a recent sign-in is
 // asked for).
 var errAnswered = errors.New("answered")

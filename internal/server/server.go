@@ -1962,7 +1962,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil, err
 		}
 		pluginModule.Builtins = map[string]*plugins.Builtin{proxmox.PBSPlugin: {Manifest: pbsManifest, Connection: proxmoxModule.PBSConnection,
-			List: proxmoxModule.PBSConnections, Call: proxmoxModule.CallPBSStep, Webhook: proxmoxModule.PBSWebhook}}
+			List: proxmoxModule.PBSConnections, Call: proxmoxModule.CallPBSStep, Webhook: proxmoxModule.PBSWebhook, Handle: proxmoxModule.PBSCompat}}
 	}
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule

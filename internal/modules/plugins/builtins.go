@@ -29,6 +29,9 @@ type Builtin struct {
 	List func(ctx context.Context) ([][2]string, error)
 	// Call runs one of the plugin's handlers on a connection, for actor.
 	Call func(ctx context.Context, actor platform.User, connection, handler string, args map[string]any) (any, error)
+	// Handle answers the plugin's call route for a handler on a connection,
+	// with the text the caller typed to confirm; nil answers 404.
+	Handle func(w http.ResponseWriter, r *http.Request, connection, handler string, args map[string]any, confirmed string)
 }
 
 // builtin is the built-in standing in for plugin id, when the plugin is not
