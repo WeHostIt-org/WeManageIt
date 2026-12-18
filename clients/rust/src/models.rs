@@ -37331,6 +37331,54 @@ pub struct IacDigestInput {
     pub image: ::std::string::String,
 }
 
+/// `IacDriftAccept` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacDriftAccept {
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
+/// `IacDriftReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacDriftReport {
+    #[serde(rename = "acceptedBy")]
+    pub accepted_by: ::std::string::String,
+    #[serde(rename = "acceptedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accepted_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "changes")]
+    pub changes: i64,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "reconcileRunId")]
+    pub reconcile_run_id: ::std::string::String,
+    #[serde(rename = "resolvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
 /// `IacEnvironment` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -37347,6 +37395,8 @@ pub struct IacEnvironment {
     pub backend: ::std::string::String,
     #[serde(rename = "checkLogin")]
     pub check_login: ::std::string::String,
+    #[serde(rename = "costEstimate")]
+    pub cost_estimate: bool,
     #[serde(rename = "cpus")]
     pub cpus: f64,
     #[serde(rename = "credentialId")]
@@ -37417,6 +37467,8 @@ pub struct IacEnvironmentInput {
     pub backend: ::std::option::Option<::std::string::String>,
     #[serde(rename = "checkLogin", skip_serializing_if = "::std::option::Option::is_none")]
     pub check_login: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "costEstimate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_estimate: ::std::option::Option<bool>,
     #[serde(rename = "cpus", skip_serializing_if = "::std::option::Option::is_none")]
     pub cpus: ::std::option::Option<f64>,
     #[serde(rename = "credentialId", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37549,6 +37601,8 @@ pub struct IacOverviewRecentItem {
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<IacOverviewRecentItemCost>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "credentialsGiven")]
@@ -37605,6 +37659,32 @@ pub struct IacOverviewRecentItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct IacOverviewRecentItemCost {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diff")]
+    pub diff: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "past")]
+    pub past: ::std::string::String,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<IacOverviewRecentItemCostResourcesItem>>,
+    #[serde(rename = "unsupported")]
+    pub unsupported: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacOverviewRecentItemCostResourcesItem {
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct IacOverviewRecentItemSummary {
     #[serde(rename = "add")]
     pub add: i64,
@@ -37626,6 +37706,94 @@ pub struct IacPlanInput {
     pub limit: ::std::option::Option<::std::string::String>,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
     pub tags: ::std::option::Option<::std::string::String>,
+}
+
+/// `IacPolicy` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacPolicy {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "enforcement")]
+    pub enforcement: ::std::string::String,
+    #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rego")]
+    pub rego: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `IacPolicyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacPolicyInput {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "enforcement")]
+    pub enforcement: ::std::string::String,
+    #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rego")]
+    pub rego: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `IacPolicyResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacPolicyResult {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "messages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub messages: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "policyId")]
+    pub policy_id: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "waivedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub waived_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "waiverId")]
+    pub waiver_id: ::std::string::String,
+}
+
+/// `IacPolicyTest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacPolicyTest {
+    #[serde(rename = "rego")]
+    pub rego: ::std::string::String,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+}
+
+/// `IacPolicyTestResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacPolicyTestResult {
+    #[serde(rename = "deny")]
+    pub deny: ::std::vec::Vec<::std::string::String>,
+    #[serde(rename = "warn")]
+    pub warn: ::std::vec::Vec<::std::string::String>,
 }
 
 /// `IacProject` in the OpenAPI contract.
@@ -37699,6 +37867,8 @@ pub struct IacProjectEnvironmentsItem {
     pub backend: ::std::string::String,
     #[serde(rename = "checkLogin")]
     pub check_login: ::std::string::String,
+    #[serde(rename = "costEstimate")]
+    pub cost_estimate: bool,
     #[serde(rename = "cpus")]
     pub cpus: f64,
     #[serde(rename = "credentialId")]
@@ -37802,6 +37972,8 @@ pub struct IacProjectLastRun {
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<IacProjectLastRunCost>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "credentialsGiven")]
@@ -37854,6 +38026,32 @@ pub struct IacProjectLastRun {
     pub trigger: ::std::string::String,
     #[serde(rename = "untrusted")]
     pub untrusted: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacProjectLastRunCost {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diff")]
+    pub diff: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "past")]
+    pub past: ::std::string::String,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<IacProjectLastRunCostResourcesItem>>,
+    #[serde(rename = "unsupported")]
+    pub unsupported: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacProjectLastRunCostResourcesItem {
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -37947,6 +38145,8 @@ pub struct IacRun {
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<IacRunCost>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "credentialsGiven")]
@@ -38001,6 +38201,32 @@ pub struct IacRun {
     pub untrusted: bool,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunCost {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diff")]
+    pub diff: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "past")]
+    pub past: ::std::string::String,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<IacRunCostResourcesItem>>,
+    #[serde(rename = "unsupported")]
+    pub unsupported: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunCostResourcesItem {
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
 /// `IacRunDetail` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -38021,6 +38247,8 @@ pub struct IacRunDetail {
     pub changes: ::std::option::Option<::std::vec::Vec<IacRunDetailChangesItem>>,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<IacRunDetailCost>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "credentialsGiven")]
@@ -38100,6 +38328,8 @@ pub struct IacRunDetailAppliesItem {
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<IacRunDetailAppliesItemCost>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "credentialsGiven")]
@@ -38156,6 +38386,32 @@ pub struct IacRunDetailAppliesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct IacRunDetailAppliesItemCost {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diff")]
+    pub diff: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "past")]
+    pub past: ::std::string::String,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<IacRunDetailAppliesItemCostResourcesItem>>,
+    #[serde(rename = "unsupported")]
+    pub unsupported: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunDetailAppliesItemCostResourcesItem {
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct IacRunDetailAppliesItemSummary {
     #[serde(rename = "add")]
     pub add: i64,
@@ -38192,6 +38448,32 @@ pub struct IacRunDetailChangesItem {
     pub reason: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunDetailCost {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diff")]
+    pub diff: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "past")]
+    pub past: ::std::string::String,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<IacRunDetailCostResourcesItem>>,
+    #[serde(rename = "unsupported")]
+    pub unsupported: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunDetailCostResourcesItem {
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -38468,6 +38750,48 @@ pub struct IacVariableInput {
     pub source: ::std::string::String,
     #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
     pub value: ::std::option::Option<::std::string::String>,
+}
+
+/// `IacWaiver` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacWaiver {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "policy")]
+    pub policy: ::std::string::String,
+    #[serde(rename = "policyId")]
+    pub policy_id: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "revokedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revoked_at: ::std::option::Option<::std::string::String>,
+}
+
+/// `IacWaiverInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacWaiverInput {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "policyId")]
+    pub policy_id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
 }
 
 /// `IacWebhookInput` in the OpenAPI contract.

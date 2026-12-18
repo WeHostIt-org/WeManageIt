@@ -221,6 +221,9 @@ wmi iac review <run>                 # what a merge request plan's commit change
 wmi iac networks                    # networks administrators allowed for plans
 wmi iac state <environment>         # built-in state: lock and versions
 wmi iac outputs <environment>       # outputs of the newest apply, sensitive ones hidden
+wmi iac drift [--state open]        # drift reports of scheduled plans and checks
+wmi iac policies                    # administrators' policies and their waivers
+wmi iac policy-results <run>        # a plan's policy verdicts
 ```
 
 - **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit, and asking for or approving an apply, happen in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.

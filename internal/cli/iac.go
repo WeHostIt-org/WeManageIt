@@ -46,11 +46,17 @@ func (c *CLI) iac(ctx context.Context, args []string) error {
 		return c.iacState(ctx, args[1:])
 	case "outputs":
 		return c.iacOutputs(ctx, args[1:])
+	case "drift":
+		return c.iacDrift(ctx, args[1:])
+	case "policies":
+		return c.iacPolicies(ctx, args[1:])
+	case "policy-results":
+		return c.iacPolicyResults(ctx, args[1:])
 	}
 	return usageError(iacUsage)
 }
 
-const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks|state|outputs
+const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks|state|outputs|drift|policies|policy-results
   projects [--json]                     Projects you may see, with their environments
   runs [--project ID] [--json]          Plan and apply runs, newest first
   run <run> [--json]                    A run's output and resource changes
@@ -63,6 +69,9 @@ const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|net
   networks [--json]                     Networks administrators allowed for plans
   state <environment> [--json]          Built-in state versions and the lock
   outputs <environment> [--json]        Outputs of the newest apply (sensitive ones without a value)
+  drift [--state S] [--json]            Drift reports: current (default), open, accepted, resolved or all
+  policies [--json]                     Administrators' policies and their waivers
+  policy-results <run> [--json]         A plan's policy verdicts
 Applies are asked for and approved in the web app, after signing in again.`
 
 type iacRun struct {
@@ -390,6 +399,123 @@ func (c *CLI) iacNetworks(ctx context.Context, args []string) error {
 		rows = append(rows, []string{n.Server, n.Name, untrusted, n.ID})
 	}
 	c.table("SERVER\tNETWORK\tUNTRUSTED PLANS\tID", rows)
+	return nil
+}
+
+func (c *CLI) iacDrift(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac drift", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	state := fs.String("state", "current", "current, open, accepted, resolved or all")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	var list []struct {
+		ID          string `json:"id"`
+		Project     string `json:"project"`
+		Environment string `json:"environment"`
+		State       string `json:"state"`
+		Changes     int    `json:"changes"`
+		CreatedAt   string `json:"createdAt"`
+	}
+	if err := c.api(ctx, "GET", "/api/iac/drift?state="+url.QueryEscape(*state), nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, d := range list {
+		rows = append(rows, []string{d.Project + " · " + d.Environment, d.State, strconv.Itoa(d.Changes), d.CreatedAt, d.ID})
+	}
+	c.table("ENVIRONMENT\tSTATE\tCHANGES\tFOUND\tID", rows)
+	return nil
+}
+
+func (c *CLI) iacPolicies(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac policies", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	var policies []struct {
+		ID           string   `json:"id"`
+		Name         string   `json:"name"`
+		Enforcement  string   `json:"enforcement"`
+		Environments []string `json:"environments"`
+		Enabled      bool     `json:"enabled"`
+	}
+	var waivers []struct {
+		ID          string `json:"id"`
+		Policy      string `json:"policy"`
+		Project     string `json:"project"`
+		Environment string `json:"environment"`
+		ExpiresAt   string `json:"expiresAt"`
+		RevokedAt   string `json:"revokedAt"`
+	}
+	if err := c.api(ctx, "GET", "/api/iac/policies", nil, &policies); err != nil {
+		return err
+	}
+	if err := c.api(ctx, "GET", "/api/iac/waivers", nil, &waivers); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(map[string]any{"policies": policies, "waivers": waivers})
+	}
+	rows := [][]string{}
+	for _, p := range policies {
+		envs := strings.Join(p.Environments, ", ")
+		if envs == "" {
+			envs = "all"
+		}
+		on := "on"
+		if !p.Enabled {
+			on = "off"
+		}
+		rows = append(rows, []string{p.Name, p.Enforcement, envs, on, p.ID})
+	}
+	c.table("POLICY\tENFORCEMENT\tENVIRONMENTS\tSTATE\tID", rows)
+	if len(waivers) > 0 {
+		fmt.Fprintln(c.Stdout)
+		rows = [][]string{}
+		for _, w := range waivers {
+			until := w.ExpiresAt
+			if w.RevokedAt != "" {
+				until = "revoked"
+			}
+			rows = append(rows, []string{w.Policy, w.Project + " · " + w.Environment, until, w.ID})
+		}
+		c.table("WAIVED POLICY\tENVIRONMENT\tUNTIL\tID", rows)
+	}
+	return nil
+}
+
+func (c *CLI) iacPolicyResults(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac policy-results", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi iac policy-results <run> [--json]")
+	}
+	var list []struct {
+		Name     string   `json:"name"`
+		Source   string   `json:"source"`
+		Outcome  string   `json:"outcome"`
+		Messages []string `json:"messages"`
+	}
+	if err := c.api(ctx, "GET", "/api/iac/runs/"+url.PathEscape(rest[0])+"/policies", nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, r := range list {
+		rows = append(rows, []string{r.Name, r.Source, r.Outcome, strings.Join(r.Messages, "; ")})
+	}
+	c.table("POLICY\tSOURCE\tOUTCOME\tMESSAGES", rows)
 	return nil
 }
 
