@@ -2,7 +2,15 @@ package remote
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"io"
+	"math/big"
 	"net"
 	"strconv"
 	"strings"
@@ -14,22 +22,26 @@ import (
 )
 
 // TestCheckRelay: the relay listens only on loopback or private addresses
-// and takes guacd's connections only from a narrow private network.
+// and takes guacd's connections from one loopback or private address.
 func TestCheckRelay(t *testing.T) {
-	ok := GatewaySettings{RelayAddress: "127.0.0.1", SourceNetwork: "127.0.0.1"}
-	if err := checkRelay(&ok); err != nil || ok.SourceNetwork != "127.0.0.1/32" {
+	ok := GatewaySettings{RelayAddress: "127.0.0.1", SourceAddress: "127.0.0.1", Fingerprint: "AB:" + strings.Repeat("cd", 31)}
+	if err := checkRelay(&ok); err != nil || ok.SourceAddress != "127.0.0.1" || ok.Fingerprint != "ab"+strings.Repeat("cd", 31) {
 		t.Fatalf("loopback refused: %v %+v", err, ok)
 	}
+	if empty := (GatewaySettings{}); checkRelay(&empty) != nil {
+		t.Fatal("empty settings (the gateway's own network) refused")
+	}
 	for name, in := range map[string]GatewaySettings{
-		"public relay":    {RelayAddress: "203.0.113.7", SourceNetwork: "127.0.0.1/32"},
-		"every address":   {RelayAddress: "0.0.0.0", SourceNetwork: "127.0.0.1/32"},
-		"name":            {RelayAddress: "core.example.com", SourceNetwork: "127.0.0.1/32"},
-		"public network":  {RelayAddress: "127.0.0.1", SourceNetwork: "198.51.100.0/24"},
-		"too wide":        {RelayAddress: "127.0.0.1", SourceNetwork: "10.0.0.0/7"},
-		"every network":   {RelayAddress: "127.0.0.1", SourceNetwork: "0.0.0.0/0"},
-		"not a network":   {RelayAddress: "127.0.0.1", SourceNetwork: "docker"},
-		"metadata relay":  {RelayAddress: "169.254.169.254", SourceNetwork: "127.0.0.1/32"},
-		"link-local from": {RelayAddress: "127.0.0.1", SourceNetwork: "169.254.0.0/16"},
+		"public relay":    {RelayAddress: "203.0.113.7"},
+		"every address":   {RelayAddress: "0.0.0.0"},
+		"name":            {RelayAddress: "core.example.com"},
+		"public source":   {SourceAddress: "198.51.100.4"},
+		"a network":       {SourceAddress: "10.0.0.0/8"},
+		"every network":   {SourceAddress: "0.0.0.0/0"},
+		"not an address":  {SourceAddress: "docker"},
+		"metadata relay":  {RelayAddress: "169.254.169.254"},
+		"link-local from": {SourceAddress: "169.254.10.1"},
+		"short pin":       {Fingerprint: "abcd"},
 	} {
 		if err := checkRelay(&in); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -37,12 +49,12 @@ func TestCheckRelay(t *testing.T) {
 	}
 }
 
-// TestRelayOneShot: the relay joins one connection from the gateway's
-// network to the agent's jump, refuses others and closes after.
+// TestRelayOneShot: the relay joins one connection from guacd's address to
+// the agent's jump and takes no other.
 func TestRelayOneShot(t *testing.T) {
 	desk, far := net.Pipe()
 	dialed := make(chan struct{}, 2)
-	rl, err := newRelay(GatewaySettings{RelayAddress: "127.0.0.1", SourceNetwork: "127.0.0.1/32"}, func(context.Context) (net.Conn, error) {
+	rl, err := newRelay("127.0.0.1", "127.0.0.1", func(context.Context) (net.Conn, error) {
 		dialed <- struct{}{}
 		return desk, nil
 	})
@@ -75,28 +87,39 @@ func TestRelayOneShot(t *testing.T) {
 	}
 }
 
-// TestRelayRefusesOutsiders: a connection from outside the network is
-// closed without reaching the desktop.
-func TestRelayRefusesOutsiders(t *testing.T) {
-	called := false
-	rl, err := newRelay(GatewaySettings{RelayAddress: "127.0.0.1", SourceNetwork: "10.9.0.0/16"}, func(context.Context) (net.Conn, error) {
-		called = true
-		return nil, io.EOF
-	})
+// TestReviewRelayFirstComerWins (from the RA4 review): a process that
+// connects to the relay first from another address than guacd's gets
+// nothing, and guacd's own connection still reaches the desktop.
+func TestReviewRelayFirstComerWins(t *testing.T) {
+	desk, far := net.Pipe()
+	defer far.Close()
+	rl, err := newRelay("127.0.0.1", "127.0.0.2", func(context.Context) (net.Conn, error) { return desk, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rl.Close()
 	host, port := rl.addr()
-	c, err := net.Dial("tcp", net.JoinHostPort(host, itoa(port)))
+	attacker, err := net.Dial("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, rerr := c.Read(make([]byte, 1))
-	c.Close()
-	if rerr == nil || called {
-		t.Fatalf("outsider reached the desktop: %v %v", rerr, called)
+	attacker.SetReadDeadline(time.Now().Add(time.Second))
+	n, _ := attacker.Read(make([]byte, 12))
+	attacker.Close()
+	if n > 0 {
+		t.Fatal("the first comer got the desktop")
+	}
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP("127.0.0.2")}, Timeout: time.Second}
+	g, err := d.Dial("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		t.Skipf("this system cannot connect from 127.0.0.2: %v", err)
+	}
+	defer g.Close()
+	go far.Write([]byte("RFB 003.008\n"))
+	buf := make([]byte, 12)
+	g.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := io.ReadFull(g, buf); err != nil || string(buf) != "RFB 003.008\n" {
+		t.Fatalf("guacd did not reach the desktop: %q %v", buf, err)
 	}
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
@@ -105,10 +128,37 @@ func TestRelayRefusesOutsiders(t *testing.T) {
 	}
 }
 
+// TestRelayCloseDuringJump: a relay closed while the jump to the desktop
+// is being made leaves no connection open.
+func TestRelayCloseDuringJump(t *testing.T) {
+	desk, far := net.Pipe()
+	release := make(chan struct{})
+	rl, err := newRelay("127.0.0.1", "127.0.0.1", func(context.Context) (net.Conn, error) { <-release; return desk, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port := rl.addr()
+	c, err := net.Dial("tcp", net.JoinHostPort(host, itoa(port)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	time.Sleep(100 * time.Millisecond)
+	rl.Close()
+	close(release)
+	far.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := far.Read(make([]byte, 1)); err != io.EOF && err != io.ErrClosedPipe {
+		t.Fatalf("the desktop side stayed open: %v", err)
+	}
+}
+
 // TestDesktopParams: what the rights refuse is also switched off in guacd,
-// and a drive is mapped only with Drive.
+// a drive is mapped only with Drive, in a folder of its own that names its
+// end, and RDP uses NLA and checks the certificate unless the connection
+// says otherwise.
 func TestDesktopParams(t *testing.T) {
-	p := desktopParams("rdp", guac.Rights{}, "t1")
+	rdp := Connection{Protocol: "rdp"}
+	p := desktopParams(rdp, guac.Rights{}, "/tmp/wmi-drive-t1-1")
 	for _, k := range []string{"disable-copy", "disable-paste", "disable-audio", "disable-download", "disable-upload"} {
 		if p[k] != "true" {
 			t.Errorf("%s = %q without the right", k, p[k])
@@ -117,12 +167,86 @@ func TestDesktopParams(t *testing.T) {
 	if p["enable-drive"] != "" || p["enable-audio-input"] != "" || p["enable-printing"] != "" || p["resize-method"] != "" {
 		t.Fatalf("extras on by default: %v", p)
 	}
-	p = desktopParams("rdp", guac.Rights{Clipboard: true, FileTransfer: true, Drive: true, Audio: true, Resize: true}, "t1")
-	if p["disable-copy"] != "" || p["enable-drive"] != "true" || !strings.HasPrefix(p["drive-path"], "/tmp/wmi-drive-") || p["resize-method"] != "display-update" {
+	if p["security"] != "nla" || p["ignore-cert"] != "" || p["cert-fingerprints"] != "" || p["cert-tofu"] != "" {
+		t.Fatalf("security defaults: %v", p)
+	}
+	p = desktopParams(rdp, guac.Rights{Clipboard: true, FileTransfer: true, Drive: true, Audio: true, Resize: true}, "/tmp/wmi-drive-t1-1")
+	if p["disable-copy"] != "" || p["enable-drive"] != "true" || p["drive-path"] != "/tmp/wmi-drive-t1-1" || p["resize-method"] != "display-update" {
 		t.Fatalf("rights not given: %v", p)
 	}
-	if v := desktopParams("vnc", guac.Rights{}, "t1"); v["enable-sftp"] != "" || v["enable-audio"] != "" {
+	fp := "ab" + strings.Repeat(":ab", 31)
+	p = desktopParams(Connection{Protocol: "rdp", RDPSecurity: "tls", Certificate: "pin", Fingerprints: []string{fp}}, guac.Rights{}, "")
+	if p["security"] != "tls" || p["cert-fingerprints"] != "sha256:"+fp || p["ignore-cert"] != "" {
+		t.Fatalf("pinned: %v", p)
+	}
+	if p := desktopParams(Connection{Protocol: "rdp", Certificate: "ignore"}, guac.Rights{}, ""); p["ignore-cert"] != "true" {
+		t.Fatalf("ignore: %v", p)
+	}
+	if v := desktopParams(Connection{Protocol: "vnc"}, guac.Rights{}, ""); v["enable-sftp"] != "" || v["enable-audio"] != "" || v["security"] != "" {
 		t.Fatalf("vnc extras: %v", v)
+	}
+	now := time.Unix(1000, 0)
+	if d := drivePath("t1", 0, now); d != "/tmp/wmi-drive-t1-"+strconv.FormatInt(now.Add(driveLongest+time.Minute).Unix(), 10) {
+		t.Fatalf("drive %s", d)
+	}
+	if d := drivePath("t1", time.Hour, now); !strings.HasSuffix(d, "-"+strconv.FormatInt(now.Add(61*time.Minute).Unix(), 10)) {
+		t.Fatalf("drive %s", d)
+	}
+}
+
+// TestRDPSecurity: connections default to NLA and checking the
+// certificate; pinning needs a fingerprint; other protocols take none.
+func TestRDPSecurity(t *testing.T) {
+	in := ConnectionInput{Protocol: "rdp"}
+	if err := checkRDPSecurity(&in); err != nil || in.RDPSecurity != "nla" || in.Certificate != "verify" {
+		t.Fatalf("defaults %v %+v", err, in)
+	}
+	for _, bad := range []ConnectionInput{
+		{Protocol: "rdp", RDPSecurity: "any"},
+		{Protocol: "rdp", RDPSecurity: "rdp"},
+		{Protocol: "rdp", Certificate: "pin"},
+		{Protocol: "rdp", Certificate: "pin", Fingerprints: []string{"xyz"}},
+		{Protocol: "rdp", Certificate: "trust"},
+		{Protocol: "vnc", Certificate: "ignore"},
+	} {
+		if err := checkRDPSecurity(&bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	in = ConnectionInput{Protocol: "rdp", Certificate: "pin", Fingerprints: []string{"SHA256:" + strings.Repeat("AB", 32)}}
+	if err := checkRDPSecurity(&in); err != nil || in.Fingerprints[0] != "ab"+strings.Repeat(":ab", 31) {
+		t.Fatalf("pin %v %+v", err, in)
+	}
+}
+
+// TestRDPCertificate: Core reads a desktop's certificate the way an RDP
+// client starts, for trust on first use.
+func TestRDPCertificate(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "desk.example.com"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	a, b := net.Pipe()
+	go func() {
+		req := make([]byte, 19)
+		if _, err := io.ReadFull(b, req); err != nil {
+			return
+		}
+		b.Write([]byte{0x03, 0x00, 0x00, 0x13, 0x0e, 0xd0, 0x00, 0x00, 0x12, 0x34, 0x00, 0x02, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00})
+		s := tls.Server(b, &tls.Config{Certificates: []tls.Certificate{cert}})
+		s.Handshake()
+		s.Close()
+	}()
+	fp, err := rdpCertificate(context.Background(), a)
+	sum := sha256.Sum256(cert.Certificate[0])
+	if err != nil || fp != fingerprintOf(sum[:]) {
+		t.Fatalf("fingerprint %q %v", fp, err)
 	}
 }
 

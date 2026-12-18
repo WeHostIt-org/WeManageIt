@@ -103,7 +103,7 @@ func target(c Connection, v verdict) terminals.RemoteTarget {
 		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
 		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute,
 		Clipboard: v.Controls.Clipboard, ClipboardKB: v.Controls.ClipboardKB, FileTransfer: v.Controls.FileTransfer, TransferMB: v.Controls.TransferMB,
-		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize}
+		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize, VNCWithoutCredential: v.Controls.VNCWithoutCredential}
 	if v.Grant != nil {
 		t.Grant = v.Grant.ID
 		if v.Grant.ExpiresAt != nil {

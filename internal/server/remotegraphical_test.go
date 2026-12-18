@@ -27,7 +27,7 @@ func fakeGuacd(t *testing.T, got chan<- map[string]string, fromBrowser chan<- st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	names := []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "domain", "disable-copy", "disable-paste", "enable-drive", "disable-audio"}
+	names := []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "domain", "disable-copy", "disable-paste", "enable-drive", "disable-audio", "security", "ignore-cert", "cert-fingerprints"}
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -60,7 +60,9 @@ func fakeGuacd(t *testing.T, got chan<- map[string]string, fromBrowser chan<- st
 						desk.Write([]byte("RDP hello"))
 						c.Write(guac.New("ready", "$fake").Bytes())
 						c.Write([]byte(guac.New("required", "password").String() + guac.New("size", "0", "1024", "768").String() +
-							guac.New("rect", "0", "0", "0", "64", "64").String() + guac.New("clipboard", "5", "text/plain").String() +
+							guac.New("rect", "0", "0", "0", "64", "64").String() +
+							guac.New("img", "3", "14", "0", "image/png", "0", "0").String() + guac.New("blob", "3", "iVBORw0KGgo=").String() + guac.New("end", "3").String() +
+							guac.New("clipboard", "5", "text/plain").String() +
 							guac.New("blob", "5", "c2VjcmV0IGNsaXA=").String() + guac.New("end", "5").String() + guac.New("sync", "1000").String()))
 					default:
 						if ins.Opcode != "disconnect" {
@@ -107,7 +109,7 @@ func TestRemoteAccessGraphical(t *testing.T) {
 	browser := make(chan string, 16)
 	addr := fakeGuacd(t, values, browser)
 	f.app.Remote.Gateways = func(context.Context) ([]remote.Gateway, error) {
-		return []remote.Gateway{{Installation: "gw-1", Name: "guacd", Environment: "edge-03", Address: addr, Status: "running"}}, nil
+		return []remote.Gateway{{Installation: "gw-1", Name: "guacd", Environment: "edge-03", Address: addr, Local: true, Status: "running"}}, nil
 	}
 
 	// Settings: administrators only, checked.
@@ -122,7 +124,9 @@ func TestRemoteAccessGraphical(t *testing.T) {
 		{"installation": "gw-9"},
 		{"installation": "gw-1", "relayAddress": "0.0.0.0"},
 		{"installation": "gw-1", "relayAddress": "203.0.113.9"},
-		{"installation": "gw-1", "sourceNetwork": "0.0.0.0/0"},
+		{"installation": "gw-1", "sourceAddress": "10.0.0.0/8"},
+		{"installation": "gw-1", "sourceAddress": "198.51.100.4"},
+		{"installation": "gw-1", "fingerprint": "abc"},
 	} {
 		f.call(f.admin, "PUT", "/api/remote/gateway", bad, 400)
 	}
@@ -166,7 +170,8 @@ func TestRemoteAccessGraphical(t *testing.T) {
 	}
 	v := <-values
 	if v["password"] != password || v["username"] != "ops" || v["domain"] != "EXAMPLE" || v["hostname"] != "127.0.0.1" || v["port"] == "3389" ||
-		v["disable-copy"] != "true" || v["enable-drive"] != "" || v["disable-audio"] != "true" {
+		v["disable-copy"] != "true" || v["enable-drive"] != "" || v["disable-audio"] != "true" ||
+		v["security"] != "nla" || v["ignore-cert"] != "" || v["cert-fingerprints"] != "" {
 		v["password"] = "(hidden)"
 		t.Fatalf("guacd values %+v", v)
 	}
@@ -184,14 +189,33 @@ func TestRemoteAccessGraphical(t *testing.T) {
 	dial := func() (*websocket.Conn, *http.Response, error) {
 		return websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: f.admin, HTTPHeader: http.Header{"Origin": {f.srv.URL}}, Subprotocols: []string{"wmi.terminal.v1"}})
 	}
-	c, _, err := dial()
-	if err != nil {
-		t.Fatal(err)
+	// Two tabs at once: exactly one opens the desktop.
+	type result struct {
+		c   *websocket.Conn
+		err error
+	}
+	results := make(chan result, 2)
+	for i := 0; i < 2; i++ {
+		go func() { c, _, err := dial(); results <- result{c, err} }()
+	}
+	var c *websocket.Conn
+	for i := 0; i < 2; i++ {
+		r := <-results
+		if r.err == nil {
+			if c != nil {
+				t.Fatal("two tabs opened the desktop")
+			}
+			c = r.c
+		}
+	}
+	if c == nil {
+		t.Fatal("no tab opened the desktop")
 	}
 	c.Write(ctx, websocket.MessageBinary, []byte(guac.New("nop").String()+guac.New("clipboard", "1", "text/plain").String()+guac.New("key", "65", "1").String()))
 	seen := ""
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(seen, "4.sync") && time.Now().Before(deadline) {
+	// The drawing and the refusal of the clipboard copy, in either order.
+	for !(strings.Contains(seen, "4.sync") && strings.Contains(seen, "Clipboard is not allowed")) && time.Now().Before(deadline) {
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		_, data, err := c.Read(rctx)
 		cancel()
@@ -199,6 +223,10 @@ func TestRemoteAccessGraphical(t *testing.T) {
 			break
 		}
 		seen += string(data)
+	}
+	// The desktop's image reaches the page whole: img, its data and end.
+	if !strings.Contains(seen, guac.New("img", "3", "14", "0", "image/png", "0", "0").String()+guac.New("blob", "3", "iVBORw0KGgo=").String()+guac.New("end", "3").String()) {
+		t.Fatalf("image not drawn: %q", seen)
 	}
 	if !strings.Contains(seen, "4.rect") || strings.Contains(seen, "required") || strings.Contains(seen, "c2VjcmV0IGNsaXA=") || strings.Contains(seen, password) {
 		t.Fatalf("browser saw %q", seen)
@@ -250,7 +278,7 @@ func TestRemoteAccessGraphical(t *testing.T) {
 		t.Fatalf("recordings %+v", recs)
 	}
 	cast := f.call(f.admin, "GET", "/api/remote/recordings/"+recs[0]["id"].(string)+"/cast", nil, 200)
-	if !strings.Contains(string(cast), "4.rect") || strings.Contains(string(cast), "c2VjcmV0IGNsaXA=") || strings.Contains(string(cast), password) {
+	if !strings.Contains(string(cast), "4.rect") || !strings.Contains(string(cast), "iVBORw0KGgo=") || strings.Contains(string(cast), "c2VjcmV0IGNsaXA=") || strings.Contains(string(cast), password) {
 		t.Fatalf("recording %q", cast)
 	}
 }

@@ -199,6 +199,7 @@ ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approved_keys text[]
 ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timestamptz;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS audio boolean NOT NULL DEFAULT false;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS drive boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS vnc_without_credential boolean NOT NULL DEFAULT false;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS fixed_size boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
 `
@@ -209,6 +210,9 @@ CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_reques
 const recordingSchema = `
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'connect' CHECK(access IN ('connect','watch'));
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS recording text NOT NULL DEFAULT '' CHECK(recording IN ('','required'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS rdp_security text NOT NULL DEFAULT '' CHECK(rdp_security IN ('','nla','tls'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS certificate text NOT NULL DEFAULT '' CHECK(certificate IN ('','verify','pin','tofu','ignore'));
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS fingerprints text[] NOT NULL DEFAULT '{}';
 ALTER TABLE IF EXISTS remote_sessions ADD COLUMN IF NOT EXISTS replica text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS remote_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),terminal_id text NOT NULL,
  connection_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',environment_id text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',

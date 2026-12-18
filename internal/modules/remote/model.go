@@ -44,7 +44,14 @@ type Connection struct {
 	// Recording is required when the connection must be recorded whatever
 	// the recording settings say; empty follows the settings.
 	Recording string `json:"recording,omitempty"`
-	Favourite bool   `json:"favourite"`
+	// RDP only: RDPSecurity is nla (the default) or tls; Certificate is
+	// verify (the default), pin (Fingerprints), tofu (trust the first
+	// certificate seen, then pin it) or ignore (administrators only,
+	// audited).
+	RDPSecurity  string   `json:"rdpSecurity,omitempty"`
+	Certificate  string   `json:"certificate,omitempty"`
+	Fingerprints []string `json:"fingerprints,omitempty"`
+	Favourite    bool     `json:"favourite"`
 	// Launchable says this version can launch the protocol; Reason says
 	// why not.
 	// Jump says whether the server's agent allows jumps to hosts behind
@@ -102,6 +109,10 @@ type ConnectionInput struct {
 	Description   string   `json:"description"`
 	// Recording is required, or empty to follow the recording settings.
 	Recording string `json:"recording"`
+	// RDP security and certificate checking (Connection).
+	RDPSecurity  string   `json:"rdpSecurity"`
+	Certificate  string   `json:"certificate"`
+	Fingerprints []string `json:"fingerprints"`
 }
 
 // FolderInput saves a folder.
@@ -240,6 +251,9 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 		return err
 	}
 	in.Tags = tags
+	if err := checkRDPSecurity(in); err != nil {
+		return err
+	}
 	in.Login, in.Workspace, in.Credential = strings.TrimSpace(in.Login), strings.TrimSpace(in.Workspace), strings.TrimSpace(in.Credential)
 	if in.Login != "" && !unixLogin.MatchString(in.Login) {
 		return errors.New("Use a Unix login: lowercase letters, digits, hyphens and underscores, starting with a letter or underscore")
@@ -394,7 +408,7 @@ func ancestors(folders map[string]Folder, id string) []string {
 }
 
 const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
- COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at`
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at,c.rdp_security,c.certificate,c.fingerprints`
 
 // columns are connectionColumns, with the Credential's name looked up in
 // the connection's own tenant.
@@ -410,7 +424,7 @@ func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var created, updated time.Time
 	err := row.Scan(&c.ID, &c.Name, &c.FolderID, &c.Protocol, &c.EnvironmentID, &c.Host, &c.Port, &c.Login, &c.Workspace, &c.Credential,
-		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated)
+		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated, &c.RDPSecurity, &c.Certificate, &c.Fingerprints)
 	c.Source, c.CreatedAt, c.UpdatedAt = "saved", &created, &updated
 	return c, err
 }

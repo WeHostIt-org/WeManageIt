@@ -2,16 +2,67 @@ services:
   guacd:
     image: guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f
     restart: unless-stopped
-    ports:
-      - "${BIND_ADDRESS}:${PORT}:4822"
-    # guacd needs no privileges: it only draws desktops it is told to
-    # open. The mapped drive (RDP, when an access policy allows it) lives
-    # in /tmp, which is memory and empties when guacd restarts. The root
-    # file system stays writable: FreeRDP keeps its settings in the home
-    # directory.
+    # guacd has no password: it sits alone on an internal network that only
+    # Core's host reaches, and publishes no port. It reaches nothing beyond
+    # that network, so a desktop that redirects it elsewhere leads nowhere.
+    # A small loop sweeps the mapped drive folders (RDP, when an access
+    # policy allows a drive): each is named for its session and the time
+    # the session ends at the latest, and goes once that time has passed or
+    # when it grows over DRIVE_MB. With a TLS certificate and key, guacd
+    # speaks TLS only; Core pins the certificate's fingerprint.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        (
+          while sleep 30; do
+            now=$$(date +%s)
+            for d in /tmp/wmi-drive-*; do
+              [ -d "$$d" ] || continue
+              until=$$(basename "$$d" | sed 's/.*-//')
+              case "$$until" in
+                ''|*[!0-9]*) rm -rf "$$d"; continue ;;
+              esac
+              size=$$(du -sm "$$d" | cut -f1)
+              if [ "$$until" -lt "$$now" ] || [ "$$size" -gt "$$DRIVE_MB" ]; then
+                rm -rf "$$d"
+              fi
+            done
+          done
+        ) &
+        if [ -n "$$TLS_CERT_B64" ] && [ -n "$$TLS_KEY_B64" ]; then
+          umask 077
+          printf '%s' "$$TLS_CERT_B64" | base64 -d > /tmp/guacd-cert.pem
+          printf '%s' "$$TLS_KEY_B64" | base64 -d > /tmp/guacd-key.pem
+          unset TLS_KEY_B64
+          exec /opt/guacamole/sbin/guacd -b 0.0.0.0 -l 4822 -L info -f -C /tmp/guacd-cert.pem -K /tmp/guacd-key.pem
+        fi
+        unset TLS_KEY_B64
+        exec /opt/guacamole/sbin/guacd -b 0.0.0.0 -l 4822 -L info -f
+    environment:
+      DRIVE_MB: ${DRIVE_MB}
+      TLS_CERT_B64: ${TLS_CERT}
+      TLS_KEY_B64: ${TLS_KEY}
+    networks:
+      gateway:
+        ipv4_address: ${GUACD_ADDRESS}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 4822"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # guacd needs no privileges. The mapped drive lives in /tmp, which is
+    # memory and empties when guacd restarts. The root file system stays
+    # writable: FreeRDP keeps its settings in the home directory.
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
       - /tmp:size=1g,mode=1777
+networks:
+  gateway:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${SUBNET}

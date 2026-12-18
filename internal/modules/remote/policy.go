@@ -60,6 +60,9 @@ type Policy struct {
 	Audio     bool `json:"audio"`
 	Drive     bool `json:"drive"`
 	FixedSize bool `json:"fixedSize"`
+	// VNCWithoutCredential lets a VNC connection without a Credential open:
+	// whoever reaches such a desktop uses it. Off by default.
+	VNCWithoutCredential bool `json:"vncWithoutCredential"`
 	// Controls.
 	RecordingRequired bool `json:"recordingRequired"`
 	StepUp            bool `json:"stepUp"`
@@ -97,7 +100,7 @@ const (
 var zoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$`)
 
 const policyColumns = `id::text,name,description,enabled,principals,connections,folders,tags,days,start_minute,end_minute,time_zone,protocols,
- clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at,audio,drive,fixed_size`
+ clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at,audio,drive,fixed_size,vnc_without_credential`
 
 func scanPolicy(row pgx.Row) (Policy, error) {
 	var p Policy
@@ -106,7 +109,7 @@ func scanPolicy(row pgx.Row) (Policy, error) {
 	var at time.Time
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Enabled, &p.Principals, &p.Connections, &p.Folders, &p.Tags, &days, &start, &end, &p.TimeZone,
 		&p.Protocols, &p.Clipboard, &p.ClipboardKB, &p.FileTransfer, &p.TransferMB, &p.RecordingRequired, &p.StepUp, &p.ApprovalRequired, &p.BreakGlass,
-		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at, &p.Audio, &p.Drive, &p.FixedSize)
+		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at, &p.Audio, &p.Drive, &p.FixedSize, &p.VNCWithoutCredential)
 	p.Days = []int{}
 	for _, d := range days {
 		p.Days = append(p.Days, int(d))
@@ -262,11 +265,13 @@ type Controls struct {
 	TransferMB   int  `json:"transferMb"`
 	// Audio and Drive are allowed only when every policy that applies
 	// allows them; FixedSize when any sets it.
-	Audio       bool `json:"audio"`
-	Drive       bool `json:"drive"`
-	FixedSize   bool `json:"fixedSize"`
-	MaxMinutes  int  `json:"maxMinutes"`
-	IdleMinutes int  `json:"idleMinutes"`
+	Audio     bool `json:"audio"`
+	Drive     bool `json:"drive"`
+	FixedSize bool `json:"fixedSize"`
+	// VNCWithoutCredential needs every policy that applies to allow it.
+	VNCWithoutCredential bool `json:"vncWithoutCredential"`
+	MaxMinutes           int  `json:"maxMinutes"`
+	IdleMinutes          int  `json:"idleMinutes"`
 	// approvals are the sets of approvers the policies that require
 	// approval ask for, one per distinct set: group IDs of the approval
 	// workspace, or none for administrators. A request needs an answer
@@ -307,7 +312,9 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 		if first {
 			out.Clipboard, out.ClipboardKB, out.FileTransfer, out.TransferMB = p.Clipboard, p.ClipboardKB, p.FileTransfer, p.TransferMB
 			out.Audio, out.Drive = p.Audio, p.Drive
+			out.VNCWithoutCredential = p.VNCWithoutCredential
 		} else {
+			out.VNCWithoutCredential = out.VNCWithoutCredential && p.VNCWithoutCredential
 			out.Audio = out.Audio && p.Audio
 			out.Drive = out.Drive && p.Drive
 			out.Clipboard = out.Clipboard && p.Clipboard
@@ -621,7 +628,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
  approval_required=$19,break_glass=$20,max_minutes=$21,idle_minutes=$22,approver_groups=$23,updated_by=$24,updated_at=now() WHERE tenant_id=$25 AND id::text=$26`, append(args, id)...)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE remote_policies SET audio=$1,drive=$2,fixed_size=$3 WHERE tenant_id=$4 AND id::text=$5`, in.Audio, in.Drive, in.FixedSize, t, id)
+		_, err = tx.Exec(ctx, `UPDATE remote_policies SET audio=$1,drive=$2,fixed_size=$3,vnc_without_credential=$6 WHERE tenant_id=$4 AND id::text=$5`, in.Audio, in.Drive, in.FixedSize, t, id, in.VNCWithoutCredential)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the access policy")

@@ -1555,7 +1555,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		list, err := addonModule.Gateways(ctx)
 		out := make([]remote.Gateway, 0, len(list))
 		for _, g := range list {
-			out = append(out, remote.Gateway{Installation: g.Installation, Name: g.Name, Environment: g.Environment, Address: g.Address, Status: g.Status, Detail: g.Detail})
+			out = append(out, remote.Gateway{Installation: g.Installation, Name: g.Name, Environment: g.Environment, Address: g.Address,
+				Local: g.Local, Source: g.Source, Relay: g.Relay, Status: g.Status, Detail: g.Detail})
 		}
 		return out, err
 	}
