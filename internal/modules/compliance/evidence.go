@@ -28,7 +28,12 @@ var ErrEvidenceRole = errors.New("Recording compliance evidence needs an operato
 // of the request, after the checks the control's own form makes, and
 // audits it.
 func (m *Module) RecordEvidence(r *http.Request, framework, control, period, evidence, link string) error {
+	// The person's own role: a right that raised the request to another
+	// route's role does not make them a Compliance operator.
 	u := platform.CurrentUser(r)
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		u.Role = d.Role
+	}
 	if u.Role != "operator" && u.Role != "admin" {
 		return ErrEvidenceRole
 	}

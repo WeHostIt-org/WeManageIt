@@ -520,6 +520,7 @@ var pageSections = map[string]string{
 	"Recovery plans":       "backup-recovery/recovery-plans",
 	"Recovery runs":        "backup-recovery/recovery-runs",
 	"Recovery drills":      "backup-recovery/recovery-drills",
+	"Recovery reports":     "backup-recovery/recovery-reports",
 	"Remote connections":   "remote-access/remote-connections",
 	"Remote sessions":      "remote-access/remote-sessions",
 	"Session recordings":   "remote-access/session-recordings",

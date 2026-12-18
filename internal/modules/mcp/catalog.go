@@ -356,7 +356,7 @@ func (m *Module) catalog() []spec {
 			Domain: "recovery", Tier: "read", Node: "backup-recovery/recovery-drills", Cap: "read.state", Probe: "GET /api/recovery/drill-results", read: reader("/api/recovery/drill-results", "plan", "limit")},
 		{Tool: Tool{Name: "wmi_recovery_report", Title: "Read Quarterly Recovery Report", Description: "A quarter's drills, measured RTO and RPO against objectives, gaps and the trend over four quarters.",
 			InputSchema: obj(map[string]any{"quarter": str("Quarter, such as 2026-Q4 (this quarter by default)")}), Annotations: readOnly()},
-			Domain: "recovery", Tier: "read", Node: "backup-recovery/recovery", Cap: "read.state", Probe: "GET /api/recovery/reports/quarter", read: reader("/api/recovery/reports/quarter", "quarter")},		// Audit, changes.
+			Domain: "recovery", Tier: "read", Node: "backup-recovery/recovery-reports", Cap: "read.state", Probe: "GET /api/recovery/reports/quarter", read: reader("/api/recovery/reports/quarter", "quarter")}, // Audit, changes.
 		{Tool: Tool{Name: "wmi_audit_list", Title: "Read Audit Trail", Description: "The activity history, newest first, filtered by actor, action, resource or words.",
 			InputSchema: obj(withPaging(map[string]any{"actor": str("Who (exact)"), "action": str("Action, or a prefix ending in ."), "resource": str("Resource (substring)"), "q": str("Words")})), Annotations: readOnly()},
 			Domain: "audit", Tier: "read", Node: "overview/activity", Cap: "read.audit", Probe: "GET /api/audit", read: reader("/api/audit", "actor", "action", "resource", "q")},

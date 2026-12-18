@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"net/url"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -195,7 +194,7 @@ func wireRecoveryReports(m *recovery.Module, c *compliance.Module, base func(con
 		out := []recovery.ReportReference{}
 		for _, e := range refs {
 			out = append(out, recovery.ReportReference{Kind: "Compliance", Title: e.FrameworkName + " " + e.Control + ": recorded by " + e.Actor,
-				Link: "#Compliance?framework=" + url.QueryEscape(e.Framework) + "&control=" + url.QueryEscape(e.Control)})
+				Link: "#Compliance"})
 		}
 		return out
 	}

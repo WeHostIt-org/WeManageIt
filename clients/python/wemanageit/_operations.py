@@ -16630,6 +16630,25 @@ class Operations:
         """
         return self.call("GET", "/api/recovery/drill-results", query, None)
 
+    def read_quarterly_recovery_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a quarterly recovery report.
+
+        One quarter (quarter=2026-Q4; this quarter by default, in UTC): the runs and drills that ended in it, each with whether its record is intact (event hashes and the audit trail's seal); each drilled service's median and worst measured recovery time and data loss against its RTO and RPO; gaps (changed run records, times over objectives, failed drills, services with objectives that no counted drill measured, uncounted results, drilled services without objectives); the trend over the quarter and the three before; and links to the plans' documentation and to Compliance controls the report was recorded for. format=json (default), csv or pdf; csv and pdf are downloads and are audited as recovery.report.export. Only what the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/reports/quarter`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/reports/quarter", query, None)
+
+    def record_quarterly_report_as_compliance_evidence(self, body: Any) -> Any:
+        """Record a quarterly report as Compliance evidence.
+
+        Saves a summary of the quarter's report, with a link to the Recovery Reports page when Core's public address is https, as the evidence of one Compliance control for that quarter, replacing evidence already recorded for that control and quarter. Compliance's rules apply: the caller's own role must be operator or administrator. Platform tenant only; 404 for a control that does not exist; 409 in editions without Compliance. AI principals are refused. Audited as recovery.report.evidence and compliance.evidence.save.
+
+        ``POST /api/recovery/reports/quarter/evidence`` · requires administrator.
+        Body schema: ``RecoveryEvidenceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/recovery/reports/quarter/evidence", None, body)
+
     def pause_recovery_run(self, id: str, body: Any) -> Any:
         """Pause a recovery run.
 
