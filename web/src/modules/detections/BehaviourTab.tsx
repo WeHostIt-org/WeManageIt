@@ -150,7 +150,7 @@ function FindingDialog({
         </div>
       </dl>
       {f.capped && (
-        <p className="help-text">
+        <p className="muted">
           Timing or volume alone: this detector reports medium at most unless
           other evidence agrees.
         </p>
@@ -167,10 +167,10 @@ function FindingDialog({
           </ul>
         </>
       )}
-      {f.cannotSee && <p className="help-text">Limits: {f.cannotSee}</p>}
+      {f.cannotSee && <p className="muted">Limits: {f.cannotSee}</p>}
       <h3>Evidence</h3>
       {b.ipTruncated ? (
-        <p className="help-text">
+        <p className="muted">
           Older than the full-address period: addresses are cut to their network
           and the evidence is no longer kept.
         </p>
@@ -480,7 +480,7 @@ function SettingsDialog({
                   />{" "}
                   {d.title} · {noiseLabel(d.noise)}
                 </label>
-                <p className="help-text">{d.explain}</p>
+                <p className="muted">{d.explain}</p>
                 {ds.on && groups.length > 0 && d.kind !== "auth" && (
                   <Field
                     label={`Groups for ${d.title}`}
@@ -650,7 +650,7 @@ export default function BehaviourTab() {
           medium at most. Nothing here bans or blocks.
         </HelpTip>
       </div>
-      <p className="help-text">{warmupText(view)}</p>
+      <p className="muted">{warmupText(view)}</p>
       {view.lastRun?.truncated && (
         <div className="notice warning" role="status">
           The last pass hit a bound and read only part of the window.
