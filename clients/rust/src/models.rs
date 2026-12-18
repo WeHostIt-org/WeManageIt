@@ -39712,6 +39712,8 @@ pub struct IacOverviewRecentItem {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40087,6 +40089,8 @@ pub struct IacProjectLastRun {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40310,6 +40314,8 @@ pub struct IacRun {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40412,6 +40418,8 @@ pub struct IacRunDetail {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "changes", skip_serializing_if = "::std::option::Option::is_none")]
     pub changes: ::std::option::Option<::std::vec::Vec<IacRunDetailChangesItem>>,
     #[serde(rename = "commit")]
@@ -40497,6 +40505,8 @@ pub struct IacRunDetailAppliesItem {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]

@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 398 | 19 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 178 | 51 |
+| Git, GitOps and integrations | 181 | 51 |
 | Backup & recovery | 133 | 8 |
 | Security & access | 207 | 31 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1445** | **371** |
+| **Total** | **1448** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1274,6 +1274,9 @@ Lives in the plugins repository.
 - [x] WMI-2562 — Cloud pools that scale through an IaC environment's count variable: a plan as the person who saved the pool, never applied by the pool, one at a time, sized by the servers the state manages.
 - [x] WMI-2563 — A project's README read by trusted branch plans, shown on the project page and in an IaC Project live block in Docs, as text.
 - [x] WMI-2564 — MCP read tools for IaC projects, runs, drift and resources, masked, with no tool that plans, applies or reads state, outputs or plan files.
+- [x] WMI-2565 — Resource indexing never fails a state write (a savepoint, logged, and indexed again at start), and text from state, plans, policies and READMEs is stored without NUL or control characters, cut on character boundaries.
+- [x] WMI-2566 — Cloud pools through IaC need built-in state, count servers that both state and the provider's wmi_environment_id label agree on, wait while a plan or apply is pending or a plan for the same count changed nothing, and flag plans that go the wrong way so they apply only with the environment's name typed.
+- [x] WMI-2567 — IaC's inventory assets, the Managed By IaC badge, a pool's IaC target and metric names follow Read infrastructure as code and the project's Access list; identifiers from state suggest matches and never merge.
 - [x] WMI-2543 — Drift reports and alerts resolve when a scheduled run finds nothing different, accepted drift opens again when it changes or its time ends, and drift alerts name only the project, environment and count.
 
 ### Backup & recovery
