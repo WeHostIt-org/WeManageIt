@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +37,7 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	var mu sync.Mutex
 	calls := []string{}
 	tasks := 0
+	partial := false
 	data := func(w http.ResponseWriter, v any) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
 		p := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -64,6 +66,14 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		case p == "/nodes/pve1/tasks" || p == "/cluster/tasks":
 			data(w, `[{"upid":"UPID:pve1:00001234:00000001:00000001:qmstart:100:root@pam:","node":"pve1","type":"qmstart","id":"100","user":"root@pam","status":"OK","starttime":1700000000,"endtime":1700000005},
  {"upid":"not a upid; rm -rf /","node":"pve1","type":"x"}]`)
+		case p == "/access/permissions" && partial:
+			data(w, `{"/vms/100":{"VM.Audit":1}}`)
+		case p == "/access/permissions":
+			data(w, `{"/vms":{"VM.Audit":1,"VM.PowerMgmt":1}}`)
+		case p == "/cluster/ha/resources":
+			data(w, `[]`)
+		case p == "/nodes/pve1/network":
+			data(w, `[{"iface":"vmbr0","type":"bridge"},{"iface":"eno1","type":"eth"}]`)
 		case strings.HasSuffix(p, "/termproxy"):
 			http.Error(w, `{"data":null}`, 403)
 		case strings.Contains(p, "/tasks/") && strings.HasSuffix(p, "/status"):
@@ -87,6 +97,12 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		t.Fatalf("config %s", cfg)
 	}
 	f.call(admin, "PUT", base+"/guests/100/config", map[string]any{"digest": "d1", "set": map[string]string{"hookscript": "local:snippets/x.sh"}}, 400)
+	// A network card joins only a bridge the node has; a new disk imports
+	// only from ISO or import content.
+	f.call(admin, "PUT", base+"/guests/100/config", map[string]any{"digest": "d1", "set": map[string]string{"net1": "virtio=BC:24:11:00:00:09,bridge=vmbr9"}}, 400)
+	f.call(admin, "PUT", base+"/guests/100/config", map[string]any{"digest": "d1", "set": map[string]string{"scsi1": "local-lvm:0,import-from=/etc/shadow"}}, 400)
+	// Detaching a disk needs the Guest's live name.
+	f.call(admin, "PUT", base+"/guests/100/config", map[string]any{"digest": "d1", "delete": []string{"scsi0"}, "confirm": "wrong"}, 400)
 	var job struct{ ID string }
 	f.decode(f.call(admin, "PUT", base+"/guests/100/config", map[string]any{"digest": "d1", "set": map[string]string{"cores": "4"}}, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "succeeded" {
@@ -116,6 +132,8 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	}
 	f.call(admin, "POST", base+"/snapshots/cleanup", map[string]any{"dryRun": true}, 200)
 	f.call(admin, "POST", base+"/snapshots/cleanup", map[string]any{"confirm": "wrong"}, 400)
+	// A clean-up removes only what a preview showed.
+	f.call(admin, "POST", base+"/snapshots/cleanup", map[string]any{"confirm": "lab"}, 400)
 
 	// Start order: a dependency cycle is refused; Proxmox gets the order.
 	f.call(admin, "PUT", base+"/guests/101/start-order", map[string]any{"onBoot": true, "order": 1, "dependsOn": []map[string]any{{"dependsOn": 100}}}, 202)
@@ -136,12 +154,21 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	var plan struct {
 		Shutdown []struct{ VMID int }
 		Checks   []string
+		Blockers []string
 	}
 	f.decode(f.call(admin, "POST", base+"/nodes/pve1/reboot", map[string]any{"dryRun": true}, 200), &plan)
-	if len(plan.Shutdown) != 1 || plan.Shutdown[0].VMID != 100 {
+	if len(plan.Shutdown) != 1 || plan.Shutdown[0].VMID != 100 || len(plan.Blockers) != 0 {
 		t.Fatalf("reboot plan %+v", plan)
 	}
 	f.call(admin, "POST", base+"/nodes/pve1/reboot", map[string]any{"confirm": "pve2"}, 400)
+	// Another node in maintenance blocks it, whatever the reason.
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_maintenance(integration_id,node,reason,started_at,until) VALUES($1,'pve2','test',now(),now()+interval '1 hour')`, cluster)
+	f.decode(f.call(admin, "POST", base+"/nodes/pve1/reboot", map[string]any{"dryRun": true}, 200), &plan)
+	if len(plan.Blockers) != 1 || !strings.Contains(plan.Blockers[0], "pve2 is in maintenance") {
+		t.Fatalf("reboot blockers %+v", plan)
+	}
+	f.call(admin, "POST", base+"/nodes/pve1/reboot", map[string]any{"confirm": "pve1", "reason": "a long enough reason"}, 409)
+	f.app.Proxmox.DB.Exec(f.ctx, `DELETE FROM proxmox_maintenance WHERE integration_id::text=$1`, cluster)
 
 	// Decommission lists what refers to the guest; orphans what refers to
 	// guests that are gone.
@@ -155,7 +182,8 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	if len(check.Items) != 1 || check.Items[0].Source != "Start order" || !check.Items[0].Removable {
 		t.Fatalf("checklist %+v", check)
 	}
-	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_dependencies(integration_id,vmid,depends_on) VALUES($1,555,100)`, cluster)
+	// A record younger than a day is not an orphan yet.
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_dependencies(integration_id,vmid,depends_on,created_at) VALUES($1,555,100,now()-interval '2 days'),($1,556,100,now())`, cluster)
 	var orphans struct {
 		Items []struct{ Key string }
 	}
@@ -164,11 +192,27 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		t.Fatalf("orphans %+v", orphans)
 	}
 	f.call(admin, "POST", base+"/orphans/cleanup", map[string]any{"remove": []string{orphans.Items[0].Key}, "confirm": "nope"}, 400)
+	// A token that sees only some guests cannot clean up.
+	mu.Lock()
+	partial = true
+	mu.Unlock()
+	f.call(admin, "POST", base+"/orphans/cleanup", map[string]any{"remove": []string{orphans.Items[0].Key}, "confirm": "lab"}, 409)
+	mu.Lock()
+	partial = false
+	mu.Unlock()
 	f.call(admin, "POST", base+"/orphans/cleanup", map[string]any{"remove": []string{orphans.Items[0].Key}, "confirm": "lab"}, 200)
 	f.decode(f.call(admin, "GET", base+"/orphans", nil, 200), &orphans)
 	if len(orphans.Items) != 0 {
 		t.Fatalf("orphans after cleanup %+v", orphans)
 	}
+	// Break-glass passwords need their own confirmation.
+	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_breakglass(id,integration_id,vmid,guest,secret,created_at) VALUES(gen_random_uuid(),$1,557,'gone','sealed',now()-interval '2 days')`, cluster)
+	f.decode(f.call(admin, "GET", base+"/orphans", nil, 200), &orphans)
+	if len(orphans.Items) != 1 {
+		t.Fatalf("break-glass orphan %+v", orphans)
+	}
+	f.call(admin, "POST", base+"/orphans/cleanup", map[string]any{"remove": []string{orphans.Items[0].Key}, "confirm": "lab"}, 400)
+	f.call(admin, "POST", base+"/orphans/cleanup", map[string]any{"remove": []string{orphans.Items[0].Key}, "confirm": "lab", "breakGlass": true}, 200)
 
 	// Deleting: a running guest is refused; a second administrator decides,
 	// never the requester; once off, the guest is deleted with its records.
@@ -184,9 +228,32 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	}
 	f.call(admin, "POST", base+"/operations/"+waiting.Operation+"/decision", map[string]any{"approve": true}, 403)
 	f.call(f.operator, "POST", base+"/operations/"+waiting.Operation+"/decision", map[string]any{"approve": true}, 403)
-	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_operations SET status='rejected' WHERE id::text=$1`, waiting.Operation)
+	// A second administrator; a request older than 72 hours has expired.
+	second := f.secondAdmin()
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_operations SET created_at=now()-interval '73 hours' WHERE id::text=$1`, waiting.Operation)
+	f.call(second, "POST", base+"/operations/"+waiting.Operation+"/decision", map[string]any{"approve": true}, 409)
+	var status string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT status FROM proxmox_operations WHERE id::text=$1`, waiting.Operation).Scan(&status)
+	if status != "expired" {
+		t.Fatalf("expired request is %s", status)
+	}
+	// Turning the second administrator off is itself approved by another.
 	f.decode(f.call(admin, "GET", "/api/proxmox-guests/settings", nil, 200), &settings)
-	f.call(admin, "PUT", "/api/proxmox-guests/settings", map[string]any{"deleteApprover": false, "keepUpdateDays": 7, "oldDays": 30, "cleanupHour": 3, "consoleFallback": true, "version": settings.Version}, 200)
+	f.call(admin, "PUT", "/api/proxmox-guests/settings", map[string]any{"deleteApprover": false, "keepUpdateDays": 7, "oldDays": 30, "cleanupHour": 3, "consoleFallback": true, "proxmoxConsole": true, "version": settings.Version}, 200)
+	var pending struct {
+		DeleteApprover bool
+		ApproverOffBy  string
+	}
+	f.decode(f.call(admin, "GET", "/api/proxmox-guests/settings", nil, 200), &pending)
+	if !pending.DeleteApprover || pending.ApproverOffBy != "inc-admin" {
+		t.Fatalf("approver off %+v", pending)
+	}
+	f.call(admin, "POST", "/api/proxmox-guests/settings/approver-off", map[string]any{"approve": true}, 403)
+	f.call(second, "POST", "/api/proxmox-guests/settings/approver-off", map[string]any{"approve": true}, 200)
+	f.decode(f.call(admin, "GET", "/api/proxmox-guests/settings", nil, 200), &pending)
+	if pending.DeleteApprover {
+		t.Fatal("approver still on")
+	}
 	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_breakglass(id,integration_id,vmid,guest,secret,created_at) VALUES(gen_random_uuid(),$1,101,'db','sealed',now())`, cluster)
 	f.decode(f.call(admin, "POST", base+"/guests/101/decommission", map[string]any{"confirm": "db", "remove": []string{check.Items[0].Key}}, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "succeeded" {
@@ -197,11 +264,17 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	if left != 0 {
 		t.Fatalf("%d records left after the decommission", left)
 	}
+	mu.Lock()
+	joined = strings.Join(calls, "\n")
+	mu.Unlock()
+	if !strings.Contains(joined, "destroy-unreferenced-disks=0") {
+		t.Fatalf("unreferenced disks were not kept:\n%s", joined)
+	}
 
 	// The console falls back to the host agent when Proxmox refuses, and
 	// opens as a terminal session.
-	if _, err := f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_provision_settings(id,node_servers,tenant_id) VALUES(gen_random_uuid(),'{"pve1":"6f1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11"}',1)
- ON CONFLICT (tenant_id) DO UPDATE SET node_servers=excluded.node_servers`); err != nil {
+	if _, err := f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_provision_settings(id,node_servers,tenant_id) VALUES(gen_random_uuid(),jsonb_build_object('pve1',$1::text),1)
+ ON CONFLICT (tenant_id) DO UPDATE SET node_servers=excluded.node_servers`, f.env); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -214,8 +287,16 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		Path     string
 		Terminal struct{ ID, Via string }
 	}
+	// The node Server's terminal rules hold: with Server terminals off,
+	// the host agent opens nothing.
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE terminal_settings SET server_enabled=false`)
+	f.call(admin, "POST", base+"/guests/100/console", map[string]any{"cols": 80, "rows": 24}, 403)
+	if len(got) != 0 {
+		t.Fatalf("the agent opened %v", got)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE terminal_settings SET server_enabled=true`)
 	f.decode(f.call(admin, "POST", base+"/guests/100/console", map[string]any{"cols": 80, "rows": 24}, 201), &opened)
-	if opened.Path != "agent" || opened.Terminal.Via != "proxmox-agent" || strings.Join(got, " ") != "6f1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11 qm terminal 100" {
+	if opened.Path != "agent" || opened.Terminal.Via != "proxmox-agent" || strings.Join(got, " ") != f.env+" qm terminal 100" {
 		t.Fatalf("console %+v %v", opened, got)
 	}
 	f.call(admin, "POST", "/api/terminals/"+opened.Terminal.ID+"/execute", map[string]any{"command": "id"}, 409)
@@ -228,4 +309,13 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	if audited < 3 {
 		t.Fatalf("audited %d", audited)
 	}
+}
+
+// secondAdmin signs in another administrator.
+func (f *incidentFixture) secondAdmin() *http.Client {
+	f.call(f.admin, "POST", "/api/users", map[string]string{"username": "inc-second", "password": "inc-second-password", "role": "admin"}, 201)
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	f.call(c, "POST", "/api/auth/login", map[string]string{"username": "inc-second", "password": "inc-second-password"}, 200)
+	return c
 }

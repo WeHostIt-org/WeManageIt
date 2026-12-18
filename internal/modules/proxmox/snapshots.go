@@ -15,7 +15,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -86,7 +85,7 @@ func (m *Module) collectSnapshots(ctx context.Context, cluster string, s GuestSe
 	if err != nil {
 		return out, err
 	}
-	owners, rolled, reviewed := map[snapKey]string{}, map[snapKey]bool{}, map[snapKey]bool{}
+	owners, rolled, reviewed, updates := map[snapKey]string{}, map[snapKey]bool{}, map[snapKey]bool{}, map[snapKey]bool{}
 	if rows, err := m.DB.Query(ctx, `SELECT vmid,target,action,requested_by FROM proxmox_operations
  WHERE integration_id::text=$1 AND action IN ('snapshot','rollback') AND status='succeeded'`, cluster); err == nil {
 		for rows.Next() {
@@ -102,12 +101,18 @@ func (m *Module) collectSnapshots(ctx context.Context, cluster string, s GuestSe
 		}
 		rows.Close()
 	}
-	if rows, err := m.DB.Query(ctx, `SELECT p.vmid,COALESCE(r.report->>'snapshot','') FROM proxmox_update_runs r JOIN proxmox_update_plans p ON p.id=r.plan_id
- WHERE p.integration_id::text=$1 AND r.status='rolled-back'`, cluster); err == nil {
+	// Update snapshots are the ones Core recorded taking, not any snapshot
+	// with the name.
+	if rows, err := m.DB.Query(ctx, `SELECT p.vmid,COALESCE(r.report->>'snapshot',''),r.status FROM proxmox_update_runs r JOIN proxmox_update_plans p ON p.id=r.plan_id
+ WHERE p.integration_id::text=$1`, cluster); err == nil {
 		for rows.Next() {
 			var k snapKey
-			if rows.Scan(&k.vmid, &k.name) == nil && k.name != "" {
-				rolled[k] = true
+			var status string
+			if rows.Scan(&k.vmid, &k.name, &status) == nil && k.name != "" {
+				updates[k] = true
+				if status == "rolled-back" {
+					rolled[k] = true
+				}
 			}
 		}
 		rows.Close()
@@ -134,7 +139,14 @@ func (m *Module) collectSnapshots(ctx context.Context, cluster string, s GuestSe
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			snaps, _, err := c.snapshots(ctx, g)
+			snaps, parent, err := c.snapshots(ctx, g)
+			var protected bool
+			if err == nil {
+				// A protected guest's snapshots are never removed; when its
+				// protection cannot be read, it counts as protected.
+				cfg, cerr := c.readConfig(ctx, g)
+				protected = cerr != nil || cfg.Protected
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -147,7 +159,7 @@ func (m *Module) collectSnapshots(ctx context.Context, cluster string, s GuestSe
 					TakenAt: sn.TakenAt, Chain: len(snaps), RAM: sn.RAM, RolledBack: rolled[k], Reviewed: reviewed[k]}
 				days := s.KeepOtherDays
 				switch {
-				case strings.HasPrefix(sn.Name, "wmi-update-"):
+				case updates[k]:
 					cs.Kind, cs.Owner, days = "update", "Guest updates", s.KeepUpdateDays
 				case owners[k] != "":
 					cs.Kind, cs.Owner, days = "manual", owners[k], s.KeepManualDays
@@ -158,8 +170,12 @@ func (m *Module) collectSnapshots(ctx context.Context, cluster string, s GuestSe
 					cs.AgeDays = int(now.Sub(*sn.TakenAt).Hours() / 24)
 				}
 				switch {
+				case protected:
+					cs.Keep = "The guest is protected"
 				case keptByName(s.KeepNames, sn.Name):
 					cs.Keep = "Named to keep"
+				case cs.RolledBack && sn.Name == parent:
+					cs.Keep = "The guest runs from it since a rollback"
 				case cs.RolledBack && !cs.Reviewed:
 					cs.Keep = "Rolled back to; kept until reviewed"
 				case days == 0:
@@ -225,16 +241,25 @@ func (m *Module) clusterSnapshots(w http.ResponseWriter, r *http.Request) {
 }
 
 // CleanupInput previews (DryRun) or runs a clean-up; Confirm is the
-// cluster's name.
+// cluster's name. Snapshots are the ones the preview showed: the run
+// removes only those, and only if they are still due.
 type CleanupInput struct {
-	DryRun  bool   `json:"dryRun"`
-	Confirm string `json:"confirm"`
+	DryRun    bool          `json:"dryRun"`
+	Confirm   string        `json:"confirm"`
+	Snapshots []SnapshotRef `json:"snapshots"`
+}
+
+// SnapshotRef names one snapshot of a guest.
+type SnapshotRef struct {
+	VMID int    `json:"vmid"`
+	Name string `json:"name"`
 }
 
 type cleanupJob struct {
-	Integration string `json:"integration"`
-	Trigger     string `json:"trigger"`
-	RequestedBy string `json:"requestedBy"`
+	Integration string        `json:"integration"`
+	Trigger     string        `json:"trigger"`
+	RequestedBy string        `json:"requestedBy"`
+	Only        []SnapshotRef `json:"only,omitempty"`
 }
 
 func (m *Module) cleanupSnapshots(w http.ResponseWriter, r *http.Request) {
@@ -271,6 +296,10 @@ func (m *Module) cleanupSnapshots(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Type "+name+" to confirm")
 		return
 	}
+	if len(in.Snapshots) == 0 || len(in.Snapshots) > 5000 {
+		platform.Error(w, 400, "Preview the clean-up first; it removes only the snapshots the preview showed")
+		return
+	}
 	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
@@ -282,7 +311,7 @@ func (m *Module) cleanupSnapshots(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	j, err := m.Jobs.Enqueue(ctx, u, "proxmox.snapshot-cleanup", "proxmox:"+cluster+":snapshots", "Clean up snapshots on "+name,
-		cleanupJob{Integration: cluster, Trigger: "manual", RequestedBy: u.Username})
+		cleanupJob{Integration: cluster, Trigger: "manual", RequestedBy: u.Username, Only: in.Snapshots})
 	platform.Audit(m.DB, r, "proxmox.snapshot.cleanup", cluster, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
 }
@@ -317,13 +346,39 @@ func (m *Module) reviewSnapshot(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-// runSnapshotCleanup removes the snapshots that are due, one at a time,
-// skipping a guest with another operation queued or running. Each removal
-// is a recorded guest operation, so it shows in Activity.
+// runSnapshotCleanup removes the snapshots that are due: for a manual run
+// only those its preview showed. Each removal is a guest operation queued
+// under the guest's own key, so it waits for any other operation on the
+// guest and shows in Activity. A scheduled run asks the Change Calendar
+// each time and is skipped, with a note, when it refuses.
 func (m *Module) runSnapshotCleanup(ctx context.Context, raw json.RawMessage, out io.Writer) error {
 	var j cleanupJob
 	if json.Unmarshal(raw, &j) != nil {
 		return errors.New("Invalid snapshot clean-up")
+	}
+	run := SnapshotRun{Trigger: j.Trigger, RequestedBy: j.RequestedBy, At: m.now()}
+	evidence := []string{}
+	note := func(format string, args ...any) {
+		line := fmt.Sprintf(format, args...)
+		evidence = append(evidence, line)
+		fmt.Fprintln(out, line)
+	}
+	actor := platform.User{Username: firstNonEmpty(j.RequestedBy, "Snapshot clean-up"), Role: "admin"}
+	record := func() {
+		run.Evidence = tail(strings.Join(evidence, "\n"))
+		done := context.WithoutCancel(ctx)
+		_, _ = m.DB.Exec(done, `INSERT INTO proxmox_snapshot_runs(integration_id,trigger,removed,kept,failed,evidence,requested_by,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			j.Integration, run.Trigger, run.Removed, run.Kept, run.Failed, run.Evidence, run.RequestedBy, run.At)
+		_ = platform.WriteAudit(done, m.DB, platform.AuditEntry{Actor: firstNonEmpty(j.RequestedBy, "system"), Action: "proxmox.snapshot.cleanup.run", Resource: j.Integration,
+			Outcome: map[bool]string{true: "success", false: "failure"}[run.Failed == 0], Details: map[string]any{"queued": run.Removed, "kept": run.Kept, "failed": run.Failed, "trigger": run.Trigger}})
+		_ = live.Publish(done, m.DB, "/proxmox/"+j.Integration+"/operations")
+	}
+	if j.Trigger == "schedule" && m.ChangeGate != nil {
+		if err := m.ChangeGate(ctx, actor, "proxmox.snapshot.cleanup", "Scheduled snapshot clean-up"); err != nil {
+			note("Skipped: the Change Calendar refused the clean-up (%s).", err.Error())
+			record()
+			return nil
+		}
 	}
 	s, err := m.guestSettings(ctx)
 	if err != nil {
@@ -333,73 +388,64 @@ func (m *Module) runSnapshotCleanup(ctx context.Context, raw json.RawMessage, ou
 	if err != nil {
 		return err
 	}
-	c, _, err := m.Connect(ctx, j.Integration)
-	if err != nil {
-		return err
-	}
-	poll := m.Poll
-	if poll == 0 {
-		poll = 2 * time.Second
-	}
-	run := SnapshotRun{Trigger: j.Trigger, RequestedBy: j.RequestedBy, At: m.now()}
-	evidence := []string{}
-	note := func(format string, args ...any) {
-		line := fmt.Sprintf(format, args...)
-		evidence = append(evidence, line)
-		fmt.Fprintln(out, line)
+	var only map[snapKey]bool
+	if j.Trigger != "schedule" {
+		only = map[snapKey]bool{}
+		for _, ref := range j.Only {
+			only[snapKey{ref.VMID, ref.Name}] = true
+		}
 	}
 	for _, e := range list.Errors {
 		note("Could not read %s; its snapshots were left alone.", e)
 	}
 	for _, sn := range list.Snapshots {
-		if !sn.Due {
+		if !sn.Due || only != nil && !only[snapKey{sn.VMID, sn.Name}] {
 			run.Kept++
 			continue
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		var busy bool
-		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_operations WHERE integration_id::text=$1 AND vmid=$2 AND status IN ('queued','running','approval'))`,
-			j.Integration, sn.VMID).Scan(&busy)
-		if busy {
-			run.Kept++
-			note("Kept %s of %s (%d): another operation on the guest is waiting or running.", sn.Name, sn.Guest, sn.VMID)
+		g := Guest{VMID: sn.VMID, Node: sn.Node, Type: sn.Type, Name: sn.Guest}
+		if err := m.queueRemoval(ctx, actor, j.Integration, g, sn.Name); err != nil {
+			run.Failed++
+			note("Could not queue the removal of %s of %s (%d): %s", sn.Name, sn.Guest, sn.VMID, err.Error())
 			continue
 		}
-		g := Guest{VMID: sn.VMID, Node: sn.Node, Type: sn.Type, Name: sn.Guest}
-		op := platform.ID()
-		_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,status,requested_by,created_at)
- VALUES($1,$2,$3,$4,$5,$6,'delsnapshot',$7,'running',$8,$9)`, op, j.Integration, g.Node, g.VMID, g.Type, g.Name, sn.Name, firstNonEmpty(j.RequestedBy, "Snapshot clean-up"), m.now())
-		var upid string
-		err := c.Delete(ctx, guestPath(g)+"/snapshot/"+url.PathEscape(sn.Name), &upid)
-		if err == nil {
-			err = m.follow(ctx, c, g.Node, upid, 30*time.Minute, poll, func(string, ...any) {}, io.Discard)
-		}
-		status := "succeeded"
-		if err != nil {
-			status = "failed"
-			run.Failed++
-			note("Could not remove %s of %s (%d): %s", sn.Name, sn.Guest, sn.VMID, err.Error())
-		} else {
-			run.Removed++
-			note("Removed %s of %s (%d), %d days old.", sn.Name, sn.Guest, sn.VMID, sn.AgeDays)
-		}
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_operations SET status=$2,evidence=$3,finished_at=$4 WHERE id=$1`, op, status,
-			"Snapshot clean-up: "+map[bool]string{true: "removed", false: "failed"}[err == nil], m.now())
+		run.Removed++
+		note("Queued the removal of %s of %s (%d), %d days old.", sn.Name, sn.Guest, sn.VMID, sn.AgeDays)
 	}
-	note("Removed %d, kept %d, failed %d.", run.Removed, run.Kept, run.Failed)
-	run.Evidence = tail(strings.Join(evidence, "\n"))
-	done := context.WithoutCancel(ctx)
-	_, _ = m.DB.Exec(done, `INSERT INTO proxmox_snapshot_runs(integration_id,trigger,removed,kept,failed,evidence,requested_by,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-		j.Integration, run.Trigger, run.Removed, run.Kept, run.Failed, run.Evidence, run.RequestedBy, run.At)
-	_ = platform.WriteAudit(done, m.DB, platform.AuditEntry{Actor: firstNonEmpty(j.RequestedBy, "system"), Action: "proxmox.snapshot.cleanup.run", Resource: j.Integration,
-		Outcome: map[bool]string{true: "success", false: "failure"}[run.Failed == 0], Details: map[string]any{"removed": run.Removed, "kept": run.Kept, "failed": run.Failed, "trigger": run.Trigger}})
-	_ = live.Publish(done, m.DB, "/proxmox/"+j.Integration+"/operations")
+	note("Queued %d removals, kept %d, failed %d.", run.Removed, run.Kept, run.Failed)
+	record()
 	if run.Failed > 0 {
-		return fmt.Errorf("%d snapshots could not be removed", run.Failed)
+		return fmt.Errorf("%d snapshot removals could not be queued", run.Failed)
 	}
 	return nil
+}
+
+// queueRemoval queues one snapshot's removal as a guest operation, under
+// the guest's job key.
+func (m *Module) queueRemoval(ctx context.Context, u platform.User, cluster string, g Guest, name string) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	op := platform.ID()
+	if _, err = tx.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,created_at)
+ VALUES($1,$2,$3,$4,$5,$6,'delsnapshot',$7,'{"cleanup":true}','queued',$8,$9)`, op, cluster, g.Node, g.VMID, g.Type, g.Name, name, u.Username, m.now()); err != nil {
+		return err
+	}
+	// The clean-up was cleared with the Change Calendar as a whole.
+	j, err := m.Jobs.EnqueueTx(platform.WithChangeChecked(ctx), tx, u, "proxmox.operation", fmt.Sprintf("proxmox:%s:%d", cluster, g.VMID),
+		fmt.Sprintf("Delete snapshot %s of %s (%d)", name, guestName(g), g.VMID), operationJob{Operation: op})
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE proxmox_operations SET job_id=$2 WHERE id=$1`, op, j.ID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // SweepSnapshots runs, about hourly per cluster, the snapshot alerts and
@@ -473,7 +519,8 @@ func (m *Module) sweepCluster(ctx context.Context, id, name string, s GuestSetti
 	if recent {
 		return
 	}
-	if _, err := m.Jobs.Enqueue(ctx, platform.User{Username: "Snapshot clean-up", Role: "admin"}, "proxmox.snapshot-cleanup", "proxmox:"+id+":snapshots",
+	// The run itself asks the Change Calendar, and records a skip.
+	if _, err := m.Jobs.Enqueue(platform.WithChangeChecked(ctx), platform.User{Username: "Snapshot clean-up", Role: "admin"}, "proxmox.snapshot-cleanup", "proxmox:"+id+":snapshots",
 		"Scheduled snapshot clean-up on "+name, cleanupJob{Integration: id, Trigger: "schedule"}); err != nil {
 		slog.WarnContext(ctx, "Proxmox: could not start the scheduled snapshot clean-up", "cluster", name, "error", err)
 	}

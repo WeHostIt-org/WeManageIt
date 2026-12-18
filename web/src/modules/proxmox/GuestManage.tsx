@@ -589,6 +589,7 @@ export function DeleteDialog({
   const [list, setList] = useState<Checklist | null>(null),
     [remove, setRemove] = useState<Set<string>>(new Set()),
     [purge, setPurge] = useState(true),
+    [unreferenced, setUnreferenced] = useState(false),
     [typed, setTyped] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -611,6 +612,7 @@ export function DeleteDialog({
         await api<Accepted>(`${base}/decommission`, "POST", {
           confirm: typed.trim(),
           purge,
+          destroyUnreferencedDisks: unreferenced,
           remove: [...remove],
         }),
       );
@@ -682,6 +684,14 @@ export function DeleteDialog({
             onChange={(e) => setPurge(e.target.checked)}
           />
           Also remove it from Proxmox backup jobs, replication and HA
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={unreferenced}
+            onChange={(e) => setUnreferenced(e.target.checked)}
+          />
+          Also delete disks on storage that its configuration no longer lists
         </label>
         <Field label={`Type the Guest's name, ${name}, to confirm`}>
           <input

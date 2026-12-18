@@ -80,9 +80,15 @@ func (m *Module) openConsole(w http.ResponseWriter, r *http.Request) {
 	settings, _ := m.guestSettings(ctx)
 	cols, rows := terminal.Size(in.Cols, in.Rows)
 	var backend terminal.Session
-	path, note := "proxmox", ""
+	path, note, serverID := "proxmox", "", ""
 	var proxmoxErr error
-	if in.Path != "agent" {
+	if in.Path != "agent" && !settings.ProxmoxConsole {
+		proxmoxErr = errors.New("consoles through Proxmox are turned off in the guest settings")
+		if in.Path == "proxmox" {
+			platform.Error(w, 403, "Consoles through Proxmox are turned off in the guest settings")
+			return
+		}
+	} else if in.Path != "agent" {
 		dial, cancel := context.WithTimeout(ctx, 30*time.Second)
 		backend, proxmoxErr = c.termProxy(dial, g, cols, rows)
 		cancel()
@@ -92,7 +98,14 @@ func (m *Module) openConsole(w http.ResponseWriter, r *http.Request) {
 		if proxmoxErr != nil {
 			note = "Proxmox's console did not open (" + proxmoxErr.Error() + "), so this goes through the host agent."
 		}
-		backend, err = m.hostConsole(ctx, g, cols, rows)
+		backend, serverID, err = m.hostConsole(ctx, g, cols, rows)
+		var refused *TerminalRefused
+		if errors.As(err, &refused) {
+			_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.console.open", fmt.Sprintf("%s/%d", cluster, g.VMID), "failure",
+				map[string]any{"path": path, "error": refused.Message}))
+			platform.Error(w, 403, refused.Message)
+			return
+		}
 		if err != nil {
 			if proxmoxErr != nil {
 				err = fmt.Errorf("%s; and through the host agent: %s", proxmoxErr.Error(), err.Error())
@@ -111,10 +124,15 @@ func (m *Module) openConsole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The console ends when the cluster is removed or the guest leaves it.
+	agentPath := path == "agent"
 	check := func(ctx context.Context) error {
 		var exists bool
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_integrations WHERE id::text=$1)`, cluster).Scan(&exists) != nil || !exists {
 			return errors.New("The Proxmox cluster was removed")
+		}
+		// Turning a console path off closes its open consoles.
+		if s, err := m.guestSettings(ctx); err == nil && (agentPath && !s.ConsoleFallback || !agentPath && !s.ProxmoxConsole) {
+			return errors.New("Administrators turned this console path off")
 		}
 		return nil
 	}
@@ -122,9 +140,15 @@ func (m *Module) openConsole(w http.ResponseWriter, r *http.Request) {
 	if path == "agent" {
 		via = "proxmox-agent"
 	}
-	info, err := m.OpenTerminal(r, fmt.Sprintf("%s (%d) on %s", guestName(g), g.VMID, name), via, backend, check)
+	info, err := m.OpenTerminal(r, fmt.Sprintf("%s (%d) on %s", guestName(g), g.VMID, name), via, serverID, backend, check)
 	if err != nil {
 		backend.Close()
+		var refused *TerminalRefused
+		if errors.As(err, &refused) {
+			_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.console.open", resource, "failure", map[string]any{"path": path, "error": refused.Message}))
+			platform.Error(w, 403, refused.Message)
+			return
+		}
 		platform.Error(w, 429, err.Error())
 		return
 	}
@@ -141,23 +165,37 @@ func errString(err error) string {
 
 // hostConsole opens pct enter or qm terminal through the node's host
 // agent: the Server the provisioning settings name for the node.
-func (m *Module) hostConsole(ctx context.Context, g Guest, cols, rows int) (terminal.Session, error) {
+// TerminalRefused is a console the node Server's terminal restrictions
+// refuse.
+type TerminalRefused struct{ Message string }
+
+func (e *TerminalRefused) Error() string { return e.Message }
+
+func (m *Module) hostConsole(ctx context.Context, g Guest, cols, rows int) (terminal.Session, string, error) {
 	if m.HostTerminal == nil {
-		return nil, errors.New("host agent terminals are not available")
+		return nil, "", errors.New("host agent terminals are not available")
 	}
 	s, err := m.provisionSettings(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	server := s.NodeServers[g.Node]
 	if server == "" {
-		return nil, errors.New("no Server is set for node " + g.Node + " in the provisioning settings")
+		return nil, "", errors.New("no Server is set for node " + g.Node + " in the provisioning settings")
+	}
+	if m.ServerTerminalAllowed != nil {
+		// The node Server's terminal restrictions hold before the agent
+		// opens anything.
+		if err := m.ServerTerminalAllowed(ctx, server); err != nil {
+			return nil, "", &TerminalRefused{err.Error()}
+		}
 	}
 	command := []string{"pct", "enter", strconv.Itoa(g.VMID)}
 	if g.Type == "qemu" {
 		command = []string{"qm", "terminal", strconv.Itoa(g.VMID)}
 	}
-	return m.HostTerminal(ctx, server, command, cols, rows)
+	t, err := m.HostTerminal(ctx, server, command, cols, rows)
+	return t, server, err
 }
 
 // termProxy opens Proxmox's terminal for a guest: termproxy gives a port

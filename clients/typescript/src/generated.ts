@@ -1222,6 +1222,8 @@ export type ProxmoxAddressRecord = { address: string; createdAt: string; created
 export type ProxmoxAdoptInput = { apply?: boolean; confirm?: string; dryRun?: boolean; only?: number[] | null; profile?: string; };
 export type ProxmoxAdoptResult = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exit: number; output: string; script: string; };
 export type ProxmoxApproval = { approval: string; };
+export type ProxmoxApproverDecision = { approve?: boolean; };
+export type ProxmoxApproverState = { deleteApprover: boolean; };
 export type ProxmoxBackupInput = { mode?: string; storage: string; vmid: number; };
 export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; node: string; notes: string; protected: boolean; size: number; storage: string; verification: string; verifiedAt: string | null; verifiedBy: string; vmid: number; volid: string; })[] | null; errors: string[] | null; records: ({ consistency: string; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; mode: string; node: string; requestedBy: string; status: string; storage: string; targetVmid: number; type: string; vmid: number; volid: string; })[] | null; };
 export type ProxmoxBootstrap = { command: string; expiresAt: string; id: string; url: string; };
@@ -1240,15 +1242,15 @@ export type ProxmoxCreateGuestInput = { bridge?: string; confirm?: string; cores
 export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
 export type ProxmoxCreatePlan = { actions: string[] | null; address: string; gateway: string; kind: string; missing: string[] | null; name: string; node: string; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; warnings: string[] | null; };
 export type ProxmoxDecision = { approve?: boolean; note?: string; };
-export type ProxmoxDecommissionInput = { confirm: string; purge?: boolean; remove?: string[] | null; };
-export type ProxmoxDeleteInput = { confirm: string; purge?: boolean; };
+export type ProxmoxDecommissionInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; remove?: string[] | null; };
+export type ProxmoxDeleteInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; };
 export type ProxmoxDiskInput = { disk: string; size?: string; storage?: string; };
 export type ProxmoxDryRun = { guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; missing: string[] | null; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; values: Record<string, unknown> | null; };
 export type ProxmoxDryRunInput = { guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; };
 export type ProxmoxGuest = { current: string; errors: string[] | null; guest: { configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; }; haState: string; ips: string[] | null; lock: string; operations: ({ action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; })[] | null; qmpStatus: string; server: { id: string; name: string; } | null; snapshots: ({ description: string; name: string; parent: string; ram: boolean; takenAt: string | null; })[] | null; status: string; uptime: number; };
-export type ProxmoxGuestConfig = { digest: string; disks: ({ key: string; media: string; size: string; storage: string; unused: boolean; volume: string; })[] | null; entries: ({ delete: boolean; editable: boolean; key: string; pending: string; secret: boolean; value: string; })[] | null; pending: string[] | null; protected: boolean; };
+export type ProxmoxGuestConfig = { created: string; digest: string; disks: ({ key: string; media: string; size: string; storage: string; unused: boolean; volume: string; })[] | null; entries: ({ delete: boolean; editable: boolean; key: string; pending: string; secret: boolean; value: string; })[] | null; name: string; pending: string[] | null; protected: boolean; };
 export type ProxmoxGuestNetwork = { bridge?: string; cidr?: string; dns?: string[] | null; free?: number; gateway?: string; id?: string; name?: string; pools?: string[] | null; reserved?: string[] | null; searchDomain?: string; updatedAt?: string; used?: number; version?: number; vlan?: number; };
-export type ProxmoxGuestSettings = { chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; version?: number; };
+export type ProxmoxGuestSettings = { approverOffAt?: string | null; approverOffBy?: string; chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; proxmoxConsole?: boolean; version?: number; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
 export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
@@ -1256,7 +1258,7 @@ export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; lo
 export type ProxmoxMigrateInput = { target: string; };
 export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
-export type ProxmoxOrphanCleanup = { confirm: string; remove: string[] | null; };
+export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
 export type ProxmoxOrphans = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
 export type ProxmoxOverview = { busy: Record<string, string> | null; error: string; failures: number; polledAt: string | null; servers: Record<string, { id: string; name: string; }> | null; status: { capabilities: Record<string, { allowed: boolean; partial: boolean; privilege: string; }> | null; checkedAt: string; ha: { manager: string; quorum: string; resources: ({ node: string; sid: string; state: string; vmid: number; })[] | null; }; name: string; nodes: ({ cpu: number; ip: string; kernel: string; load: number; maxCpu: number; maxMem: number; mem: number; name: string; online: boolean; rootTotal: number; rootUsed: number; uptime: number; version: string; })[] | null; quorate: boolean; standalone: boolean; version: string; } | null; };
 export type ProxmoxPBSCall = { args?: Record<string, unknown> | null; confirm?: string; };
@@ -1277,10 +1279,10 @@ export type ProxmoxProfileVersion = { profile: { description: string; id: string
 export type ProxmoxProvision = { createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
 export type ProxmoxProvisionSettings = { coreAddress?: string; coreUrl?: string; driftAlerts?: boolean; namingPattern?: string; nodeServers?: Record<string, string> | null; snippetDir?: string; snippetStorage?: string; unmanagedAlerts?: boolean; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
 export type ProxmoxRebootInput = { backupHours?: number; confirm?: string; dryRun?: boolean; reason?: string; updates?: boolean; };
-export type ProxmoxRebootPlan = { checks: string[] | null; node: string; problems: string[] | null; shutdown: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; start: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; updates: boolean; };
+export type ProxmoxRebootPlan = { blockers: string[] | null; checks: string[] | null; ha: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; node: string; problems: string[] | null; shutdown: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; start: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; updates: boolean; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
 export type ProxmoxSnapshotChange = { confirm: string; start?: boolean; };
-export type ProxmoxSnapshotCleanup = { confirm?: string; dryRun?: boolean; };
+export type ProxmoxSnapshotCleanup = { confirm?: string; dryRun?: boolean; snapshots?: ({ name?: string; vmid?: number; })[] | null; };
 export type ProxmoxSnapshotInput = { description?: string; name: string; ram?: boolean; };
 export type ProxmoxSnapshotList = { errors: string[] | null; lastRun: { at: string; evidence: string; failed: number; kept: number; removed: number; requestedBy: string; trigger: string; } | null; snapshots: ({ ageDays: number; chain: number; description: string; due: boolean; guest: string; keep: string; kind: string; name: string; node: string; owner: string; ram: boolean; removeAt: string | null; reviewed: boolean; rolledBack: boolean; takenAt: string | null; type: string; vmid: number; })[] | null; };
 export type ProxmoxSnapshotReview = { name?: string; vmid?: number; };
@@ -4089,16 +4091,22 @@ export interface Operations {
   deleteProxmoxSnapshot(id: string, vmid: string, snapshot: string, body: ProxmoxSnapshotChange): Promise<Job>;
   /**
    * Read Proxmox guest-management settings.
-   * A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, and the console's host-agent fallback.
+   * A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.
    * `GET /api/proxmox-guests/settings` · requires administrator.
    */
   readProxmoxGuestManagementSettings(query?: Query): Promise<ProxmoxGuestSettings>;
   /**
    * Save Proxmox guest-management settings.
-   * version must match. Turning off the second administrator needs a recent sign-in. Never raised by rights or delegation.
+   * version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
    * `PUT /api/proxmox-guests/settings` · requires administrator.
    */
   saveProxmoxGuestManagementSettings(body: ProxmoxGuestSettings): Promise<Version>;
+  /**
+   * Decide a request to turn the second administrator off.
+   * Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.
+   * `POST /api/proxmox-guests/settings/approver-off` · requires administrator.
+   */
+  decideRequestToTurnSecondAdministratorOff(body: ProxmoxApproverDecision): Promise<ProxmoxApproverState>;
   /**
    * Create a Proxmox guest from scratch.
    * A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.
@@ -4149,7 +4157,7 @@ export interface Operations {
   deleteProxmoxGuest(id: string, vmid: string, body: ProxmoxDeleteInput): Promise<Job>;
   /**
    * Approve or reject a waiting Proxmox operation.
-   * Another administrator than the requester decides; approving needs a recent sign-in. Never raised by rights or delegation.
+   * Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.
    * `POST /api/proxmox/{id}/operations/{operation}/decision` · requires administrator.
    */
   approveOrRejectWaitingProxmoxOperation(id: string, operation: string, body: ProxmoxDecision): Promise<Job>;
@@ -15311,6 +15319,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
+  decideRequestToTurnSecondAdministratorOff: ["POST","/api/proxmox-guests/settings/approver-off",[],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
   declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],

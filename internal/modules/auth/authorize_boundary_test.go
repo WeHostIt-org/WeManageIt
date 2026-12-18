@@ -87,10 +87,15 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 	p.call(t, "POST", "/api/proxmox-provisioning/profiles/p1/dry-run", map[string]string{}, viewer, 403)
 	// Consoles, deletions, approvals and reboots are never raised either.
 	for _, p := range []string{"/api/proxmox/c1/guests/1/console", "/api/proxmox/c1/guests/1/decommission", "/api/proxmox/c1/operations/o1/decision",
-		"/api/proxmox/c1/nodes/pve1/reboot", "/api/proxmox/c1/orphans/cleanup", "/api/proxmox-guests/settings"} {
+		"/api/proxmox/c1/nodes/pve1/reboot", "/api/proxmox/c1/orphans/cleanup", "/api/proxmox-guests/settings",
+		"/api/proxmox/c1/snapshots/cleanup", "/api/proxmox/c1/snapshots/review", "/api/proxmox/c1/guests/1/convert", "/api/proxmox/c1/guests/1/disks/move",
+		"/api/proxmox/c1/guests/1/clone", "/api/proxmox/c1/tasks/log"} {
 		if !neverRaised(p) {
 			t.Errorf("%s can be raised", p)
 		}
+	}
+	if !raisedNeverCreate.MatchString("/api/proxmox/c1/guests") || raisedNeverCreate.MatchString("/api/proxmox/c1/guests/100") {
+		t.Error("creating a guest can be raised")
 	}
 	if !raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100") || raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100/config") {
 		t.Error("guest deletion pattern")

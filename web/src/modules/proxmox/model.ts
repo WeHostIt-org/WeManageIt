@@ -470,7 +470,11 @@ export type GuestSettings = {
   oldDays: number;
   chainAlert: number;
   consoleFallback: boolean;
+  proxmoxConsole: boolean;
   orphanAlert: boolean;
+  // A pending request to turn the second administrator off.
+  approverOffBy: string;
+  approverOffAt: string | null;
   version: number;
 };
 
@@ -504,8 +508,10 @@ export type RebootPlan = {
   node: string;
   shutdown: StartEntry[];
   start: StartEntry[];
+  ha: StartEntry[];
   checks: string[];
   problems: string[];
+  blockers: string[];
   updates: boolean;
 };
 

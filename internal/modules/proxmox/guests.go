@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS proxmox_guest_settings(singleton boolean PRIMARY KEY 
  old_alert boolean NOT NULL DEFAULT false,old_days integer NOT NULL DEFAULT 30,chain_alert integer NOT NULL DEFAULT 0,
  console_fallback boolean NOT NULL DEFAULT true,version integer NOT NULL DEFAULT 1);
 ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS orphan_alert boolean NOT NULL DEFAULT false;
+ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS proxmox_console boolean NOT NULL DEFAULT true;
+ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS approver_off_by_id text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS approver_off_by text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS approver_off_at timestamptz;
 INSERT INTO proxmox_guest_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS proxmox_snapshot_reviews(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
  vmid integer NOT NULL,name text NOT NULL,reviewed_by text NOT NULL,reviewed_at timestamptz NOT NULL,UNIQUE(integration_id,vmid,name));
@@ -40,6 +44,7 @@ CREATE TABLE IF NOT EXISTS proxmox_snapshot_runs(id bigserial PRIMARY KEY,integr
  trigger text NOT NULL,removed integer NOT NULL DEFAULT 0,kept integer NOT NULL DEFAULT 0,failed integer NOT NULL DEFAULT 0,
  evidence text NOT NULL DEFAULT '',requested_by text NOT NULL DEFAULT '',at timestamptz NOT NULL);
 ALTER TABLE proxmox_operations ADD COLUMN IF NOT EXISTS decided_by text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_operations ADD COLUMN IF NOT EXISTS requested_by_id text NOT NULL DEFAULT '';
 ALTER TABLE proxmox_integrations ADD COLUMN IF NOT EXISTS snapshots_at timestamptz;`
 
 // GuestSettings are the guest-management settings: a second administrator
@@ -60,6 +65,13 @@ type GuestSettings struct {
 	OldDays         int      `json:"oldDays"`
 	ChainAlert      int      `json:"chainAlert"`
 	ConsoleFallback bool     `json:"consoleFallback"`
+	// ProxmoxConsole allows consoles through Proxmox's own terminal proxy.
+	ProxmoxConsole bool `json:"proxmoxConsole"`
+	// ApproverOffBy asked to turn the second administrator off; another
+	// administrator decides. Read only.
+	ApproverOffBy   string     `json:"approverOffBy"`
+	ApproverOffAt   *time.Time `json:"approverOffAt"`
+	approverOffByID string
 	// OrphanAlert raises an alert while the orphan scan finds records.
 	OrphanAlert bool `json:"orphanAlert"`
 	Version     int  `json:"version"`
@@ -67,9 +79,10 @@ type GuestSettings struct {
 
 func (m *Module) guestSettings(ctx context.Context) (GuestSettings, error) {
 	var s GuestSettings
-	err := m.DB.QueryRow(ctx, `SELECT delete_approver,keep_update_days,keep_manual_days,keep_other_days,keep_names,cleanup,cleanup_hour,old_alert,old_days,chain_alert,console_fallback,orphan_alert,version
+	err := m.DB.QueryRow(ctx, `SELECT delete_approver,keep_update_days,keep_manual_days,keep_other_days,keep_names,cleanup,cleanup_hour,old_alert,old_days,chain_alert,console_fallback,orphan_alert,proxmox_console,
+ approver_off_by,approver_off_at,approver_off_by_id,version
  FROM proxmox_guest_settings`).Scan(&s.DeleteApprover, &s.KeepUpdateDays, &s.KeepManualDays, &s.KeepOtherDays, &s.KeepNames, &s.Cleanup, &s.CleanupHour,
-		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.OrphanAlert, &s.Version)
+		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.OrphanAlert, &s.ProxmoxConsole, &s.ApproverOffBy, &s.ApproverOffAt, &s.approverOffByID, &s.Version)
 	if s.KeepNames == nil {
 		s.KeepNames = []string{}
 	}
@@ -123,15 +136,28 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Alert on snapshots 1–3650 days old and chains of 0 (off) to 100")
 		return
 	}
+	old, err := m.guestSettings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load the settings")
+		return
+	}
 	// Turning off the second administrator for deletions weakens a
-	// safeguard, so it needs a recent sign-in.
-	if old, err := m.guestSettings(r.Context()); err == nil && old.DeleteApprover && !in.DeleteApprover && m.Recent != nil && !m.Recent(w, r) {
+	// safeguard: it is only asked for here, and another administrator
+	// decides. Turning the snapshot clean-up on, or keeping snapshots for
+	// fewer days, removes more: both need a recent sign-in.
+	approverOff := old.DeleteApprover && !in.DeleteApprover
+	if approverOff {
+		in.DeleteApprover = true
+	}
+	removesMore := in.Cleanup && !old.Cleanup || in.Cleanup && (lowers(old.KeepUpdateDays, in.KeepUpdateDays) || lowers(old.KeepManualDays, in.KeepManualDays) ||
+		lowers(old.KeepOtherDays, in.KeepOtherDays) || len(in.KeepNames) < len(old.KeepNames))
+	if (approverOff || removesMore || old.ProxmoxConsole != in.ProxmoxConsole && in.ProxmoxConsole) && m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE proxmox_guest_settings SET delete_approver=$1,keep_update_days=$2,keep_manual_days=$3,keep_other_days=$4,keep_names=$5,
- cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,orphan_alert=$13,version=version+1 WHERE version=$12`,
+ cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,orphan_alert=$13,proxmox_console=$14,version=version+1 WHERE version=$12`,
 		in.DeleteApprover, in.KeepUpdateDays, in.KeepManualDays, in.KeepOtherDays, in.KeepNames, in.Cleanup, in.CleanupHour, in.OldAlert, in.OldDays, in.ChainAlert,
-		in.ConsoleFallback, in.Version, in.OrphanAlert)
+		in.ConsoleFallback, in.Version, in.OrphanAlert, in.ProxmoxConsole)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
@@ -140,14 +166,71 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone else changed the settings; reload and try again")
 		return
 	}
+	u := platform.CurrentUser(r)
+	if approverOff {
+		_, _ = m.DB.Exec(r.Context(), `UPDATE proxmox_guest_settings SET approver_off_by_id=$1,approver_off_by=$2,approver_off_at=$3`, u.ID, u.Username, m.now())
+	}
+	retention := func(s GuestSettings) map[string]any {
+		return map[string]any{"cleanup": s.Cleanup, "keepUpdateDays": s.KeepUpdateDays, "keepManualDays": s.KeepManualDays, "keepOtherDays": s.KeepOtherDays, "keepNames": s.KeepNames}
+	}
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.guest.settings", "guest-settings", "success",
-		map[string]any{"deleteApprover": in.DeleteApprover, "cleanup": in.Cleanup, "consoleFallback": in.ConsoleFallback, "orphanAlert": in.OrphanAlert}))
-	platform.JSON(w, 200, map[string]int{"version": in.Version + 1})
+		map[string]any{"deleteApprover": in.DeleteApprover, "approverOffRequested": approverOff, "consoleFallback": in.ConsoleFallback, "proxmoxConsole": in.ProxmoxConsole,
+			"orphanAlert": in.OrphanAlert, "old": retention(old), "new": retention(in)}))
+	platform.JSON(w, 200, map[string]any{"version": in.Version + 1, "approverOffPending": approverOff})
+}
+
+// lowers says a retention limit keeps snapshots for less time: 0 keeps
+// them always.
+func lowers(old, next int) bool { return next != 0 && (old == 0 || next < old) }
+
+// ApproverDecision decides a request to turn the second administrator off.
+type ApproverDecision struct {
+	Approve bool `json:"approve"`
+}
+
+func (m *Module) decideApproverOff(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in ApproverDecision
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	u := platform.CurrentUser(r)
+	s, err := m.guestSettings(ctx)
+	switch {
+	case err != nil:
+		platform.Error(w, 500, "Could not load the settings")
+		return
+	case s.ApproverOffAt == nil:
+		platform.Error(w, 409, "Nobody asked to turn the second administrator off")
+		return
+	case s.approverOffByID == u.ID:
+		platform.Error(w, 403, "Another administrator decides on your request")
+		return
+	case m.now().Sub(*s.ApproverOffAt) > approvalExpiry:
+		in.Approve = false
+	}
+	if in.Approve && m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_guest_settings SET delete_approver=NOT $1,approver_off_by_id='',approver_off_by='',approver_off_at=NULL,version=version+1
+ WHERE approver_off_by_id=$2`, in.Approve, s.approverOffByID)
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "The request changed; reload and try again")
+		return
+	}
+	// Deletions already waiting for a second administrator keep waiting.
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.settings", "guest-settings", "success",
+		map[string]any{"approverOff": in.Approve, "requestedBy": s.ApproverOffBy}))
+	platform.JSON(w, 200, map[string]bool{"deleteApprover": !in.Approve})
 }
 
 func (m *Module) registerGuests(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/proxmox-guests/settings", m.getGuestSettings)
 	mux.HandleFunc("PUT /api/proxmox-guests/settings", m.putGuestSettings)
+	mux.HandleFunc("POST /api/proxmox-guests/settings/approver-off", m.decideApproverOff)
 	mux.HandleFunc("POST /api/proxmox/{id}/guests", m.createGuest)
 	mux.HandleFunc("GET /api/proxmox/{id}/guests/{vmid}/config", m.guestConfig)
 	mux.HandleFunc("PUT /api/proxmox/{id}/guests/{vmid}/config", m.editGuestConfig)
@@ -192,6 +275,37 @@ type GuestConfig struct {
 	Protected bool          `json:"protected"`
 	Pending   []string      `json:"pending"`
 	Disks     []GuestDisk   `json:"disks"`
+	// Name is the live name (hostname for a container); Created is the
+	// creation time Proxmox records for a machine (meta ctime), if any.
+	Name    string `json:"name"`
+	Created string `json:"created,omitempty"`
+}
+
+var metaCtime = regexp.MustCompile(`(?:^|,)ctime=(\d{1,12})(?:,|$)`)
+
+// identity is what a waiting deletion records of the guest, to be sure it
+// deletes the same one later.
+func (cfg GuestConfig) identity() map[string]any {
+	return map[string]any{"name": cfg.Name, "created": cfg.Created, "digest": cfg.Digest}
+}
+
+// sameGuest compares a live configuration with a recorded identity: the
+// name, and the creation time when Proxmox records one, else the digest.
+func sameGuest(recorded map[string]any, cfg GuestConfig) error {
+	str := func(k string) string { s, _ := recorded[k].(string); return s }
+	switch {
+	case recorded == nil:
+		return errors.New("the request recorded nothing about the guest")
+	case str("name") != cfg.Name:
+		return fmt.Errorf("the guest is now named %q, not %q", cfg.Name, str("name"))
+	case str("created") != "" || cfg.Created != "":
+		if str("created") != cfg.Created {
+			return errors.New("a different guest now has this ID")
+		}
+	case str("digest") != cfg.Digest:
+		return errors.New("the guest's configuration changed since the request")
+	}
+	return nil
 }
 
 // GuestDisk is a disk or mount point: its key, volume, storage and size.
@@ -247,6 +361,16 @@ func (c *Client) readConfig(ctx context.Context, g Guest) (GuestConfig, error) {
 		return out, err
 	}
 	out.Digest = fmt.Sprint(cfg["digest"])
+	for _, k := range []string{"name", "hostname"} {
+		if s, ok := cfg[k].(string); ok && out.Name == "" {
+			out.Name = clean(s, 64)
+		}
+	}
+	if s, ok := cfg["meta"].(string); ok {
+		if mm := metaCtime.FindStringSubmatch(s); mm != nil {
+			out.Created = mm[1]
+		}
+	}
 	var pending []struct {
 		Key     string `json:"key"`
 		Value   any    `json:"value"`
@@ -363,6 +487,89 @@ func (m *Module) guestConfig(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, cfg)
 }
 
+// importSource is what a new disk may import from: an image on an ISO or
+// import storage, never a path on the host or another guest's volume.
+var importSource = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,62}:(iso|import)/[A-Za-z0-9_.+-]+$`)
+
+func checkImport(key, value string) error {
+	for _, opt := range strings.Split(value, ",")[1:] {
+		if k, v, _ := strings.Cut(opt, "="); k == "import-from" && !importSource.MatchString(v) {
+			return fmt.Errorf("%s: import only from ISO or import content, such as local:import/disk.qcow2", key)
+		}
+	}
+	return nil
+}
+
+// netOption reads one option of a network device's value.
+func netOption(value, name string) (string, bool) {
+	for _, opt := range strings.Split(value, ",") {
+		if k, v, ok := strings.Cut(opt, "="); ok && k == name {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// knownBridges are a node's bridges and the cluster's SDN VNets.
+func (c *Client) knownBridges(ctx context.Context, node string) (map[string]bool, error) {
+	var ifaces []struct {
+		Iface string `json:"iface"`
+		Type  string `json:"type"`
+	}
+	if err := c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/network", &ifaces); err != nil {
+		return nil, errors.New("Could not read the node's bridges: " + err.Error())
+	}
+	out := map[string]bool{}
+	for _, i := range ifaces {
+		if i.Type == "bridge" || i.Type == "OVSBridge" {
+			out[i.Iface] = true
+		}
+	}
+	var vnets []struct {
+		Vnet string `json:"vnet"`
+	}
+	if c.Get(ctx, "/cluster/sdn/vnets", &vnets) == nil {
+		for _, v := range vnets {
+			out[v.Vnet] = true
+		}
+	}
+	return out, nil
+}
+
+// checkNetworks limits network devices to known bridges; VLAN trunks and
+// turning a device's firewall off are for administrators in their own
+// role, not raised ones.
+func (m *Module) checkNetworks(ctx context.Context, c *Client, g Guest, set map[string]string, raised bool) error {
+	var known map[string]bool
+	for k, v := range set {
+		if !strings.HasPrefix(k, "net") {
+			continue
+		}
+		if raised {
+			if _, ok := netOption(v, "trunks"); ok {
+				return fmt.Errorf("%s: VLAN trunks need an administrator", k)
+			}
+			if f, _ := netOption(v, "firewall"); f == "0" {
+				return fmt.Errorf("%s: turning the firewall off needs an administrator", k)
+			}
+		}
+		b, ok := netOption(v, "bridge")
+		if !ok {
+			continue
+		}
+		if known == nil {
+			var err error
+			if known, err = c.knownBridges(ctx, g.Node); err != nil {
+				return err
+			}
+		}
+		if !known[b] {
+			return fmt.Errorf("%s: %s is not a bridge on %s", k, b, g.Node)
+		}
+	}
+	return nil
+}
+
 // checkValue checks one key's new value.
 func checkValue(g Guest, key, value string, current map[string]string) error {
 	if strings.ContainsAny(value, "\r\x00") || (key != "description" && strings.Contains(value, "\n")) {
@@ -451,7 +658,7 @@ func checkValue(g Guest, key, value string, current map[string]string) error {
 			if strings.HasPrefix(key, "mp") && !strings.Contains(value, ",mp=/") {
 				return fmt.Errorf("%s: give a mount path with ,mp=/path", key)
 			}
-			return nil
+			return checkImport(key, value)
 		}
 		// An existing disk keeps its volume; only its options change.
 		volume, _, _ := strings.Cut(old, ",")
@@ -505,7 +712,7 @@ func (m *Module) editGuestConfig(w http.ResponseWriter, r *http.Request) {
 	for _, e := range cfg.Entries {
 		current[e.Key] = e.Value
 	}
-	destroys := false
+	destroys, detaches := false, false
 	for k, v := range in.Set {
 		if !editable(g.Type, k) {
 			platform.Error(w, 400, k+" cannot be changed here")
@@ -531,20 +738,35 @@ func (m *Module) editGuestConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(k, "unused") || strings.HasPrefix(k, "mp") {
 			destroys = true
+		} else if isDiskKey(k) {
+			detaches = true
 		}
 	}
+	_, raised := platform.DelegationFrom(ctx)
 	if cfg.Protected && destroys {
 		platform.Error(w, 409, guestName(g)+" is protected; turn Protection off first")
 		return
 	}
-	if destroys {
-		// Removing an unused disk or a mount point deletes its data.
-		if !confirmed(w, g, in.Confirm) {
+	if destroys && raised {
+		platform.Error(w, 403, "Removing disks or mount points needs an administrator")
+		return
+	}
+	if err := m.checkNetworks(ctx, c, g, in.Set, raised); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	unprotects := cfg.Protected && (in.Set["protection"] == "0" || slices.Contains(in.Delete, "protection"))
+	if destroys || detaches {
+		// Removing an unused disk or a mount point deletes its data;
+		// detaching a disk takes it from the guest.
+		if !confirmedLive(w, g, cfg, in.Confirm) {
 			return
 		}
-		if m.Recent != nil && !m.Recent(w, r) {
-			return
-		}
+	}
+	if (destroys || detaches || unprotects) && m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
+	if destroys || detaches {
 		if m.ChangeGate != nil {
 			if err := m.ChangeGate(ctx, platform.CurrentUser(r), "proxmox.guest.config", "Remove disks of "+guestName(g)); err != nil {
 				platform.Error(w, 409, err.Error())
@@ -797,7 +1019,13 @@ func (m *Module) convertGuest(w http.ResponseWriter, r *http.Request) {
 type DeleteInput struct {
 	Confirm string `json:"confirm"`
 	Purge   bool   `json:"purge"`
+	// DestroyUnreferencedDisks also deletes disks on storage that the
+	// guest's configuration no longer lists. Off unless chosen.
+	DestroyUnreferencedDisks bool `json:"destroyUnreferencedDisks"`
 }
+
+// approvalExpiry is how long a deletion waits for a second administrator.
+const approvalExpiry = 72 * time.Hour
 
 func (m *Module) deleteGuest(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -819,12 +1047,6 @@ func (m *Module) deleteGuest(w http.ResponseWriter, r *http.Request) {
 // administrator when the settings ask for one. extra goes with the
 // operation (a decommission's chosen items).
 func (m *Module) deleteWith(w http.ResponseWriter, r *http.Request, g Guest, in DeleteInput, extra map[string]any) {
-	if !confirmed(w, g, in.Confirm) {
-		return
-	}
-	if m.Recent != nil && !m.Recent(w, r) {
-		return
-	}
 	ctx := r.Context()
 	c, _, err := m.Connect(ctx, r.PathValue("id"))
 	if err != nil {
@@ -834,6 +1056,12 @@ func (m *Module) deleteWith(w http.ResponseWriter, r *http.Request, g Guest, in 
 	cfg, err := c.readConfig(ctx, g)
 	if err != nil {
 		platform.Error(w, 502, "Could not read the configuration: "+err.Error())
+		return
+	}
+	if !confirmedLive(w, g, cfg, in.Confirm) {
+		return
+	}
+	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
 	if cfg.Protected {
@@ -856,7 +1084,8 @@ func (m *Module) deleteWith(w http.ResponseWriter, r *http.Request, g Guest, in 
 		return
 	}
 	label := fmt.Sprintf("Delete %s (%d)", guestName(g), g.VMID)
-	options := map[string]any{"purge": in.Purge}
+	// The guest as it is now: the deletion refuses to run on another one.
+	options := map[string]any{"purge": in.Purge, "unreferenced": in.DestroyUnreferencedDisks, "identity": cfg.identity()}
 	for k, v := range extra {
 		options[k] = v
 	}
@@ -867,8 +1096,8 @@ func (m *Module) deleteWith(w http.ResponseWriter, r *http.Request, g Guest, in 
 	// A second administrator decides; the operation waits until then.
 	u := platform.CurrentUser(r)
 	id := platform.ID()
-	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,created_at)
- VALUES($1,$2,$3,$4,$5,$6,'destroy','',$7,'approval',$8,$9)`, id, r.PathValue("id"), g.Node, g.VMID, g.Type, g.Name, options, u.Username, m.now()); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,requested_by_id,created_at)
+ VALUES($1,$2,$3,$4,$5,$6,'destroy','',$7,'approval',$8,$9,$10)`, id, r.PathValue("id"), g.Node, g.VMID, g.Type, g.Name, options, u.Username, u.ID, m.now()); err != nil {
 		platform.Error(w, 500, "Could not record the operation")
 		return
 	}
@@ -896,9 +1125,11 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	var o Operation
-	var cluster string
-	err := m.DB.QueryRow(ctx, `SELECT id::text,integration_id::text,node,vmid,type,guest,action,status,requested_by FROM proxmox_operations WHERE id::text=$1 AND integration_id::text=$2`,
-		r.PathValue("operation"), r.PathValue("id")).Scan(&o.ID, &cluster, &o.Node, &o.VMID, &o.Type, &o.Guest, &o.Action, &o.Status, &o.RequestedBy)
+	var cluster, requesterID string
+	var options map[string]any
+	err := m.DB.QueryRow(ctx, `SELECT id::text,integration_id::text,node,vmid,type,guest,action,status,requested_by,requested_by_id,options,created_at FROM proxmox_operations
+ WHERE id::text=$1 AND integration_id::text=$2`,
+		r.PathValue("operation"), r.PathValue("id")).Scan(&o.ID, &cluster, &o.Node, &o.VMID, &o.Type, &o.Guest, &o.Action, &o.Status, &o.RequestedBy, &requesterID, &options, &o.CreatedAt)
 	switch {
 	case err != nil:
 		platform.Error(w, 404, "Operation not found")
@@ -906,8 +1137,15 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 	case o.Status != "approval":
 		platform.Error(w, 409, "The operation is not waiting for a decision")
 		return
-	case o.RequestedBy == u.Username:
+	case requesterID != "" && requesterID == u.ID || requesterID == "" && o.RequestedBy == u.Username:
+		// The requester is known by user ID: a renamed account is still
+		// the same person.
 		platform.Error(w, 403, "Another administrator decides on your request")
+		return
+	case m.now().Sub(o.CreatedAt) > approvalExpiry:
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_operations SET status='expired',evidence='No administrator decided within 72 hours.',finished_at=$2 WHERE id::text=$1 AND status='approval'`, o.ID, m.now())
+		_ = live.Publish(ctx, m.DB, "/proxmox/"+cluster+"/operations")
+		platform.Error(w, 409, "The request expired after 72 hours; ask again")
 		return
 	}
 	if in.Approve && m.Recent != nil && !m.Recent(w, r) {
@@ -917,6 +1155,13 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 	resource := fmt.Sprintf("%s/%d", cluster, o.VMID)
 	if o.Action == "node-reboot" {
 		resource = cluster + "/" + o.Node
+	}
+	if in.Approve {
+		if err := m.approvalChecks(ctx, u, cluster, o, g, options); err != nil {
+			_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.approve", resource, "failure", map[string]any{"operation": o.ID, "error": err.Error()}))
+			platform.Error(w, 409, err.Error())
+			return
+		}
 	}
 	if !in.Approve {
 		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_operations SET status='rejected',decided_by=$2,evidence=$3,finished_at=$4 WHERE id::text=$1 AND status='approval'`,
@@ -947,6 +1192,36 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.approve", resource, map[bool]string{true: "success", false: "failed"}[err == nil],
 		map[string]any{"operation": o.ID, "requestedBy": o.RequestedBy}))
 	jobs.Accepted(w, j, err)
+}
+
+// approvalChecks runs when a second administrator approves: the Change
+// Calendar again, and for a deletion that the guest is still the one the
+// request named.
+func (m *Module) approvalChecks(ctx context.Context, u platform.User, cluster string, o Operation, g Guest, options map[string]any) error {
+	if o.Action == "node-reboot" {
+		return m.rebootGuards(ctx, u, cluster, o.Node, options)
+	}
+	if m.ChangeGate != nil {
+		if err := m.ChangeGate(ctx, u, "proxmox.guest.delete", "Delete "+guestName(g)); err != nil {
+			return err
+		}
+	}
+	switch o.Action {
+	case "destroy":
+		c, _, err := m.Connect(ctx, cluster)
+		if err != nil {
+			return err
+		}
+		cfg, err := c.readConfig(ctx, g)
+		if err != nil {
+			return errors.New("Could not read the configuration: " + err.Error())
+		}
+		id, _ := options["identity"].(map[string]any)
+		if err := sameGuest(id, cfg); err != nil {
+			return errors.New("Not approved: " + err.Error())
+		}
+	}
+	return nil
 }
 
 // CreateGuestInput creates a virtual machine or container from scratch.
@@ -1034,6 +1309,10 @@ func (m *Module) createGuest(w http.ResponseWriter, r *http.Request) {
 	vmid, err := m.freeID(ctx, c, inv, in.VMID)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if known, err := c.knownBridges(ctx, in.Node); err != nil || !known[in.Bridge] {
+		platform.Error(w, 400, in.Bridge+" is not a bridge on "+in.Node)
 		return
 	}
 	if m.ChangeGate != nil {
@@ -1162,7 +1441,12 @@ func (m *Module) runGuestChange(ctx context.Context, c *Client, g Guest, action,
 		if s, err := c.liveStatus(ctx, g); err != nil || s.Status != "stopped" {
 			return "", false, errors.New(guestName(g) + " is not stopped; nothing was deleted")
 		}
-		q := "?destroy-unreferenced-disks=1"
+		// The guest must be the one the request named.
+		id, _ := options["identity"].(map[string]any)
+		if err := sameGuest(id, cfg); err != nil {
+			return "", false, errors.New("Nothing was deleted: " + err.Error())
+		}
+		q := "?destroy-unreferenced-disks=" + map[bool]string{true: "1", false: "0"}[flag("unreferenced")]
 		if flag("purge") {
 			q += "&purge=1"
 		}
