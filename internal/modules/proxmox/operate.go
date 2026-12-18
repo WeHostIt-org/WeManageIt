@@ -234,6 +234,7 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	m.registerGuests(mux)
 	m.registerStart(mux)
 	m.registerDecommission(mux)
+	m.registerStorage(mux)
 }
 
 // guestChanges are the operations guests.go runs.
