@@ -26,7 +26,6 @@ import (
 	"unicode/utf8"
 
 	"wemanageit/internal/platform"
-	"wemanageit/internal/secretscan"
 )
 
 // schemaV7 is the rest of AI4: the helpers', digests' and Knowledge store's
@@ -76,6 +75,9 @@ type helperSource struct {
 	method, path string
 	body         any
 	required     bool
+	// node and capability, when set, are decided for the person before
+	// the read; a source the rules do not allow is left out.
+	node, capability string
 }
 
 // helperInput is what a helper is asked about.
@@ -101,7 +103,11 @@ type helperDef struct {
 	TextTitle     string
 	UsesKnowledge bool
 	Sources       func(in helperInput) []helperSource
-	Question      func(in helperInput) string
+	// Logs, when set, are read like every log read for AI: decided where
+	// they live, bounded by the policy, counted and audited. They are left
+	// out when logs for AI are off or not allowed.
+	Logs     func(in helperInput) *HelpLogs
+	Question func(in helperInput) string
 }
 
 var helperItemRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
@@ -118,9 +124,17 @@ func incidentSources(in helperInput, changes bool) []helperSource {
 		out = append(out,
 			helperSource{id: "changes", title: "Recent changes and deploys", method: "GET", path: "/api/changes/events?limit=50"},
 			helperSource{id: "alerts", title: "Open alerts", method: "GET", path: "/api/alerts?state=open&limit=100"},
-			helperSource{id: "runbooks", title: "Suggested Runbooks", method: "GET", path: "/api/runbooks/suggest?incident=" + url.QueryEscape(in.Item.ID)})
+			helperSource{id: "runbooks", title: "Suggested Runbooks", method: "GET", path: "/api/runbooks/suggest?incident=" + url.QueryEscape(in.Item.ID)},
+			helperSource{id: "metrics", title: "Scrape targets that were down", method: "POST", path: "/api/observe/query", node: "observe/metrics-browser", capability: "read.metrics",
+				body: map[string]any{"from": "now-6h", "to": "now", "queries": []map[string]any{{"refId": "A", "datasource": map[string]string{"uid": "wmi-metrics"}, "expr": "up == 0", "maxDataPoints": 60}}}})
 	}
 	return out
+}
+
+// incidentLogs are the error lines of the policy's log window, from
+// Observe's logs (WMI-1805).
+func incidentLogs(helperInput) *HelpLogs {
+	return &HelpLogs{Kind: "observe", Datasource: "wmi-logs", Query: `{level=~"error|fatal|critical"}`}
 }
 
 func datasources(helperInput) []helperSource {
@@ -136,8 +150,9 @@ var helpers = []helperDef{
 	{Key: "incident_summary", Title: "Summarise This Incident", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
 		Description: "What changed, correlated with alerts, recent deploys and changes, and the likely cause with evidence.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, true) },
+		Logs:        incidentLogs,
 		Question: fixed("Summarise this incident: what changed and when, how it lines up with the alerts, recent deploys and changes shared here, " +
-			"the likely cause with the evidence for it (name the source of each point), and what to check next. Similar past incidents may help.")},
+			"the likely cause with the evidence for it from the error logs and the metrics shared here (name the source of each point), and what to check next. Similar past incidents may help.")},
 	{Key: "incident_status_update", Title: "Draft A Status Update", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident",
 		Description: "A short status page update for this incident, to review before posting.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, false) },
@@ -146,6 +161,7 @@ var helpers = []helperDef{
 	{Key: "incident_review", Title: "Draft A Post-Incident Review", Category: "Incidents and alerts", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
 		Description: "A post-incident review: summary, timeline, impact, cause, lessons and follow-ups.",
 		Sources:     func(in helperInput) []helperSource { return incidentSources(in, true) },
+		Logs:        incidentLogs,
 		Question: fixed("Draft a blameless post-incident review: summary, timeline, impact, the likely root cause with evidence, what went well, " +
 			"what to improve and follow-up actions with owners to be named.")},
 	{Key: "alert_dedupe", Title: "Group Noisy Alerts", Category: "Incidents and alerts", Node: "overview/alerts",
@@ -262,6 +278,25 @@ var helpers = []helperDef{
 		Question: func(in helperInput) string {
 			return "Answer from the Docs pages shared here only, and name the pages you used; say so if they do not answer it: " + in.Query
 		}},
+	{Key: "docs_suggest", Title: "Suggest A Docs Page", Category: "Search", Node: "incidents/incidents", ItemKind: "incident", UsesKnowledge: true,
+		Description: "The Docs pages that help with this incident, or the page worth writing from it.",
+		Sources:     func(in helperInput) []helperSource { return incidentSources(in, false) },
+		Question: fixed("Which Docs pages shared here help with this incident? Name them and say why. If none covers it, suggest a new page: " +
+			"its title, the space it belongs in and an outline. Do not create it; I will.")},
+	{Key: "docs_from_flow", Title: "Draft Docs For This Flow", Category: "Search", Node: "automation/flows", ItemKind: "flow",
+		Description: "A Docs page draft that explains a Flow: what starts it, its steps, inputs and what to do when it fails.",
+		Sources: func(in helperInput) []helperSource {
+			return []helperSource{{id: "flow", title: "Flow " + in.Item.ID, method: "GET", path: "/api/flows/" + esc(in.Item.ID), required: true}}
+		},
+		Question: fixed("Draft a Docs page in Markdown that explains this Flow to the people who run it: what starts it, each step, its inputs " +
+			"and outputs, and what to do when it fails. Leave out secrets and keys. Do not create the page; I will review it first.")},
+	{Key: "docs_from_runbook", Title: "Draft Docs For This Runbook", Category: "Search", Node: "automation/runbooks", ItemKind: "runbook",
+		Description: "A Docs page draft from a Runbook: when to use it, the steps and how to check each.",
+		Sources: func(in helperInput) []helperSource {
+			return []helperSource{{id: "runbook", title: "Runbook " + in.Item.ID, method: "GET", path: "/api/runbooks/" + esc(in.Item.ID), required: true}}
+		},
+		Question: fixed("Draft a Docs page in Markdown from this Runbook: when to use it, what it needs, each step with how to check it, and " +
+			"how to roll back. Do not create the page; I will review it first.")},
 }
 
 // HelperKeys lists every helper's key, in order.
@@ -458,52 +493,12 @@ func (m *Module) helperPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hin := helperInput{Item: in.Item, Query: in.Query, Text: in.Text}
-	var parts []helpPart
-	sources := []HelpSource{}
-	if in.Text != "" {
-		parts = append(parts, helpPart{ID: "page", Title: orName(h.TextTitle, "From the page"), Text: secretscan.Mask(in.Text, true)})
-		sources = append(sources, HelpSource{Title: orName(h.TextTitle, "From the page"), Ref: "page " + node})
-	}
-	principal := platform.AIPrincipal{Kind: "assistant", ID: "helper", UserID: u.ID, Client: assistantClient, Tier: "read"}
-	var skipped []string
-	for _, s := range h.Sources(hin) {
-		if m.AssistantRead == nil {
-			platform.Error(w, 501, "Helpers cannot read in this edition")
-			return
-		}
-		text, err := m.AssistantRead(ctx, u.ID, principal, s.method, s.path, s.body)
-		if err != nil {
-			if s.required {
-				platform.Error(w, 403, "Could not read "+strings.ToLower(s.title[:1])+s.title[1:]+" as you: "+clip(err.Error(), 200))
-				return
-			}
-			skipped = append(skipped, s.title)
-			continue
-		}
-		parts = append(parts, helpPart{ID: s.id, Title: s.title, Text: text})
-		sources = append(sources, HelpSource{Title: s.title, Ref: s.method + " " + s.path})
-	}
-	if h.UsesKnowledge {
-		q := in.Query
-		if q == "" && in.Item != nil {
-			q = in.Item.Name
-		}
-		if q != "" {
-			hits, _ := m.knowledgeSearch(ctx, u, q, maxKnowledgePassages, !pv.local)
-			if len(hits) > 0 {
-				var b strings.Builder
-				for _, k := range hits {
-					fmt.Fprintf(&b, "[%s] %s\n%s\n\n", k.Ref, k.Title, k.Text)
-					sources = append(sources, HelpSource{Title: k.Title, Ref: "knowledge " + k.Ref})
-				}
-				parts = append(parts, helpPart{ID: "knowledge", Title: "From the Knowledge store", Text: strings.TrimSpace(b.String())})
-			}
-		}
-	}
-	if len(parts) == 0 {
-		platform.Error(w, 404, "Nothing you may read was found for this helper")
+	got, err := m.helperParts(ctx, u, h, node, hin, pv.local)
+	if err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
 		return
 	}
+	parts, sources, skipped := got.parts, got.sources, got.skipped
 	question := h.Question(hin)
 	if len(skipped) > 0 {
 		slices.Sort(skipped)
@@ -512,5 +507,5 @@ func (m *Module) helperPreview(w http.ResponseWriter, r *http.Request) {
 	if in.Item != nil && in.Item.Name != "" {
 		title += ": " + in.Item.Name
 	}
-	m.finishPreview(w, r, u, pv, share{kind: h.Key, node: node, item: in.Item, title: title, question: question, sources: sources, skipped: skipped}, parts)
+	m.finishPreview(w, r, u, pv, share{kind: h.Key, node: node, item: in.Item, title: title, question: question, sources: sources, skipped: skipped, logs: got.logs}, parts)
 }
