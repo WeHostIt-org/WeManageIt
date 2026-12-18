@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strings"
 	"time"
+
+	"wemanageit/internal/tenancy/workload"
 )
 
 // Reap finishes and cleans up after runs, across tenants:
@@ -90,12 +93,22 @@ func (m *Module) reapByLabel(ctx context.Context) {
 		b, err := e.Call(ctx, "GET", "/containers/json?all=true&filters="+filter, nil)
 		var list []struct {
 			ID     string `json:"Id"`
+			Names  []string
 			Labels map[string]string
 		}
 		if err == nil && json.Unmarshal(b, &list) == nil {
 			for i, c := range list {
 				if i >= 200 {
 					break
+				}
+				// A tenant's container is never taken for a run's, whatever
+				// its labels say.
+				name := ""
+				if len(c.Names) > 0 {
+					name = strings.TrimPrefix(c.Names[0], "/")
+				}
+				if workload.LabelsUntrusted(c.Labels, name) {
+					continue
 				}
 				run := c.Labels[runLabel]
 				var going bool
