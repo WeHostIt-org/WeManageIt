@@ -10,8 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 )
 
 const publishManifest = `{"id":"dev.example.fourteen","name":"Fourteen","version":"1.0.0","publisher":"Example","summary":"API 14 fixture","category":"cloud","license":"MIT","api":14,

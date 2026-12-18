@@ -128,6 +128,7 @@ export const alertTypes: [string, string][] = [
     "network_path_egress_mismatch",
     "Guest outbound path differs from its profile",
   ],
+  ["network_path_mesh_range_refused", "Mesh range refused"],
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
   ["instance_health", "Core or worker failure"],

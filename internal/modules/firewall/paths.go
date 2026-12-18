@@ -93,7 +93,11 @@ type PathSettings struct {
 	Alerts bool `json:"alerts"`
 	// AcceptDays is how long an acceptance lasts (1 to 730 days).
 	AcceptDays int `json:"acceptDays"`
-	Version    int `json:"version"`
+	// ApprovedMeshRanges are, per mesh plugin connection, the set of ranges
+	// an administrator approved; a plugin's ranges count as mesh only while
+	// it reports exactly that set (review PX7 2).
+	ApprovedMeshRanges map[string][]string `json:"approvedMeshRanges"`
+	Version            int                 `json:"version"`
 }
 
 const (
@@ -199,6 +203,12 @@ type PathsView struct {
 	Sources   []PathSource  `json:"sources"`
 	Settings  PathSettings  `json:"settings"`
 	MayReview bool          `json:"mayReview"`
+	// PluginRanges are the mesh ranges plugins reported, with whether
+	// they are approved and what was refused (administrators only).
+	PluginRanges []PluginRanges `json:"pluginRanges"`
+	// LayersAt is when the plugins and traffic were last read; nil before
+	// the first evaluation.
+	LayersAt *time.Time `json:"layersAt"`
 }
 
 var intents = map[string]bool{"public": true, "private": true, "mesh": true, "internal": true}
@@ -229,7 +239,47 @@ func (m *Module) pathSettings(ctx context.Context) PathSettings {
 	if s.AcceptDays < 1 {
 		s.AcceptDays = defaultAcceptDays
 	}
+	if s.ApprovedMeshRanges == nil {
+		s.ApprovedMeshRanges = map[string][]string{}
+	}
 	return s
+}
+
+// cleanApproved checks the approved plugin mesh ranges: each must be one
+// a plugin may report as mesh (meshRangeRefusal), at most meshRangeLimit
+// per source and 50 sources.
+func cleanApproved(in *PathSettings) string {
+	if in.ApprovedMeshRanges == nil {
+		in.ApprovedMeshRanges = map[string][]string{}
+	}
+	if len(in.ApprovedMeshRanges) > 50 {
+		return "Approve the ranges of at most 50 mesh sources"
+	}
+	for source, list := range in.ApprovedMeshRanges {
+		if source == "" || len(source) > 120 || len(list) > meshRangeLimit {
+			return fmt.Sprintf("Approve at most %d ranges per mesh source", meshRangeLimit)
+		}
+		clean := []string{}
+		for _, r := range list {
+			p, err := netip.ParsePrefix(strings.TrimSpace(r))
+			if err != nil {
+				return r + " is not a range"
+			}
+			if why := meshRangeRefusal(p); why != "" {
+				return p.Masked().String() + ": " + why
+			}
+			if s := p.Masked().String(); !slices.Contains(clean, s) {
+				clean = append(clean, s)
+			}
+		}
+		sort.Strings(clean)
+		if len(clean) == 0 {
+			delete(in.ApprovedMeshRanges, source)
+			continue
+		}
+		in.ApprovedMeshRanges[source] = clean
+	}
+	return ""
 }
 
 func parseRanges(list []string) ([]netip.Prefix, error) {
@@ -281,6 +331,10 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+	}
+	if msg := cleanApproved(&in); msg != "" {
+		platform.Error(w, 400, msg)
+		return
 	}
 	ctx := r.Context()
 	old := m.pathSettings(ctx)
@@ -511,6 +565,7 @@ type pathInput struct {
 	tags          map[string][]string
 	// pve is each Server's Proxmox firewall, as its guest's cards have it.
 	pve map[string]string
+	now time.Time
 }
 
 func inRanges(a netip.Addr, list []netip.Prefix) bool {
@@ -661,7 +716,7 @@ func classify(f *facts, in pathInput) []PathRow {
 			}
 		}
 		scanned := row.Firewall
-		row.Firewall = firewallCell(scanned, f, in.pve[f.env])
+		row.Firewall = firewallCell(scanned, f, in.pve[f.env], in.now)
 		if row.Class == ClassDirect || row.Class == ClassProxyPublic {
 			row.Configured = append(row.Configured, dnsConfigured(f)...)
 		}
@@ -742,6 +797,7 @@ var findingTitles = map[string]string{
 	"mesh_no_rules":       "A mesh peer, route or group with no access rules",
 	"mesh_route_unused":   "A mesh route nobody used for 30 days",
 	"egress_mismatch":     "A guest outbound path differs from its profile",
+	"mesh_range_refused":  "A mesh range a plugin reported was refused",
 }
 
 // pathsBuild is the view computed for some facts. guestsOK and meshOK say
@@ -751,15 +807,17 @@ type pathsBuild struct {
 	paths            []PathRow
 	egress           []EgressRow
 	mesh             []MeshRow
+	reported         []PluginRanges
 	sources          []PathSource
 	s                PathSettings
 	guestsOK, meshOK bool
 }
 
-// buildPaths computes the view for the facts given.
-func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, err error) {
+// buildPaths computes the view for the facts given, with the plugin and
+// traffic layers l (read by the evaluation; stored for page views).
+func (m *Module) buildPaths(ctx context.Context, list []*facts, l pathLayers, haveLayers bool) (b pathsBuild, err error) {
 	b.s = m.pathSettings(ctx)
-	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}, pve: map[string]string{}}
+	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}, pve: map[string]string{}, now: m.now()}
 	if in.mesh, err = parseRanges(b.s.MeshRanges); err != nil {
 		return b, err
 	}
@@ -783,12 +841,11 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, e
 		}
 		rows.Close()
 	}
-	// Mesh plugins may report their own ranges, used with the settings'.
-	var meshRanges []netip.Prefix
-	var meshLinks []EgressRow
-	var meshAvailable bool
-	b.mesh, meshRanges, meshLinks, meshAvailable, b.meshOK = m.readMesh(ctx, list)
-	in.mesh = append(in.mesh, meshRanges...)
+	// Mesh plugins may report their own ranges: those an administrator
+	// approved count with the settings'.
+	b.mesh, b.meshOK, b.reported = l.Mesh, l.MeshOK && haveLayers, l.Reported
+	meshLinks, meshAvailable := l.MeshLinks, l.MeshAvailable
+	in.mesh = append(in.mesh, approvedMesh(b.reported, b.s.ApprovedMeshRanges)...)
 	var guests []GuestEgress
 	guestErr := errors.New("no Proxmox module")
 	if m.GuestEgress != nil {
@@ -798,18 +855,14 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, e
 			if g.EnvironmentID == "" {
 				continue
 			}
-			state := "Proxmox firewall on"
-			if !g.Firewall {
-				state = "Proxmox firewall off"
-			}
-			in.pve[g.EnvironmentID] = fmt.Sprintf("%s (%s guest %d)", state, g.Cluster, g.VMID)
+			in.pve[g.EnvironmentID] = pveFirewall(g)
 		}
 	}
 	b.paths = []PathRow{}
 	for _, f := range list {
 		b.paths = append(b.paths, classify(f, in)...)
 	}
-	m.lastTraffic(ctx, b.paths)
+	applyTraffic(b.paths, l.Traffic)
 	b.egress = []EgressRow{}
 	if m.Peers != nil {
 		if peers, err := m.Peers(ctx, peerWindow); err == nil {
@@ -843,10 +896,20 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, e
 		}
 	}
 	b.egress = append(b.egress, cdnEgress(list)...)
-	b.egress = append(b.egress, m.serverLinks(ctx, list, in)...)
-	b.egress = append(b.egress, meshLinks...)
-	meshNote := "Peers, routes and groups with their access rules, from mesh plugins."
-	if !meshAvailable {
+	b.egress = append(b.egress, serverLinks(l.Links, list, in)...)
+	visibleEnv := map[string]bool{}
+	for _, f := range list {
+		visibleEnv[f.env] = true
+	}
+	for _, e := range meshLinks {
+		if visibleEnv[e.EnvironmentID] {
+			b.egress = append(b.egress, e)
+		}
+	}
+	meshNote := "Peers, routes and groups with their access rules, from mesh plugins. Ranges a plugin reports count once an administrator approves them."
+	if !haveLayers {
+		meshNote = "Not read yet: the first evaluation runs in the background."
+	} else if !meshAvailable {
 		meshNote = "No connected plugin reports mesh peers, routes or rules; set the mesh ranges below."
 	} else if !b.meshOK {
 		meshNote = "A mesh plugin did not answer this round; its findings stay as they were."
@@ -857,7 +920,7 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, e
 		{Name: "Mesh", Available: meshAvailable || len(in.mesh) > 0, Note: meshNote},
 		{Name: "External scans", Available: true, Note: "Ports the external scan found open."},
 		{Name: "Cloudflare DNS", Available: true, Note: "Records pointing at a Server's addresses, and the names its CDN proxies."},
-		{Name: "Traffic", Available: true, Note: "When each port last had inbound traffic, and direct links between Servers, where traffic is collected."},
+		{Name: "Traffic", Available: haveLayers && l.TrafficOK, Note: "When each port last had inbound traffic, and direct links between Servers, where traffic is collected."},
 		{Name: "Proxmox", Available: m.GuestEgress != nil, Note: "Guests' bridges, the Proxmox firewall on their cards and how they reach out."},
 	}
 	if m.GuestEgress != nil {
@@ -865,7 +928,7 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (b pathsBuild, e
 			for _, g := range guests {
 				detail := fmt.Sprintf("%s guest %d on %s, bridges %s", g.Cluster, g.VMID, g.Node, strings.Join(g.Bridges, ", "))
 				if !g.Firewall {
-					detail += ", Proxmox firewall off"
+					detail += ", Proxmox firewall flag off on its cards"
 				}
 				row := EgressRow{Kind: "proxmox-guest", EnvironmentID: g.EnvironmentID, Name: g.Name, Path: g.Egress, Detail: detail}
 				if egressMismatch(g) {
@@ -945,7 +1008,11 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	b, err := m.buildPaths(ctx, list)
+	// The plugins and traffic tables are read here, in the background,
+	// and stored for page views.
+	l := m.computeLayers(ctx, list)
+	_ = m.storeLayers(ctx, l)
+	b, err := m.buildPaths(ctx, list, l, true)
 	if err != nil {
 		return
 	}
@@ -973,6 +1040,12 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		}
 		for _, k := range e.Findings {
 			found[k+":"+e.key] = draft{e.EnvironmentID, e.Name, k, findingTitles[k] + ": " + e.Name, e.Detail + ". Change the guest's bridges or its profile's outbound path."}
+		}
+	}
+	for _, pr := range b.reported {
+		for _, x := range pr.Refused {
+			found["mesh_range_refused:"+pr.Source+":"+x.Range] = draft{"", pr.Source, "mesh_range_refused", findingTitles["mesh_range_refused"] + ": " + x.Range,
+				fmt.Sprintf("%s reported %s as mesh. %s; it never counts as mesh.", pr.Source, x.Range, x.Reason)}
 		}
 	}
 	for _, r := range b.mesh {
@@ -1035,7 +1108,7 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		switch f.kind {
 		case "no_outbound", "egress_mismatch":
 			sound = guestsOK
-		case "mesh_no_rules", "mesh_route_unused":
+		case "mesh_no_rules", "mesh_route_unused", "mesh_range_refused":
 			sound = b.meshOK
 		default:
 			sound = f.env != "" && complete[f.env]
@@ -1101,7 +1174,11 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the paths")
 		return
 	}
-	b, err := m.buildPaths(ctx, list)
+	l, have := m.storedLayers(ctx)
+	if !have {
+		m.kickPaths()
+	}
+	b, err := m.buildPaths(ctx, list, l, have)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the paths")
 		return
@@ -1129,8 +1206,10 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 			shown = append(shown, i)
 		}
 	}
+	reported := b.reported
 	if !admin {
-		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts, AcceptDays: s.AcceptDays}
+		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts, AcceptDays: s.AcceptDays, ApprovedMeshRanges: map[string][]string{}}
+		reported = []PluginRanges{}
 	}
 	mesh := []MeshRow{}
 	for _, r := range b.mesh {
@@ -1138,7 +1217,11 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 			mesh = append(mesh, r)
 		}
 	}
-	view := PathsView{Paths: paths, Egress: eg, Mesh: mesh, Findings: findings, Intents: shown, Sources: sources, Settings: s, MayReview: m.mayReview(ctx, u)}
+	view := PathsView{Paths: paths, Egress: eg, Mesh: mesh, Findings: findings, Intents: shown, Sources: sources, Settings: s, MayReview: m.mayReview(ctx, u), PluginRanges: reported}
+	if have {
+		at := l.At
+		view.LayersAt = &at
+	}
 	switch r.URL.Query().Get("format") {
 	case "csv":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")

@@ -20,6 +20,7 @@ export const findingLabels: Record<string, string> = {
   mesh_no_rules: "No access rules",
   mesh_route_unused: "Unused route",
   egress_mismatch: "Differs from profile",
+  mesh_range_refused: "Mesh range refused",
 };
 
 /** egressKinds names each kind of outbound path. */

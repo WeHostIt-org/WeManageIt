@@ -62,6 +62,7 @@ var alertLabels = map[string]string{
 	alerts.NetworkPathMeshNoRules:    "Mesh Object With No Access Rules",
 	alerts.NetworkPathMeshUnused:     "Unused Mesh Route",
 	alerts.NetworkPathEgressMismatch: "Guest Outbound Path Differs From Its Profile",
+	alerts.NetworkPathMeshRefused:    "Mesh Range Refused",
 	alerts.UptimeMonitor:             "Uptime Monitor Down",
 	alerts.UptimeCertificate:         "Certificate or Domain Expiring",
 	alerts.UptimePath:                "Service Unreachable From WeManageIt",

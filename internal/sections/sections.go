@@ -339,6 +339,7 @@ var eventSections = map[string]string{
 	"alert.network_path_mesh_no_rules":       "security-access/firewall",
 	"alert.network_path_mesh_route_unused":   "security-access/firewall",
 	"alert.network_path_egress_mismatch":     "security-access/firewall",
+	"alert.network_path_mesh_range_refused":  "security-access/firewall",
 	"alert.firewall_drift":                   "security-access/firewall",
 	"alert.firewall_threat_match":            "security-access/firewall",
 	"alert.firewall_ids":                     "security-access/firewall",

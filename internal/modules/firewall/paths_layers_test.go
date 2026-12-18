@@ -3,6 +3,7 @@ package firewall
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -90,9 +91,10 @@ func TestReadMesh(t *testing.T) {
 		return []MeshReport{{Source: "Mesh (default)", Raw: raw}}, nil
 	}}
 	f := pathFixture()
-	rows, ranges, links, available, ok := m.readMesh(context.Background(), []*facts{f})
-	if !available || !ok || len(ranges) != 1 || ranges[0].String() != "100.64.0.0/10" {
-		t.Fatalf("available %v ok %v ranges %v", available, ok, ranges)
+	l := m.readMesh(context.Background(), []*facts{f})
+	rows, links := l.Mesh, l.MeshLinks
+	if !l.MeshAvailable || !l.MeshOK || len(l.Reported) != 1 || !slices.Equal(l.Reported[0].Ranges, []string{"100.64.0.0/10"}) || len(l.Reported[0].Refused) != 1 {
+		t.Fatalf("layers %+v", l)
 	}
 	if len(rows) != 3 {
 		t.Fatalf("rows %+v", rows)
@@ -112,8 +114,87 @@ func TestReadMesh(t *testing.T) {
 	if len(links) != 1 || links[0].Kind != "mesh" || links[0].EnvironmentID != f.env {
 		t.Errorf("links %+v", links)
 	}
-	m.Mesh = func(context.Context) ([]MeshReport, error) { return []MeshReport{{Source: "x", Raw: json.RawMessage(`"not an object"`)}}, nil }
-	if _, _, _, _, ok := m.readMesh(context.Background(), nil); ok {
+	m.Mesh = func(context.Context) ([]MeshReport, error) {
+		return []MeshReport{{Source: "x", Raw: json.RawMessage(`"not an object"`)}}, nil
+	}
+	if l := m.readMesh(context.Background(), nil); l.MeshOK {
 		t.Error("an unreadable report is not complete")
+	}
+}
+
+// TestMeshRangesRefused: a mesh plugin cannot call public space, or a
+// range wider than /8 or /32, its mesh; its ranges count only once an
+// administrator approved exactly that set, and a changed set needs
+// approval again; one report names at most meshRangeLimit ranges
+// (review PX7 2).
+func TestMeshRangesRefused(t *testing.T) {
+	for r, want := range map[string]bool{"100.64.0.0/10": true, "10.0.0.0/8": true, "10.1.0.0/16": true, "192.168.1.0/24": true, "fd00:1234::/32": true,
+		"0.0.0.0/0": false, "8.8.8.0/24": false, "203.0.113.0/24": false, "10.0.0.0/7": false, "fc00::/7": false, "2001:db8::/32": false, "::/0": false, "100.0.0.0/8": false} {
+		if got := meshRangeRefusal(netip.MustParsePrefix(r)) == ""; got != want {
+			t.Errorf("%s: accepted %v, want %v", r, got, want)
+		}
+	}
+	ranges := []string{"0.0.0.0/0", "100.64.0.0/10"}
+	for i := 0; i < 40; i++ {
+		ranges = append(ranges, fmt.Sprintf("10.%d.0.0/16", i))
+	}
+	raw, _ := json.Marshal(map[string]any{"ranges": ranges})
+	m := &Module{Now: time.Now, Mesh: func(context.Context) ([]MeshReport, error) {
+		return []MeshReport{{Source: "Mesh (default)", Raw: raw}}, nil
+	}}
+	l := m.readMesh(context.Background(), nil)
+	if len(l.Reported) != 1 || len(l.Reported[0].Ranges) != meshRangeLimit {
+		t.Fatalf("reported %+v", l.Reported)
+	}
+	pr := l.Reported[0]
+	if pr.Refused[0].Range != "0.0.0.0/0" || !strings.Contains(pr.Refused[len(pr.Refused)-1].Reason, "More than") {
+		t.Fatalf("refused %+v", pr.Refused)
+	}
+	// Nothing counts before approval, and the public socket stays direct.
+	if got := approvedMesh(l.Reported, nil); len(got) != 0 || l.Reported[0].Approved {
+		t.Fatalf("unapproved ranges counted: %v", got)
+	}
+	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}, pve: map[string]string{}, mesh: approvedMesh(l.Reported, nil)}
+	f := pathFixture(agentprotocol.ListeningSocket{Proto: "tcp", Address: "0.0.0.0", Port: 5432})
+	if r := row(t, classify(f, in), 5432); r.Class == ClassMesh {
+		t.Fatalf("a plugin's unapproved range made a public socket mesh: %+v", r)
+	}
+	approved := map[string][]string{"Mesh (default)": append([]string(nil), pr.Ranges...)}
+	if got := approvedMesh(l.Reported, approved); len(got) != meshRangeLimit || !l.Reported[0].Approved {
+		t.Fatalf("approved %v", got)
+	}
+	// A changed set counts only once approved again.
+	approved["Mesh (default)"] = approved["Mesh (default)"][1:]
+	if got := approvedMesh(l.Reported, approved); len(got) != 0 {
+		t.Fatalf("a changed set counted: %v", got)
+	}
+	// An administrator cannot approve public space either.
+	s := PathSettings{ApprovedMeshRanges: map[string][]string{"x": {"0.0.0.0/0"}}}
+	if msg := cleanApproved(&s); msg == "" {
+		t.Fatal("approved 0.0.0.0/0")
+	}
+	s = PathSettings{ApprovedMeshRanges: map[string][]string{"x": {"100.64.0.0/10", " 100.64.0.0/10"}}}
+	if msg := cleanApproved(&s); msg != "" || len(s.ApprovedMeshRanges["x"]) != 1 {
+		t.Fatalf("%q %v", msg, s.ApprovedMeshRanges)
+	}
+}
+
+// TestEngineFreshness: the host firewall's state carries its report time
+// and is marked stale after a day; the Proxmox firewall is worded as the
+// cards' flag only (review PX7 9 and 10).
+func TestEngineFreshness(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-48 * time.Hour)
+	f := &facts{engines: []agentprotocol.FirewallEngine{{ID: "nftables", State: "active", Rules: 3}}, enginesAt: &old}
+	if s := engineSummary(f, now); !strings.Contains(s, "reported 2026-12-16 12:00 UTC (stale)") {
+		t.Fatalf("summary %q", s)
+	}
+	fresh := now.Add(-time.Hour)
+	f.enginesAt = &fresh
+	if s := engineSummary(f, now); strings.Contains(s, "stale") || !strings.Contains(s, "reported") {
+		t.Fatalf("summary %q", s)
+	}
+	if s := pveFirewall(GuestEgress{Cluster: "lab", VMID: 101, Firewall: true}); !strings.Contains(s, "flag on the network cards on") || !strings.Contains(s, "switches not read") {
+		t.Fatalf("pve %q", s)
 	}
 }

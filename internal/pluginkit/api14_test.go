@@ -29,13 +29,17 @@ func TestAPI14Problems(t *testing.T) {
 		t.Fatalf("the example must be valid: %v", p)
 	}
 	for want, change := range map[string]func(m *Manifest){
-		"need api 14":                  func(m *Manifest) { m.API = 13 },
-		"publish remove":               func(m *Manifest) { m.Contributes.Publish.Remove = "" },
-		"label is required":            func(m *Manifest) { m.Contributes.Publish.Label = "" },
-		"which a person needs":         func(m *Manifest) { m.Contributes.Publish.Right = "nope" },
-		"publish apply":                func(m *Manifest) { m.Contributes.Publish.Apply = "publishOptions" },
-		"contributes.mesh":             func(m *Manifest) { m.Contributes.Mesh.Source = "nope" },
-		"without a person to hold":     func(m *Manifest) { h := m.Handlers["publishApply"]; h.Right = "publish"; m.Handlers["publishApply"] = h },
+		"need api 14":          func(m *Manifest) { m.API = 13 },
+		"publish remove":       func(m *Manifest) { m.Contributes.Publish.Remove = "" },
+		"label is required":    func(m *Manifest) { m.Contributes.Publish.Label = "" },
+		"which a person needs": func(m *Manifest) { m.Contributes.Publish.Right = "nope" },
+		"publish apply":        func(m *Manifest) { m.Contributes.Publish.Apply = "publishOptions" },
+		"contributes.mesh":     func(m *Manifest) { m.Contributes.Mesh.Source = "nope" },
+		"without a person to hold": func(m *Manifest) {
+			h := m.Handlers["publishApply"]
+			h.Right = "publish"
+			m.Handlers["publishApply"] = h
+		},
 		"runs without a person to ask": func(m *Manifest) { h := m.Handlers["publishApply"]; h.StepUp = true; m.Handlers["publishApply"] = h },
 	} {
 		m := api14Manifest()
