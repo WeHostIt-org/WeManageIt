@@ -22,6 +22,7 @@ import (
 var labelReaders = map[string]string{
 	"agent/preview.go:previewRequest":                           "Website previews: a container with untrusted labels is never a preview (the agent refuses before reading the port)",
 	"modules/containers/values.go:readBindings":                 "Shared bindings: ignored and dropped on a tenant's container, so no shared value resolves into it on recreate",
+	"modules/iac/reap.go:reapByLabel":                           "IaC run containers left behind: a tenant's container is never removed as a run's, whatever its labels",
 	"modules/containers/runargs.go:readRunArgs":                 "Extra docker run options and the build link: ignored and dropped on a tenant's container",
 	"modules/observability/profiles.go:containerProfileTargets": "Profile scraping: a tenant's container is never scraped, whatever its labels",
 	"modules/webviews/discover.go:discover":                     "Web addresses and names: WeManageIt's own labels are ignored on a tenant's container (other projects' labels, such as Homepage's, are shown as found and are the container's own claim)",

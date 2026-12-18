@@ -101,8 +101,8 @@ func (m *Module) reapByLabel(ctx context.Context) {
 				if i >= 200 {
 					break
 				}
-				// A tenant's container is never taken for a run's, whatever
-				// its labels say.
+				// A tenant's container may carry any label: it is never
+				// taken for a run's, whatever it says.
 				name := ""
 				if len(c.Names) > 0 {
 					name = strings.TrimPrefix(c.Names[0], "/")
