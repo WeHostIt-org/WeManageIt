@@ -101,6 +101,9 @@ type Module struct {
 	ApprovalByID  func(ctx context.Context, id string) (approvals.Approval, error)
 	// ChangeGate asks the Change Calendar whether an apply may go ahead now.
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, automatic bool) error
+	// RunnerSSH signs a run's short-lived SSH certificate for a login on
+	// Servers as the person the run acts as (stepca.Module.RunnerAccess).
+	RunnerSSH func(ctx context.Context, u platform.User, servers []string, login, keyID string) (SSHAccess, error)
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -215,6 +218,32 @@ CREATE TABLE IF NOT EXISTS iac_state_tokens(id uuid PRIMARY KEY DEFAULT gen_rand
  environment_id uuid NOT NULL REFERENCES iac_environments(id) ON DELETE CASCADE,name text NOT NULL,hash text NOT NULL,
  created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),last_used timestamptz);
 CREATE UNIQUE INDEX IF NOT EXISTS iac_state_tokens_hash ON iac_state_tokens(hash);
+ALTER TABLE iac_runner_images DROP CONSTRAINT IF EXISTS iac_runner_images_tool_check;
+ALTER TABLE iac_variables DROP CONSTRAINT IF EXISTS iac_variables_kind_check;
+ALTER TABLE iac_projects ADD COLUMN IF NOT EXISTS playbook text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS server_tags text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS servers text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS ssh_login text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_hours integer NOT NULL DEFAULT 0 CHECK(schedule_hours BETWEEN 0 AND 168);
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_owner_id text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_owner text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_next timestamptz;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_note text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS limit_hosts text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS run_tags text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass) THEN
+  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible'));
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_variables_kind_v2' AND conrelid='iac_variables'::regclass) THEN
+  ALTER TABLE iac_variables ADD CONSTRAINT iac_variables_kind_v2 CHECK(kind IN ('terraform','env','ansible','vault'));
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v3' AND conrelid='iac_runs'::regclass) THEN
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v3 CHECK(trigger IN ('manual','push','merge_request','merge','schedule'));
+ END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS iac_environments_schedule ON iac_environments(schedule_next) WHERE schedule_hours>0;
 `
 
 // keys are the unique keys, made once tenant_id is there: names are

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -366,6 +367,9 @@ func Env(files map[string][]byte) map[string]string {
 // holding TF_VAR_db_password, one replaced resource and a sensitive output.
 func FakeProvider(files map[string][]byte) Outcome {
 	env := Env(files)
+	if env["WMI_TOOL"] == "ansible" {
+		return FakeAnsible(files)
+	}
 	if env["WMI_MODE"] == "apply" {
 		return FakeApply(files)
 	}
@@ -435,6 +439,64 @@ func FakeApply(files map[string][]byte) Outcome {
 		}
 	}
 	return Outcome{Logs: "WMI_STEP init\nWMI_STEP apply\nApply complete! Resources: 1 added, 0 changed, 0 destroyed.\nWMI_APPLY_DONE\n", Files: out}
+}
+
+// FakeAnsible plays ansible-playbook with Core's results callback: an
+// untrusted run only checks syntax; a check or a run gives every host in
+// the inventory one changed task, and fails the host named by the extra
+// variable fail_host with a message that holds the vault password (so
+// masking is tested). Hosts are unreachable without Core's SSH key.
+func FakeAnsible(files map[string][]byte) Outcome {
+	env := Env(files)
+	mode := env["WMI_MODE"]
+	if mode == "syntax" {
+		return Outcome{Logs: "WMI_STEP syntax-check\nplaybook: " + env["WMI_PLAYBOOK"] + "\nWMI_PLAYBOOK_EXIT 0\n", Files: map[string][]byte{"/work/.wmi-out/plan.bin": {}, "/work/.wmi-out/plan.json": {}}}
+	}
+	var inv struct {
+		All struct {
+			Hosts map[string]any `json:"hosts"`
+		} `json:"all"`
+	}
+	_ = json.Unmarshal(files["work/.wmi-in/inventory.json"], &inv)
+	var extra map[string]string
+	_ = json.Unmarshal(files["work/.wmi-in/extra.json"], &extra)
+	vault := string(files["work/.wmi-in/vault/default"])
+	keyed := strings.Contains(string(files["work/.wmi-in/ssh/id"]), "PRIVATE KEY")
+	hosts := make([]string, 0, len(inv.All.Hosts))
+	for h := range inv.All.Hosts {
+		hosts = append(hosts, h)
+	}
+	sort.Strings(hosts)
+	var lines strings.Builder
+	failed := false
+	for _, h := range hosts {
+		if env["WMI_LIMIT"] != "" && !strings.Contains(","+env["WMI_LIMIT"]+",", ","+h+",") {
+			continue
+		}
+		line := map[string]any{"host": h, "task": "Gathering Facts", "status": "ok", "changed": false, "msg": ""}
+		switch {
+		case !keyed:
+			line = map[string]any{"host": h, "task": "Gathering Facts", "status": "unreachable", "changed": false, "msg": "Permission denied (publickey)"}
+			failed = true
+		case extra["fail_host"] == h:
+			line = map[string]any{"host": h, "task": "Install nginx", "status": "failed", "changed": false, "msg": "could not unlock with " + vault}
+			failed = true
+		default:
+			b, _ := json.Marshal(line)
+			lines.Write(append(b, '\n'))
+			line = map[string]any{"host": h, "task": "Install nginx", "status": "ok", "changed": true, "msg": ""}
+		}
+		b, _ := json.Marshal(line)
+		lines.Write(append(b, '\n'))
+	}
+	out := map[string][]byte{"/work/.wmi-out/plan.bin": {}, "/work/.wmi-out/plan.json": []byte(lines.String())}
+	if mode == "apply" {
+		if failed {
+			return Outcome{Logs: "WMI_STEP playbook\nfatal: some hosts failed\n", Files: out, Exit: 14}
+		}
+		return Outcome{Logs: "WMI_STEP playbook\nPLAY RECAP\nWMI_APPLY_DONE\n", Files: out}
+	}
+	return Outcome{Logs: "WMI_STEP check\nPLAY RECAP (check mode)\nWMI_PLAYBOOK_EXIT 0\n", Files: out}
 }
 
 // Most reports the most containers that ran at once.

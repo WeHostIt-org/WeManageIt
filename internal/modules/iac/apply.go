@@ -182,8 +182,8 @@ func (m *Module) openApply(ctx context.Context, u platform.User, plan Run, p Pro
 	}
 	id := platform.ID()
 	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,tenant_id,
- kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports)
- SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports
+ kind,plan_run_id,state,fingerprint,image,state_version,state_serial,approvals_needed,adds,changes,destroys,imports,limit_hosts,run_tags)
+ SELECT $1,project_id,environment_id,$2,commit,merge_request,false,$3,$4,tenant_id,'apply',id,'waiting',fingerprint,image,state_version,state_serial,$5,adds,changes,destroys,imports,limit_hosts,run_tags
  FROM iac_runs WHERE id=$6`, id, kind, u.Username, u.ID, e.Approvals, plan.ID); err != nil {
 		return Run{}, err
 	}
@@ -218,15 +218,27 @@ func (m *Module) openApplyApproval(ctx context.Context, run, plan Run, p Project
 		timeout = min(timeout, left)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s asks to apply the plan of **%s** in **%s**", starter.Username, p.Name, e.Name)
+	if p.Tool == "ansible" {
+		fmt.Fprintf(&b, "%s asks to run the playbook `%s` of **%s** in **%s**", starter.Username, p.Playbook, p.Name, e.Name)
+	} else {
+		fmt.Fprintf(&b, "%s asks to apply the plan of **%s** in **%s**", starter.Username, p.Name, e.Name)
+	}
 	if plan.Commit != "" {
 		fmt.Fprintf(&b, " at commit `%s`", plan.Commit[:min(12, len(plan.Commit))])
 	}
-	fmt.Fprintf(&b, ": %d to add, %d to change, %d to destroy, %d to import.\n\n", plan.Summary.Add, plan.Summary.Change, plan.Summary.Destroy, plan.Summary.Import)
-	if plan.Summary.Destroy > 0 {
-		b.WriteString("**This plan destroys resources.** ")
+	if p.Tool == "ansible" {
+		fmt.Fprintf(&b, ": its check found %d changes.\n\n", plan.Summary.Change)
+		if plan.Limit != "" || plan.Tags != "" {
+			fmt.Fprintf(&b, "Limited to hosts `%s` and tags `%s`. ", plan.Limit, plan.Tags)
+		}
+		b.WriteString("Approving runs the playbook once, at the checked commit, on the checked hosts. If the commit, a variable, the Credential, the runner image or the hosts change first, nothing runs and a new check is needed.")
+	} else {
+		fmt.Fprintf(&b, ": %d to add, %d to change, %d to destroy, %d to import.\n\n", plan.Summary.Add, plan.Summary.Change, plan.Summary.Destroy, plan.Summary.Import)
+		if plan.Summary.Destroy > 0 {
+			b.WriteString("**This plan destroys resources.** ")
+		}
+		b.WriteString("Approving runs exactly this plan file. If the commit, a variable, the Credential, the runner image or the state changes first, nothing is applied and a new plan is needed.")
 	}
-	b.WriteString("Approving runs exactly this plan file. If the commit, a variable, the Credential, the runner image or the state changes first, nothing is applied and a new plan is needed.")
 	if e.Approvals > 1 {
 		fmt.Fprintf(&b, "\n\nApproval %d of %d: each comes from a different person.", step, e.Approvals)
 	}
@@ -479,6 +491,25 @@ func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult,
 			fmt.Fprintln(out, "The new state is kept as the environment's newest version.")
 		}
 	}
+	if l.Tool == "ansible" {
+		d, ok := m.finishPlaybook(ctx, l, res, secrets, out)
+		if runErr != nil {
+			return runErr
+		}
+		if !ok {
+			why := "The playbook ended but its results could not be read."
+			m.markUnknown(ctx, l.Run.ID, why+unknownHelp)
+			return errors.New(why)
+		}
+		if failed, unreachable := d.failedHosts(); failed+unreachable > 0 {
+			return fmt.Errorf("The playbook failed on %d hosts and could not reach %d: see the results", failed, unreachable)
+		}
+		if _, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='applied',changes=$2,finished_at=now() WHERE id=$1 AND state='running'`, l.Run.ID, d.Summary.Change); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "The playbook ran.")
+		return nil
+	}
 	if runErr != nil {
 		return runErr
 	}
@@ -532,15 +563,24 @@ func requestComment(l loaded, run Run) string {
 	if len(commit) > 12 {
 		commit = commit[:12]
 	}
-	fmt.Fprintf(&b, "**WeManageIt plan** of %s in %s at `%s`: ", l.Project.Name, l.Environment.Name, commit)
-	if run.State == "no_changes" {
-		b.WriteString("no changes.")
-	} else {
-		fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy, %d to import.", run.Summary.Add, run.Summary.Change, run.Summary.Destroy, run.Summary.Import)
+	switch {
+	case l.Tool != "ansible":
+		fmt.Fprintf(&b, "**WeManageIt plan** of %s in %s at `%s`: ", l.Project.Name, l.Environment.Name, commit)
+		if run.State == "no_changes" {
+			b.WriteString("no changes.")
+		} else {
+			fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy, %d to import.", run.Summary.Add, run.Summary.Change, run.Summary.Destroy, run.Summary.Import)
+		}
+	case run.Untrusted:
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: the playbook's syntax was checked, on no hosts.", l.Project.Name, l.Environment.Name, commit)
+	case run.State == "failed":
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: it failed on some hosts.", l.Project.Name, l.Environment.Name, commit)
+	default:
+		fmt.Fprintf(&b, "**WeManageIt check** of %s in %s at `%s`: %d changes.", l.Project.Name, l.Environment.Name, commit, run.Summary.Change)
 	}
 	if run.Untrusted {
-		b.WriteString("\n\nThis plan ran without Credentials or secrets. Someone with the right reviews this commit in WeManageIt to plan it with them.")
+		b.WriteString("\n\nThis run had no Credentials or secrets. Someone with the right reviews this commit in WeManageIt to run it with them.")
 	}
-	b.WriteString("\n\nThe resource changes are in WeManageIt, on IaC Runs.")
+	b.WriteString("\n\nThe details are in WeManageIt, on IaC Runs.")
 	return b.String()
 }

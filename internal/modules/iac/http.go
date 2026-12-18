@@ -49,7 +49,7 @@ func (m *Module) ownedBy(ctx context.Context, table, alias string, arg int) stri
 
 const projectColumns = `p.id::text,p.name,p.description,p.repository_id,COALESCE(g.name,''),p.branch,p.path,p.image_id::text,i.name,i.tool,
  p.workspace_id,p.access,p.webhook_secret<>'',COALESCE(u.username,''),p.push_plans,p.merge_request_plans,p.fork_plans,
- p.request_comments,p.version,p.created_at,p.updated_at`
+ p.request_comments,p.playbook,p.version,p.created_at,p.updated_at`
 
 func (m *Module) projectFrom(ctx context.Context) string {
 	return ` FROM iac_projects p JOIN iac_runner_images i ON i.id=p.image_id
@@ -60,7 +60,7 @@ func scanProject(row pgx.Row) (Project, error) {
 	var p Project
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.RepositoryID, &p.Repository, &p.Branch, &p.Path, &p.ImageID, &p.Image, &p.Tool,
 		&p.WorkspaceID, &p.Access, &p.Webhook, &p.WebhookOwner, &p.PushPlans, &p.MergeRequestPlans, &p.ForkPlans,
-		&p.RequestComments, &p.Version, &p.CreatedAt, &p.UpdatedAt)
+		&p.RequestComments, &p.Playbook, &p.Version, &p.CreatedAt, &p.UpdatedAt)
 	if p.Access == nil {
 		p.Access = []string{}
 	}
@@ -88,15 +88,23 @@ func (m *Module) project(ctx context.Context, id string) (Project, error) {
 const environmentColumns = `e.id::text,e.project_id::text,e.name,e.runner_kind,e.runner_id,
  COALESCE((SELECT x.name FROM environments x WHERE x.id::text=e.runner_id),(SELECT b.name FROM builders b WHERE b.id::text=e.runner_id),''),
  e.network,e.proxy_url,e.cpus::float8,e.memory_mb,e.disk_mb,e.pids,e.timeout_minutes,e.disk_quota,e.backend,e.workspace_name,e.credential_id,
- e.approvals,e.approver_groups,e.safe,e.apply_on_merge,e.version`
+ e.approvals,e.approver_groups,e.safe,e.apply_on_merge,e.server_tags,e.servers,e.ssh_login,
+ e.schedule_hours,e.schedule_owner,e.schedule_next,e.schedule_note,e.version,e.schedule_owner_id`
 
 func scanEnvironment(row pgx.Row) (Environment, error) {
 	var e Environment
 	err := row.Scan(&e.ID, &e.ProjectID, &e.Name, &e.RunnerKind, &e.RunnerID, &e.RunnerName, &e.Network, &e.ProxyURL, &e.CPUs, &e.MemoryMB,
 		&e.DiskMB, &e.Pids, &e.TimeoutMinutes, &e.DiskQuota, &e.Backend, &e.WorkspaceName, &e.CredentialID,
-		&e.Approvals, &e.ApproverGroups, &e.Safe, &e.ApplyOnMerge, &e.Version)
+		&e.Approvals, &e.ApproverGroups, &e.Safe, &e.ApplyOnMerge, &e.ServerTags, &e.Servers, &e.SSHLogin,
+		&e.ScheduleHours, &e.ScheduleOwner, &e.ScheduleNext, &e.ScheduleNote, &e.Version, &e.scheduleOwnerID)
 	if e.ApproverGroups == nil {
 		e.ApproverGroups = []string{}
+	}
+	if e.ServerTags == nil {
+		e.ServerTags = []string{}
+	}
+	if e.Servers == nil {
+		e.Servers = []string{}
 	}
 	return e, err
 }
@@ -220,8 +228,15 @@ func (m *Module) checkProject(ctx context.Context, in ProjectInput) error {
 	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id::text=$1`+m.ownedBy(ctx, "git_repositories", "g", 2)+`)`, in.RepositoryID, tenantArg(ctx)).Scan(&ok) != nil || !ok {
 		return errors.New("Choose a Git repository")
 	}
-	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runner_images WHERE id=$1 AND tenant_id=$2)`, in.ImageID, tenantArg(ctx)).Scan(&ok) != nil || !ok {
+	var tool string
+	if m.DB.QueryRow(ctx, `SELECT tool FROM iac_runner_images WHERE id=$1 AND tenant_id=$2`, in.ImageID, tenantArg(ctx)).Scan(&tool) != nil {
 		return errors.New("Choose a runner image")
+	}
+	if tool == "ansible" && in.Playbook == "" {
+		return errors.New("Give the playbook an Ansible project runs, such as site.yml")
+	}
+	if tool != "ansible" && in.Playbook != "" {
+		return errors.New("Only a project with an Ansible image runs a playbook")
 	}
 	if in.WorkspaceID != "" {
 		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces w WHERE w.id::text=$1`+m.ownedBy(ctx, "workspaces", "w", 2)+`)`, in.WorkspaceID, tenantArg(ctx)).Scan(&ok) != nil || !ok {
@@ -263,9 +278,9 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	id := platform.ID()
-	_, err = tx.Exec(ctx, `INSERT INTO iac_projects(id,name,description,repository_id,branch,path,image_id,workspace_id,access,push_plans,merge_request_plans,fork_plans,created_by,tenant_id,request_comments)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
-		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, platform.CurrentUser(r).Username, tenantArg(ctx), in.RequestComments)
+	_, err = tx.Exec(ctx, `INSERT INTO iac_projects(id,name,description,repository_id,branch,path,image_id,workspace_id,access,push_plans,merge_request_plans,fork_plans,created_by,tenant_id,request_comments,playbook)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, id, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
+		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, platform.CurrentUser(r).Username, tenantArg(ctx), in.RequestComments, in.Playbook)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A project with this name exists", "Could not save the project"))
 		return
@@ -317,9 +332,9 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE iac_projects SET name=$3,description=$4,repository_id=$5,branch=$6,path=$7,image_id=$8,workspace_id=$9,access=$10,
- push_plans=$11,merge_request_plans=$12,fork_plans=$13,request_comments=$15,version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$14`,
+ push_plans=$11,merge_request_plans=$12,fork_plans=$13,request_comments=$15,playbook=$16,version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$14`,
 		before.ID, in.Version, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
-		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, tenantArg(ctx), in.RequestComments)
+		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, tenantArg(ctx), in.RequestComments, in.Playbook)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A project with this name exists", "Could not save the project"))
 		return
@@ -344,14 +359,15 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 
 func inputOfProject(p Project) ProjectInput {
 	return ProjectInput{Name: p.Name, Description: p.Description, RepositoryID: p.RepositoryID, Branch: p.Branch, Path: p.Path, ImageID: p.ImageID,
-		WorkspaceID: p.WorkspaceID, Access: p.Access, PushPlans: p.PushPlans, MergeRequestPlans: p.MergeRequestPlans, ForkPlans: p.ForkPlans, RequestComments: p.RequestComments, Version: p.Version}
+		WorkspaceID: p.WorkspaceID, Access: p.Access, PushPlans: p.PushPlans, MergeRequestPlans: p.MergeRequestPlans, ForkPlans: p.ForkPlans, RequestComments: p.RequestComments,
+		Playbook: p.Playbook, Version: p.Version}
 }
 
 // runsDifferently reports whether a change to a project changes what or
 // where its plans run, or who sees it: the webhook then waits for someone
 // to confirm it again.
 func runsDifferently(p Project, in ProjectInput) bool {
-	return p.RepositoryID != in.RepositoryID || p.Branch != in.Branch || p.Path != in.Path || p.ImageID != in.ImageID || p.WorkspaceID != in.WorkspaceID ||
+	return p.RepositoryID != in.RepositoryID || p.Branch != in.Branch || p.Path != in.Path || p.ImageID != in.ImageID || p.WorkspaceID != in.WorkspaceID || p.Playbook != in.Playbook ||
 		!slices.Equal(p.Access, in.Access) || p.PushPlans != in.PushPlans || p.MergeRequestPlans != in.MergeRequestPlans || p.ForkPlans != in.ForkPlans
 }
 
@@ -508,6 +524,17 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = m.checkApplyPolicy(ctx, p, Environment{Approvals: 1, ApproverGroups: []string{}}, in)
 	}
+	if err == nil {
+		err = m.checkHosts(ctx, p, in)
+	}
+	if p.Tool == "ansible" {
+		// A playbook keeps no state: the backend settings do not apply.
+		in.Backend, in.WorkspaceName = "none", ""
+	}
+	sched := schedule{}
+	if err == nil {
+		sched, err = m.scheduleFor(ctx, p, Environment{}, in)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -520,10 +547,10 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	id := platform.ID()
 	_, err = tx.Exec(ctx, `INSERT INTO iac_environments(id,project_id,name,runner_kind,runner_id,network,proxy_url,cpus,memory_mb,disk_mb,pids,timeout_minutes,disk_quota,backend,workspace_name,credential_id,tenant_id,
- approvals,approver_groups,safe,apply_on_merge)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`, id, p.ID, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB,
+ approvals,approver_groups,safe,apply_on_merge,server_tags,servers,ssh_login,schedule_hours,schedule_owner_id,schedule_owner,schedule_next,schedule_note)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,'')`, id, p.ID, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB,
 		in.DiskMB, in.Pids, in.TimeoutMinutes, in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx),
-		in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge)
+		in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge, in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return
@@ -560,6 +587,17 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = m.checkApplyPolicy(ctx, p, before, in)
 	}
+	if err == nil {
+		err = m.checkHosts(ctx, p, in)
+	}
+	if p.Tool == "ansible" {
+		// A playbook keeps no state: the backend settings do not apply.
+		in.Backend, in.WorkspaceName = "none", ""
+	}
+	sched := schedule{}
+	if err == nil {
+		sched, err = m.scheduleFor(ctx, p, before, in)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -572,9 +610,11 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE iac_environments SET name=$3,runner_kind=$4,runner_id=$5,network=$6,proxy_url=$7,cpus=$8,memory_mb=$9,disk_mb=$10,pids=$11,
  timeout_minutes=$12,disk_quota=$13,backend=$14,workspace_name=$15,credential_id=$16,approvals=$18,approver_groups=$19,safe=$20,apply_on_merge=$21,
+ server_tags=$22,servers=$23,ssh_login=$24,schedule_hours=$25,schedule_owner_id=$26,schedule_owner=$27,schedule_next=$28,schedule_note=CASE WHEN $29 THEN '' ELSE schedule_note END,
  version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$17`,
 		before.ID, in.Version, in.Name, in.RunnerKind, in.RunnerID, in.Network, in.ProxyURL, in.CPUs, in.MemoryMB, in.DiskMB, in.Pids, in.TimeoutMinutes,
-		in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx), in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge)
+		in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx), in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge,
+		in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next, sched.renewed)
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return

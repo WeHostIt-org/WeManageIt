@@ -41,6 +41,8 @@ type trigger struct {
 	// commit, and on which untrusted run.
 	ApprovedBy   string
 	ApprovedFrom string
+	// Limit and Tags narrow an Ansible run.
+	Limit, Tags string
 }
 
 // maxWaiting bounds the runs of one project waiting to start, whatever
@@ -70,11 +72,15 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 		return Run{}, jobs.Job{}, errTooMany
 	}
 	id := platform.ID()
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx)); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags); err != nil {
 		return Run{}, jobs.Job{}, err
 	}
-	label := p.Name + " · " + e.Name + " · plan"
+	what := "plan"
+	if p.Tool == "ansible" {
+		what = "check"
+	}
+	label := p.Name + " · " + e.Name + " · " + what
 	if t.MergeRequest != "" {
 		label += " · " + t.MergeRequest
 	}
@@ -105,8 +111,18 @@ func (m *Module) plan(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Commit string `json:"commit"`
+		Limit  string `json:"limit"`
+		Tags   string `json:"tags"`
 	}
 	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Limit, in.Tags, err = checkRunLimits(in.Limit, in.Tags); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if p.Tool != "ansible" && (in.Limit != "" || in.Tags != "") {
+		platform.Error(w, 400, "Only an Ansible run is limited to hosts or tags")
 		return
 	}
 	in.Commit = strings.ToLower(strings.TrimSpace(in.Commit))
@@ -118,7 +134,7 @@ func (m *Module) plan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, err.Error())
 		return
 	}
-	t := trigger{Kind: "manual", Commit: in.Commit}
+	t := trigger{Kind: "manual", Commit: in.Commit, Limit: in.Limit, Tags: in.Tags}
 	if in.Commit != "" {
 		// A commit that is not on the project's branch is anyone's: it is
 		// planned without Credentials or secrets.
@@ -151,17 +167,19 @@ func fullSHA(s string) bool {
 
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
  r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at,
- r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version`
+ r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version,
+ COALESCE(i.tool,''),r.limit_hosts,r.run_tags`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
- LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now()`
+ LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now() LEFT JOIN iac_runner_images i ON i.id=p.image_id`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.ProjectID, &r.Project, &r.EnvironmentID, &r.Environment, &r.JobID, &r.Trigger, &r.Commit, &r.MergeRequest, &r.Untrusted,
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
 		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires,
-		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion)
+		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion,
+		&r.Tool, &r.Limit, &r.Tags)
 	r.PlanFile = r.PlanExpires != nil
 	return r, err
 }
@@ -259,7 +277,7 @@ func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Run not found")
 		return
 	}
-	d := RunDetail{Run: run, Changes: []ResourceChange{}, Outputs: []OutputChange{}, Applies: []Run{}}
+	d := RunDetail{Run: run, Changes: []ResourceChange{}, Outputs: []OutputChange{}, Applies: []Run{}, Hosts: []HostResult{}, Tasks: []TaskGroup{}}
 	if run.Kind == "plan" {
 		if rows, err := m.DB.Query(ctx, `SELECT `+runColumns+runFrom+` WHERE r.plan_run_id=$1 AND r.tenant_id=$2 ORDER BY r.created_at DESC LIMIT 20`, run.ID, tenantArg(ctx)); err == nil {
 			for rows.Next() {
@@ -273,7 +291,12 @@ func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
 	// An apply shows the changes of the plan it runs.
 	diffRun := run.ID
 	if run.Kind == "apply" && run.PlanRunID != "" {
-		diffRun = run.PlanRunID
+		// A playbook run keeps its own results once it has them.
+		var own bool
+		_ = m.DB.QueryRow(ctx, `SELECT diff<>'' FROM iac_runs WHERE id=$1`, run.ID).Scan(&own)
+		if !own {
+			diffRun = run.PlanRunID
+		}
 	}
 	if run.JobID != "" {
 		if j, err := m.Jobs.Get(ctx, run.JobID); err == nil {
@@ -286,6 +309,12 @@ func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
 			var diff Diff
 			if json.Unmarshal([]byte(plain), &diff) == nil {
 				d.Changes, d.Outputs, d.Truncated = diff.Changes, diff.Outputs, diff.Truncated
+				if diff.Hosts != nil {
+					d.Hosts = diff.Hosts
+				}
+				if diff.Tasks != nil {
+					d.Tasks = diff.Tasks
+				}
 			}
 		}
 	}
@@ -485,6 +514,23 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
+	// Ansible: the inventory, built now as the person the run acts as, with
+	// a short-lived SSH certificate. An untrusted run gets no hosts and no
+	// SSH access: only the playbook's syntax is checked.
+	ansible := l.Tool == "ansible"
+	var extra []extraFile
+	var inv inventoryRun
+	if ansible {
+		if l.Project.Playbook == "" {
+			return errors.New("The project names no playbook")
+		}
+		if !l.Run.Untrusted {
+			if inv, err = m.inventory(ctx, l, actor, "iac:"+l.Run.ID); err != nil {
+				return err
+			}
+			secrets = append(secrets, inv.Access.PrivateKey)
+		}
+	}
 	if len(secrets) > 0 {
 		m.Jobs.Mask(ctx, jobID, maskForms(secrets)...)
 		redact = sharedvalues.NewRedactor(out, maskForms(secrets))
@@ -493,6 +539,34 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	defer redact.Finish(&runErr)
 	if given {
 		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET credentials_given=true WHERE id=$1`, l.Run.ID)
+	}
+	if ansible {
+		inventory := []byte(emptyInventory)
+		if !l.Run.Untrusted {
+			inventory = inv.JSON
+			extra = append(extra,
+				extraFile{Name: "work/.wmi-in/ssh/id", Mode: 0o400, Body: []byte(inv.Access.PrivateKey)},
+				extraFile{Name: "work/.wmi-in/ssh/id-cert.pub", Mode: 0o444, Body: []byte(inv.Access.Certificate)},
+				extraFile{Name: "work/.wmi-in/ssh/known_hosts", Mode: 0o444, Body: []byte(inv.Access.KnownHosts)})
+			fmt.Fprintf(out, "Inventory: %d hosts as %s.\n", inv.Hosts, l.Environment.SSHLogin)
+			for _, s := range inv.Skipped[:min(20, len(inv.Skipped))] {
+				fmt.Fprintf(out, "Left out %s.\n", s)
+			}
+		}
+		files, err := ansibleFiles(env)
+		if err != nil {
+			return err
+		}
+		extra = append(extra, files...)
+		extra = append(extra, extraFile{Name: "work/.wmi-in/inventory.json", Mode: 0o444, Body: inventory},
+			extraFile{Name: "wmi/ansible.cfg", Mode: 0o444, Body: []byte(ansibleConfig)},
+			extraFile{Name: "wmi/callbacks/wmi_results.py", Mode: 0o444, Body: []byte(resultsCallback)})
+		// What the check ran against seals its apply.
+		env["WMI_INVENTORY_DIGEST"] = inv.Digest
+		env["WMI_PLAYBOOK"], env["WMI_LIMIT"], env["WMI_TAGS"] = l.Project.Playbook, l.Run.Limit, l.Run.Tags
+		if l.Run.Limit != "" || l.Run.Tags != "" {
+			fmt.Fprintf(out, "Limited to hosts %q and tags %q.\n", l.Run.Limit, l.Run.Tags)
+		}
 	}
 	print := m.fingerprint(env, l)
 	if apply && print != l.Run.Fingerprint {
@@ -504,7 +578,6 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 
 	// Built-in state: the newest version goes into the run. An apply holds
 	// the lock, and runs only from the version its plan was made from.
-	var extra []extraFile
 	lockHeld := false
 	defer func() {
 		if lockHeld {
@@ -548,7 +621,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		}
 		extra = append(extra, extraFile{Name: dir + "wmi_backend_override.tf", Mode: 0o444, Body: []byte(backendOverride)})
 	}
-	if apply {
+	if apply && !ansible {
 		extra = append(extra, extraFile{Name: "work/.wmi-in/plan.bin", Mode: 0o400, Body: planFile})
 	}
 
@@ -574,6 +647,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	env["WMI_MODE"] = "plan"
 	if apply {
 		env["WMI_MODE"] = "apply"
+	}
+	if ansible {
+		ansibleEnv(env, l)
+		if l.Run.Untrusted {
+			env["WMI_MODE"] = "syntax"
+		}
 	}
 	if l.Environment.Backend == "none" {
 		env["WMI_BACKEND_FLAG"] = "-backend=false"
@@ -637,6 +716,15 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		if builtin {
 			spec.ReadBack = append(spec.ReadBack, "/work/.wmi-state/terraform.tfstate")
 		}
+		if ansible {
+			spec.ReadBack = []string{"/work/.wmi-out/plan.json"}
+		}
+	} else if ansible {
+		spec.ReadPlan = func(r io.Reader) error {
+			var err error
+			diff, err = parseAnsibleResults(r, secrets)
+			return err
+		}
 	} else {
 		spec.ReadPlan = func(r io.Reader) error {
 			var err error
@@ -669,7 +757,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	if err = m.record(ctx, l.Run.ID, settings, diff, res.Plan, out); err != nil {
+	if ansible {
+		bundle, _ := json.Marshal(runBundle{Inventory: json.RawMessage(nonEmpty(inv.JSON, emptyInventory)), Digest: inv.Digest, Playbook: l.Project.Playbook, Limit: l.Run.Limit, Tags: l.Run.Tags})
+		if err = m.recordCheck(ctx, l, settings, diff, bundle, out); err != nil {
+			return err
+		}
+	} else if err = m.record(ctx, l.Run.ID, settings, diff, res.Plan, out); err != nil {
 		return err
 	}
 	m.afterPlan(ctx, l, actor, diff, out)
@@ -743,8 +836,13 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 	}
 	// Variables for one environment win over the project's.
 	chosen := map[string]Variable{}
+	ansible := l.Tool == "ansible"
 	for _, v := range l.Project.Variables {
 		if v.EnvironmentID != "" && v.EnvironmentID != l.Environment.ID {
+			continue
+		}
+		// Each tool reads its own kinds; environment variables reach both.
+		if (v.Kind == "ansible" || v.Kind == "vault") != ansible && v.Kind != "env" {
 			continue
 		}
 		key := v.Kind + ":" + v.Name
@@ -759,8 +857,12 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 			continue
 		}
 		name := v.Name
-		if v.Kind == "terraform" {
+		switch v.Kind {
+		case "terraform":
 			name = "TF_VAR_" + v.Name
+		case "ansible", "vault":
+			// Kept apart; ansibleFiles writes them to Core's files.
+			name = v.Kind + ":" + v.Name
 		}
 		switch v.Source {
 		case "reference":
