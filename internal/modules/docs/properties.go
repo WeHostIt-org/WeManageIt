@@ -93,12 +93,20 @@ func (m *Module) putProperties(w http.ResponseWriter, r *http.Request) {
 		}
 		review = in.ReviewBy
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE docs_pages SET tags=$3,owner_id=$4,owner_name=$5,review_by=$6::date WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL`, tenantOf(ctx), p.ID, tags, in.OwnerID, ownerName, review)
+	var changed int64
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE docs_pages SET tags=$3,owner_id=$4,owner_name=$5,review_by=$6::date WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL`, tenantOf(ctx), p.ID, tags, in.OwnerID, ownerName, review)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		changed = tag.RowsAffected()
+		return indexPage(ctx, tx, tenantOf(ctx), p.ID)
+	})
 	if err != nil {
 		fail(w, err, "Page")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if changed == 0 {
 		platform.Error(w, 409, "The page was moved to the trash meanwhile")
 		return
 	}

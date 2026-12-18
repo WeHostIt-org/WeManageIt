@@ -1455,6 +1455,9 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 			mp.page, t, cur+1, cleanTitle(it.title), slug, body, "Imported again from Wiki.js", j.createdBy, j.createdByName); err != nil {
 			return "", "", err
 		}
+		if err := indexPage(ctx, tx, t, mp.page); err != nil {
+			return "", "", err
+		}
 		if err := refreshLinks(ctx, tx, t, j.space, mp.page, body); err != nil {
 			return "", "", err
 		}
@@ -1517,6 +1520,9 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7,$8)`,
 		id, t, title, slug, body, cutBytes(versionNote(it.meta), 300), j.createdBy, j.createdByName); err != nil {
+		return "", "", err
+	}
+	if err := indexPage(ctx, tx, t, id); err != nil {
 		return "", "", err
 	}
 	if err := refreshLinks(ctx, tx, t, j.space, id, body); err != nil {
@@ -1808,6 +1814,9 @@ func (r *importRun) looseAsset(ctx context.Context, it *runItem) (string, string
 		page, r.j.t, rev, title, slug, body, r.j.createdBy, r.j.createdByName); err != nil {
 		return "", "", err
 	}
+	if err := indexPage(ctx, r.tx, r.j.t, page); err != nil {
+		return "", "", err
+	}
 	if err := refreshLinks(ctx, r.tx, r.j.t, r.j.space, page, body); err != nil {
 		return "", "", err
 	}
@@ -1996,6 +2005,9 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'restore',$4,$5,$6,'Import undone',$7,$8)`,
 				u.page, j.t, cur+1, title, slug, body, j.createdBy, j.createdByName); err != nil {
+				return err
+			}
+			if err := indexPage(ctx, tx, j.t, u.page); err != nil {
 				return err
 			}
 			if err := refreshLinks(ctx, tx, j.t, j.space, u.page, body); err != nil {

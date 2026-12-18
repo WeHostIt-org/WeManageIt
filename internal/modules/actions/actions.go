@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -117,6 +118,8 @@ type Summary struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `json:"updatedBy"`
 	LastRun     *Run      `json:"lastRun"`
+	// InputSchema is the deployed arguments' JSON schema, with schemas=1.
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 }
 type Action struct {
 	ID          string         `json:"id"`

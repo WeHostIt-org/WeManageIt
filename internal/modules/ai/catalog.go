@@ -198,6 +198,8 @@ var pages = []Node{
 	{"docs/docs-settings", "Docs settings"},
 	{"ai/ai-overview", "AI overview"},
 	{"ai/my-ai", "My AI"},
+	{"ai/connect-a-client", "Connect a client"},
+	{"ai/ai-tools-and-access", "AI tools and access"},
 	{"ai/ai-providers", "AI providers"},
 	{"ai/ai-permissions", "AI permissions"},
 	{"ai/ai-policy", "AI policy"},

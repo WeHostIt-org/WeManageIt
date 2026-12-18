@@ -288,6 +288,11 @@ func TestImportFromArchive(t *testing.T) {
 	if res := string(h.call(reader, "GET", "/api/docs/search?q=welcome", nil, 200)); strings.Contains(res, "Home") {
 		t.Fatalf("search shows an imported page: %s", res)
 	}
+	// Imported pages are indexed as they are written: Core sets the search
+	// vector, no trigger does.
+	if res := decode[[]SearchResult](t, h.call(root, "GET", "/api/docs/search?q=welcome", nil, 200)); len(res) != 1 || res[0].Title != "Home" {
+		t.Fatalf("an imported page is not found: %+v", res)
+	}
 	// The old address that is not the new one stays as an alias.
 	old := pageAt("guide/old-page")
 	if aliases := string(h.call(root, "GET", "/api/docs/pages/"+old.ID+"/aliases", nil, 200)); !strings.Contains(aliases, `"guide/old_page"`) && !strings.Contains(aliases, "Guide") {
@@ -576,6 +581,13 @@ func TestGitSync(t *testing.T) {
 	h.call(lead, "POST", "/api/docs/spaces/"+s.ID+"/git/sync", nil, 200)
 	if p := decode[Page](t, h.call(root, "GET", "/api/docs/pages/"+open.ID, nil, 200)); p.Body != "theirs" {
 		t.Fatalf("repository should win: %q", p.Body)
+	}
+	// Pages created and changed by a pull are found by search.
+	if res := decode[[]SearchResult](t, h.call(root, "GET", "/api/docs/search?q=theirs", nil, 200)); len(res) != 1 || res[0].PageID != open.ID {
+		t.Fatalf("a pulled change is not found: %+v", res)
+	}
+	if res := decode[[]SearchResult](t, h.call(root, "GET", "/api/docs/search?q=fresh", nil, 200)); len(res) != 1 || res[0].Title != "Fresh" {
+		t.Fatalf("a pulled page is not found: %+v", res)
 	}
 	// An instance administrator includes restricted pages, typing the key.
 	cfg["includeRestricted"], cfg["confirmRestricted"], cfg["version"] = true, "wrong", g.Version

@@ -106,6 +106,13 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// An AI client reaches the MCP endpoint whatever its person's role:
+		// its tool list is built from their own rights, and every tool call
+		// is authorized again as them.
+		if _, ok := platform.AIPrincipalFrom(ctx); ok && op.Method == http.MethodPost && op.Path == "/api/mcp" {
+			m.serveAs(w, r, next, u, neededRole(ctx, m, op, r), "ai:mcp", nil)
+			return
+		}
 		// Handlers match body keys case-insensitively, so the body is read
 		// here the same way, and a body naming a field twice is refused.
 		if duplicateBodyKeys(r) {

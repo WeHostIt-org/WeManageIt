@@ -107,6 +107,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   // Artificial Intelligence (docs/AI.md).
   "AI overview": "ai",
   "My AI": "ai",
+  "Connect a client": "ai",
+  "AI tools and access": "ai",
   "AI providers": "ai",
   "AI policy": "ai",
   "AI permissions": "ai",

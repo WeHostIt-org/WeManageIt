@@ -94,10 +94,15 @@ func TestLoadKeyFile(t *testing.T) {
 }
 
 func TestRedact(t *testing.T) {
-	in := map[string]any{"name": "web", "password": "hunter2", "nested": map[string]any{"clientSecret": "x", "port": float64(8080)}, "list": []any{map[string]any{"token": "t"}, "wmi_abcdef"}, "empty": map[string]any{"secret": ""}}
+	in := map[string]any{"name": "web", "password": "hunter2", "nested": map[string]any{"clientSecret": "x", "port": float64(8080)}, "list": []any{map[string]any{"token": "t"}, "wmi_abcdef"}, "ai": []any{"wmik_a", "wmio_b", "wmir_c"}, "empty": map[string]any{"secret": ""}}
 	out := Redact(in).(map[string]any)
 	if out["name"] != "web" || out["password"] != "[redacted]" || out["nested"].(map[string]any)["clientSecret"] != "[redacted]" || out["nested"].(map[string]any)["port"] != float64(8080) {
 		t.Fatalf("%v", out)
+	}
+	for _, v := range out["ai"].([]any) {
+		if v != "[redacted]" {
+			t.Fatalf("AI token kept: %v", v)
+		}
 	}
 	if out["list"].([]any)[0].(map[string]any)["token"] != "[redacted]" || out["list"].([]any)[1] != "[redacted]" || out["empty"].(map[string]any)["secret"] != "" {
 		t.Fatalf("%v", out)

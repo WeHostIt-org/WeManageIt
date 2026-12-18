@@ -418,8 +418,10 @@ func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backu
 		message = "The server's agent did not report a result; upgrade it"
 	}
 	// The connection was lost when the operation ended without a result
-	// while the execution itself still runs.
-	interrupted := result == nil && ctx.Err() == nil && errors.Is(agentErr, context.Canceled)
+	// while the execution itself still runs: its stream was cut, or Core
+	// lost track of it when the server went offline or its agent stopped
+	// reporting (the outcome is unknown, so the backup may have run partly).
+	interrupted := result == nil && ctx.Err() == nil && (errors.Is(agentErr, context.Canceled) || errors.Is(agentErr, agentprotocol.ErrOutcomeUnknown))
 	if interrupted {
 		status, message = "interrupted", "The connection to "+p.Server+" was lost during the backup"
 	}

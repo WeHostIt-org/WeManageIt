@@ -784,6 +784,9 @@ func (m *Module) syncCreate(ctx context.Context, g gitSyncRow, wd *world, parent
 			id, g.t, title, slug, body, strings.TrimSpace("From Git "+commit), g.ownerID, g.OwnerName); err != nil {
 			return err
 		}
+		if err := indexPage(ctx, tx, g.t, id); err != nil {
+			return err
+		}
 		return refreshLinks(ctx, tx, g.t, g.space, id, body)
 	})
 	if uniqueViolation(err) {
@@ -811,6 +814,9 @@ func (m *Module) syncUpdate(ctx context.Context, g gitSyncRow, id, title string,
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,$7,$8,$9)`,
 			id, g.t, rev+1, title, slug, body, strings.TrimSpace("From Git "+commit), g.ownerID, g.OwnerName); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, g.t, id); err != nil {
 			return err
 		}
 		return refreshLinks(ctx, tx, g.t, g.space, id, body)

@@ -59,7 +59,20 @@ func (f *backupFixture) startAgent() {
 	ctx, cancel := context.WithCancel(f.ctx)
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
-	f.stopAgent = func() { cancel(); <-done }
+	// Stopping twice (a test that stopped the agent, then its cleanup) is
+	// one stop, and a stop that does not end fails the test instead of
+	// holding it until go test's own timeout.
+	var once sync.Once
+	f.stopAgent = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Minute):
+				f.t.Error("the agent did not stop within 2 minutes")
+			}
+		})
+	}
 }
 
 // tool finds an executable from its WMI_TEST_ variable or PATH, or skips.

@@ -56,6 +56,7 @@
     "test:observe-live": "node tests/observe-live.mjs",
     "test:automation-workspaces": "node tests/automation-workspaces.mjs",
     "test:ai": "node tests/ai.mjs",
+    "test:ai2": "node tests/ai2.mjs",
     "test:action-runtimes": "node tests/action-runtimes.mjs",
     "test:action-authoring": "node tests/action-authoring.mjs",
     "test:action-dependencies": "node tests/action-dependencies.mjs",

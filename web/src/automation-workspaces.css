@@ -295,6 +295,20 @@ pre.code-view {
   gap: 10px;
   min-width: 0;
 }
+/* The whole description, scrollable: an approver sees everything that runs,
+   never a silently cut part. */
+.approval-description {
+  max-height: min(60vh, 32rem);
+  overflow: auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+  padding: 8px 12px;
+}
+.approval-description pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .approval-links summary {
   cursor: pointer;
   color: var(--muted);
