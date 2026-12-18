@@ -88,6 +88,14 @@ const (
 	// declared intent that differs from what is configured or observed,
 	// open until it clears or someone accepts it with a reason.
 	NetworkPath = "network_path"
+	// One type per Network Paths finding, so each has its own silences,
+	// routes and incident rules. NetworkPath stays for alerts raised before.
+	NetworkPathPrivateExposed = "network_path_private_exposed"
+	NetworkPathPublicNotProxy = "network_path_public_not_proxied"
+	NetworkPathPublicNoRoute  = "network_path_public_no_route"
+	NetworkPathDockerBypass   = "network_path_docker_bypass"
+	NetworkPathClassMismatch  = "network_path_class_mismatch"
+	NetworkPathNoOutbound     = "network_path_no_outbound"
 	// UptimeMonitor is an uptime monitor down (critical), open until it is
 	// up again; reminders while it stays down are info events.
 	UptimeMonitor = "uptime_monitor"
@@ -230,7 +238,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -1370,4 +1378,16 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Error(w, 404, "Alerter not found")
+}
+
+// NetworkPathType is the alert type of a Network Paths finding kind
+// (private_exposed and so on); an unknown kind keeps NetworkPath.
+func NetworkPathType(kind string) string {
+	t := NetworkPath + "_" + kind
+	for _, x := range Types {
+		if x == t {
+			return t
+		}
+	}
+	return NetworkPath
 }

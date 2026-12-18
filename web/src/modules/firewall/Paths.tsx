@@ -117,6 +117,7 @@ export function PathsTab({ user }: { user: User }) {
     [filter, setFilter] = useState(""),
     [only, setOnly] = useState<"all" | "findings">("all"),
     [declaring, setDeclaring] = useState<PathRow | null>(null),
+    [detail, setDetail] = useState<PathRow | null>(null),
     [reviewing, setReviewing] = useState<PathFinding | null>(null);
   const load = useCallback(() => {
     api<PathsView>("/firewall/paths")
@@ -314,7 +315,13 @@ export function PathsTab({ user }: { user: User }) {
                   >
                     <td>{p.server}</td>
                     <td>
-                      {p.proto} {p.address}:{p.port}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setDetail(p)}
+                      >
+                        {p.proto} {p.address}:{p.port}
+                      </button>
                       {(p.container || p.process) && (
                         <p>{p.container || p.process}</p>
                       )}
@@ -476,6 +483,17 @@ export function PathsTab({ user }: { user: User }) {
         </Panel>
       )}
       {admin && <PathSettingsPanel settings={view.settings} onSaved={load} />}
+      {detail && (
+        <ServiceDetail
+          row={detail}
+          findings={view.findings.filter(
+            (f) =>
+              f.environmentId === detail.environmentId &&
+              f.title.endsWith(`: ${detail.proto} ${detail.port}`),
+          )}
+          onClose={() => setDetail(null)}
+        />
+      )}
       {declaring && (
         <IntentDialog
           row={declaring}
@@ -744,5 +762,83 @@ function PathSettingsPanel({
         </div>
       </form>
     </Panel>
+  );
+}
+
+// ServiceDetail shows one service's declared, configured and observed
+// paths side by side, with its findings.
+function ServiceDetail({
+  row,
+  findings,
+  onClose,
+}: {
+  row: PathRow;
+  findings: PathFinding[];
+  onClose: () => void;
+}) {
+  const column = (title: string, items: string[], empty: string) => (
+    <section>
+      <h3>{title}</h3>
+      {items.length === 0 ? (
+        <p className="panel-note">{empty}</p>
+      ) : (
+        <ul className="plain-list">
+          {items.map((i) => (
+            <li key={i}>{i}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+  return (
+    <Modal title={`${row.server} ${row.proto} ${row.port}`} onClose={onClose}>
+      <p>
+        <Status tone={classTone(row.class)}>
+          {classLabels[row.class] ?? row.class}
+          {row.class === "proxy-auth" && ` (${row.auth})`}
+        </Status>{" "}
+        {row.container || row.process || "No process named"}
+      </p>
+      <div className="form-grid">
+        {column(
+          "Declared",
+          row.declared === "undeclared"
+            ? []
+            : [intentText(row.declared, row.declaredBy)],
+          "Nothing declared for this service.",
+        )}
+        {column("Configured", row.configured, "No configuration points at it.")}
+        {column(
+          "Observed",
+          [...row.observed, `Firewall: ${row.firewall}`],
+          "Not observed.",
+        )}
+      </div>
+      <h3>Findings</h3>
+      {row.findings.length === 0 ? (
+        <p className="panel-note">None.</p>
+      ) : (
+        <ul className="plain-list">
+          {row.findings.map((k) => {
+            const stored = findings.find((f) => f.kind === k);
+            return (
+              <li key={k}>
+                <Badge tone="warn">{findingLabels[k] ?? k}</Badge>{" "}
+                {stored?.status === "accepted"
+                  ? `Accepted by ${stored.acceptedBy}: ${stored.reason}`
+                  : stored
+                    ? "Open"
+                    : ""}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
   );
 }

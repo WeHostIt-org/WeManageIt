@@ -883,7 +883,7 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 					Details: map[string]any{"before": map[string]string{"status": "accepted"}, "after": map[string]string{"status": "open"}}})
 			}
 		}
-		m.alertPath(ctx, id, d.env, d.server, d.title, d.detail, s.Alerts && status == "open")
+		m.alertPath(ctx, id, d.kind, d.env, d.server, d.title, d.detail, s.Alerts && status == "open")
 	}
 	for key, f := range existing {
 		if _, ok := found[key]; ok {
@@ -895,12 +895,13 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 			continue
 		}
 		_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='resolved',stale=false WHERE id::text=$1`, f.id)
-		m.alertPath(ctx, f.id, "", "", "", "", false)
+		m.alertPath(ctx, f.id, f.kind, "", "", "", "", false)
 	}
 }
 
-// alertPath raises a finding as a network_path alert, or resolves it.
-func (m *Module) alertPath(ctx context.Context, id, env, server, title, detail string, open bool) {
+// alertPath raises a finding as an alert of its kind's type
+// (network_path_<kind>), or resolves it.
+func (m *Module) alertPath(ctx context.Context, id, kind, env, server, title, detail string, open bool) {
 	key := "network-path:" + id
 	if !open {
 		if m.Resolve != nil {
@@ -911,7 +912,7 @@ func (m *Module) alertPath(ctx context.Context, id, env, server, title, detail s
 	if m.Raise == nil {
 		return
 	}
-	e := alerts.Event{Key: key, Type: alerts.NetworkPath, Level: "warning", Title: title + " on " + server, Message: detail, Details: map[string]string{"finding": id}}
+	e := alerts.Event{Key: key, Type: alerts.NetworkPathType(kind), Level: "warning", Title: title + " on " + server, Message: detail, Details: map[string]string{"finding": id}}
 	if uuidLike(env) {
 		e.EnvironmentID, e.ResourceKind, e.ResourceID, e.ResourceName = env, "environment", env, server
 	} else {
@@ -1030,8 +1031,8 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 	}
 	var f PathFinding
 	var server string
-	err := m.DB.QueryRow(ctx, `SELECT f.id::text,COALESCE(f.environment_id::text,''),f.title,f.detail,f.status,COALESCE(e.name,'') FROM fw_path_findings f LEFT JOIN environments e ON e.id=f.environment_id WHERE f.id::text=$1`,
-		r.PathValue("id")).Scan(&f.ID, &f.EnvironmentID, &f.Title, &f.Detail, &f.Status, &server)
+	err := m.DB.QueryRow(ctx, `SELECT f.id::text,COALESCE(f.environment_id::text,''),f.kind,f.title,f.detail,f.status,COALESCE(e.name,'') FROM fw_path_findings f LEFT JOIN environments e ON e.id=f.environment_id WHERE f.id::text=$1`,
+		r.PathValue("id")).Scan(&f.ID, &f.EnvironmentID, &f.Kind, &f.Title, &f.Detail, &f.Status, &server)
 	// A resolved finding is history: it can be neither accepted nor reopened.
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (f.Status == "resolved" || f.EnvironmentID == "" && u.Role != "admin" || f.EnvironmentID != "" && !m.visibleTo(ctx, u)(f.EnvironmentID)) {
 		platform.Error(w, 404, "Finding not found")
@@ -1057,6 +1058,6 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.finding", f.ID, "success", map[string]string{"status": f.Status}, in)
-	m.alertPath(ctx, f.ID, f.EnvironmentID, server, f.Title, f.Detail, in.Status == "open" && m.pathSettings(ctx).Alerts)
+	m.alertPath(ctx, f.ID, f.Kind, f.EnvironmentID, server, f.Title, f.Detail, in.Status == "open" && m.pathSettings(ctx).Alerts)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
