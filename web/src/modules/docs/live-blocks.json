@@ -115,6 +115,11 @@
     "blocks": []
   },
   {
+    "name": "an IaC project",
+    "body": "```live\niac-project 6f1c0d7e-1111-4222-8333-944455556666\n```",
+    "blocks": [["iac-project", "6f1c0d7e-1111-4222-8333-944455556666"]]
+  },
+  {
     "name": "CRLF line ends",
     "body": "```live\r\nrecovery-plan p-1\r\n```",
     "blocks": [["recovery-plan", "p-1"]]

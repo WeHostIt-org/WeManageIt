@@ -211,7 +211,7 @@
         {
           "file": "IAC.md",
           "label": "Infrastructure as code",
-          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC drift", "IaC policies", "IaC runners"]
+          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC drift", "IaC resources", "IaC policies", "IaC runners"]
         },
         {
           "file": "REMOTE-ACCESS.md",

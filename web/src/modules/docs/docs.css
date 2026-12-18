@@ -1080,3 +1080,14 @@ a.docs-tag-link:hover {
   gap: var(--space-6);
   margin-right: var(--space-12);
 }
+
+.docs-live-text summary {
+  cursor: pointer;
+}
+.docs-live-text pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}

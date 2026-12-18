@@ -193,6 +193,12 @@ function Card({
         </dl>
       )}
       {!!card.points?.length && <Spark points={card.points} />}
+      {card.text && (
+        <details className="docs-live-text">
+          <summary>README</summary>
+          <pre>{card.text}</pre>
+        </details>
+      )}
       <div className="docs-live-actions">
         {card.link && (
           <a href={card.link}>

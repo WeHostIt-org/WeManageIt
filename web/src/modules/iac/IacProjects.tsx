@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Check,
+  Copy,
   Database,
   KeyRound,
   Pencil,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 import { confirmAction } from "../../components/ConfirmDialog";
 import {
   Badge,
@@ -30,6 +32,7 @@ import {
   loadImages,
   loadProject,
   loadProjects,
+  loadReadme,
   removeEnvironment,
   removeProject,
   removeVariable,
@@ -46,6 +49,7 @@ import {
   type EnvironmentInput,
   type Project,
   type ProjectInput,
+  type Readme,
   type RunnerImage,
   type Variable,
   type VariableInput,
@@ -54,6 +58,30 @@ import type { RunnerServer } from "./IacRunners";
 import { runLink } from "./RunTable";
 import { StateDialog } from "./IacState";
 import "./iac.css";
+
+/** ReadmeView shows the README the newest trusted plan read from the
+ * project's folder, as plain text: it is repository content. */
+function ReadmeView({ project }: { project: string }) {
+  const [r, setR] = useState<Readme | null>(null);
+  useEffect(() => {
+    loadReadme(project)
+      .then(setR)
+      .catch(() => setR(null));
+  }, [project]);
+  if (!r?.text) return null;
+  return (
+    <details className="iac-section iac-readme">
+      <summary>
+        README
+        <small className="iac-sub">
+          From commit {r.commit.slice(0, 12)}
+          {r.readAt && ", read " + formatDateTime(r.readAt)}
+        </small>
+      </summary>
+      <pre className="iac-output">{r.text}</pre>
+    </details>
+  );
+}
 
 type Option = { id: string; name: string; type?: string };
 
@@ -76,7 +104,11 @@ const lines = (s: string) =>
  * environments (where and how plans run), variables and webhook. */
 export default function IacProjects({ servers }: { servers: RunnerServer[] }) {
   const [projects, setProjects] = useState<Project[] | null>(null),
-    [open, setOpen] = useState(""),
+    [open, setOpen] = useState(
+      () =>
+        new URLSearchParams(location.hash.split("?")[1] ?? "").get("project") ??
+        "",
+    ),
     [creating, setCreating] = useState(false),
     [error, setError] = useState("");
   async function load() {
@@ -301,6 +333,20 @@ function ProjectView({
               <ArrowLeft size={16} />
               All Projects
             </button>
+            <button
+              onClick={() =>
+                void navigator.clipboard
+                  ?.writeText("```live\niac-project " + p.id + "\n```\n")
+                  .then(() =>
+                    setNotice(
+                      "Copied. Paste it into a Docs page to show this project and its README there.",
+                    ),
+                  )
+              }
+            >
+              <Copy size={16} />
+              Copy Docs Live Block
+            </button>
             <button onClick={() => setEditing(true)}>
               <Pencil size={16} />
               Edit Project
@@ -314,6 +360,7 @@ function ProjectView({
       />
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
+      <ReadmeView project={p.id} />
       <div className="iac-section">
         <header>
           <h3>Environments</h3>
