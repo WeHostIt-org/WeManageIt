@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,6 +407,15 @@ func TestProxmoxAdministration(t *testing.T) {
 	f.decode(f.call(admin, "GET", base+"/admin-settings/history", nil, 200), &history)
 	if len(history) != 1 || history[0].Settings.HostBackupHours != 12 || history[0].Settings.DrillVMIDStart != 990000 || history[0].ChangedBy == "" {
 		t.Fatalf("history %+v", history)
+	}
+	// Core's own addresses are wired for sign-in events: its interfaces,
+	// and the address Provisioning settings give for Core.
+	if f.app.Proxmox.CoreAddresses == nil || !slices.Contains(f.app.Proxmox.CoreAddresses(f.ctx), netip.MustParseAddr("127.0.0.1")) {
+		t.Fatal("Core's interface addresses are not wired")
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_provision_settings SET core_address='10.0.0.5', core_url='https://10.0.0.6'`)
+	if own := f.app.Proxmox.ProvisionedCoreAddresses(f.ctx); !slices.Contains(own, netip.MustParseAddr("10.0.0.5")) || !slices.Contains(own, netip.MustParseAddr("10.0.0.6")) {
+		t.Fatalf("provisioned Core addresses %v", own)
 	}
 	var settingsAudit int
 	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='proxmox.admin.settings' AND details::text LIKE '%before%'`).Scan(&settingsAudit)

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -1820,6 +1822,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
 	// Proxmox sign-ins become security events of the "proxmox" source.
+	// Core's own addresses (its interfaces, which it listens and connects
+	// from) never make Proxmox sign-in events; the module adds the address
+	// Provisioning settings give for Core and the proxies Core is behind.
+	proxmoxModule.CoreAddresses = func(context.Context) []netip.Addr { return interfaceAddresses() }
 	proxmoxModule.SignIns = func(ctx context.Context, cluster string, in []proxmox.SignInEvent) error {
 		events := make([]firewall.Event, 0, len(in))
 		for _, e := range in {
@@ -3151,4 +3157,19 @@ func aiStopped(on bool, m *ai.Module) func(ctx context.Context) error {
 		return nil
 	}
 	return m.Stopped
+}
+
+// interfaceAddresses lists the addresses of this host's interfaces.
+func interfaceAddresses() []netip.Addr {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	out := []netip.Addr{}
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Addr().Unmap())
+		}
+	}
+	return out
 }

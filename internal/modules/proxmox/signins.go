@@ -16,11 +16,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 const signInSchema = `CREATE TABLE IF NOT EXISTS proxmox_signin_addresses(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
@@ -87,7 +91,7 @@ func parseSignIns(out, node, server string, own map[netip.Addr]bool) []SignInEve
 				continue
 			}
 			a = a.Unmap()
-			if own[a] || a.IsLoopback() || a.IsUnspecified() {
+			if own[a] || a.IsLoopback() || a.IsUnspecified() || platform.TrustedProxy(net.IP(a.AsSlice())) {
 				continue
 			}
 			ev.Address, ev.User = a.String(), cleanUser(mm[2])
@@ -152,7 +156,37 @@ func (m *Module) ownAddresses(ctx context.Context, cluster string) map[netip.Add
 			own[a.Unmap()] = true
 		}
 	}
+	for _, a := range m.ProvisionedCoreAddresses(ctx) {
+		own[a] = true
+	}
 	return own
+}
+
+// ProvisionedCoreAddresses are the addresses guests and Proxmox reach Core
+// on, from Provisioning settings: Core's address, and what its URL's host
+// name resolves to.
+func (m *Module) ProvisionedCoreAddresses(ctx context.Context) []netip.Addr {
+	set, err := m.provisionSettings(ctx)
+	if err != nil {
+		return nil
+	}
+	out := []netip.Addr{}
+	if a, err := netip.ParseAddr(set.CoreAddress); err == nil {
+		out = append(out, a.Unmap())
+	}
+	if u, err := url.Parse(set.CoreURL); err == nil && u.Hostname() != "" {
+		if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+			out = append(out, a.Unmap())
+		} else {
+			rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			ips, _ := net.DefaultResolver.LookupNetIP(rctx, "ip", u.Hostname())
+			cancel()
+			for _, a := range ips {
+				out = append(out, a.Unmap())
+			}
+		}
+	}
+	return out
 }
 
 // signInsDue reads new sign-ins from every covered node.

@@ -1,9 +1,15 @@
 package proxmox
 
 import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 // TestGitCopyRedaction (PX5 review): the Git copy takes only allow-listed
@@ -160,5 +166,27 @@ func TestCaptureRetryPacing(t *testing.T) {
 	a.failed("c/pve1", now)
 	if a.due("c/pve1", now.Add(30*time.Minute)) || !a.due("c/pve2", now) || !a.due("c/pve1", now.Add(time.Hour)) {
 		t.Error("pacing")
+	}
+}
+
+// TestSignInsSkipCore: a failed sign-in naming Core's own address, or a
+// proxy Core is behind, makes no event; another address does.
+func TestSignInsSkipCore(t *testing.T) {
+	line := func(addr string) string {
+		b, _ := json.Marshal(map[string]string{"MESSAGE": "authentication failure; rhost=" + addr + " user=root@pam msg=no such user", "_SYSTEMD_UNIT": "pvedaemon.service",
+			"SYSLOG_IDENTIFIER": "pvedaemon", "__REALTIME_TIMESTAMP": "1766052000000000", "__CURSOR": "s=1;i=1"})
+		return string(b)
+	}
+	m := &Module{CoreAddresses: func(context.Context) []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.0.0.5")} }}
+	own := map[netip.Addr]bool{}
+	for _, a := range m.CoreAddresses(context.Background()) {
+		own[a] = true
+	}
+	_, proxy, _ := net.ParseCIDR("10.0.0.200/32")
+	platform.SetTrustedProxies([]*net.IPNet{proxy})
+	t.Cleanup(func() { platform.SetTrustedProxies(nil) })
+	got := parseSignIns(line("10.0.0.5")+"\n"+line("::ffff:10.0.0.5")+"\n"+line("10.0.0.200")+"\n"+line("10.0.0.77"), "pve1", "srv", own)
+	if len(got) != 1 || got[0].Address != "10.0.0.77" {
+		t.Fatalf("events %+v", got)
 	}
 }
