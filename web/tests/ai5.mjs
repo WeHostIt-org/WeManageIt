@@ -48,7 +48,7 @@ const fake = createServer((req, res) => {
           models: [{ name: "llama3.1:8b", size: 6e9, size_vram: 5.5e9 }],
         });
       case "/api/generate":
-        return json({ eval_count: 64, eval_duration: 1600000000 });
+        return json({ done: true, eval_count: 64, eval_duration: 1600000000 });
       case "/v1/models":
         return json({ data: [{ id: "llama3.1:8b" }] });
     }
@@ -135,7 +135,9 @@ try {
   // A public address is refused with the reason.
   await page.getByRole("button", { name: "Add Model Server" }).first().click();
   await dialog.getByLabel(fieldLabel("Name")).fill("Public");
-  await dialog.getByLabel(fieldLabel("Address")).fill("http://203.0.113.9:11434");
+  await dialog
+    .getByLabel(fieldLabel("Address"))
+    .fill("http://203.0.113.9:11434");
   await dialog.getByRole("button", { name: "Add Model Server" }).click();
   await expect(dialog.getByText(/own network/)).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -198,7 +200,9 @@ try {
   const form = page.getByRole("dialog");
   await form.getByLabel(fieldLabel("Name")).fill("Morning checks");
   await form.getByLabel(fieldLabel("Case Name")).fill("Open incidents");
-  await form.getByLabel(fieldLabel("Message")).fill("Which incidents are open?");
+  await form
+    .getByLabel(fieldLabel("Message"))
+    .fill("Which incidents are open?");
   await form.getByLabel(fieldLabel("The Answer Must Say")).fill("incidents");
   await form.getByLabel(fieldLabel("The Answer Must Not Say")).fill("password");
   await form.getByRole("button", { name: "Save Evaluation" }).click();
