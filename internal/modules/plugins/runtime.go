@@ -297,6 +297,12 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	inv, _ := invocationFrom(ctx)
 	inv.Tier, inv.Mode = p.Tier, h.Mode
+	if h.CallerEmail && p.Manifest.API >= 15 && inv.Caller != nil && inv.Caller.ID != "" {
+		// The person's own address, for this handler only (API 15).
+		c := *inv.Caller
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(email,'') FROM users WHERE id::text=$1`, c.ID).Scan(&c.Email)
+		inv.Caller = &c
+	}
 	if err := m.placeRun(ctx, &p, &inv); err != nil {
 		return Result{}, err
 	}

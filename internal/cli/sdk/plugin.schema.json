@@ -18,7 +18,7 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 15, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField and a connection field's guards need 15." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 15, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField, a connection field's guards and a handler's callerEmail need 15." },
     "consoles": {
       "type": "array",
       "maxItems": 4,
@@ -86,7 +86,8 @@
           "enabledBy": { "type": "string", "description": "A boolean connection field that must be on for the handler to run (API 11)." },
           "change": { "type": "boolean", "description": "Ask the Change Calendar before the handler runs (API 11)." },
           "audit": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "Inputs recorded with the call in the audit trail (API 11)." },
-          "bulk": { "type": "object", "required": ["arg", "max"], "additionalProperties": false, "properties": { "arg": { "type": "string" }, "max": { "type": "integer", "minimum": 1, "maximum": 100 } }, "description": "Caps an input list (API 11)." }
+          "bulk": { "type": "object", "required": ["arg", "max"], "additionalProperties": false, "properties": { "arg": { "type": "string" }, "max": { "type": "integer", "minimum": 1, "maximum": 100 } }, "description": "Caps an input list (API 11)." },
+          "callerEmail": { "type": "boolean", "description": "On a guarded write handler (one with a right): ctx.caller.email is the calling person's own address, such as for a test email sent only to them; installing asks for consent (API 15)." }
         }
       }
     },

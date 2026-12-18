@@ -109,3 +109,26 @@ func TestChangedFieldGuard(t *testing.T) {
 		t.Fatal("an older plugin's field was guarded")
 	}
 }
+
+
+// TestCallerEmailProblems: callerEmail is API 15's, on guarded write
+// handlers only, and asks for consent per handler.
+func TestCallerEmailProblems(t *testing.T) {
+	files := map[string]bool{"h.ts": true}
+	m := api15Manifest()
+	h := m.Handlers["power"]
+	h.CallerEmail = true
+	m.Handlers["power"] = h
+	if p := m.Problems(files); len(p) != 0 {
+		t.Fatalf("a guarded write handler may ask: %v", p)
+	}
+	if g := strings.Join(m.Grants(), " "); !strings.Contains(g, "caller-email:power") {
+		t.Fatalf("grants: %s", g)
+	}
+	r := m.Handlers["read"]
+	r.CallerEmail = true
+	m.Handlers["read"] = r
+	if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, `handler "read": callerEmail is for guarded write handlers`) {
+		t.Fatalf("a read handler asked: %s", p)
+	}
+}

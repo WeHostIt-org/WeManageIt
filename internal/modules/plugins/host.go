@@ -40,6 +40,9 @@ type Caller struct {
 	// IP is the caller's address as Core's trusted-proxy handling sees
 	// it, for page calls (API 6).
 	IP string `json:"ip,omitempty"`
+	// Email is the person's address, given only to a handler that asks for
+	// it with callerEmail (API 15).
+	Email string `json:"email,omitempty"`
 }
 
 // invocation is what a handler run needs beyond execute's arguments. It

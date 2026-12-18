@@ -209,6 +209,10 @@ type Handler struct {
 	Change    bool     `json:"change,omitempty"`
 	Audit     []string `json:"audit,omitempty"`
 	Bulk      *Bulk    `json:"bulk,omitempty"`
+	// CallerEmail gives a guarded write handler the email address of the
+	// person calling it, such as for a test email sent only to them (API
+	// 15, api15.go). Installing or updating to it asks for consent.
+	CallerEmail bool `json:"callerEmail,omitempty"`
 }
 
 // Page is the plugin's page under Integrations.

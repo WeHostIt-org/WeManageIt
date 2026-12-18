@@ -124,6 +124,17 @@ func (m *Manifest) api15Problems(conn map[string]Field, bad func(string, ...any)
 			bad("%s: portsField chooses among the console's ports, so declare them", w)
 		}
 	}
+	for name, h := range m.Handlers {
+		if !h.CallerEmail {
+			continue
+		}
+		if m.API < 15 {
+			bad("handler %q: callerEmail needs api 15", name)
+		}
+		if h.Mode != "write" || h.Right == "" {
+			bad("handler %q: callerEmail is for guarded write handlers, which a person calls with a right", name)
+		}
+	}
 	for _, f := range m.Connection.Fields {
 		if len(f.Guards) == 0 {
 			continue
@@ -144,4 +155,19 @@ func (m *Manifest) api15Problems(conn map[string]Field, bad func(string, ...any)
 			}
 		}
 	}
+}
+
+// grants15 names what API 15 asks consent for: each handler that gets the
+// caller's email address.
+func (m *Manifest) grants15() []string {
+	out := []string{}
+	if m.API < 15 {
+		return out
+	}
+	for name, h := range m.Handlers {
+		if h.CallerEmail {
+			out = append(out, "caller-email:"+name)
+		}
+	}
+	return out
 }

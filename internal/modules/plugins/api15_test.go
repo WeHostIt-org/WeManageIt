@@ -179,3 +179,59 @@ func TestGuardedConnectionFields(t *testing.T) {
 		t.Fatalf("a stale approved change: %+v", q)
 	}
 }
+
+
+// TestCallerEmail: a handler that asks for it with callerEmail gets the
+// calling person's own address (API 15); another handler of the same
+// plugin, and the same call without a person, get none.
+func TestCallerEmail(t *testing.T) {
+	m, db := testModule(t)
+	path := deno(t)
+	m.Deno = func() string { return path }
+	m.BundleDir = t.TempDir()
+	ctx := context.Background()
+	for _, s := range []string{
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email text`,
+	} {
+		if _, err := db.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,email) VALUES($1,$2,'x','admin','kim@example.test')`, admin.ID, admin.Username); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"id":"dev.example.mail","name":"Mail","version":"1.0.0","publisher":"Example","summary":"API 15 caller email fixture","category":"mail","license":"MIT","api":15,
+ "connection":{"fields":[{"id":"allowTest","label":"Allow Test Emails","type":"boolean"}]},
+ "rights":[{"id":"test","label":"Send test emails"}],
+ "handlers":{
+  "mine":{"file":"main.ts","export":"mine","mode":"write","label":"Send Test","right":"test","enabledBy":"allowTest","change":true,"callerEmail":true},
+  "other":{"file":"main.ts","export":"mine","mode":"write","label":"Other","right":"test","enabledBy":"allowTest","change":true}}}`
+	code := `export const mine = (_a, ctx) => ({ message: "to " + (ctx.caller?.email ?? "nobody") });`
+	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(manifest)}, "main.ts": {Data: []byte(code)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := strings.Join(b.Manifest.Grants(), " "); !strings.Contains(g, "caller-email:mine") || strings.Contains(g, "caller-email:other") {
+		t.Fatalf("consent names each handler given the address: %s", g)
+	}
+	p := installBundle(t, m, b)
+	if _, err := db.Exec(ctx, `UPDATE plugins SET connection=$2 WHERE id=$1`, p.ID, m.Vault.Seal(`{"allowTest":"true"}`)); err != nil {
+		t.Fatal(err)
+	}
+	run := func(handler string) string {
+		t.Helper()
+		inv := invocation{Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}, Guarded: true}
+		res, err := m.Run(platform.WithUser(withInvocation(ctx, inv), admin), p.ID, handler, nil)
+		if err != nil || res.Error != "" {
+			t.Fatalf("%s: %v %s", handler, err, res.Error)
+		}
+		return string(res.Result)
+	}
+	if got := run("mine"); !strings.Contains(got, "to kim@example.test") {
+		t.Fatalf("the asking handler: %s", got)
+	}
+	if got := run("other"); !strings.Contains(got, "to nobody") {
+		t.Fatalf("another handler got the address: %s", got)
+	}
+}

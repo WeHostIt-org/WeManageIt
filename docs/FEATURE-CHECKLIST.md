@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 398 | 19 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 185 | 51 |
+| Git, GitOps and integrations | 186 | 51 |
 | Backup & recovery | 133 | 8 |
 | Security & access | 207 | 31 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1452** | **371** |
+| **Total** | **1453** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1173,6 +1173,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2901 — Console ports chosen per connection among the ports a plugin declares; Core refuses any other port.
 - [x] WMI-2902 — Guarded connection settings: changing a setting that decides what guarded actions send needs the connection's name typed, a recent sign-in and, where one of those actions needs an approval, another administrator's approval of exactly that change.
 - [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
+- [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
 
 #### Pterodactyl plugin
 
