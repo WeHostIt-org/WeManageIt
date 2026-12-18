@@ -334,6 +334,8 @@ async function recoveryAPI(route) {
       name: "Scratch",
       serverId: ids.scratch,
       enabled: true,
+      receivesCredentials: true,
+      policyEnv: false,
       version: 0,
     });
     target = {
@@ -464,6 +466,7 @@ try {
   const add = page.getByRole("dialog");
   await add.getByLabel(fieldLabel("Name")).fill("Scratch");
   await add.getByLabel(fieldLabel("Server")).selectOption(ids.scratch);
+  await add.getByLabel("May Receive Repository Credentials").check();
   await expect(add).toContainText("recovery-drill");
   await add.getByRole("button", { name: "Save Target" }).click();
   await expect(page.getByText("Drill target saved.")).toBeVisible();

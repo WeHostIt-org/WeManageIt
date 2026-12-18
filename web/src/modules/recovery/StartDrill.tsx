@@ -182,10 +182,10 @@ export default function StartDrill({
                 </ul>
               </section>
             )}
-            {preview.notes.length > 0 && (
+            {(preview.notes ?? []).length > 0 && (
               <section aria-label="What the drill target receives">
                 <ul className="plain-list">
-                  {preview.notes.map((n) => (
+                  {(preview.notes ?? []).map((n) => (
                     <li key={n}>{n}</li>
                   ))}
                 </ul>
