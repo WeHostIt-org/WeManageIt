@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 108 | 104 |
+| Platform | 117 | 95 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1324** | **404** |
+| **Total** | **1333** | **395** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1918,6 +1918,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
 - [x] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 - [x] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
+- [x] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
 - [x] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
 - [x] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
 - [x] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
@@ -1927,6 +1928,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
 - [x] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
 - [x] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
+- [x] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
+- [x] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
+- [x] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
+- [x] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
+- [x] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
+- [x] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
+- [x] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
+- [x] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
@@ -2677,18 +2686,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK3**
 
-- [ ] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
 
 **Work management: WK4**
 
-- [ ] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
-- [ ] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
-- [ ] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
-- [ ] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
-- [ ] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
-- [ ] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
-- [ ] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
-- [ ] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 
 **Work management: WK5**
 

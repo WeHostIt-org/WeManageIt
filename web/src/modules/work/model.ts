@@ -663,13 +663,19 @@ export type QuickFilter = { name: string; field: string; value: string };
 
 export type BoardConfig = {
   columns: BoardColumn[];
-  swimlane: "none" | "assignee" | "epic" | "priority";
+  swimlane: "none" | "assignee" | "epic" | "priority" | "query";
   quickFilters: QuickFilter[];
   cardFields: string[];
   estimation: "points" | "time" | "size" | "count";
   doneDays: number;
   typeIds: string[];
+  /** WQL the cards must also match, run for whoever looks. */
+  filter?: string;
+  /** Query swimlanes: a card goes in the first whose WQL it matches. */
+  lanes?: QueryLane[];
 };
+
+export type QueryLane = { name: string; wql: string };
 
 export type Board = {
   id: string;
@@ -687,6 +693,8 @@ export type Board = {
 
 export type Card = {
   id: string;
+  /** The query swimlane it is in (lanes.length for Everything Else). */
+  lane?: number;
   key: string;
   summary: string;
   typeId: string;
@@ -882,4 +890,170 @@ export const boardApi = {
     api<void>(`/work/issues/${encodeURIComponent(key)}/rank`, "POST", body),
   sprintIssues: (id: string, body: { add?: string[]; remove?: string[] }) =>
     api<Sprint>(`/work/sprints/${encodeURIComponent(id)}/issues`, "POST", body),
+};
+
+// Search, saved filters and dashboards (WK4).
+
+export type WQLError = { message: string; pos: number; suggestions: string[] };
+export type WQLSuggestion = {
+  kind: "field" | "operator" | "value" | "keyword" | "order";
+  from: number;
+  to: number;
+  items: { value: string; label: string }[];
+};
+export type Share = { kind: "everyone" | "group" | "user"; id: string };
+export type Subscription = {
+  every: "hour" | "day" | "week";
+  onlyChanges: boolean;
+  nextAt: string;
+  lastSentAt: string | null;
+};
+export type SavedFilter = {
+  id: string;
+  name: string;
+  description: string;
+  wql: string;
+  shares: Share[];
+  ownerId: string;
+  ownerName: string;
+  mine: boolean;
+  subscription: Subscription | null;
+  version: number;
+  updatedAt: string;
+};
+export type BulkResult = {
+  changed: string[];
+  failed: { key: string; message: string }[];
+};
+export const gadgetLabels: Record<string, string> = {
+  stats: "Statistics",
+  results: "Filter Results",
+  table: "Two-Dimensional Table",
+  "created-resolved": "Created vs Resolved",
+  burndown: "Sprint Burndown",
+  assigned: "Assigned to Me",
+  activity: "Activity Stream",
+  sla: "Due Dates",
+  health: "Asset Health",
+};
+export const gadgetFieldLabels: Record<string, string> = {
+  status: "Status",
+  statusCategory: "Status Category",
+  priority: "Priority",
+  type: "Type",
+  resolution: "Resolution",
+  assignee: "Assignee",
+  size: "Size",
+  project: "Project",
+  labels: "Labels",
+};
+export type Gadget = {
+  id: string;
+  kind: string;
+  title: string;
+  filterId: string;
+  wql: string;
+  field: string;
+  yField: string;
+  chart: string;
+  days: number;
+  boardId: string;
+  limit: number;
+};
+export type Dashboard = {
+  id: string;
+  name: string;
+  description: string;
+  shares: Share[];
+  gadgets: Gadget[];
+  ownerId: string;
+  ownerName: string;
+  mine: boolean;
+  version: number;
+  updatedAt: string;
+};
+export type GadgetData = {
+  kind: string;
+  total: number;
+  categories: string[];
+  bars: { label: string; values: number[] }[];
+  series: ReportSeries[];
+  items: IssueRow[];
+  rows: string[];
+  cells: number[][];
+  activity: {
+    key: string;
+    summary: string;
+    field: string;
+    from: string;
+    to: string;
+    actorName: string;
+    at: string;
+  }[];
+  assets: {
+    id: string;
+    key: string;
+    name: string;
+    kind: string;
+    state: string;
+    health: string;
+    open: number;
+  }[];
+  report?: WorkReport;
+  note: string;
+};
+
+export const searchApi = {
+  search: (wql: string, offset = 0, limit = 50) =>
+    api<IssuePage>("/work/search", "POST", { wql, offset, limit }),
+  suggest: (text: string, pos: number) =>
+    api<WQLSuggestion>("/work/wql/suggest" + q({ q: text, pos: String(pos) })),
+  bulk: (body: {
+    keys?: string[];
+    wql?: string;
+    priority?: string;
+    assigneeId?: string;
+    addLabels?: string[];
+    removeLabels?: string[];
+  }) => api<BulkResult>("/work/bulk", "POST", body),
+  filters: () => api<SavedFilter[]>("/work/filters"),
+  saveFilter: (
+    body: Pick<SavedFilter, "name" | "description" | "wql" | "shares"> & {
+      version?: number;
+    },
+    id = "",
+  ) =>
+    id
+      ? api<SavedFilter>(`/work/filters/${encodeURIComponent(id)}`, "PUT", body)
+      : api<SavedFilter>("/work/filters", "POST", body),
+  removeFilter: (id: string) =>
+    api(`/work/filters/${encodeURIComponent(id)}`, "DELETE"),
+  subscribe: (id: string, every: string, onlyChanges: boolean) =>
+    api<SavedFilter>(
+      `/work/filters/${encodeURIComponent(id)}/subscription`,
+      "PUT",
+      { every, onlyChanges },
+    ),
+  unsubscribe: (id: string) =>
+    api(`/work/filters/${encodeURIComponent(id)}/subscription`, "DELETE"),
+  dashboards: () => api<Dashboard[]>("/work/dashboards"),
+  saveDashboard: (
+    body: Pick<Dashboard, "name" | "description" | "shares" | "gadgets"> & {
+      version?: number;
+    },
+    id = "",
+  ) =>
+    id
+      ? api<Dashboard>(
+          `/work/dashboards/${encodeURIComponent(id)}`,
+          "PUT",
+          body,
+        )
+      : api<Dashboard>("/work/dashboards", "POST", body),
+  removeDashboard: (id: string) =>
+    api(`/work/dashboards/${encodeURIComponent(id)}`, "DELETE"),
+  gadget: (dashboard: string, gadget: string) =>
+    api<GadgetData>(
+      `/work/dashboards/${encodeURIComponent(dashboard)}/gadgets/${encodeURIComponent(gadget)}`,
+    ),
 };

@@ -14,6 +14,8 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Boards | A project's issues in columns: kanban boards, and scrum boards' active sprints |
 | Backlog | A scrum board's ranked backlog, its sprints, epics and retrospectives |
 | Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
+| Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
+| Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
 | Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
 
 ## Getting Started
@@ -156,7 +158,8 @@ The **Diagram** lays the statuses out in to do, in progress and done columns; ch
 A new board has a column per status of the project's workflows. **Board Settings** (project administrators) changes:
 
 - **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
-- **Swimlanes**: none, or rows by assignee, epic or priority.
+- **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
+- **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
 - **Card Fields**: what each card shows besides its key and summary.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
@@ -202,6 +205,59 @@ Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or X
 
 Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default) and read the newest 50,000 issues open in that period; a report cut short says so. Each person may ask for 30 reports a minute.
 
+## Search and WQL
+
+**Work Filters** finds issues across every project you may browse. **Basic** builds a query from a project, status, assignee, priority and words; **WQL** takes a query in the Work query language. Issues you may not browse never show up, by key, by words or in a count.
+
+### WQL
+
+A query is clauses joined with `AND`, `OR` and `NOT`, with parentheses, then an optional `ORDER BY`:
+
+```text
+project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY priority, updated DESC
+```
+
+| Part | What there is |
+|---|---|
+| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, and custom fields by their name in quotes |
+| Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
+| Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
+| Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h` |
+
+Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses and 100 values in a list. Custom fields restricted to some people match only in projects you administer.
+
+### Saved Filters
+
+**Save Filter** keeps the query with a name and description. A filter is yours until you share it with **Everyone** or chosen people and groups. Sharing shares the query, never issues: each person sees only the issues they may browse. Only the owner changes or removes a filter. Each person keeps at most 100 filters.
+
+**Subscribe** sends a filter's results to your notifications every hour, day or week, or only when the number of results changed. Each run is worked out with your rights at that moment; a filter no longer shared with you stops being sent. Each person has at most 20 subscriptions.
+
+### Export and Bulk Changes
+
+**Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
+
+**Bulk Change** sets the priority, unassigns, or adds and removes labels on a search's issues, at most 200 at once. Each issue changes as if you had edited it, with its own rights check, history and audit entry; issues you may not edit are listed and left alone. AI clients may not change issues in bulk.
+
+**Ctrl+K** also finds issues by key or words, under **Work**.
+
+## Dashboards
+
+**Work Dashboards** holds dashboards of gadgets. **Create Dashboard** names one and shares it as filters are shared; only the owner changes it. Each gadget reads a saved filter or its own WQL query, and shows only what the person looking may browse; a gadget whose saved filter is not shared with them says so.
+
+| Gadget | What it shows |
+|---|---|
+| Statistics | Issues grouped by a field, as a bar chart, a share of total (what a pie chart shows, without needing colour) or a table |
+| Filter Results | The first issues a query finds |
+| Two-Dimensional Table | Issue counts by two fields |
+| Created vs Resolved | Issues created and resolved, day by day |
+| Sprint Burndown | A scrum board's active sprint |
+| Assigned to Me | Your open issues |
+| Activity Stream | The latest changes to the issues a query finds |
+| Due Dates | Open issues overdue, due today, this week, later or without a date |
+| Asset Health | The assets open issues name, with their health, as you may read them |
+
+A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
+
 ## Settings
 
 **Work Settings**, **General**, for administrators:
@@ -224,6 +280,8 @@ wmi work transitions <KEY> [--json]
 wmi work boards [--project KEY] [--json]
 wmi work sprints <BOARD-ID> [--state future|active|closed] [--json]
 wmi work rank <KEY> --before KEY|--after KEY
+wmi work search <WQL> [--filter ID] [--limit N] [--json]
+wmi work filters [--json]
 ```
 
 The commands act with your rights, like the API.

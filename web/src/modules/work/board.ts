@@ -34,8 +34,14 @@ export function passes(c: Card, f: QuickFilter, me: string) {
   return true;
 }
 
-export function laneOf(c: Card, swimlane: BoardConfig["swimlane"]) {
+export function laneOf(
+  c: Card,
+  swimlane: BoardConfig["swimlane"],
+  lanes: BoardConfig["lanes"] = [],
+) {
   switch (swimlane) {
+    case "query":
+      return lanes[c.lane ?? lanes.length]?.name ?? "Everything Else";
     case "assignee":
       return c.assigneeName || "Unassigned";
     case "epic":

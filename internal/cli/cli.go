@@ -186,6 +186,8 @@ Work (docs/WORK.md):
   work boards [--project KEY] [--json]
   work sprints <BOARD-ID> [--state future|active|closed] [--json]
   work rank <KEY> --before KEY|--after KEY
+  work search <WQL> [--filter ID] [--limit N] [--json]
+  work filters [--json]
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness

@@ -36,11 +36,15 @@ func (c *CLI) work(ctx context.Context, args []string) error {
 		return c.workSprints(ctx, args[1:])
 	case "rank":
 		return c.workRank(ctx, args[1:])
+	case "search":
+		return c.workSearch(ctx, args[1:])
+	case "filters":
+		return c.workFilters(ctx, args[1:])
 	}
 	return usageError(workUsage)
 }
 
-const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions|boards|sprints|rank
+const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions|boards|sprints|rank|search|filters
   projects [--json]                     Projects you may browse
   issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
                                         Issues, newest change first
@@ -54,7 +58,70 @@ const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|tra
   boards [--project KEY] [--json]       Boards you may see
   sprints <BOARD-ID> [--state S] [--json]
                                         A board's sprints
-  rank <KEY> --before KEY|--after KEY   Rank an issue in its project`
+  rank <KEY> --before KEY|--after KEY   Rank an issue in its project
+  search <WQL> [--filter ID] [--limit N] [--json]
+                                        Issues a WQL query or a saved filter finds
+  filters [--json]                      Your saved filters and those shared with you`
+
+func (c *CLI) workSearch(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work search", flag.ContinueOnError)
+	filter := fs.String("filter", "", "run a saved filter (its ID) instead")
+	limit := fs.Int("limit", 50, "issues to list (1-200)")
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	wql := strings.Join(rest, " ")
+	if *filter != "" {
+		var f struct{ WQL string }
+		if err := c.api(ctx, "GET", "/api/work/filters/"+url.PathEscape(*filter), nil, &f); err != nil {
+			return err
+		}
+		wql = f.WQL
+	}
+	var page struct {
+		Items []workIssueRow `json:"items"`
+		Total int            `json:"total"`
+	}
+	if err := c.api(ctx, "POST", "/api/work/search", map[string]any{"wql": wql, "limit": *limit}, &page); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(page)
+	}
+	rows := [][]string{}
+	for _, i := range page.Items {
+		rows = append(rows, []string{i.Key, i.TypeName, i.StatusName, i.Priority, i.AssigneeName, i.Summary})
+	}
+	c.table("KEY\tTYPE\tSTATUS\tPRIORITY\tASSIGNEE\tSUMMARY", rows)
+	fmt.Fprintf(c.Stdout, "%d of %d issues\n", len(page.Items), page.Total)
+	return nil
+}
+
+func (c *CLI) workFilters(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work filters", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	var list []struct {
+		ID, Name, WQL, OwnerName string
+		Mine                     bool
+	}
+	if err := c.api(ctx, "GET", "/api/work/filters", nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, f := range list {
+		rows = append(rows, []string{f.ID, f.Name, f.OwnerName, f.WQL})
+	}
+	c.table("ID\tNAME\tOWNER\tQUERY", rows)
+	return nil
+}
 
 type workIssueRow struct {
 	ID           string `json:"id"`

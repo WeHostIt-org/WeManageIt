@@ -38,6 +38,7 @@ const swimlaneLabels: Record<BoardConfig["swimlane"], string> = {
   assignee: "Assignee",
   epic: "Epic",
   priority: "Priority",
+  query: "Queries",
 };
 const cardFieldLabels: Record<string, string> = {
   type: "Type",
@@ -405,13 +406,17 @@ function BoardGrid({
     view.columns.findIndex((col) => col.statusIds.includes(c.statusId));
   const lanes = useMemo(() => {
     const out = new Map<string, Card[]>();
+    const queries = board.config.lanes ?? [];
+    // Query swimlanes keep their own order, Everything Else last.
+    if (board.config.swimlane === "query")
+      for (const l of queries) out.set(l.name, []);
     for (const c of cards) {
-      const lane = laneOf(c, board.config.swimlane);
+      const lane = laneOf(c, board.config.swimlane, queries);
       out.set(lane, [...(out.get(lane) ?? []), c]);
     }
     if (out.size === 0) out.set("", []);
     return [...out.entries()];
-  }, [cards, board.config.swimlane]);
+  }, [cards, board.config.swimlane, board.config.lanes]);
   // Keyboard dragging: the picked card and where it would go.
   const [picked, setPicked] = useState<{
     card: Card;
@@ -987,6 +992,79 @@ function BoardSettings({
               </option>
             ))}
           </select>
+        </Field>
+        {config.swimlane === "query" && (
+          <fieldset className="work-fieldset">
+            <legend>Query Swimlanes</legend>
+            <p className="help-text">
+              Each card goes in the first swimlane whose WQL query it matches;
+              the rest go in Everything Else. At most 10.
+            </p>
+            {(config.lanes ?? []).map((l, i) => (
+              <div key={i} className="work-lane-row">
+                <Field label={`Swimlane ${i + 1} Name`}>
+                  <input
+                    value={l.name}
+                    maxLength={40}
+                    onChange={(e) =>
+                      set({
+                        lanes: (config.lanes ?? []).map((x, j) =>
+                          j === i ? { ...x, name: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label={`Swimlane ${i + 1} Query`}>
+                  <input
+                    value={l.wql}
+                    maxLength={2000}
+                    spellCheck={false}
+                    onChange={(e) =>
+                      set({
+                        lanes: (config.lanes ?? []).map((x, j) =>
+                          j === i ? { ...x, wql: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <button
+                  type="button"
+                  onClick={() =>
+                    set({
+                      lanes: (config.lanes ?? []).filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  Remove Swimlane
+                </button>
+              </div>
+            ))}
+            {(config.lanes ?? []).length < 10 && (
+              <button
+                type="button"
+                onClick={() =>
+                  set({
+                    lanes: [...(config.lanes ?? []), { name: "", wql: "" }],
+                  })
+                }
+              >
+                Add Swimlane
+              </button>
+            )}
+          </fieldset>
+        )}
+        <Field
+          label="Board Filter"
+          hint="A WQL query the cards must also match, such as labels = frontend. Empty shows every card."
+        >
+          <input
+            value={config.filter ?? ""}
+            maxLength={2000}
+            spellCheck={false}
+            onChange={(e) => set({ filter: e.target.value })}
+          />
         </Field>
         <Field label="Estimation">
           <select

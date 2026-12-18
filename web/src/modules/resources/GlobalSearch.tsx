@@ -44,7 +44,7 @@ import {
   type Page,
   type WorkspaceArea,
 } from "../../lib/workspaces";
-import { message } from "../../lib/api";
+import { api, message } from "../../lib/api";
 import { shownVisits } from "../../lib/recent";
 import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
@@ -104,6 +104,14 @@ type Option = {
 };
 // count is the number of a type's results, with more when there are
 // more than shown.
+// WorkHit is an issue the Work quick lookup found.
+type WorkHit = {
+  id: string;
+  key: string;
+  summary: string;
+  typeName: string;
+  statusName: string;
+};
 type Group = {
   label: string;
   options: Option[];
@@ -144,7 +152,9 @@ export default function GlobalSearch({
     [actionsOf, setActionsOf] = useState<Hit | null>(null),
     [actions, setActions] = useState<Command[] | null>(null),
     [confirm, setConfirm] = useState<Command | null>(null),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    // Work issues by key or words (docs/WORK.md), when Work is offered.
+    [work, setWork] = useState<WorkHit[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
@@ -257,6 +267,25 @@ export default function GlobalSearch({
       ctl.abort();
     };
   }, [term, mode, open, remote, ask]);
+
+  const workShown = remote && pages.includes("Issues");
+  useEffect(() => {
+    const text = term.trim();
+    if (!open || !workShown || mode !== "all" || text.length < 2) {
+      setWork([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void api<WorkHit[]>("/work/quick?q=" + encodeURIComponent(text))
+        .then((w) => live && setWork(w))
+        .catch(() => live && setWork([]));
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [term, mode, open, workShown]);
 
   function openHit(h: Hit) {
     if (h.source !== "legacy") remember(h.type, h.id);
@@ -520,6 +549,24 @@ export default function GlobalSearch({
             : []),
         ],
       });
+    if (work.length)
+      out.push({
+        label: "Work",
+        count: work.length,
+        options: work.map((w) => ({
+          key: "work-" + w.id,
+          label: `${w.key} ${w.summary}`,
+          sub: [w.typeName, w.statusName].filter(Boolean).join(" · "),
+          icon: "doc",
+          choose: () => {
+            close();
+            onOpen({
+              kind: "link",
+              hash: "#work/" + encodeURIComponent(w.key),
+            });
+          },
+        })),
+      });
     const cmds =
       mode === "commands"
         ? matchCommands(commands, term)
@@ -579,6 +626,7 @@ export default function GlobalSearch({
     settingShown,
     quick,
     sectionView,
+    work,
   ]);
   const options = groups.flatMap((g) => g.options);
   const optionId = (i: number) => `${id}-option-${i}`;

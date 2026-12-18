@@ -193,7 +193,7 @@ type parser struct {
 }
 
 func (p *parser) peek() token { return p.toks[p.i] }
-func (p *parser) next() token  { t := p.toks[p.i]; p.i++; return t }
+func (p *parser) next() token { t := p.toks[p.i]; p.i++; return t }
 
 // ParseWQL parses a query; an empty query matches every issue.
 func ParseWQL(s string) (*WQLQuery, error) {
@@ -563,7 +563,7 @@ type compiler struct {
 }
 
 type customField struct {
-	id, typ string
+	id, typ    string
 	restricted bool
 }
 

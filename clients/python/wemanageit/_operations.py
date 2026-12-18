@@ -14630,7 +14630,7 @@ class Operations:
     def change_board(self, id: str, body: Any) -> Any:
         """Change a board.
 
-        Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic or priority; quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+        Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
 
         ``PUT /api/work/boards/{id}`` · requires any role.
         Body schema: ``WorkBoardInput`` in the OpenAPI contract.
@@ -14687,7 +14687,7 @@ class Operations:
     def read_board_report(self, id: str, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a board report.
 
-        Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default).
+        Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
 
         ``GET /api/work/boards/{id}/reports/{kind}`` · requires any role.
         """
@@ -14755,12 +14755,188 @@ class Operations:
     def rank_issue(self, issue: str, body: Any) -> Any:
         """Rank an issue.
 
-        Edit Issues. Moves the issue just before or just after another issue of its project (key or ID).
+        Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
 
         ``POST /api/work/issues/{issue}/rank`` · requires any role.
         Body schema: ``WorkRankInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/issues/{issue}/rank", {"issue": issue}), None, body)
+
+    def search_issues_with_w_q_l(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search issues with WQL.
+
+        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+
+        ``GET /api/work/search`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search", query, None)
+
+    def search_issues_with_w_q_l_body(self, body: Any) -> Any:
+        """Search issues with WQL (body).
+
+        As GET, for long queries.
+
+        ``POST /api/work/search`` · requires any role.
+        Body schema: ``WorkSearchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/search", None, body)
+
+    def export_search(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a search.
+
+        format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+
+        ``GET /api/work/search/export`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search/export", query, None)
+
+    def suggest_what_comes_next_in_query(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest what comes next in a query.
+
+        q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+
+        ``GET /api/work/wql/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/work/wql/suggest", query, None)
+
+    def find_issues_for_ctrl_k(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find issues for Ctrl+K.
+
+        q (a key or words, two characters or more). At most 8 issues the caller may browse.
+
+        ``GET /api/work/quick`` · requires any role.
+        """
+        return self.call("GET", "/api/work/quick", query, None)
+
+    def change_issues_in_bulk(self, body: Any) -> Any:
+        """Change issues in bulk.
+
+        keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+
+        ``POST /api/work/bulk`` · requires any role.
+        Body schema: ``WorkBulkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/bulk", None, body)
+
+    def list_saved_filters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved filters.
+
+        The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+
+        ``GET /api/work/filters`` · requires any role.
+        """
+        return self.call("GET", "/api/work/filters", query, None)
+
+    def save_filter(self, body: Any) -> Any:
+        """Save a filter.
+
+        name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+
+        ``POST /api/work/filters`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/filters", None, body)
+
+    def read_saved_filter(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a saved filter.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/filters/{id}", {"id": id}), query, None)
+
+    def change_saved_filter(self, id: str, body: Any) -> Any:
+        """Change a saved filter.
+
+        The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+
+        ``PUT /api/work/filters/{id}`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}", {"id": id}), None, body)
+
+    def remove_saved_filter(self, id: str) -> Any:
+        """Remove a saved filter.
+
+        The owner only. Its subscriptions end.
+
+        ``DELETE /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}", {"id": id}), None, None)
+
+    def subscribe_to_saved_filter(self, id: str, body: Any) -> Any:
+        """Subscribe to a saved filter.
+
+        every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+
+        ``PUT /api/work/filters/{id}/subscription`` · requires any role.
+        Body schema: ``WorkSubscriptionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, body)
+
+    def unsubscribe_from_saved_filter(self, id: str) -> Any:
+        """Unsubscribe from a saved filter.
+
+        ``DELETE /api/work/filters/{id}/subscription`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, None)
+
+    def list_dashboards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List dashboards.
+
+        The caller's own dashboards and those shared with them.
+
+        ``GET /api/work/dashboards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/dashboards", query, None)
+
+    def create_dashboard_2(self, body: Any) -> Any:
+        """Create a dashboard.
+
+        name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+
+        ``POST /api/work/dashboards`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/dashboards", None, body)
+
+    def read_dashboard_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a dashboard.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}", {"id": id}), query, None)
+
+    def change_dashboard(self, id: str, body: Any) -> Any:
+        """Change a dashboard.
+
+        The owner only. version required, 409 when it changed.
+
+        ``PUT /api/work/dashboards/{id}`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/dashboards/{id}", {"id": id}), None, body)
+
+    def remove_dashboard(self, id: str) -> Any:
+        """Remove a dashboard.
+
+        The owner only.
+
+        ``DELETE /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/dashboards/{id}", {"id": id}), None, None)
+
+    def read_gadget_s_data(self, id: str, gadget: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a gadget's data.
+
+        Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+
+        ``GET /api/work/dashboards/{id}/gadgets/{gadget}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}/gadgets/{gadget}", {"id": id, "gadget": gadget}), query, None)
 
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.
