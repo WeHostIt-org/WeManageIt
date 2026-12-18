@@ -55,7 +55,7 @@ var Modules = []string{
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "docs",
 	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
-	"hosts",
+	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",

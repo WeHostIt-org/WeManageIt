@@ -49,6 +49,9 @@ type RestoreTestRun struct {
 	EnvironmentID string   `json:"environmentId"`
 	Paths         []string `json:"paths,omitempty"`
 	Trigger       string   `json:"trigger"`
+	// Plain runs the test without the policy's variables and check hooks:
+	// a recovery drill on a target an administrator did not allow them on.
+	Plain bool `json:"plain,omitempty"`
 }
 
 // RestoreTest is a recorded restore test: passed only when the data came
@@ -175,7 +178,7 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	// The policy's recovery checks run on the restored data, with its
 	// variables.
 	spec := agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths}}
-	if policyID != nil {
+	if policyID != nil && !in.Plain {
 		if p, env, err := m.Get(ctx, *policyID); err == nil {
 			spec.Name, spec.Env = p.Name, env
 			for _, h := range p.Hooks {

@@ -88,7 +88,7 @@ func (m *Module) Run(ctx context.Context) {
 
 // Drain does batches until nothing is left (rescans: those due).
 func (m *Module) Drain(ctx context.Context) error {
-	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch} {
+	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch} {
 		for {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -105,12 +105,18 @@ func (m *Module) Drain(ctx context.Context) error {
 	return nil
 }
 
+// linkRetry is how long a page whose links could not be recorded waits
+// before it is tried again.
+var linkRetry = time.Hour
+
 // linkBatch records the links of a few pages, reading their bodies one at
-// a time.
+// a time. A page that fails is marked and skipped (each page has its own
+// savepoint), and tried again after linkRetry, so one page never stops the
+// work for the others.
 func (m *Module) linkBatch(ctx context.Context) (int, error) {
 	n := 0
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT tenant_id,id::text,space_id::text FROM docs_pages WHERE NOT links_indexed LIMIT $1 FOR UPDATE SKIP LOCKED`, jobPages)
+		rows, err := tx.Query(ctx, `SELECT tenant_id,id::text,space_id::text FROM docs_pages WHERE NOT links_indexed AND (links_retry_at IS NULL OR links_retry_at<now()) LIMIT $1 FOR UPDATE SKIP LOCKED`, jobPages)
 		if err != nil {
 			return err
 		}
@@ -134,15 +140,25 @@ func (m *Module) linkBatch(ctx context.Context) (int, error) {
 		for _, p := range batch {
 			// Pages in the trash too, so their links are there when they
 			// are restored.
-			var body string
-			if err := tx.QueryRow(ctx, `SELECT body FROM docs_pages WHERE tenant_id=$1 AND id=$2`, p.t, p.id).Scan(&body); err != nil {
+			err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+				var body string
+				if err := sp.QueryRow(ctx, `SELECT body FROM docs_pages WHERE tenant_id=$1 AND id=$2`, p.t, p.id).Scan(&body); err != nil {
+					return err
+				}
+				if err := refreshLinks(ctx, sp, p.t, p.space, p.id, body); err != nil {
+					return err
+				}
+				_, err := sp.Exec(ctx, `UPDATE docs_pages SET links_indexed=true,links_retry_at=NULL WHERE tenant_id=$1 AND id=$2`, p.t, p.id)
 				return err
-			}
-			if err := refreshLinks(ctx, tx, p.t, p.space, p.id, body); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE docs_pages SET links_indexed=true WHERE tenant_id=$1 AND id=$2`, p.t, p.id); err != nil {
-				return err
+			})
+			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				slog.Warn("docs: could not record a page's links; trying it again later", "page", p.id, "error", err)
+				if _, err := tx.Exec(ctx, `UPDATE docs_pages SET links_retry_at=now()+make_interval(secs=>$3) WHERE tenant_id=$1 AND id=$2`, p.t, p.id, linkRetry.Seconds()); err != nil {
+					return err
+				}
 			}
 		}
 		n = len(batch)
@@ -151,17 +167,12 @@ func (m *Module) linkBatch(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// searchBatch reads a few pages again in their tenant's search language
-// (setting search_lang runs the search trigger, which sets it to the
-// current language).
+// searchBatch reads a few pages again in their tenant's search language:
+// pages written before DW2 or by an older Core (an empty search_lang), and pages
+// indexed in a language the tenant has changed since.
 func (m *Module) searchBatch(ctx context.Context) (int, error) {
-	tag, err := m.DB.Exec(ctx, `WITH b AS (SELECT p.tenant_id,p.id FROM docs_pages p LEFT JOIN docs_settings s ON s.tenant_id=p.tenant_id
- WHERE p.search_lang<>COALESCE(s.search_language,'simple') LIMIT $1 FOR UPDATE OF p SKIP LOCKED)
- UPDATE docs_pages p SET search_lang=search_lang FROM b WHERE p.tenant_id=b.tenant_id AND p.id=b.id`, jobSearch)
-	if err != nil {
-		return 0, err
-	}
-	return int(tag.RowsAffected()), nil
+	n, err := indexPages(ctx, m.DB, `q.search_lang<>COALESCE(s.search_language,'simple') LIMIT $1 FOR UPDATE OF q SKIP LOCKED`, jobSearch)
+	return int(n), err
 }
 
 // fileBatch moves a few attachments' bytes to docs_blobs (one row at a
@@ -228,32 +239,44 @@ func (m *Module) fileBatch(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// rescanBytes is the most file bytes one cycle of background work sends
+// to the scanner (at least one file is sent).
+var rescanBytes = 64 << 20
+
 // rescanBatch sends a few unscanned files to the installation's scanner.
 // A file the scanner cannot check (too large, unreachable) waits an hour.
+// The files are claimed in a short transaction (stamped, so other nodes
+// skip them) and scanned outside it, each result written on its own; a
+// cycle sends at most jobRescans files and rescanBytes bytes. Drain runs
+// one batch a cycle: what is left waits for the next.
 func (m *Module) rescanBatch(ctx context.Context) (int, error) {
-	addr, maxMB := m.scanner(ctx)
-	if addr == "" {
-		return 0, nil
+	addr, maxMB, err := m.scanner(ctx)
+	if err != nil || addr == "" {
+		return 0, err
 	}
-	n := 0
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+	type att struct {
+		t       int64
+		id, sha string
+		size    int
+	}
+	var batch []att
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT a.tenant_id,a.id::text,a.sha256,a.size FROM docs_attachments a
  WHERE a.scan='unscanned' AND (a.scanned_at IS NULL OR a.scanned_at<now()-make_interval(secs=>$2)) ORDER BY a.created_at LIMIT $1 FOR UPDATE SKIP LOCKED`, jobRescans, rescanPeriod.Seconds())
 		if err != nil {
 			return err
 		}
-		type att struct {
-			t       int64
-			id, sha string
-			size    int
-		}
-		var batch []att
+		total := 0
 		for rows.Next() {
 			var a att
 			if err := rows.Scan(&a.t, &a.id, &a.sha, &a.size); err != nil {
 				rows.Close()
 				return err
 			}
+			if len(batch) > 0 && total+a.size > rescanBytes {
+				continue
+			}
+			total += a.size
 			batch = append(batch, a)
 		}
 		rows.Close()
@@ -261,28 +284,36 @@ func (m *Module) rescanBatch(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, a := range batch {
-			result := "unscanned"
-			if a.size <= maxMB<<20 {
-				var data []byte
-				if err := tx.QueryRow(ctx, `SELECT data FROM docs_blobs WHERE tenant_id=$1 AND sha256=$2`, a.t, a.sha).Scan(&data); err == nil {
-					found, err := scanBytes(ctx, addr, data)
-					switch {
-					case err != nil:
-					case found != "":
-						result = "found"
-					default:
-						result = "clean"
-					}
-				}
-			}
-			if _, err := tx.Exec(ctx, `UPDATE docs_attachments SET scan=$3,scanned_at=now() WHERE tenant_id=$1 AND id=$2`, a.t, a.id, result); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE docs_attachments SET scanned_at=now() WHERE tenant_id=$1 AND id=$2`, a.t, a.id); err != nil {
 				return err
 			}
 		}
-		n = len(batch)
 		return nil
 	})
-	return n, err
+	if err != nil {
+		return 0, err
+	}
+	for _, a := range batch {
+		result := "unscanned"
+		if a.size <= maxMB<<20 {
+			var data []byte
+			if err := m.DB.QueryRow(ctx, `SELECT data FROM docs_blobs WHERE tenant_id=$1 AND sha256=$2`, a.t, a.sha).Scan(&data); err == nil {
+				found, err := scanBytes(ctx, addr, data)
+				switch {
+				case err != nil:
+				case found != "":
+					result = "found"
+				default:
+					result = "clean"
+				}
+			}
+		}
+		if _, err := m.DB.Exec(ctx, `UPDATE docs_attachments SET scan=$3,scanned_at=now() WHERE tenant_id=$1 AND id=$2 AND scan='unscanned'`, a.t, a.id, result); err != nil {
+			return 0, err
+		}
+	}
+	// One batch a cycle.
+	return 0, nil
 }
 
 // progress counts a tenant's pending background work.
@@ -304,7 +335,7 @@ func (m *Module) rescan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if addr, _ := m.scanner(ctx); addr == "" {
+	if addr, _, err := m.scanner(ctx); err != nil || addr == "" {
 		platform.Error(w, 409, "No malware scanner is set for this installation")
 		return
 	}

@@ -115,6 +115,21 @@ func knownNode(node string) bool {
 	return ok
 }
 
+// peopleOnlyNodes are pages whose acts AI never proposes or takes, whatever
+// the rules say: recovery runs and drills are started, approved and decided
+// by people only.
+var peopleOnlyNodes = []string{"backup-recovery/recovery-runs", "backup-recovery/recovery-drills"}
+
+// peopleOnly says whether a node is, or is under, a people-only page.
+func peopleOnly(node string) bool {
+	for _, n := range peopleOnlyNodes {
+		if node == n || strings.HasPrefix(node, n+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // pathOf is a node and its ancestors, most general first.
 func pathOf(node string) []string {
 	parts := strings.Split(node, "/")
@@ -133,6 +148,9 @@ func decide(q Question, rules []Rule, f facts) Decision {
 	}
 	if !slices.Contains(Capabilities, q.Capability) {
 		return Decision{Layer: "default", Reason: "Unknown capability: denied"}
+	}
+	if (q.Capability == "act" || q.Capability == "propose") && peopleOnly(q.Node) {
+		return Decision{Layer: "policy", Reason: "Recovery runs and drills are started, approved and decided by people only, whatever the rules say"}
 	}
 	if !knownNode(q.Node) {
 		return Decision{Layer: "default", Reason: "Unknown page: denied"}

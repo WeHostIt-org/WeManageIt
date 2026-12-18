@@ -189,6 +189,7 @@ var moduleRules = map[string]string{
 	"/api/recovery":                               "recovery",
 	"/api/proxmox-update-plans":                   "proxmox",
 	"/api/proxmox-updates":                        "proxmox",
+	"/api/iac":                                    "iac",
 	"/api/push":                                   "uptime",
 	"/api/queue":                                  "workers",
 	"/api/registries":                             "registries",

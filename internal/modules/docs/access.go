@@ -126,6 +126,32 @@ func Evaluate(v Viewer, ownerID, visibility string, rules []Rule, chain []string
 	return level
 }
 
+// restricted says a page is not for everyone who may read the space: the
+// space is restricted, or a deny for anyone (everyone, a group or a person)
+// is set on the space or on the page or a page above it. Rights in Docs
+// only ever widen through allows, so a deny is the only way a page of an
+// internal or public space narrows. Exports (for what leaves Core),
+// Git sync, public sites and anything else that hands pages beyond Docs'
+// own checks use this one function.
+func (w *world) restricted(id string) bool {
+	if w.space.Visibility != "internal" && w.space.Visibility != "public" {
+		return true
+	}
+	if n := w.nodes[id]; n == nil || n.Deleted {
+		return true
+	}
+	onChain := map[string]bool{}
+	for _, c := range w.chain(id) {
+		onChain[c] = true
+	}
+	for _, r := range w.rules {
+		if r.Access == "deny" && (r.PageID == "" || onChain[r.PageID]) {
+			return true
+		}
+	}
+	return false
+}
+
 // viewer loads the caller's groups.
 func (m *Module) viewer(r *http.Request) Viewer {
 	u := platform.CurrentUser(r)

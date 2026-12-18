@@ -61,6 +61,7 @@ import (
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
+	"wemanageit/internal/modules/iac"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
@@ -198,6 +199,8 @@ type App struct {
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
 	Incidents *incidents.Module
+	// IaC runs infrastructure plans (docs/IAC.md); tests swap its runner.
+	IaC *iac.Module
 	// Notifications routes events to Channels, people and incidents.
 	Notifications *notify.Module
 	// Runbooks holds Runbooks and their runs.
@@ -1546,9 +1549,38 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.PrincipalsChecked, a.Permits, agentModule.Jump
+	// Break-glass needs a recent sign-in in a browser or desktop session.
+	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
 	remoteModule.Register(route("remote", private))
+	// Infrastructure as code: plans run in disposable containers on the
+	// runners environments choose, never on Core (docs/IAC.md).
+	iacModule, err := iac.New(migrationCtx, db, vault, queue, gitModule, env)
+	if err != nil {
+		return nil, err
+	}
+	iacModule.Builders, iacModule.Pull, iacModule.RemoteDigest = builderModule, containerModule.Pull, registryModule.RemoteDigest
+	iacModule.Engine = func(ctx context.Context, id string) (*containers.Engine, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+	}
+	iacModule.Resources, iacModule.Service = connModule, connModule
+	iacModule.Principals, iacModule.HasRight = a.Principals, a.HasRight
+	iacModule.CanExecute, iacModule.MayUseCredential, iacModule.StepUp = a.CanExecute, connModule.MayUse, a.Recent
+	iacModule.CoreEngineIDs = coreEngineIDs(db, func(ctx context.Context, id string) (*containers.Engine, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+	})
+	iacModule.Register(route("iac", private))
+	iacModule.RegisterHooks(route("iac", public))
+	lead("iac", iacModule.Start)
 	// Recordings are sealed with keys derived from the master key; the
 	// module reaches live terminals to watch and end them (RA2).
 	if err := remoteModule.UseVault(vault); err != nil {
@@ -1563,6 +1595,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		containerModule.RecordingRequired = remoteModule.RequiredOn
 		kubernetesModule.RecordingRequired = remoteModule.RequiredOn
 		pluginModule.RecordingRequired = remoteModule.RequiredOn
+		// The access policies of a Server's own connection hold every way
+		// onto it: those that cannot keep their controls are refused.
+		containerModule.WayIn, kubernetesModule.WayIn, pluginModule.WayIn = remoteModule.WayIn, remoteModule.WayIn, remoteModule.WayIn
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -1602,6 +1637,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	// Remote Access's access requests are answered here (RA3), and a
+	// break-glass use raises a critical alert.
+	remoteModule.RegisterApprovals(approvalModule)
+	remoteModule.Notify = alertModule.Notify
 	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
 		var s actions.Schema
 		if err := json.Unmarshal(form, &s); err != nil {
@@ -2015,7 +2054,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	mcpModule := &mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
+	mcpModule := &mcp.Module{API: auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
 		Can: a.Can, ActiveUser: a.ActiveUser, Docs: docsSource(webDir)}
 	if has("ai") {
 		mcpModule.AI = aiModule
@@ -2057,7 +2096,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	// Docs live blocks, linked assets and Runbooks made from pages read and
+	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
+	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
+	docsModule.UserCan = a.UserCan
+	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -2723,10 +2767,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
+		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	recoveryModule.Register(route("recovery", private))
-	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
+	lead("recovery", func(ctx context.Context) error {
+		recoveryModule.Start(ctx)
+		recoveryModule.StartEngine(ctx)
+		return nil
+	})
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.
@@ -2913,7 +2964,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

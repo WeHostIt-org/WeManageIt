@@ -27,6 +27,8 @@ type Tree struct {
 	exec func(limit int, stdin []byte, env []string, args ...string) (string, error)
 	// archive writes "git archive" output for the fetched commit.
 	archive func(w io.Writer) error
+	// stop ends a size watch (OpenTreeLimited).
+	stop func()
 }
 
 // MaxFile bounds every file read from a repository.
@@ -36,9 +38,17 @@ const MaxFile = 256 * 1024
 // Secrets are only in the child environment; command output from the remote is not logged.
 // A non-empty commit overrides the repository's branch and pin.
 func OpenTree(ctx context.Context, r Repo, c Credential, commit string) (*Tree, error) {
+	return openTreeIn(ctx, r, c, commit, nil)
+}
+
+// openTreeIn is OpenTree, telling dirs the temporary folder first.
+func openTreeIn(ctx context.Context, r Repo, c Credential, commit string, dirs chan<- string) (*Tree, error) {
 	t, err := newTree(ctx, c)
 	if err != nil {
 		return nil, err
+	}
+	if dirs != nil {
+		dirs <- t.dir
 	}
 	ok := false
 	defer func() {
@@ -221,7 +231,12 @@ func (c *cappedWriter) Write(p []byte) (int, error) {
 }
 
 // Close removes the temporary repository.
-func (t *Tree) Close() { _ = os.RemoveAll(t.dir) }
+func (t *Tree) Close() {
+	if t.stop != nil {
+		t.stop()
+	}
+	_ = os.RemoveAll(t.dir)
+}
 
 // Read returns a regular file's content; symlinks, directories and submodules are rejected.
 func (t *Tree) Read(file string) (string, error) {

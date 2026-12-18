@@ -272,6 +272,7 @@ import {
   LifeBuoy,
   ListChecks,
   ListOrdered,
+  PlayCircle,
 } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
@@ -497,6 +498,10 @@ const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
 const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
+const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
+const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
+const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
+const IacRunners = lazy(() => import("./modules/iac/IacRunners"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -512,6 +517,9 @@ const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
 const SessionRecordings = lazy(
   () => import("./modules/remote/SessionRecordings"),
 );
+const AccessRequests = lazy(() => import("./modules/remote/AccessRequests"));
+const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
+const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -521,6 +529,8 @@ const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
 );
 const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
+const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
+const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -728,6 +738,9 @@ export default function App() {
     // recoveryAccess: a person who is not an administrator holds a Recovery
     // right (docs/RECOVERY.md#rights).
     [recoveryAccess, setRecoveryAccess] = useState(false),
+    // iacAccess: a person who is not an administrator holds an
+    // infrastructure-as-code right (docs/IAC.md#rights).
+    [iacAccess, setIacAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -1287,6 +1300,13 @@ export default function App() {
     api("/recovery/overview")
       .then(() => setRecoveryAccess(true))
       .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
+  useEffect(() => {
+    setIacAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "iac")) return;
+    api("/iac/overview")
+      .then(() => setIacAccess(true))
+      .catch(() => setIacAccess(false));
   }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
@@ -2216,6 +2236,15 @@ export default function App() {
     // Watch access or a share covers; Core filters both lists.
     ["Remote sessions", Radio],
     ["Session recordings", Film],
+    // Access requests: everyone sees their own; policies and reviews are
+    // for administrators (RA3).
+    ["Access requests", KeyRound],
+    ...(admin
+      ? ([
+          ["Access policies", ShieldCheck],
+          ["Access reviews", ClipboardCheck],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2272,11 +2301,22 @@ export default function App() {
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
     // Recovery: administrators and holders of a Recovery right.
+    // Infrastructure as code: administrators and holders of an iac right.
+    ...(admin || iacAccess
+      ? ([
+          ["IaC overview", Gauge],
+          ["IaC projects", FileCode2],
+          ["IaC runs", History],
+          ["IaC runners", Cpu],
+        ] as typeof nav)
+      : []),
     ...(admin || recoveryAccess
       ? ([
           ["Recovery", LifeBuoy],
           ["Recovery objectives", ListChecks],
           ["Recovery plans", ListOrdered],
+          ["Recovery runs", PlayCircle],
+          ["Recovery drills", FlaskConical],
         ] as typeof nav)
       : []),
     ...(admin
@@ -3009,8 +3049,27 @@ export default function App() {
                     }}
                   />
                 )}
+                {(admin || iacAccess) && page === "IaC overview" && (
+                  <IacOverview />
+                )}
+                {(admin || iacAccess) && page === "IaC projects" && (
+                  <IacProjects servers={docker} />
+                )}
+                {(admin || iacAccess) && page === "IaC runs" && <IacRuns />}
+                {(admin || iacAccess) && page === "IaC runners" && (
+                  <IacRunners servers={docker} admin={admin} />
+                )}
                 {page === "Session recordings" && (
                   <SessionRecordings admin={admin} />
+                )}
+                {page === "Access requests" && <AccessRequests admin={admin} />}
+                {page === "Access policies" && admin && <AccessPolicies />}
+                {page === "Access reviews" && admin && (
+                  <AccessReviews
+                    onOpenRequests={() => {
+                      location.hash = "Access%20requests";
+                    }}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
@@ -3450,6 +3509,12 @@ export default function App() {
                   (admin || recoveryAccess) && <RecoveryObjectives />}
                 {page === "Recovery plans" && (admin || recoveryAccess) && (
                   <RecoveryPlans />
+                )}
+                {page === "Recovery runs" && (admin || recoveryAccess) && (
+                  <RecoveryRuns />
+                )}
+                {page === "Recovery drills" && (admin || recoveryAccess) && (
+                  <RecoveryDrills />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

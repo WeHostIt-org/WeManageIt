@@ -396,7 +396,12 @@ func TestDocsAndRemoteTools(t *testing.T) {
 	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := platform.ContextUser(r.Context())
 		seen = append(seen, u.ID+" "+r.URL.Path)
-		w.Write([]byte(`{"id":"p1","title":"Runbook","content":"login with password=hunter2abc"}`))
+		switch r.URL.Path {
+		case "/api/docs/spaces", "/api/docs/search":
+			w.Write([]byte(`[{"id":"s1","spaceId":"s1","visibility":"internal","title":"login with password=hunter2abc"}]`))
+		default:
+			w.Write([]byte(`{"id":"p1","spaceId":"s1","title":"Runbook","content":"login with password=hunter2abc"}`))
+		}
 	})}
 	want := map[string]string{
 		"wmi_docs_list_spaces": "docs/spaces", "wmi_docs_search_pages": "docs/spaces", "wmi_docs_get_page": "docs/spaces",
@@ -480,5 +485,93 @@ func TestGetRunDecidedByRun(t *testing.T) {
 	b, _ = json.Marshal(out)
 	if err != nil || !strings.Contains(string(b), "RUN-OUTPUT-LINE") {
 		t.Fatalf("an allowed run: %s %v", b, err)
+	}
+}
+
+// Where AI3, Docs DW3 and Recovery RO3 meet: AI clients and the assistant
+// never start, approve or decide recovery runs or drills, never use Docs
+// page actions, and restricted Docs spaces stay away from cloud models.
+func TestAIPersonOnlyRoutes(t *testing.T) {
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })}
+	req := aiRequest(reviewKey, nil)
+	for _, path := range []string{"/api/recovery/plans/p1/runs", "/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete",
+		"/api/recovery/runs/r1/cancel", "/api/approvals/a1/approve", "/api/docs/live/run", "/api/docs/live", "/api/docs/pages/p1/runbook",
+		"/api/iac/environments/e1/plan", "/api/iac/runs/r1/approve", "/api/remote/requests", "/api/remote/requests/q1/review", "/api/remote/policies"} {
+		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot start") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if err := m.api(req, "GET", "/api/recovery/plans", nil, nil); err != nil {
+		t.Errorf("reading recovery plans: %v", err)
+	}
+}
+
+func TestRestrictedDocsAwayFromCloud(t *testing.T) {
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/docs/spaces":
+			w.Write([]byte(`[{"id":"open","visibility":"internal"},{"id":"secret","visibility":"restricted"}]`))
+		case r.URL.Path == "/api/docs/search":
+			w.Write([]byte(`[{"pageId":"p1","spaceId":"open"},{"pageId":"p2","spaceId":"secret"}]`))
+		case r.URL.Path == "/api/docs/pages/p2":
+			w.Write([]byte(`{"id":"p2","spaceId":"secret","content":"private"}`))
+		default:
+			w.Write([]byte(`{"id":"p1","spaceId":"open","content":"shared"}`))
+		}
+	})}
+	tools := map[string]spec{}
+	for _, s := range m.catalog() {
+		tools[s.Name] = s
+	}
+	cloud := aiRequest(reviewKey, nil)
+	local := reviewKey
+	local.Local = true
+	onPrem := aiRequest(local, nil)
+	count := func(r *http.Request, tool string) int {
+		out, err := tools[tool].read(m, r, map[string]any{"q": "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, _ := out.([]any)
+		return len(list)
+	}
+	if count(cloud, "wmi_docs_list_spaces") != 1 || count(cloud, "wmi_docs_search_pages") != 1 {
+		t.Fatal("a restricted space reached a cloud model")
+	}
+	if count(onPrem, "wmi_docs_list_spaces") != 2 || count(onPrem, "wmi_docs_search_pages") != 2 {
+		t.Fatal("a local model lost a space the person may read")
+	}
+	if _, err := tools["wmi_docs_get_page"].read(m, cloud, map[string]any{"page": "p2"}); err == nil || !strings.Contains(err.Error(), "restricted") {
+		t.Fatalf("a restricted page reached a cloud model: %v", err)
+	}
+	if _, err := tools["wmi_docs_get_page"].read(m, cloud, map[string]any{"page": "p1"}); err != nil {
+		t.Fatalf("an internal page: %v", err)
+	}
+	if _, err := tools["wmi_docs_get_page"].read(m, onPrem, map[string]any{"page": "p2"}); err != nil {
+		t.Fatalf("a local model and a restricted page: %v", err)
+	}
+}
+
+// AI clients never start, approve or decide recovery runs or drills: the
+// in-process API call refuses those routes before Recovery sees them, and
+// still lets them read.
+func TestAIClientsCannotWorkRecoveryRunsOrDrills(t *testing.T) {
+	var hit []string
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = append(hit, r.Method+" "+r.URL.Path)
+		w.Write([]byte(`{}`))
+	})}
+	req := aiRequest(reviewKey, nil)
+	for _, path := range []string{"/api/recovery/plans/p1/runs", "/api/recovery/plans/p1/drills", "/api/recovery/runs/r1/cancel",
+		"/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete", "/api/recovery/drill-schedules", "/api/recovery/drill-targets", "/api/recovery/drill-targets/t1"} {
+		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "recovery runs or drills") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if len(hit) > 0 {
+		t.Fatalf("refused calls reached the API: %v", hit)
+	}
+	if err := m.api(req, "GET", "/api/recovery/runs", nil, nil); err != nil || len(hit) != 1 {
+		t.Fatalf("reading runs: %v %v", err, hit)
 	}
 }

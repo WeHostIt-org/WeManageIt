@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,26 +11,6 @@ import (
 	"testing"
 	"time"
 )
-
-// rawCall makes a request and answers its status and body, whatever they
-// are.
-func rawCall(f *incidentFixture, c *http.Client, method, path string, body any) (int, string) {
-	var reader io.Reader
-	if body != nil {
-		b, _ := json.Marshal(body)
-		reader = bytes.NewReader(b)
-	}
-	req, _ := http.NewRequestWithContext(f.ctx, method, f.srv.URL+path, reader)
-	req.Header.Set("X-WMI-Request", "1")
-	req.Header.Set("Content-Type", "application/json")
-	res, err := c.Do(req)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(data)
-}
 
 // TestAI4PartTwoReviewFixes keeps the second AI4 security review's
 // findings fixed (the reviewer's proofs, turned into checks): digests never

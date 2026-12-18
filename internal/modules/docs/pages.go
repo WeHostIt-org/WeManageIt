@@ -79,6 +79,9 @@ type PageInput struct {
 	Title    string `json:"title"`
 	Slug     string `json:"slug"`
 	Body     string `json:"body"`
+	// Template starts the page from a built-in template (templates.go)
+	// when body is empty.
+	Template string `json:"template"`
 }
 
 // SaveInput saves a page: baseRevision is the revision the change was made
@@ -177,6 +180,8 @@ func (m *Module) checkContent(ctx context.Context, title, body string) error {
 	if strings.ContainsRune(body, 0) || strings.ContainsRune(title, 0) {
 		return refuse(400, "The page contains a NUL character")
 	}
+	// Live blocks never refuse a page: a fence that is not one is an
+	// ordinary code block, and a page shows its first maxLiveBlocks.
 	return nil
 }
 
@@ -371,6 +376,12 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Title = strings.TrimSpace(in.Title)
+	if in.Template != "" && in.Body == "" {
+		if in.Body, err = templateBody(in.Template); err != nil {
+			fail(w, err, "Page")
+			return
+		}
+	}
 	if err := m.checkContent(ctx, in.Title, in.Body); err != nil {
 		fail(w, err, "Page")
 		return
@@ -410,6 +421,9 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,position,slug,title,body,created_by,created_by_name,updated_by,updated_by_name)
  VALUES($1,$2,$3,$4,(SELECT COALESCE(max(position)+1,0) FROM docs_pages WHERE tenant_id=$2 AND space_id=$3 AND parent_id IS NOT DISTINCT FROM $4::uuid AND deleted_at IS NULL),$5,$6,$7,$8,$9,$8,$9)`,
 			id, t, wd.space.ID, parent, in.Slug, in.Title, in.Body, u.ID, u.Username); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, t, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
@@ -511,6 +525,9 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,slug=$4,body=$5,revision=revision+1,updated_by=$6,updated_by_name=$7,updated_at=now() WHERE tenant_id=$1 AND id=$2`, t, p.ID, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, t, p.ID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,$7,$8,$9)`,
@@ -1096,9 +1113,17 @@ func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // exportPage downloads a page as a Markdown file.
 func (m *Module) exportPage(w http.ResponseWriter, r *http.Request) {
-	_, p, err := m.pageWorld(r.Context(), m.viewer(r), r.PathValue("id"), View)
+	wd, p, err := m.pageWorld(r.Context(), m.viewer(r), r.PathValue("id"), View)
 	if err != nil {
 		fail(w, err, "Page")
+		return
+	}
+	if f := r.URL.Query().Get("format"); f != "" && f != "markdown" {
+		if p.DeletedAt != nil {
+			platform.Error(w, 409, "The page is in the trash; restore it first")
+			return
+		}
+		m.exportPageAs(w, r, wd, p, f)
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")

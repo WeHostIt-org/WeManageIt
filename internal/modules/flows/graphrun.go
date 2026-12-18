@@ -994,7 +994,7 @@ func (r *graphRun) childStep(ctx context.Context, c *NodeCall) ([][]Item, error)
 	if n.Settings.Priority != 0 {
 		snap.Settings.Priority = n.Settings.Priority
 	}
-	prepared, err := r.m.Actions.PrepareStep(snap, inputsParam(p), label, n.Settings.Timeout)
+	prepared, err := r.m.Actions.PrepareStep(snap, inputsParam(p), label, n.Settings.Timeout, r.p.Caps...)
 	if err != nil {
 		return nil, err
 	}

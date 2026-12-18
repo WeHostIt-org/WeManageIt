@@ -32,6 +32,8 @@ var rightScopes = map[string]Scope{
 	"inventory.manage":      TenantSafe,
 	"recovery.view":         TenantSafe,
 	"recovery.manage":       TenantSafe,
+	"recovery.run":          TenantSafe,
+	"recovery.drill":        TenantSafe,
 	"recovery.approve":      TenantSafe,
 	"intrusion.block":       TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
 	"firewall.collect":      TenantSafe,   // collection choices on the tenant's Servers
@@ -70,10 +72,16 @@ var rightScopes = map[string]Scope{
 	"cloud.destroy":   PlatformOnly,
 	// The AI workspace keeps its rows per tenant, but stays closed inside
 	// tenants until its provider calls are reviewed for tenants (AI5).
-	"ai.use":              PlatformOnly,
-	"ai.manage":           PlatformOnly,
-	"ai.act":              PlatformOnly,
-	"ai.connect":          PlatformOnly,
+	"ai.use":     PlatformOnly,
+	"ai.manage":  PlatformOnly,
+	"ai.act":     PlatformOnly,
+	"ai.connect": PlatformOnly,
+	// Infrastructure as code keeps its rows per tenant but stays closed
+	// inside tenants: plans run on shared runners (docs/IAC.md).
+	"iac.read":            PlatformOnly,
+	"iac.plan":            PlatformOnly,
+	"iac.manage":          PlatformOnly,
+	"iac.plan_files":      PlatformOnly,
 	"restore.destructive": TenantSafe,
 	"backup.delete":       TenantSafe,
 	"recovery.export":     PlatformOnly, // database backups hold every tenant

@@ -152,7 +152,7 @@ Each rule allows or denies one capability on a workspace or a page:
 | Propose Changes | Draft a change for a person to apply |
 | Act With Approval | Run an operation, through an Approval |
 
-Secrets are never readable by AI, whatever the rules say.
+Secrets are never readable by AI, whatever the rules say. Nor does AI ever propose or act on **Recovery runs** or **Recovery drills**: people start, approve and decide them.
 
 How rules combine:
 

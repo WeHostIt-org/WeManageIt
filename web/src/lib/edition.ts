@@ -116,6 +116,11 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "AI usage": "ai",
   "AI evaluations": "flows",
   "AI local models": "ai",
+  // Infrastructure as code (docs/IAC.md): the full app only.
+  "IaC overview": "iac",
+  "IaC projects": "iac",
+  "IaC runs": "iac",
+  "IaC runners": "iac",
   Pipelines: "pipelines",
   Dependencies: "actions",
   Schedules: "schedules",
@@ -134,6 +139,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Recovery: "recovery",
   "Recovery objectives": "recovery",
   "Recovery plans": "recovery",
+  "Recovery runs": "recovery",
+  "Recovery drills": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",
@@ -228,6 +235,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Remote connections": "remote",
   "Remote sessions": "remote",
   "Session recordings": "remote",
+  "Access requests": "remote",
+  "Access policies": "remote",
+  "Access reviews": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

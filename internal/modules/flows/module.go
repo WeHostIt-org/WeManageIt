@@ -28,7 +28,7 @@ import (
 type Steps interface {
 	SnapshotAction(ctx context.Context, workspaceID, ref string) (actions.Snapshot, error)
 	SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings actions.Settings, script string) (actions.Snapshot, error)
-	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error)
+	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int, caps ...string) (jobs.Prepared, error)
 	Result(ctx context.Context, jobID string) (json.RawMessage, error)
 }
 

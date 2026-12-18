@@ -155,7 +155,7 @@ func TestRemoteRecordingReview(t *testing.T) {
 	f.call(f.admin, "PUT", "/api/remote/recording-settings", settings, 200)
 	f.decode(f.call(f.admin, "POST", "/api/terminals", map[string]any{"environmentId": agentEnv, "target": "server"}, 201), &term)
 	host = <-hosts
-	go func() { _, _ = io.Copy(io.Discard, host) }()
+	go func(c io.Reader) { _, _ = io.Copy(io.Discard, c) }(host)
 	settings["mode"] = "required"
 	f.call(f.admin, "PUT", "/api/remote/recording-settings", settings, 200)
 	var recorded string
@@ -173,7 +173,7 @@ func TestRemoteRecordingReview(t *testing.T) {
 	f.call(f.admin, "PUT", "/api/remote/recording-settings", settings, 200)
 	f.decode(f.call(f.admin, "POST", "/api/terminals", map[string]any{"environmentId": agentEnv, "target": "server"}, 201), &term)
 	host = <-hosts
-	go func() { _, _ = io.Copy(io.Discard, host) }()
+	go func(c io.Reader) { _, _ = io.Copy(io.Discard, c) }(host)
 	exec(`INSERT INTO remote_sessions(id,terminal_id,tenant_id,ended_at) VALUES('00000000-0000-4000-8000-0000000000e1','z',1,now())`)
 	exec(`INSERT INTO remote_recordings(session_id,state,bytes,ended_at,tenant_id) VALUES('00000000-0000-4000-8000-0000000000e1','complete',$1,now(),1)`, int64(6)<<30)
 	settings["mode"] = "required"

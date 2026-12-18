@@ -34,6 +34,7 @@ var categories = []Node{
 	{"remote-access", "Remote access"},
 	{"docs", "Docs"},
 	{"ai", "Artificial intelligence"},
+	{"iac", "Infrastructure as code"},
 }
 
 // pages are every workspace's pages.
@@ -103,6 +104,8 @@ var pages = []Node{
 	{"backup-recovery/recovery", "Recovery"},
 	{"backup-recovery/recovery-objectives", "Recovery objectives"},
 	{"backup-recovery/recovery-plans", "Recovery plans"},
+	{"backup-recovery/recovery-runs", "Recovery runs"},
+	{"backup-recovery/recovery-drills", "Recovery drills"},
 	{"security-access/security", "Security"},
 	{"security-access/vulnerabilities", "Vulnerabilities"},
 	{"security-access/software", "Software"},
@@ -192,6 +195,9 @@ var pages = []Node{
 	{"remote-access/remote-connections", "Remote connections"},
 	{"remote-access/remote-sessions", "Remote sessions"},
 	{"remote-access/session-recordings", "Session recordings"},
+	{"remote-access/access-requests", "Access requests"},
+	{"remote-access/access-policies", "Access policies"},
+	{"remote-access/access-reviews", "Access reviews"},
 	{"docs/spaces", "Spaces"},
 	{"docs/docs-search", "Docs search"},
 	{"docs/docs-trash", "Docs trash"},
@@ -207,9 +213,14 @@ var pages = []Node{
 	{"ai/ai-usage", "AI usage"},
 	{"ai/ai-evaluations", "AI evaluations"},
 	{"ai/ai-local-models", "AI local models"},
+	{"iac/iac-overview", "IaC overview"},
+	{"iac/iac-projects", "IaC projects"},
+	{"iac/iac-runs", "IaC runs"},
+	{"iac/iac-runners", "IaC runners"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},
 	{"overview/ai-overview", "AI overview"},
+	{"overview/iac-overview", "IaC overview"},
 }
 
 // tabs are tabs and sections of pages that rules may name on their own

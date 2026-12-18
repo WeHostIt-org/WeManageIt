@@ -691,7 +691,7 @@ func (m *Module) unknownOutcome(p *pending, h handover, why string) {
 		m.doubts[key] = time.Now().Add(h.lease)
 		m.doubtOf[p.task.ID] = key
 	}
-	p.fail(errors.New(why + ". Its outcome is unknown: it may have run partly, fully or not at all. Check the server before running it again"))
+	p.fail(agentprotocol.OutcomeUnknown(why + ". Its outcome is unknown: it may have run partly, fully or not at all. Check the server before running it again"))
 }
 
 // doubtKey identifies an operation on a server: the same kind with the

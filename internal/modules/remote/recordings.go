@@ -1047,12 +1047,21 @@ func (m *Module) closeOrphans(ctx context.Context, now time.Time) {
 func (m *Module) Run(ctx context.Context) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
+	// The access sweep (break-glass alerts in the outbox, answers to apply)
+	// runs more often.
+	access := time.NewTicker(30 * time.Second)
+	defer access.Stop()
+	m.Sweep(ctx)
 	for {
-		m.Sweep(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			m.Sweep(ctx)
+		case <-access.C:
+			actx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			m.SweepAccess(actx)
+			cancel()
 		}
 	}
 }

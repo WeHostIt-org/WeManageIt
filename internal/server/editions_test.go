@@ -25,7 +25,7 @@ import (
 var fullLeaderLoops = []string{
 	"workers", "health", "worker-samples", "job-retention", "bundled-runner", "triggers", "delivery", "certificates",
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
-	"flow-insights", "monitoring", "uptime", "automation", "terminals", "alerts", "incidents", "backups",
+	"flow-insights", "monitoring", "uptime", "automation", "terminals", "remote-recordings", "alerts", "incidents", "backups",
 	"backup-policies", "image-updates", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
 	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
@@ -33,7 +33,7 @@ var fullLeaderLoops = []string{
 // fullLeaderModules is StartLeader's work in the full edition, in the order
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
-	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "flows", "pipelines", "ai", "fail2ban",
+	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "fail2ban",
 	"firewall", "runbooks", "docs", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "recovery", "teleport",
 }
 
@@ -77,6 +77,10 @@ func TestLeaderLoopsByEdition(t *testing.T) {
 				t.Errorf("%s runs %s of %s", id, l.Name, l.Module)
 			}
 			names[l.Name] = true
+		}
+		// Remote Access (recording retention) is the full edition's only.
+		if names["remote-recordings"] {
+			t.Errorf("%s runs remote-recordings", id)
 		}
 		for _, platformLoop := range []string{"health", "job-retention", "schedules", "alerts", "backups", "versions", "audit", "dispatcher"} {
 			if !names[platformLoop] {

@@ -26,6 +26,7 @@ package docs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -33,13 +34,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -163,8 +165,10 @@ INSERT INTO module_migrations VALUES('docs',2) ON CONFLICT DO NOTHING;`
 // attachments with the same content (docs_blobs, per tenant).
 //
 // A page's search vector is its title (weight A), tags (B) and the first
-// 200,000 characters of its text (C), in the tenant's search language,
-// kept by a trigger so every way a page changes keeps it current.
+// 200,000 characters of its text (C), in the tenant's search language
+// (searchVector, set by Core when a page changes). A trigger function set
+// it at first; snapshots carry no functions, so versions 3 and 4 no longer
+// create it and dropLegacySearch removes it where they did.
 const schemaV3 = `
 ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS search_language text NOT NULL DEFAULT 'simple' CHECK(search_language IN ('simple','english','danish','dutch','finnish','french','german','italian','norwegian','portuguese','spanish','swedish'));
 ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS toc_min_headings integer NOT NULL DEFAULT 3 CHECK(toc_min_headings BETWEEN 0 AND 20);
@@ -204,17 +208,7 @@ CREATE TABLE IF NOT EXISTS docs_recent_searches(
  query text NOT NULL CHECK(length(query) BETWEEN 1 AND 200),
  space text NOT NULL DEFAULT '',
  tags text[] NOT NULL DEFAULT '{}',
- searched_at timestamptz NOT NULL DEFAULT now());
-CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE cfg regconfig;
-BEGIN
- SELECT search_language::regconfig INTO cfg FROM docs_settings WHERE tenant_id=NEW.tenant_id;
- IF cfg IS NULL THEN cfg := 'simple'; END IF;
- NEW.search := setweight(to_tsvector(cfg,NEW.title),'A') || setweight(to_tsvector(cfg,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(cfg,left(NEW.body,200000)),'C');
- RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
-CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();`
+ searched_at timestamptz NOT NULL DEFAULT now());`
 
 // indexesV3 come after tenancy.Own has given the new tables tenant_id; the
 // stored images move to docs_blobs, and every page gets its search vector.
@@ -255,18 +249,149 @@ CREATE INDEX IF NOT EXISTS docs_pages_lang ON docs_pages(tenant_id,search_lang);
 CREATE INDEX IF NOT EXISTS docs_pages_unlinked ON docs_pages(tenant_id,id) WHERE NOT links_indexed;
 CREATE INDEX IF NOT EXISTS docs_attachments_pending ON docs_attachments(tenant_id,id) WHERE data IS NOT NULL OR NOT meta_checked;
 CREATE INDEX IF NOT EXISTS docs_attachments_unscanned ON docs_attachments(tenant_id,created_at) WHERE scan='unscanned';
-CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE lang text;
-BEGIN
- SELECT search_language INTO lang FROM docs_settings WHERE tenant_id=NEW.tenant_id;
- IF lang IS NULL THEN lang := 'simple'; END IF;
- NEW.search := setweight(to_tsvector(lang::regconfig,NEW.title),'A') || setweight(to_tsvector(lang::regconfig,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(lang::regconfig,left(NEW.body,200000)),'C');
- NEW.search_lang := lang;
- RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
-CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body,search_lang ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();
 INSERT INTO module_migrations VALUES('docs',4) ON CONFLICT DO NOTHING;`
+
+// schemaV5 links pages to Inventory assets (DW3): only the asset's ID is
+// kept; its name is read as each reader.
+const schemaV5 = `
+CREATE TABLE IF NOT EXISTS docs_page_services(
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE CASCADE,
+ asset_id text NOT NULL CHECK(length(asset_id) BETWEEN 1 AND 128),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(page_id,asset_id)
+);`
+
+const indexesV5 = `
+CREATE INDEX IF NOT EXISTS docs_page_services_asset ON docs_page_services(tenant_id,asset_id);
+CREATE INDEX IF NOT EXISTS docs_page_services_page ON docs_page_services(tenant_id,page_id);
+INSERT INTO module_migrations VALUES('docs',5) ON CONFLICT DO NOTHING;`
+
+// schemaV6 marks a page whose links could not be recorded, so background
+// work skips it and tries it again later rather than stopping on it.
+const schemaV6 = `
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_retry_at timestamptz;
+INSERT INTO module_migrations VALUES('docs',6) ON CONFLICT DO NOTHING;`
+
+// schemaV7 is DW4: imports (the job, its items, and which page each
+// source path became, so an import can be repeated) and Git sync per
+// space (its settings and the last synced state of each page).
+const schemaV7 = `
+CREATE TABLE IF NOT EXISTS docs_import_jobs(
+ id uuid PRIMARY KEY,
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ source text NOT NULL CHECK(source IN ('upload','git','api')),
+ label text NOT NULL DEFAULT '' CHECK(length(label)<=500),
+ options jsonb NOT NULL DEFAULT '{}',
+ archive bytea,
+ state text NOT NULL DEFAULT 'reading' CHECK(state IN ('reading','ready','running','done','failed','cancelled','undoing','undone')),
+ phase text NOT NULL DEFAULT '',
+ queue jsonb NOT NULL DEFAULT '[]',
+ cursor integer NOT NULL DEFAULT 0,
+ total integer NOT NULL DEFAULT 0,
+ counts jsonb NOT NULL DEFAULT '{}',
+ notes text[] NOT NULL DEFAULT '{}',
+ error text NOT NULL DEFAULT '',
+ created_by text NOT NULL,
+ undo_by text NOT NULL DEFAULT '',
+ undo_by_name text NOT NULL DEFAULT '',
+ created_by_name text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ started_at timestamptz,
+ finished_at timestamptz,
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_import_items(
+ job_id uuid NOT NULL REFERENCES docs_import_jobs(id) ON DELETE RESTRICT,
+ seq integer NOT NULL,
+ ord integer NOT NULL DEFAULT 0,
+ kind text NOT NULL CHECK(kind IN ('page','asset')),
+ source_path text NOT NULL CHECK(length(source_path) BETWEEN 1 AND 1100),
+ title text NOT NULL DEFAULT '',
+ body text NOT NULL DEFAULT '',
+ data bytea,
+ size integer NOT NULL DEFAULT 0,
+ hash text NOT NULL DEFAULT '',
+ meta jsonb NOT NULL DEFAULT '{}',
+ notes text[] NOT NULL DEFAULT '{}',
+ secrets text[] NOT NULL DEFAULT '{}',
+ public boolean NOT NULL DEFAULT false,
+ private boolean NOT NULL DEFAULT false,
+ docs_path text NOT NULL DEFAULT '',
+ placed text NOT NULL DEFAULT '',
+ plan text NOT NULL DEFAULT '',
+ result text NOT NULL DEFAULT '',
+ result_note text NOT NULL DEFAULT '',
+ page_id uuid,
+ attachment_id uuid,
+ prev_revision integer,
+ new_revision integer,
+ prev_tags text[],
+ alias text NOT NULL DEFAULT '',
+ PRIMARY KEY(job_id,seq));
+CREATE TABLE IF NOT EXISTS docs_import_map(
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('page','asset')),
+ source_path text NOT NULL,
+ page_id uuid,
+ attachment_id uuid,
+ hash text NOT NULL DEFAULT '',
+ revision integer NOT NULL DEFAULT 0,
+ job_id uuid NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_git_sync(
+ space_id uuid PRIMARY KEY REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ repository_id text NOT NULL CHECK(length(repository_id) BETWEEN 1 AND 64),
+ path text NOT NULL DEFAULT '' CHECK(length(path)<=200),
+ direction text NOT NULL DEFAULT 'push' CHECK(direction IN ('push','pull','both')),
+ winner text NOT NULL DEFAULT 'docs' CHECK(winner IN ('docs','repository')),
+ enabled boolean NOT NULL DEFAULT true,
+ include_restricted boolean NOT NULL DEFAULT false,
+ branch text NOT NULL DEFAULT '',
+ running_until timestamptz,
+ restricted_by text NOT NULL DEFAULT '',
+ restricted_at timestamptz,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ interval_minutes integer NOT NULL DEFAULT 15 CHECK(interval_minutes BETWEEN 5 AND 1440),
+ next_at timestamptz NOT NULL DEFAULT now(),
+ commit text NOT NULL DEFAULT '',
+ status text NOT NULL DEFAULT '',
+ error text NOT NULL DEFAULT '',
+ report jsonb NOT NULL DEFAULT '{}',
+ synced_at timestamptz,
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_git_files(
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ file text NOT NULL,
+ here_hash text NOT NULL DEFAULT '',
+ repo_hash text NOT NULL DEFAULT '',
+ written boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(space_id,page_id));`
+
+const indexesV7 = `
+CREATE UNIQUE INDEX IF NOT EXISTS docs_import_map_path ON docs_import_map(tenant_id,space_id,kind,source_path);
+CREATE INDEX IF NOT EXISTS docs_import_jobs_space ON docs_import_jobs(tenant_id,space_id,created_at);
+CREATE INDEX IF NOT EXISTS docs_import_jobs_active ON docs_import_jobs(updated_at) WHERE state IN ('reading','running','undoing');
+CREATE INDEX IF NOT EXISTS docs_import_items_ord ON docs_import_items(tenant_id,job_id,ord);
+CREATE INDEX IF NOT EXISTS docs_import_items_path ON docs_import_items(tenant_id,job_id,kind,source_path);
+CREATE INDEX IF NOT EXISTS docs_git_sync_due ON docs_git_sync(next_at) WHERE enabled;
+INSERT INTO module_migrations VALUES('docs',7) ON CONFLICT DO NOTHING;`
+
+// dropLegacySearch removes the search trigger and its function, which
+// versions 3 and 4 created before Core set search vectors itself:
+// snapshots carry tables, not functions, and refuse a schema that holds
+// one. It runs on every start, without a schema version of its own, and
+// changes nothing (and takes no lock) where the function is gone. The
+// search column, its values and its index stay as they are, so nothing is
+// rebuilt. A page an older Core adds while both run has an empty
+// search_lang and the background work indexes it; a page it edits keeps
+// its earlier vector until it is next changed.
+const dropLegacySearch = `
+DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
+DROP FUNCTION IF EXISTS docs_pages_search();`
 
 // Module serves the Docs workspace API.
 type Module struct {
@@ -275,6 +400,32 @@ type Module struct {
 	Now func() time.Time
 	// wake starts the background work (jobs.go) at once.
 	wake chan struct{}
+	// API is Core's API behind authorization and the audit trail: live
+	// blocks, linked assets and Runbooks made from pages call it as the
+	// reader (live.go). Nil turns those off.
+	API http.Handler
+	// Can reports whether the person making r may call method and path
+	// (auth.Module.Can): live blocks offer Run only when they may. Nil
+	// offers it to administrators only.
+	Can func(r *http.Request, method, path string) bool
+	// Credentials sends requests with a stored Credential through Core's
+	// outbound guard (imports from the Wiki.js API). Nil turns that off.
+	Credentials credentials.Service
+	// GitFiles reads the regular files at or below dir of a repository of
+	// the Git integration (no checkout: hooks, filters and submodules never
+	// run, links are not files): those larger than maxFile are named in
+	// skipped. GitCommit writes files under owned as one commit and pushes
+	// it. Nil turns Git imports and sync off.
+	GitFiles  func(ctx context.Context, repoID, dir string, maxFile int64, maxFiles int) (files map[string][]byte, skipped []string, err error)
+	GitCommit func(ctx context.Context, repoID string, owned []string, files map[string][]byte, message, author string) (commit string, changed bool, err error)
+	GitHead   func(ctx context.Context, repoID string) (string, error)
+	// GitBranch is the branch a repository uses; GitDeploys names what
+	// deploys from it (Stacks, sites and the like).
+	GitBranch  func(ctx context.Context, repoID string) string
+	GitDeploys func(ctx context.Context, repoID string) []string
+	// UserCan says a person may call method and path now, for work done
+	// on their behalf (Git sync runs as its owner).
+	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
 }
 
 // New prepares the module's tables.
@@ -335,6 +486,13 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 		for _, t := range Tables {
+			var exists bool
+			if err = tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, t).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if !exists {
+				continue
+			}
 			if err = tenancy.Own(ctx, tx, t); err != nil {
 				return nil, err
 			}
@@ -348,6 +506,53 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV5); err != nil {
+			return nil, err
+		}
+		if err = tenancy.Own(ctx, tx, "docs_page_services"); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, indexesV5); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV6); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV7); err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"} {
+			if err = tenancy.Own(ctx, tx, table); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV7); err != nil {
+			return nil, err
+		}
+	}
+	var legacy bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname='docs_pages_search')`).Scan(&legacy); err != nil {
+		return nil, err
+	}
+	if legacy {
+		if _, err = tx.Exec(ctx, dropLegacySearch); err != nil {
 			return nil, err
 		}
 	}
@@ -402,6 +607,27 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/docs/recent-searches", m.recentSearches)
 	mux.HandleFunc("DELETE /api/docs/recent-searches", m.clearRecentSearches)
 	mux.HandleFunc("POST /api/docs/attachments/rescan", m.rescan)
+	mux.HandleFunc("GET /api/docs/templates", m.listTemplates)
+	mux.HandleFunc("POST /api/docs/live", m.live)
+	mux.HandleFunc("POST /api/docs/live/run", m.runLive)
+	mux.HandleFunc("POST /api/docs/pages/{id}/runbook", m.pageRunbook)
+	mux.HandleFunc("GET /api/docs/pages/{id}/services", m.pageServices)
+	mux.HandleFunc("POST /api/docs/pages/{id}/services", m.addPageService)
+	mux.HandleFunc("DELETE /api/docs/pages/{id}/services/{asset}", m.removePageService)
+	mux.HandleFunc("GET /api/docs/services/{asset}/pages", m.servicePages)
+	mux.HandleFunc("GET /api/docs/imports", m.listImports)
+	mux.HandleFunc("POST /api/docs/imports", m.createImport)
+	mux.HandleFunc("POST /api/docs/imports/upload", m.uploadImport)
+	mux.HandleFunc("GET /api/docs/imports/{id}", m.getImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/start", m.startImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/cancel", m.cancelImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/undo", m.undoImport)
+	mux.HandleFunc("GET /api/docs/imports/{id}/report", m.importReport)
+	mux.HandleFunc("GET /api/docs/imports/{id}/redirects", m.importRedirects)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/git", m.getGitSync)
+	mux.HandleFunc("PUT /api/docs/spaces/{space}/git", m.putGitSync)
+	mux.HandleFunc("POST /api/docs/spaces/{space}/git/sync", m.syncNow)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/export", m.exportSpace)
 }
 
 // tenantOf is the caller's tenant, which every query names.
@@ -479,6 +705,7 @@ func fail(w http.ResponseWriter, err error, what string) {
 	case errors.As(err, &he):
 		platform.Error(w, he.status, he.message)
 	default:
+		slog.Error("docs: request failed", "what", what, "error", err)
 		platform.Error(w, 500, "Docs could not complete the request")
 	}
 }

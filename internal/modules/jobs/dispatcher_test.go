@@ -36,6 +36,52 @@ func TestOrphanedRunningRowDoesNotBlockTheQueue(t *testing.T) {
 	}
 }
 
+// TestWatchdogSparesSlowExecutions checks that the watchdog, which fails
+// running executions nothing runs, leaves alone one that has just started
+// and one whose handler is slow and writes nothing: the dispatcher tracks
+// an execution before its next watchdog round, so age and silence do not
+// count.
+func TestWatchdogSparesSlowExecutions(t *testing.T) {
+	m, u := fixture(t)
+	release := make(chan struct{})
+	started := make(chan struct{}, 4)
+	m.Handle("quiet", func(ctx context.Context, _ json.RawMessage, _ io.Writer) error {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	})
+	ctx := context.Background()
+	if _, err := m.DB.Exec(ctx, `UPDATE settings SET value='{"concurrency":2,"timeoutMinutes":30,"paused":false}' WHERE key='jobs'`); err != nil {
+		t.Fatal(err)
+	}
+	stop := runWorker(t, m)
+	defer stop()
+	first, err := m.Enqueue(ctx, u, "quiet", "first", "First", struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	// Many watchdog rounds (every 100 ms here) pass while it runs quietly;
+	// a second execution starts among them.
+	second, err := m.Enqueue(ctx, u, "quiet", "second", "Second", struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	time.Sleep(time.Second)
+	for _, id := range []string{first.ID, second.ID} {
+		if j, err := m.Get(ctx, id); err != nil || j.State != "running" {
+			t.Fatalf("%s: %+v %v", id, j, err)
+		}
+	}
+	close(release)
+	waitJob(t, m, first.ID, "succeeded")
+	waitJob(t, m, second.ID, "succeeded")
+}
+
 // TestHandlersThatNeverReturnDoNotStarveTheQueue reproduces handlers that
 // ignore their context: marked failed, they kept their slots forever, so
 // with every slot taken nothing ran and nothing showed as running.

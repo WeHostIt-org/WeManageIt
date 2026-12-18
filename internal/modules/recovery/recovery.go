@@ -68,9 +68,59 @@ type Module struct {
 	// CheckApprovalGroups refuses approver groups that do not exist.
 	CheckApprovalGroups func(ctx context.Context, groups []string) error
 
+	// Running plans (RO3). Executors run step types through the code that
+	// already does the work (backup restores, Actions, Procedures, Flows,
+	// Runbooks, checks, Approvals, notifications); a step type with none
+	// cannot run in this edition. Manual and wait steps need none.
+	Executors map[string]Executor
+	// UserNow reads a person's account as it is now: ok is false when it
+	// is disabled or gone.
+	UserNow func(ctx context.Context, id string) (platform.User, bool)
+	// StepUp asks for a recent sign-in, answering the request itself when
+	// there is none.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// Notify sends a run's notifications; nil sends none.
+	Notify func(ctx context.Context, n Notice)
+	// Freeze reports whether the Change Calendar freezes a run touching
+	// the Servers.
+	Freeze func(ctx context.Context, u platform.User, servers []string) (bool, string, error)
+	// OpenRunApproval and CancelRunApproval reach Approvals for starting
+	// runs, where the settings ask for one.
+	OpenRunApproval   func(ctx context.Context, q RunApprovalRequest) (string, error)
+	CancelRunApproval func(ctx context.Context, runID string)
+	// Replica names this Core in step leases.
+	Replica string
+	// SignKey signs the hash of each published version, so a version
+	// changed in the database is refused (a key Core derives from its
+	// master key).
+	SignKey []byte
+	// Snapshot chooses the backup a restore step restores, as one person:
+	// the newest snapshot of the policy that no safety backup made. Label
+	// names it for people. Nil where backups are not served.
+	Snapshot func(ctx context.Context, u platform.User, policyID string) (id, label string, err error)
+	// SnapshotTime is when a snapshot was taken, for a drill's measured RPO.
+	SnapshotTime func(ctx context.Context, id string) (time.Time, bool)
+
+	// Drills (RO4). DrillServer reads a Server's name and tags, to show a
+	// drill target is set apart; ok is false when it does not exist.
+	DrillServer func(ctx context.Context, serverID string) (name string, tags []string, ok bool)
+	// DrillExecutors run the step types a drill may use, on its isolated
+	// target only: a restore restores into a temporary directory there
+	// and removes it. A step type with none cannot be part of a drill.
+	DrillExecutors map[string]Executor
+	// CleanDrill removes what a finished drill left on its target; done is
+	// false while work it started still runs, leftovers name what could
+	// not be removed.
+	CleanDrill func(ctx context.Context, c DrillCleanup) (leftovers []string, done bool)
+	// BackupSource reports whether a Server is the source of any backup
+	// policy: such a Server holds production data and is never a drill
+	// target.
+	BackupSource func(ctx context.Context, serverID string) bool
+
 	now        func() time.Time
 	collecting sync.Mutex
 	wake       chan struct{}
+	engineWake chan struct{}
 }
 
 // Rights Recovery checks itself.
@@ -78,6 +128,15 @@ const (
 	RightView    = "recovery.view"
 	RightManage  = "recovery.manage"
 	RightApprove = "recovery.approve"
+	// RightRun starts runs of published plans and works them: pause,
+	// resume, cancel, skip, retry, decide and roll back.
+	RightRun = "recovery.run"
+	// RightBreakGlass is the Change Calendar right that lets a run start
+	// during a freeze and without its Approval.
+	RightBreakGlass = "changes.override"
+	// RightDrill starts drills of published plans on isolated drill
+	// targets and works them; scheduled drills run as a holder of it.
+	RightDrill = "recovery.drill"
 )
 
 // New prepares Recovery's tables.
@@ -85,7 +144,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if err := migrate(ctx, db); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, now: time.Now, wake: make(chan struct{}, 1)}, nil
+	return &Module{DB: db, now: time.Now, wake: make(chan struct{}, 1), engineWake: make(chan struct{}, 1), Replica: platform.ID()}, nil
 }
 
 // Register adds Recovery's routes.
@@ -113,6 +172,27 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/recovery/plans/{id}/diff", m.diffPlan)
 	mux.HandleFunc("GET /api/recovery/plans/{id}/export", m.exportPlan)
 	mux.HandleFunc("GET /api/recovery/catalog", m.catalog)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/run-preview", m.runPreview)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/runs", noAI(m.startRun))
+	mux.HandleFunc("GET /api/recovery/runs", m.listRuns)
+	mux.HandleFunc("GET /api/recovery/runs/{id}", m.getRun)
+	mux.HandleFunc("POST /api/recovery/runs/{id}/pause", noAI(m.pauseRun))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/resume", noAI(m.resumeRun))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/cancel", noAI(m.cancelRun))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/rollback", noAI(m.rollbackRun))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/complete", noAI(m.completeStep))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/skip", noAI(m.skipStep))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/retry", noAI(m.retryStep))
+	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/decide", noAI(m.decideStep))
+	mux.HandleFunc("GET /api/recovery/drill-targets", m.listDrillTargets)
+	mux.HandleFunc("POST /api/recovery/drill-targets", noAI(m.saveDrillTarget))
+	mux.HandleFunc("PUT /api/recovery/drill-targets/{id}", noAI(m.saveDrillTarget))
+	mux.HandleFunc("GET /api/recovery/drill-schedules", m.listDrillSchedules)
+	mux.HandleFunc("POST /api/recovery/drill-schedules", noAI(m.saveDrillSchedule))
+	mux.HandleFunc("PUT /api/recovery/drill-schedules/{id}", noAI(m.saveDrillSchedule))
+	mux.HandleFunc("GET /api/recovery/plans/{id}/drill-preview", m.drillPreview)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/drills", noAI(m.startDrill))
+	mux.HandleFunc("GET /api/recovery/drill-results", m.drillResults)
 }
 
 // Settings say what Recovery judges and how strictly.
@@ -135,15 +215,30 @@ type Settings struct {
 	ApprovalGroups  []string `json:"approvalGroups"`
 	SelfApproval    bool     `json:"selfApproval"`
 	// MaxPlans caps the plans kept, archived ones included.
-	MaxPlans  int       `json:"maxPlans"`
-	Version   int       `json:"version"`
-	UpdatedBy string    `json:"updatedBy"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	MaxPlans int `json:"maxPlans"`
+	// RunApproval asks for an Approval (by ApprovalGroups) before a run
+	// starts, unless it is started with break-glass.
+	RunApproval bool `json:"runApproval"`
+	// MaxActiveRuns caps the runs active at once.
+	MaxActiveRuns int `json:"maxActiveRuns"`
+	// NotifyRuns sends notifications when runs start, need someone and
+	// finish.
+	NotifyRuns bool `json:"notifyRuns"`
+	// DrillTag is the Server tag that sets a Server apart for drills.
+	DrillTag string `json:"drillTag"`
+	// MaxDrillMinutes ends a drill that runs longer, and cleans it up.
+	MaxDrillMinutes int `json:"maxDrillMinutes"`
+	// NotifyDrills sends notifications when drills fail or leave leftovers.
+	NotifyDrills bool      `json:"notifyDrills"`
+	Version      int       `json:"version"`
+	UpdatedBy    string    `json:"updatedBy"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Kinds: slices.Clone(Kinds), IntervalMinutes: 30, TestDays: 90, AlertRPO: true, AlertUntested: true,
-		LocationSites: map[string]string{}, ApprovalGroups: []string{}, MaxPlans: 500}
+		LocationSites: map[string]string{}, ApprovalGroups: []string{}, MaxPlans: 500, MaxActiveRuns: 20, NotifyRuns: true,
+		DrillTag: "recovery-drill", MaxDrillMinutes: 240, NotifyDrills: true}
 }
 
 // settings reads a tenant's settings, or the defaults.
@@ -153,8 +248,8 @@ func (m *Module) settings(ctx context.Context, q interface {
 	s := defaultSettings()
 	var sites []byte
 	err := q.QueryRow(ctx, `SELECT kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,publish_approval,approval_groups,self_approval,
- max_plans,version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
-		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.MaxPlans, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+ max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
+		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.MaxPlans, &s.RunApproval, &s.MaxActiveRuns, &s.NotifyRuns, &s.DrillTag, &s.MaxDrillMinutes, &s.NotifyDrills, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -816,6 +911,14 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.Sort(in.Kinds)
 	in.Kinds = slices.Compact(in.Kinds)
+	// Clients from before drills send no drill settings: they keep the
+	// defaults.
+	if in.DrillTag == "" {
+		in.DrillTag = "recovery-drill"
+	}
+	if in.MaxDrillMinutes == 0 {
+		in.MaxDrillMinutes = 240
+	}
 	switch {
 	case in.IntervalMinutes < 5 || in.IntervalMinutes > 1440:
 		platform.Error(w, 400, "The interval is 5 to 1440 minutes")
@@ -828,6 +931,15 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.MaxPlans < 1 || in.MaxPlans > 10000:
 		platform.Error(w, 400, "Keep 1 to 10000 plans")
+		return
+	case in.MaxActiveRuns < 1 || in.MaxActiveRuns > 200:
+		platform.Error(w, 400, "Allow 1 to 200 active runs")
+		return
+	case !drillTagValid(in.DrillTag):
+		platform.Error(w, 400, "The drill tag is 1 to 100 letters, digits, dots, dashes or underscores")
+		return
+	case in.MaxDrillMinutes < 10 || in.MaxDrillMinutes > 2880:
+		platform.Error(w, 400, "A drill may run 10 to 2880 minutes")
 		return
 	}
 	sites := map[string]string{}
@@ -847,7 +959,7 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.ApprovalGroups = groups
-	if in.PublishApproval && m.OpenApproval == nil {
+	if (in.PublishApproval || in.RunApproval) && m.OpenApproval == nil {
 		platform.Error(w, 400, "Approvals are not available in this edition")
 		return
 	}
@@ -878,15 +990,17 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	var version int
 	err = tx.QueryRow(ctx, `INSERT INTO recovery_settings(tenant_id,kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,
- publish_approval,approval_groups,self_approval,max_plans,version,updated_by,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,$14,1,$8,$9)
+ publish_approval,approval_groups,self_approval,max_plans,run_approval,max_active_runs,notify_runs,drill_tag,max_drill_minutes,notify_drills,version,updated_by,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,1,$8,$9)
  ON CONFLICT (tenant_id) DO UPDATE SET kinds=EXCLUDED.kinds,interval_minutes=EXCLUDED.interval_minutes,test_days=EXCLUDED.test_days,alert_rpo=EXCLUDED.alert_rpo,
  alert_untested=EXCLUDED.alert_untested,location_sites=EXCLUDED.location_sites,publish_approval=EXCLUDED.publish_approval,
  approval_groups=EXCLUDED.approval_groups,self_approval=EXCLUDED.self_approval,max_plans=EXCLUDED.max_plans,
+ run_approval=EXCLUDED.run_approval,max_active_runs=EXCLUDED.max_active_runs,notify_runs=EXCLUDED.notify_runs,
+ drill_tag=EXCLUDED.drill_tag,max_drill_minutes=EXCLUDED.max_drill_minutes,notify_drills=EXCLUDED.notify_drills,
  version=recovery_settings.version+1,updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at
  WHERE recovery_settings.version=$10 RETURNING version`,
 		t, in.Kinds, in.IntervalMinutes, in.TestDays, in.AlertRPO, in.AlertUntested, raw, u.Username, m.now(), in.Version,
-		in.PublishApproval, in.ApprovalGroups, in.SelfApproval, in.MaxPlans).Scan(&version)
+		in.PublishApproval, in.ApprovalGroups, in.SelfApproval, in.MaxPlans, in.RunApproval, in.MaxActiveRuns, in.NotifyRuns, in.DrillTag, in.MaxDrillMinutes, in.NotifyDrills).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "Someone else changed the settings; reload and try again")
 		return

@@ -83,6 +83,39 @@ Pages are untrusted text: HTML in a page is shown as text, links with other sche
 
 **When two people edit at once.** Each save says which version it was made from. If someone saved the page while you were editing, nothing is overwritten: the editor merges their changes with yours and asks you to check before saving again. Where you both changed the same lines, both versions are shown between `<<<<<<<`, `=======` and `>>>>>>>` markers; keep what you want and remove the markers. A page with markers left in cannot be saved.
 
+## Templates
+
+**New Page** offers templates to start from: **Runbook**, **Incident Postmortem**, **Server Onboarding** (following the Servers screen: onboarding key, install command, approval, then checks, backups, Inventory and access), **Change Record** and **Customer FAQ**. A template only fills in the new page's text; edit it like any page.
+
+## Live Blocks
+
+A live block shows current data from WeManageIt on a page: an **Inventory Asset**, an **Uptime Check** (its status, response time and uptime, with a chart of the last 24 hours), an **SLO** from Observe (target, achieved and error budget left), a **Runbook**, an **Action**, a **Flow** or a **Recovery Plan**. Add one with **Live Block** in the editor's toolbar: choose the kind and give the item's ID. In the page's text it is a code block:
+
+````markdown
+```live
+runbook 6f1c0d7e-…
+```
+````
+
+Only a block exactly like this is live: it starts at the beginning of a line (not indented, not in a quote or a list), with ```` ``` ```` or `~~~` and the word `live` alone, and its first line is a kind (`asset`, `monitor`, `slo`, `runbook`, `action`, `flow` or `recovery-plan`, in lower case) and an ID, with nothing else in it. Any other block, such as a code sample in a language called `live`, stays an ordinary code block, so a page or draft is never refused for one.
+
+What a live block shows is never stored with the page:
+
+- each reader sees the item as they could open it themselves, with their own rights, never with the rights of whoever wrote the page. An item someone may not see, that does not exist or that could not be read shows the same **Not Available** to them;
+- only a few fields are shown (a name, a status and some facts). Secrets, scripts, a check's settings and a step's inputs never are, and nothing a block shows reaches the page's versions, search or downloads;
+- a page shows its first 20 live blocks; any more show as code. What a block shows is kept for 30 seconds for each reader (only in the browser: API keys and runs always read afresh), then read again. A person may ask for live blocks 60 times a minute.
+- in an edition without the item's module (Runbooks, Observe, Status and so on), its blocks show **Not Available**.
+
+**Running from a page.** A Runbook, Action or Flow block offers **Start Run** or **Run** to people who may run it, on the saved page (not in the editor's preview). You are asked to confirm, with the version that will run. It runs as you, through the same path as in its own screen, so your rights, its Approvals, change windows and step-up apply (if the operation needs you to confirm it's you, you are asked in the page), and the page cannot add inputs. If the item changed after you were shown it, or a Runbook was published again, the run is refused and you are asked to look again. The run names the page it started from in the audit trail. A person may start 10 runs a minute from pages.
+
+**Public sites.** Live blocks never appear on a public site, whatever their kind: they show data only signed-in people with rights to it may see.
+
+## Assets and Runbooks
+
+**Linked Assets** (in a page's menu) links a page to Inventory assets: a service, a server, a database. Editors of the page may link only assets they can see themselves. The page is then listed under **Docs Pages** on the asset's page in Inventory, for people who may read both, and the page names the assets it is about under its title.
+
+**Create Runbook From This Page** (in a page's menu) makes a Runbook draft from the page, in a workspace you choose. Headings start sections (a heading with nothing under it joins the next one), list items become steps and task items checks with **Done** and **Not Done**. Nothing is left out: all other text (lines under an item, paragraphs, code, tables, callouts) goes into the step it follows, text under a heading before any list becomes a step named after the heading, and text before any heading an **Overview** step. A Runbook holds at most 100 steps of 16 KB each and 256 KB in all, with titles of 120 characters; anything over that is cut at a whole character, and the dialog lists what was left out. Check its steps and publish it from Runbooks. Making it needs the right to create Runbooks in that workspace.
+
 ## History
 
 **History** lists every version of a page with its author, time and note. Choose a version to compare it with the version before it or with the current page: added lines are marked + and removed lines −. **Restore This Version** makes that version's title and text the newest version; every version in between is kept.
@@ -137,9 +170,79 @@ The search box beside a page searches its space. Either way, search lists only p
 - **Who May Download Files Not Scanned**: their uploader and the page's administrators (the default), or everyone who may read the page;
 - **Background Work** (administrators): what Docs still does on existing pages and files (search language, links, moving stored files, taking metadata out of older images), and **Rescan Files** for files the scanner has not checked.
 
+## Imports, Git Sync and Exports
+
+These are in the full WeManageIt edition, with the rest of Docs. Git sync also needs the Git integration.
+
+### Importing a Wiki
+
+A space's administrators can bring in the pages of a Wiki.js wiki with **Import Pages** in the space's tools. [Migrating from Wiki.js](MIGRATING-FROM-WIKIJS.md) walks through a whole move. An import reads one of three sources:
+
+- **Archive**: a zip or tar.gz of the wiki's Git storage folder or its Markdown export, at most 256 MB.
+- **Git Repository**: a repository of the Git integration that holds the wiki's Git storage. Core reads its files without checking it out, so no hooks, filters or submodules run.
+- **Wiki.js API**: the wiki's address and a stored [Credential](CREDENTIALS.md) holding an administrator's API key. Requests go only through the Credential's allowed hosts, and the key never reaches the page.
+
+Reading runs in the background and ends with a preview. Nothing is written until you choose **Start Import**. The preview shows the following:
+
+- what will be created or updated, what is unchanged since the last import, and pages changed here since then (which stay as they are);
+- which pages import as private;
+- what could not be carried over: dropped scripts, frames and forms, unsafe links, other languages, skipped files, and pages flattened because they were nested too deep.
+
+Each issue is named with the page it belongs to. Nothing is left out without a note.
+
+- **Rights**: rights are never wider than in the source. A page imports readable by the space's readers only when the Wiki.js Guests group may read pages at all (its permissions hold read:pages) and one of its page rules lets guests read that page. Every other page imports as private, for the space's administrators only, until someone opens it up: so does every page when the Guests group cannot be read or has no read permission, and when a rule cannot be judged the way Wiki.js does (a pattern rule). A folder page the import makes is private unless a page under it is readable. Importing again makes a page private when the source now holds it private, in the same step as its text. Rights from Wiki.js groups other than Guests are not carried over. Git storage and exports hold no rights, so their pages all import as private.
+- **Secrets**: a page holding something that looks like a secret (a key, token or password) also imports as private. The preview and report name the kind of secret and its line, never its value. Remove the secret, then open the page up.
+- **Content**: page titles, paths, tags, authors and publication state are kept. Pages written in the visual editor are converted from HTML to Markdown. Links between pages and to uploads are pointed at their new places.
+- **Files**: uploads go through the same checks and malware scanner as any other file. An upload no page shows is kept on a private Imported Files page.
+- **Old addresses**: an old address that differs from the new one is kept as an alias. **Download Redirect Map** gives every old address with its new one, for a web server's redirects. **Download Report** lists every page and file with its plan, result and notes. Both are CSV files, and a cell that a spreadsheet would read as a formula starts with an apostrophe.
+
+Imports can be repeated: each source page updates the page it became the first time, rather than making a copy. **Undo Import** works as follows:
+
+- pages the import created go to the trash, where they can be restored;
+- pages it updated get their earlier text and tags back, as a new version;
+- pages changed since the import are kept and reported.
+
+Any administrator of the space can undo an import, for 30 days after it finished; the undo runs with their rights. Rights the import added (a deny for a private page) stay, as they only narrow who reads.
+
+Large wikis import in small steps that carry on after a restart. A tenant has at most three unfinished imports (reading, waiting with a preview, running or being undone), a person at most two, and together they hold at most 1 GB. A preview nobody starts expires after three days. Once an import finishes, fails, is cancelled or undone, its archive and the pages' text and files it read are cleared: the report, the redirect map and undo keep working from what remains.
+
+Archives are treated as hostile:
+
+- These are skipped and named in the preview: names that leave the folder, links, special files, encrypted entries, and entries that unpack more than 100 times their packed size.
+- Archives inside the archive are kept as files and never opened.
+- The total, each file and the number of files are capped as the archive unpacks, whatever its headers claim.
+
+### Git Sync
+
+**Git Sync** in a space's tools keeps the space and a folder of a repository of the Git integration in step. Pages are Markdown files with front matter (`id`, `title`, `tags`): the page at `guide/setup` is `guide/setup.md`. A sync runs on its schedule (every 5 to 1440 minutes), or at once with **Sync Now**. **Preview Sync** says what a sync would change without changing anything. Each sync has a direction:
+
+- **Push** writes the pages to the repository in one commit. Only files the sync wrote before, inside its folder, are replaced or removed, for example when a page moved or went to the trash. Files it only read, and other files of the repository, are left alone. A page whose text looks like it holds a secret (a key, token or password) is left out of the push and named in the report; its earlier file stays as it was.
+- **Pull** reads the files back. A changed file becomes a new version of its page. A new file becomes a new page under the page of its folder. A file never replaces a page the sync has not written or read before: that is reported once as a conflict. A removed file never removes a page: it is reported.
+- **Both Ways** pulls, then pushes.
+
+When a page and its file both changed since the last sync, **When Both Sides Changed** decides which text wins. The other side's text stays in its own history: the page's versions, or the repository's commits.
+
+The sync runs as the person who set it up, who must still administer the space and may still change the repository. Each run checks both; when they no longer may change the repository, the sync turns itself off and says why. It writes only pages they may edit. Setting it up needs the right to change the repository. A push or both-ways sync is refused for a repository that a Stack, site, build or other deployment uses, because the pages would land on the branch they deploy from: use a repository of its own, or only pull. **Sync Now** waits for a sync already running and can be used a few times in ten minutes.
+
+Pages not every signed-in person may read stay out of the repository, because anyone who can read the repository would read them. This covers every page of a restricted space, and pages with a deny for anyone (everyone, a group or a person) on them, on a page above them or on the space. Only an instance administrator can include them, by typing the space's key to confirm. The choice is recorded with their name and shown in the dialog, and it is asked again when the repository, its branch or the folder changes.
+
+A page that became restricted after it was pushed stays in the repository's history: the next push removes its file, but earlier commits still hold it. To purge it, rewrite the repository's history with your Git host's tools (for example a history filter that removes the file), then force-push and ask everyone with a copy to fetch it again.
+
+Core never checks the repository out, so no hooks run. Only regular files are read, and links are never followed.
+
+### Exports
+
+Every export holds only what the person exporting may read: pages they may read, and the files on those pages they may download.
+
+- **Space**: the **Export** menu in a space's tools downloads the space as a zip of Markdown files with front matter, or as a zip of static HTML pages with a contents page. The menu also opens the whole space laid out for printing, where the browser's Print command saves it as a PDF.
+- **Page**: a page's menu adds **Download HTML** and **Print or Save as PDF** to **Download Markdown**.
+- **Limits**: an export holds at most 5000 pages and 256 MB. Files are read one at a time as the zip is written. A person makes one export at a time, and a tenant three at once.
+- **Addresses**: a page under a page the person may not read is placed by the pages they may read, so no hidden page's address shows in the export.
+- **Safety**: HTML exports leave out raw HTML and scripts, and blank dangerous link addresses. Printed pages load nothing from outside Docs.
+
 ## AI Clients
 
-An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Keeping restricted spaces from cloud models altogether is not built yet.
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
 
 ## Tenants
 
@@ -147,4 +250,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports and the trash.

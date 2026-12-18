@@ -684,7 +684,7 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	if t.tier != "" {
 		tier = t.tier
 	}
-	t.principal = platform.AIPrincipal{Kind: "assistant", ID: t.convID, UserID: t.u.ID, Client: assistantClient, Tier: tier}
+	t.principal = platform.AIPrincipal{Kind: "assistant", ID: t.convID, UserID: t.u.ID, Client: assistantClient, Tier: tier, Local: t.local}
 	var tools []llm.Tool
 	t.offered = map[string]AssistantTool{}
 	if m.AssistantTools != nil && t.settings.TurnTools > 0 {

@@ -73,14 +73,13 @@ func holdsGrant(e effective, g Grant) bool {
 	return false
 }
 
-// capRunToken reports whether every one of a run token's caps (the code's
-// authors other than the runner) could make this request themselves, with
-// the same body (H-3). The runner's own access is checked as usual after.
-func (m *Module) capRunToken(r *http.Request, token string) bool {
-	if m.RunTokenCaps == nil {
-		return true
-	}
-	caps := m.RunTokenCaps(r.Context(), token)
+// withinRunCaps reports whether every one of a run's caps (the code's
+// authors other than the runner, carried in the context from its token)
+// could make this request themselves, with the same body (H-3). The
+// runner's own access is checked as usual after. authorize calls it for
+// every request, the in-process ones included.
+func (m *Module) withinRunCaps(r *http.Request) bool {
+	caps := platform.RunCapsFrom(r.Context())
 	if len(caps) == 0 {
 		return true
 	}

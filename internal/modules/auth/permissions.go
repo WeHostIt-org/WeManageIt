@@ -169,11 +169,18 @@ var Rights = []Right{
 		match: []string{"* /api/backups*", "* /api/backup-*"}},
 	{Name: "recovery.view", Label: "Recovery view", Description: "Recovery readiness, coverage and objectives of the services its holder may see, and the recovery plans that refer only to what they may see; it shows no other service or plan.",
 		match: []string{"GET /api/recovery/overview", "GET /api/recovery/services", "GET /api/recovery/plans", "GET /api/recovery/plans/{id}", "GET /api/recovery/plans/{id}/*",
-			"POST /api/recovery/plans/{id}/validate"}},
-	{Name: "recovery.manage", Label: "Recovery management", Description: "Recovery objectives of the services its holder may see, evaluating coverage now, and building, importing, publishing and archiving recovery plans with what its holder may use; not the Recovery settings.",
+			"POST /api/recovery/plans/{id}/validate", "GET /api/recovery/runs", "GET /api/recovery/runs/{id}", "POST /api/recovery/runs/{id}/steps/{step}/complete",
+			"GET /api/recovery/drill-targets", "GET /api/recovery/drill-schedules", "GET /api/recovery/drill-results"}},
+	{Name: "recovery.run", Label: "Recovery runs", Description: "Start runs of published recovery plans that refer only to what its holder may use, and pause, resume, cancel, roll back, skip, retry and decide about their steps; each step runs with its holder's own rights, checked again as it starts.",
+		match: []string{"GET /api/recovery/overview", "GET /api/recovery/plans", "GET /api/recovery/plans/{id}", "GET /api/recovery/plans/{id}/*", "POST /api/recovery/plans/{id}/runs",
+			"GET /api/recovery/runs", "GET /api/recovery/runs/{id}", "POST /api/recovery/runs/{id}/*", "GET /api/recovery/drill-targets", "GET /api/recovery/drill-schedules", "GET /api/recovery/drill-results"}},
+	{Name: "recovery.drill", Label: "Recovery drills", Description: "Start drills of published recovery plans on drill targets (Servers set apart by the drill tag), schedule drills that run as its holder, and work them; a drill never acts on the Servers the plan names, refuses steps that could, and is cleaned up when it ends.",
+		match: []string{"GET /api/recovery/overview", "GET /api/recovery/plans", "GET /api/recovery/plans/{id}", "GET /api/recovery/plans/{id}/*", "POST /api/recovery/plans/{id}/drills",
+			"GET /api/recovery/runs", "GET /api/recovery/runs/{id}", "POST /api/recovery/runs/{id}/*", "GET /api/recovery/drill-targets", "* /api/recovery/drill-schedules*", "GET /api/recovery/drill-results"}},
+	{Name: "recovery.manage", Label: "Recovery management", Description: "Recovery objectives of the services its holder may see, evaluating coverage now, and building, importing, publishing and archiving recovery plans with what its holder may use; not the Recovery settings, and not drill targets, which only administrators set apart.",
 		match: []string{"GET /api/recovery/overview", "GET /api/recovery/services", "PUT /api/recovery/objectives", "POST /api/recovery/evaluate", "* /api/recovery/plans*",
-			"GET /api/recovery/catalog"}},
-	{Name: "recovery.approve", Label: "Recovery plan approval", Description: "Approve publishing a recovery plan when the Recovery settings ask for an Approval, for plans that refer only to what its holder may see."},
+			"GET /api/recovery/catalog", "GET /api/recovery/drill-targets", "GET /api/recovery/drill-schedules", "GET /api/recovery/drill-results"}},
+	{Name: "recovery.approve", Label: "Recovery plan approval", Description: "Approve publishing a recovery plan, starting a run and a run's approval steps when the Recovery settings or the plan ask for an Approval, for plans that refer only to what its holder may see; never a run its holder started."},
 	{Name: "inventory.manage", Label: "Inventory management", Description: "Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the inventory; it gives no power over the resources themselves.",
 		match: []string{"POST /api/inventory/assets", "DELETE /api/inventory/assets/{id}", "PUT /api/inventory/assets/{id}/attributes", "POST /api/inventory/assets/{id}/notes", "POST /api/inventory/assets/{id}/split",
 			"PUT /api/inventory/bulk", "POST /api/inventory/edges", "DELETE /api/inventory/edges/{id}", "POST /api/inventory/edges/{id}/decision", "GET /api/inventory/matches",
@@ -254,6 +261,17 @@ var Rights = []Right{
 		match: []string{"PUT /api/ai/keys/{provider}", "POST /api/ai/keys/{id}/remove", "POST /api/ai/providers/{provider}/test", "GET /api/ai/providers/{provider}/models"}},
 	{Name: "ai.act", Label: "Act with AI", Description: "Let AI run operations for the person where the AI permission rules allow acting and the AI policy's act tier is on, always through an Approval. Without it AI only reads, explains and proposes."},
 	{Name: "ai.connect", Label: "Connect AI clients", Description: "Let the person connect AI clients (Claude, editors, agents) to WeManageIt for themselves: make AI keys on Connect a Client and approve OAuth clients. A client acts as the person, never with more than their rights, inside the tier and scopes chosen."},
+	{Name: "iac.read", Label: "Read infrastructure as code", Description: "Applies to the infrastructure-as-code projects its holder may see (every project without an access list, and those that list them or their groups): read projects, environments, variables (never a sensitive value), runner images, settings, runs, their output and resource changes with sensitive values masked. Not plan files.",
+		match: iacReads()},
+	{Name: "iac.plan", Label: "Run infrastructure plans", Description: "Applies to the environments of the projects its holder may see: start plans and stop them. Plans run in a disposable container on the environment's runner and change nothing; the environment's Credential is used as the person who starts the plan, so they also need use access to it.",
+		match: append(iacReads(), "POST /api/iac/environments/{id}/plan", "POST /api/iac/runs/{id}/cancel", "GET /api/iac/runs/{id}/review", "POST /api/iac/runs/{id}/approve")},
+	{Name: "iac.manage", Label: "Manage infrastructure as code", Description: "Applies to the projects its holder may see: create, change and remove projects, environments, variables and runner images, set webhooks and limits. Access lists may only keep their holder on them.",
+		match: append(iacReads(), "POST /api/iac/projects", "PUT /api/iac/projects/{id}", "DELETE /api/iac/projects/{id}", "POST /api/iac/projects/{id}/webhook", "POST /api/iac/projects/{id}/webhook/confirm",
+			"POST /api/iac/projects/{id}/environments", "PUT /api/iac/environments/{id}", "DELETE /api/iac/environments/{id}",
+			"POST /api/iac/projects/{id}/variables", "PUT /api/iac/variables/{id}", "DELETE /api/iac/variables/{id}",
+			"POST /api/iac/runner-images", "PUT /api/iac/runner-images/{id}", "DELETE /api/iac/runner-images/{id}", "POST /api/iac/runner-images/digest", "PUT /api/iac/settings")},
+	{Name: "iac.plan_files", Label: "Download plan files", Separated: true, Description: "Applies to runs of the projects its holder may see: download a run's sealed plan file while it is kept. Plan files can hold secret values, so every download is audited.",
+		match: []string{"GET /api/iac/runs/{id}/plan-file"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
@@ -1126,19 +1144,34 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, i
 }
 
 // principalsOf lists the principals a person acts as: themselves, their
-// groups and Everyone.
+// groups and Everyone. Where a missing group only takes access away, a
+// failed lookup may give the shorter list; principalsChecked says when it
+// failed, for callers where a group can also take access away (Remote
+// Access policies).
 func principalsOf(ctx context.Context, q querier, userID string) []string {
+	out, _ := principalsChecked(ctx, q, userID)
+	return out
+}
+
+func principalsChecked(ctx context.Context, q querier, userID string) ([]string, error) {
 	out := []string{"user:" + userID, "group:" + EveryoneID}
 	rows, err := q.Query(ctx, `SELECT 'group:'||group_id::text FROM iam_group_members WHERE user_id::text=$1`, userID)
 	if err != nil {
-		return out
+		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var p string
-		if rows.Scan(&p) == nil {
-			out = append(out, p)
+		if err := rows.Scan(&p); err != nil {
+			return out, err
 		}
+		out = append(out, p)
 	}
-	return out
+	return out, rows.Err()
+}
+
+// iacReads are the infrastructure-as-code reads every iac right includes,
+// so its holder can see what they act on.
+func iacReads() []string {
+	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks"}
 }
