@@ -10,7 +10,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 
 | Class | Examples |
 | --- | --- |
-| Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps apply; container create and replace |
+| Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps and infrastructure-as-code apply; container create and replace |
 | Updates | Package updates, Proxmox updates, image pulls and prunes, plugin installs |
 | Remediation | Vulnerability and compliance remediation |
 | Restores | Backup restores and recoveries, Proxmox and Kubernetes restores |
@@ -18,7 +18,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 | Runbooks | Runbook steps marked as making a change, done by hand |
 | Other | Proxmox operations and anything new not yet classified |
 
-Scans, checks, validations, backups, restore tests and plans are not changes and are never held. An Action can be marked as not making changes (`PUT /api/changes/actions/{id}`); its runs are never held either.
+Scans, checks, validations, backups, restore tests and plans (GitOps and infrastructure-as-code plans) are not changes and are never held. An Action can be marked as not making changes (`PUT /api/changes/actions/{id}`); its runs are never held either.
 
 What a change touches is worked out from the execution: the Stacks and Servers it names, the Server each Stack runs on, and the tags of those Servers.
 
