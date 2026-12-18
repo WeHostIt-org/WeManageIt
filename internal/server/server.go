@@ -1825,6 +1825,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.Separated = a.Separated
 	// Plugin API 6: gated plugin calls wait for approvals, given with step-up.
 	approvalModule.StepUp = a.Recent
+	// Approving needs a person's browser session, not an API key or token.
+	approvalModule.Session = func(ctx context.Context) bool {
+		return auth.SessionOf((&http.Request{}).WithContext(ctx)) != ""
+	}
 	pluginModule.RegisterApprovals(approvalModule)
 	pluginModule.API = private
 	pluginModule.RegisterConsumer("backup-repository", pluginModule.BackupRepositoryConsumer)

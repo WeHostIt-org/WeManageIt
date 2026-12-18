@@ -83,6 +83,18 @@ With a [Teleport](TELEPORT.md#access-requests-in-approvals) cluster connected an
 | No self-approval | Not whoever started the run. Implies sign-in. |
 | Groups | Only members of these [workspace groups](WORKSPACES.md#groups). Implies sign-in. |
 
+These options are for the approvals you set up in workflows and Flows. Every other kind (CrowdSec and Fail2ban bans, firewall, intrusion detection, Cloudflare and Cloud changes, Change During Freeze, compliance, remediation plans, incidents, Runbooks, scripts on Server hosts, plugins, IaC applies, Remote Access, Teleport, Recovery and AI clients) says itself who answers it and always needs sign-in: it has no resume links.
+
+### Rules for every approval
+
+Whatever the kind, and whichever way it is answered (the Approvals page, a run view, the desktop client, the API):
+
+- **A person approves.** Approving needs a person signed in to the web app or the desktop client. An API key, a personal or service account token, an Action run's or a plugin's token, and calls Core makes for a Flow, a Docs block, a plugin or MCP cannot approve; neither can an AI client, ever. The exception is an open workflow or Flow approval (none of the options above), which its resume link answers anyway, so keys may answer it too. Rejecting stays open to keys and tokens that may otherwise respond.
+- **Your own role.** Who may answer goes by the role you hold. A role raised for one request by a permission or a right does not count; a temporary elevation you were granted does.
+- **Not your own.** "Whoever started it" is compared by account, so renaming an account does not let its owner approve their own request, and a new account given an old name is someone else.
+- **A recent sign-in.** Approving any kind except workflow and Flow approvals needs a sign-in in the last five minutes, or confirming it's you with your second factor or password when asked.
+- **Who sees it.** Approvals are listed to members of their workspace and to administrators. Approvals of a Flow, a workflow or a script on Server hosts are hidden from members who may not read that Flow or Action.
+
 Each approval waits up to 30 days (7 by default) and then expires. Responses are checked against the form: a form field marked required must be filled, and types must match.
 
 ## Where people respond
@@ -90,7 +102,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 - **Automation → Approvals**: what waits in the selected workspace, with **you can respond** or **view only**, and **Recent** for answered ones. Workspace members who are not administrators see it too.
 - The workflow run view and the Flow run view show the prompt inline.
 - The approval page (`/approve/…` with its token) works without the app. When the approval needs sign-in, it uses the signed-in session or asks the person to sign in.
-- Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.
+- Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for workflow and Flow approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.
 
 ## API
 
@@ -98,7 +110,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 |---|---|
 | `GET /api/approvals` | Approvals in your workspaces: waiting by default, `state=all` for recent ones; `workspace` and `run` filter. `canRespond` and `why` say whether you may answer. |
 | `GET /api/approvals/{id}` | One approval, with its `urls`. |
-| `POST /api/approvals/{id}/approve` | `{payload}`; 403 when you may not respond, 409 when already answered or expired. |
+| `POST /api/approvals/{id}/approve` | `{payload}`; needs a person's session (see [Rules for every approval](#rules-for-every-approval)) and, for every kind but workflow and Flow, a recent sign-in. 403 when you may not respond, 409 when already answered or expired. |
 | `POST /api/approvals/{id}/reject` | `{message}`. |
 | `GET /hooks/approvals/{kind}/{run}/{key}?token=` | What the approval page shows. |
 | `POST /hooks/approvals/{kind}/{run}/{key}/resume?token=` | Approve with the body as the response. |

@@ -145,23 +145,58 @@ type Module struct {
 	// administration (always, while duties are not separated); nil does
 	// not check.
 	Separated func(ctx context.Context, userID, right string) bool
-	// StepUp requires a recent sign-in before approving kinds that ask for
-	// it (Kind); it answers the request when not.
+	// StepUp requires a recent sign-in before approving kinds that need it
+	// (see Kind); it answers the request when not.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
-	kinds  map[string]Kind
+	// Session reports whether a request came with a person's browser
+	// session (the web app or the desktop client), not an API key, a run or
+	// plugin token, a service account's token or an AI client. Nil checks
+	// only for AI clients and an Authorization header.
+	Session func(ctx context.Context) bool
+	kinds   map[string]Kind
 }
 
 // Kind is what a module that opens approvals of its own kind adds: who
 // else may not answer them (Permit, after the usual checks), whether
 // approving needs step-up, and what to do once one is answered.
+//
+// The safe rules are the default, so a kind cannot forget them: only a
+// person in a browser session approves (never an API key, a token, a
+// service account or an AI client), with their own role (a role raised for
+// one request by a permission or right does not count), never the person
+// who started it when DisallowSelf is set (compared by account ID), and
+// with a recent sign-in. A kind relaxes a rule only by naming why.
 type Kind struct {
-	Permit   func(ctx context.Context, a Approval, u platform.User) (bool, string)
-	StepUp   bool
+	Permit func(ctx context.Context, a Approval, u platform.User) (bool, string)
+	// StepUp is kept for kinds that set it: every kind but workflow and
+	// flow needs a recent sign-in to approve unless NoStepUp says why not.
+	StepUp bool
+	// NoStepUp is why approving this kind needs no recent sign-in; empty
+	// (the default) requires one.
+	NoStepUp string
+	// Machine is why API keys and run, plugin or service account tokens
+	// may approve this kind; empty (the default) refuses them. AI clients
+	// never approve, whatever a kind says.
+	Machine  string
 	Resolved func(ctx context.Context, a Approval)
 	// Hidden keeps an approval from someone who may not see what it is
 	// about, administrators included: they do not list, read or answer it. A kind with Hidden raises no approval Events for Flows,
 	// whose owners it cannot check.
 	Hidden func(ctx context.Context, a Approval, u platform.User) bool
+}
+
+// userDefined are the kinds whose approvals people configure themselves in
+// workflows and Flows: they may be open to anyone with the link, and need
+// a recent sign-in only when their kind's registration asks for it.
+func userDefined(kind string) bool { return kind == "workflow" || kind == "flow" }
+
+// needsStepUp reports whether approving a needs a recent sign-in.
+func (m *Module) needsStepUp(a Approval) bool {
+	k := m.kinds[a.Kind]
+	if k.StepUp {
+		return true
+	}
+	return !userDefined(a.Kind) && k.NoStepUp == ""
 }
 
 // RegisterKind adds a kind of approval opened by another module, such as
@@ -471,10 +506,23 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 		return false, "This approval is " + a.State
 	}
 	if u.ID == "" {
-		if a.RequireAuth || a.DisallowSelf || len(a.Groups) > 0 {
+		if !a.tokenAnswers() {
 			return false, "Sign in to respond to this approval"
 		}
 		return true, ""
+	}
+	// An AI client never answers an approval, whatever its kind.
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false, "An AI client cannot answer approvals"
+	}
+	// A role raised for one request (a permission or right that covers an
+	// operation, see auth's serveAs) is not the person's own: they answer
+	// with the role they hold. A raise that names no grant is refused.
+	if platform.RaisedWithoutGrant(ctx) {
+		return false, "This request runs with a raised role; answer approvals with your own"
+	}
+	if d, ok := platform.DelegationFrom(ctx); ok && platform.ContextUser(ctx).ID == u.ID {
+		u.Role = d.Role
 	}
 	// An AI client's request belongs to its person, whatever their
 	// workspaces; its kind decides (see the ai module).
@@ -508,9 +556,42 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 }
 
 // tokenAnswers reports whether an approval's resume link may answer it,
-// so its links may be shown.
+// so its links may be shown: only an open workflow or Flow approval. The
+// kinds other modules open (bans, firewall and cloud changes, freezes and
+// the like) say who answers them, which a link could not check.
 func (a Approval) tokenAnswers() bool {
-	return !a.RequireAuth && !a.DisallowSelf && len(a.Groups) == 0
+	return userDefined(a.Kind) && !a.RequireAuth && !a.DisallowSelf && len(a.Groups) == 0 && len(a.Roles) == 0
+}
+
+// machineRefusal says why the request in ctx may not approve a: "" for a
+// person in a browser session. API keys, run, plugin and service account
+// tokens approve only a kind that allows it (Kind.Machine) or an open
+// workflow or Flow approval, which its resume link answers anyway.
+func (m *Module) machineRefusal(ctx context.Context, a Approval, person bool) string {
+	if person || a.tokenAnswers() || m.kinds[a.Kind].Machine != "" {
+		return ""
+	}
+	return "Approve in the app, signed in as yourself: API keys and tokens cannot approve this"
+}
+
+// isPerson reports whether ctx is a person's browser session (the web app
+// or the desktop client) rather than an API key, a token or a service or
+// share account. notBrowser is what the HTTP handler saw of the request
+// itself (see notBrowser in http.go).
+func (m *Module) isPerson(ctx context.Context, notBrowser bool) bool {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai || notBrowser {
+		return false
+	}
+	if m.Session != nil && !m.Session(ctx) {
+		return false
+	}
+	// Service, guest and share accounts are not people who answer
+	// approvals; the sign-in rules keep them out already.
+	var kind string
+	if u := platform.ContextUser(ctx); u.ID != "" && m.DB.QueryRow(ctx, `SELECT COALESCE(to_jsonb(u)->>'kind','person') FROM users u WHERE id::text=$1`, u.ID).Scan(&kind) == nil && kind != "person" {
+		return false
+	}
+	return true
 }
 
 var (
