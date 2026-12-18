@@ -156,6 +156,14 @@ The **Reports** tab downloads framework, asset, waivers, drift, admissions and e
 - Each download is recorded with its SHA-256, so an auditor can match a file to its record.
 - CSV cells that start with `=`, `+`, `-` or `@` are escaped.
 
+### Evidence from other modules
+
+Other parts of WeManageIt can record their own reports as the evidence of a control for a period, as if you had typed
+it on the control: **Record As Evidence** on **Recovery Reports** saves a quarter's recovery report, with a link to it,
+for the control you choose (an ISO/IEC 27001 business continuity control, say). The same rules apply as on the control:
+an operator or administrator by their own role, a period, up to 4000 characters and an optional https link, and it
+replaces evidence already recorded for that control and period. It is audited as `compliance.evidence.save`.
+
 ## Permissions
 
 | Who | May |

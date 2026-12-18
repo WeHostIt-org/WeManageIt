@@ -17,8 +17,8 @@ and says which.
 Each service has two objectives, both optional:
 
 - **RPO** (recovery point objective): the most data you can lose, so how old the newest copy may be.
-- **RTO** (recovery time objective): how long the service may be down. RTO is recorded now and shown as **Not
-  measured**; recovery drills measure it in a later release.
+- **RTO** (recovery time objective): how long the service may be down. [Drills](#measured-rto-and-rpo) measure it;
+  until a drill has, it shows as **Not measured**.
 
 A service is a Server, a Compose stack, a database, a Proxmox guest or a Kubernetes namespace. For each, Recovery finds
 the separate pieces of data it needs back and what copies each:
@@ -222,6 +222,12 @@ version that changed after it was asked for is dropped rather than published. **
 unlocks the draft. Archiving a plan withdraws
 a waiting publish; **Restore** brings an archived plan back.
 
+### Documentation
+
+**Documentation** on a plan links up to 10 pages that explain it: a page of the Docs workspace as
+`#docs/space/page.md`, or an https address. The links are part of the plan's versions and show on the plan page, and the
+[quarterly report](#quarterly-report) lists those of the plans run in its quarter.
+
 ## Running a plan
 
 ### Starting a run
@@ -321,7 +327,11 @@ step or service, since whoever reads them may not see those. Notify steps send t
 Message, whatever the setting. Route them like any notification event.
 
 A run's record is append-only: each event has a number and a keyed hash of its contents, and the run page shows
-**Record Problem** when an event was changed, removed or numbered out of order in the database.
+**Record Problem** when an event was changed, removed or numbered out of order in the database. When a run ends, and with
+each action a person takes on it, Core also seals the record in the audit trail (`recovery.run.seal`: the number of
+events and the hash of the last one). The audit trail is a chain of its own, so removing a run's last events and lowering
+its count together, which the events alone would not show, is found too. Events written after the newest seal are
+covered by their hashes alone.
 
 ## Cutover
 
@@ -482,11 +492,40 @@ With **Send Drill Notifications** on, drills send their own events, never the li
 Recovery Drill Needs Someone, Recovery Drill Step Waits, Recovery Drill Finished, Recovery Drill Failed, Recovery Drill
 Leftovers and Recovery Drill Schedule Paused. Their titles and text say Drill. With the setting off, drills send none.
 
+## Quarterly report
+
+**Recovery → Recovery Reports** shows one quarter (in UTC) at a time; choose another under **Quarter**. It holds:
+
+- **Summary**: drills that ended and how many succeeded, live runs, how many counted drill results met their RTO and RPO,
+  the services drilled out of those with objectives, and runs whose record was changed.
+- **Gaps**, worst first: a run whose record was changed in the database, a service whose longest recovery or largest data
+  loss was over its objective, a drill that failed or was cancelled, a service with objectives that no counted drill
+  measured, a drill result that did not count (and why), and a drilled service without objectives.
+- **Trend**: drills, counted results, the share that met RTO and RPO, and the median recovery time and data loss, for
+  the quarter and the three before it.
+- **Services**: each drilled service's RTO and RPO, its longest recovery and largest data loss in the quarter, and whether
+  they met the objectives.
+- **Runs and Drills** that ended in the quarter, each marked when its record was changed, and **Related Evidence**: the
+  documentation of the plans run, and the Compliance controls the report was recorded for (shown to people who may read
+  Compliance).
+
+**Download PDF** gives auditors the same report, with who generated it and when on every page; **Download CSV** gives
+the services, gaps and trend as tables. Both are audited (`recovery.report.export`). The report holds only what its
+reader may see, like every other Recovery page.
+
+**Record As Evidence** saves a summary of the report, with a link to it, as the evidence of one Compliance control for
+that quarter (see [Compliance](COMPLIANCE.md#evidence-from-other-modules)). Compliance's rules apply: it needs an
+operator or administrator by their own role, and it replaces evidence already recorded for that control and quarter. AI
+clients cannot record it. Editions without Compliance (WeRecoverIt) do not offer it.
+
+From the command line, `wmi recovery report` prints the report and `wmi recovery report --format pdf --out FILE` saves
+the PDF (see [CLI](CLI.md#recovery)). AI clients read it with the `wmi_recovery_report` tool (see [MCP](MCP.md)).
+
 ## Rights and visibility
 
 | Right | Gives |
 | --- | --- |
-| `recovery.view` | Recovery, Recovery Objectives and Recovery Plans, with dry runs, versions and YAML export |
+| `recovery.view` | Recovery, Recovery Objectives, Recovery Plans and Recovery Reports, with dry runs, versions and YAML export |
 | `recovery.manage` | The same, plus editing objectives, Evaluate Now, and building, importing, publishing and archiving plans |
 | `recovery.run` | Starting runs of plans that refer only to what its holder may use, and pausing, resuming, cancelling, rolling back, skipping, retrying and deciding about their steps |
 | `recovery.drill` | Starting drills of plans its holder may see and use, scheduling them, and working the steps of drills |
@@ -524,4 +563,6 @@ decide. Drills: `GET` and `POST /api/recovery/drill-targets`, `PUT /api/recovery
 `POST /api/recovery/drill-schedules`, `PUT /api/recovery/drill-schedules/{id}`, `GET /api/recovery/plans/{id}/drill-preview`,
 `POST /api/recovery/plans/{id}/drills` and `GET /api/recovery/drill-results`; `GET /api/recovery/runs?kind=drill` lists drills.
 Cutover and failback: `GET /api/recovery/cutover-providers`, `GET /api/recovery/cutover-providers/{id}/records`,
-`POST /api/recovery/runs/{id}/steps/{step}/revert` and `POST /api/recovery/plans/{id}/failback`. See the [API catalogue](API.md).
+`POST /api/recovery/runs/{id}/steps/{step}/revert` and `POST /api/recovery/plans/{id}/failback`. Reports:
+`GET /api/recovery/reports/quarter` (JSON, CSV or PDF) and `POST /api/recovery/reports/quarter/evidence`. See the
+[API catalogue](API.md).
