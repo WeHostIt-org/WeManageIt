@@ -163,8 +163,10 @@ INSERT INTO module_migrations VALUES('docs',2) ON CONFLICT DO NOTHING;`
 // attachments with the same content (docs_blobs, per tenant).
 //
 // A page's search vector is its title (weight A), tags (B) and the first
-// 200,000 characters of its text (C), in the tenant's search language,
-// kept by a trigger so every way a page changes keeps it current.
+// 200,000 characters of its text (C), in the tenant's search language
+// (searchVector, set by Core when a page changes). A trigger function set
+// it at first; snapshots carry no functions, so versions 3 and 4 no longer
+// create it and dropLegacySearch removes it where they did.
 const schemaV3 = `
 ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS search_language text NOT NULL DEFAULT 'simple' CHECK(search_language IN ('simple','english','danish','dutch','finnish','french','german','italian','norwegian','portuguese','spanish','swedish'));
 ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS toc_min_headings integer NOT NULL DEFAULT 3 CHECK(toc_min_headings BETWEEN 0 AND 20);
@@ -204,17 +206,7 @@ CREATE TABLE IF NOT EXISTS docs_recent_searches(
  query text NOT NULL CHECK(length(query) BETWEEN 1 AND 200),
  space text NOT NULL DEFAULT '',
  tags text[] NOT NULL DEFAULT '{}',
- searched_at timestamptz NOT NULL DEFAULT now());
-CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE cfg regconfig;
-BEGIN
- SELECT search_language::regconfig INTO cfg FROM docs_settings WHERE tenant_id=NEW.tenant_id;
- IF cfg IS NULL THEN cfg := 'simple'; END IF;
- NEW.search := setweight(to_tsvector(cfg,NEW.title),'A') || setweight(to_tsvector(cfg,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(cfg,left(NEW.body,200000)),'C');
- RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
-CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();`
+ searched_at timestamptz NOT NULL DEFAULT now());`
 
 // indexesV3 come after tenancy.Own has given the new tables tenant_id; the
 // stored images move to docs_blobs, and every page gets its search vector.
@@ -255,18 +247,20 @@ CREATE INDEX IF NOT EXISTS docs_pages_lang ON docs_pages(tenant_id,search_lang);
 CREATE INDEX IF NOT EXISTS docs_pages_unlinked ON docs_pages(tenant_id,id) WHERE NOT links_indexed;
 CREATE INDEX IF NOT EXISTS docs_attachments_pending ON docs_attachments(tenant_id,id) WHERE data IS NOT NULL OR NOT meta_checked;
 CREATE INDEX IF NOT EXISTS docs_attachments_unscanned ON docs_attachments(tenant_id,created_at) WHERE scan='unscanned';
-CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE lang text;
-BEGIN
- SELECT search_language INTO lang FROM docs_settings WHERE tenant_id=NEW.tenant_id;
- IF lang IS NULL THEN lang := 'simple'; END IF;
- NEW.search := setweight(to_tsvector(lang::regconfig,NEW.title),'A') || setweight(to_tsvector(lang::regconfig,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(lang::regconfig,left(NEW.body,200000)),'C');
- NEW.search_lang := lang;
- RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
-CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body,search_lang ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();
 INSERT INTO module_migrations VALUES('docs',4) ON CONFLICT DO NOTHING;`
+
+// dropLegacySearch removes the search trigger and its function, which
+// versions 3 and 4 created before Core set search vectors itself:
+// snapshots carry tables, not functions, and refuse a schema that holds
+// one. It runs on every start, without a schema version of its own, and
+// changes nothing (and takes no lock) where the function is gone. The
+// search column, its values and its index stay as they are, so nothing is
+// rebuilt. A page an older Core adds while both run has an empty
+// search_lang and the background work indexes it; a page it edits keeps
+// its earlier vector until it is next changed.
+const dropLegacySearch = `
+DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
+DROP FUNCTION IF EXISTS docs_pages_search();`
 
 // Module serves the Docs workspace API.
 type Module struct {
@@ -348,6 +342,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
+	var legacy bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname='docs_pages_search')`).Scan(&legacy); err != nil {
+		return nil, err
+	}
+	if legacy {
+		if _, err = tx.Exec(ctx, dropLegacySearch); err != nil {
 			return nil, err
 		}
 	}

@@ -386,7 +386,7 @@ A run is:
 
 A backup whose server stops answering midway (the agent stops or its connection drops long enough for Core to count the server offline) ends as **interrupted**, a status of its own in the policy's history.
 
-By default an interrupted backup fails like any other. **Try again when the connection to the server is lost** (under *Interruptions* in the editor) opts a policy in to recovery:
+A backup is interrupted when the connection to its server is lost during it: the server goes offline, or its agent stops reporting on the backup, so WeManageIt cannot know how far it got. By default an interrupted backup fails like any other. **Try again when the connection to the server is lost** (under *Interruptions* in the editor) opts a policy in to recovery:
 
 - the execution keeps its repositories, waits for the server to reconnect (*Minutes to wait for reconnection*, per attempt), and runs the backup again with the policy as it is then;
 - it tries at most *More attempts* (1–5) more times, each recorded as a run in the history;

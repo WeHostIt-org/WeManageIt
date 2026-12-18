@@ -486,9 +486,18 @@ func (mr *machineRestorer) rebuild(ctx context.Context) (err error) {
 		name string
 		mode fs.FileMode
 	}{{"proc", 0o555}, {"sys", 0o555}, {"dev", 0o755}, {"run", 0o755}, {"tmp", os.ModeSticky | 0o777}, {"var/tmp", os.ModeSticky | 0o777}} {
+		// The restored system may hold a link here (var/tmp to /tmp, or to
+		// anywhere): a link is left as it is, never followed to change
+		// what it points at.
 		p := filepath.Join(mr.c.recoveryTarget(), dir.name)
+		if !insideWithoutLinks(mr.c.recoveryTarget(), filepath.Dir(p)) {
+			continue
+		}
+		if info, err := os.Lstat(p); err == nil && !info.IsDir() {
+			continue
+		}
 		if err := os.MkdirAll(p, dir.mode); err == nil {
-			_ = os.Chmod(p, dir.mode)
+			_ = makeDirWritableMode(p, dir.mode)
 		}
 	}
 	if r.NewIdentity && m.Identity != "" {
@@ -598,8 +607,9 @@ func (c *Client) machineTest(ctx context.Context, spec agentprotocol.Backup, raw
 	dir := ""
 	finish := func(msg string) error {
 		if dir != "" {
-			_ = filepath.WalkDir(dir, func(p string, _ fs.DirEntry, _ error) error { _ = os.Chmod(p, 0o700); return nil })
-			_ = os.RemoveAll(dir)
+			if err := removeRestored(dir); err != nil {
+				fmt.Fprintf(out, "Could not remove %s: %v\n", dir, err)
+			}
 		}
 		if msg != "" {
 			res.Status, res.Error = "failed", msg

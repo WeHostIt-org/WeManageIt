@@ -284,6 +284,8 @@ type Result struct {
 	Body     []byte
 	Done     bool
 	Error    string
+	// Instance is the agent process sending it (Poll.Instance).
+	Instance string `json:",omitempty"`
 }
 
 func Message(r *http.Request, body []byte) []byte {
