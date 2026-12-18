@@ -88,6 +88,7 @@ type Alerter = {
   block: Ref[];
   sendResolved: boolean;
   uptimeDefault: boolean;
+  aiDigests: boolean;
   version: number;
   lastSent: string | null;
   lastError: string;
@@ -315,6 +316,7 @@ function AlertsView({
       block: [],
       sendResolved: true,
       uptimeDefault: false,
+      aiDigests: false,
       version: 0,
       lastSent: null,
       lastError: "",
@@ -1185,6 +1187,14 @@ function AlerterEditor({
                   }
                 />
                 Tick on new uptime monitors
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={a.aiDigests}
+                  onChange={(e) => setA({ ...a, aiDigests: e.target.checked })}
+                />
+                Let everyone send their AI ops digests through it
               </label>
               <label className="check">
                 <input

@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
-| Artificial intelligence | 53 | 8 |
-| **Total** | **1255** | **434** |
+| Artificial intelligence | 61 | 8 |
+| **Total** | **1263** | **434** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2712,6 +2712,14 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2223 — AI policy changes keep the fields they leave out, and raising a log limit or retention asks for a recent sign-in.
 - [x] WMI-2224 — Run output read by AI clients (get_run) decided for the run itself, so a rule on one execution applies.
 - [x] WMI-2225 — Observe log queries by AI clients and the assistant bounded by the AI policy's logs switch, lines, window and hourly limit, and audited as ai.logs.read.
+- [x] WMI-2226 — AI ops digests sent straight to their Alerters, never stored in the shared alerts list, always masked, with only links into Core kept.
+- [x] WMI-2227 — Alerters opened for AI digests by an administrator (off by default); people who are not administrators choose only those, checked at save and at every run.
+- [x] WMI-2228 — Send Now for digests obeys the digest switch and the kill switch; digests run in their own bounded worker and catch up once after downtime.
+- [x] WMI-2229 — AI rules on an incident, approval, Action or run decided on the item's own ID, whatever spelling a request uses.
+- [x] WMI-2230 — Knowledge passages checked against their item as it is now, decided at its page, masked for secrets, and the store kept in step with edits, moves, deletions and space visibility.
+- [x] WMI-2231 — Helper sources decided at their own pages, masked for secrets, and restricted Docs pages left out of search results for cloud providers.
+- [x] WMI-2232 — Observe log queries for AI decided on the Servers their selectors name, and refused when they cannot be tied while a Server deny exists.
+- [x] WMI-2233 — Search By Meaning needs Use AI, is limited per person and in concurrency, runs on Search only, and the kill switch stops embedding calls.
 
 **Artificial Intelligence: AI5**
 

@@ -811,6 +811,20 @@ pub struct AIDigest {
     pub weekday: i64,
 }
 
+/// `AIDigestAlerter` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIDigestAlerter {
+    #[serde(rename = "aiDigests")]
+    pub ai_digests: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
 /// `AIDigestInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -5437,6 +5451,8 @@ pub struct AlertSent {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct Alerter {
+    #[serde(rename = "aiDigests")]
+    pub ai_digests: bool,
     #[serde(rename = "allow", skip_serializing_if = "::std::option::Option::is_none")]
     pub allow: ::std::option::Option<::std::vec::Vec<AlerterAllowItem>>,
     #[serde(rename = "block", skip_serializing_if = "::std::option::Option::is_none")]
@@ -5530,6 +5546,8 @@ pub struct AlerterDestination {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AlerterInput {
+    #[serde(rename = "aiDigests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ai_digests: ::std::option::Option<bool>,
     #[serde(rename = "allow", skip_serializing_if = "::std::option::Option::is_none")]
     pub allow: ::std::option::Option<::std::vec::Vec<AlerterInputAllowItem>>,
     #[serde(rename = "block", skip_serializing_if = "::std::option::Option::is_none")]

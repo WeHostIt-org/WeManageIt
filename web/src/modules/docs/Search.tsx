@@ -186,7 +186,10 @@ export default function DocsSearchPage() {
   }
 
   // Searching as the person types, without keeping each half-typed word.
+  // Search by meaning runs only when the person presses Search: each one
+  // counts against their hourly limit.
   useEffect(() => {
+    if (meaning && meaningOn) return;
     const t = setTimeout(() => void run(), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

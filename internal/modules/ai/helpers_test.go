@@ -19,8 +19,13 @@ func TestHelperCatalogue(t *testing.T) {
 		// Hostile ids cannot change the path a helper reads.
 		in := helperInput{Item: &PageItem{Kind: h.ItemKind, ID: "../../api/users?x=1"}, Query: "q", Text: "t"}
 		for _, s := range h.Sources(in) {
-			if s.method != "GET" || strings.Contains(s.path, "../") || strings.Contains(s.path, "/api/users") {
+			readOnly := s.method == "GET" || (s.method == "POST" && s.path == "/api/observe/query")
+			if !readOnly || strings.Contains(s.path, "../") || strings.Contains(s.path, "/api/users") {
 				t.Fatalf("%s reads %s %s", h.Key, s.method, s.path)
+			}
+			// Every source is decided at a page of its own.
+			if _, _, ok := sourcePlace(s.path); !ok && s.node == "" {
+				t.Fatalf("%s reads %s, which has no page", h.Key, s.path)
 			}
 		}
 	}

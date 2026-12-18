@@ -1530,6 +1530,24 @@
         },
         "type": "object"
       },
+      "AIDigestAlerter": {
+        "additionalProperties": false,
+        "properties": {
+          "aiDigests": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AIDigestInput": {
         "additionalProperties": false,
         "properties": {
@@ -10435,7 +10453,6 @@
               "firewall_response",
               "recovery_rpo_breach",
               "recovery_untested",
-              "ai_digest",
               "flow"
             ],
             "type": "string"
@@ -10629,6 +10646,9 @@
       "Alerter": {
         "additionalProperties": false,
         "properties": {
+          "aiDigests": {
+            "type": "boolean"
+          },
           "allow": {
             "anyOf": [
               {
@@ -10944,6 +10964,9 @@
       "AlerterInput": {
         "additionalProperties": false,
         "properties": {
+          "aiDigests": {
+            "type": "boolean"
+          },
           "allow": {
             "anyOf": [
               {
@@ -180888,7 +180911,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent as an ai_digest alert labelled AI generated with its sources. Audited.",
+        "description": "Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through: any enabled Alerter for administrators, only those with aiDigests for everyone else, 403 otherwise; checked again at every run), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent straight to the Alerters, never stored as an alert, labelled AI generated with its sources, always masked, and with only links into Core kept. Audited.",
         "operationId": "post_api_ai_digests",
         "parameters": [
           {
@@ -181023,6 +181046,131 @@
           }
         ],
         "summary": "Schedule an ops digest",
+        "tags": [
+          "ai"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/ai/digests/alerters": {
+      "get": {
+        "description": "Needs Use AI. Every enabled Alerter for administrators; for everyone else only those an administrator marked aiDigests. IDs, names and kinds only.",
+        "operationId": "get_api_ai_digests_alerters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AIDigestAlerter"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List Alerters for ops digests",
         "tags": [
           "ai"
         ],
@@ -181316,7 +181464,7 @@
     },
     "/api/ai/digests/{id}/run": {
       "post": {
-        "description": "The caller's own, at most once an hour (429). Answers the digest with lastState sent or failed and lastError. Audited.",
+        "description": "The caller's own, at most once an hour (429); 403 while ops digests are off or the kill switch is on. Answers the digest with lastState sent or failed and lastError. Audited.",
         "operationId": "post_api_ai_digests_id_run",
         "parameters": [
           {
@@ -182569,7 +182717,7 @@
     },
     "/api/ai/knowledge/search": {
       "get": {
-        "description": "q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, text cut to 300 characters. 409 when the store is off. Semantic Docs search uses sources=docs.",
+        "description": "q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.",
         "operationId": "get_api_ai_knowledge_search",
         "parameters": [],
         "responses": {

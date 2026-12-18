@@ -324,6 +324,11 @@ func (m *Module) helpPreview(w http.ResponseWriter, r *http.Request) {
 			in.Node = "infrastructure/containers"
 		}
 	}
+	// A rule decides on the item's one true ID, read as the person.
+	if in.Item, err = m.canonicalItem(ctx, u, in.Item); err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
+		return
+	}
 	if err := m.helpAllowed(ctx, u.ID, in.Kind, in.Node, in.Item, target); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
@@ -557,6 +562,11 @@ func (m *Module) readLogsForAI(ctx context.Context, u platform.User, p Policy, i
 		}
 	}
 	since := until.Add(-time.Duration(minutes) * time.Minute)
+	if target.Kind == "observe" {
+		if err := m.decideObserveServers(ctx, u.ID, "read", in.Query); err != nil {
+			return "", "", err
+		}
+	}
 	if err := m.countLogRead(ctx, u.ID, p.LogReadsPerHour); err != nil {
 		return "", "", err
 	}
@@ -567,6 +577,9 @@ func (m *Module) readLogsForAI(ctx context.Context, u platform.User, p Policy, i
 		resource, title = "ai/logs/observe/"+in.Datasource, "Observe logs"
 		body := map[string]any{"from": from, "to": to, "queries": []map[string]any{{"refId": "A", "datasource": map[string]string{"uid": in.Datasource}, "expr": in.Query, "maxLines": p.LogLines, "queryType": "range"}}}
 		text, err = m.AssistantRead(ctx, u.ID, principal, "POST", "/api/observe/query", body)
+		if err == nil {
+			err = m.checkReturnedServers(ctx, u.ID, "read", text)
+		}
 	} else {
 		resource, title = "ai/logs/service/"+in.Source, "Service logs of "+in.Source
 		q := url.Values{"source": {in.Source}, "from": {from}, "to": {to}}

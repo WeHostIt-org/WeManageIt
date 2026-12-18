@@ -1650,6 +1650,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		go aiModule.WatchFlowsNotice(ctx)
 		// The assistant's retention and turns a stopped replica left running.
 		go aiModule.WatchAssistant(ctx)
+		go aiModule.WatchDigests(ctx)
 		// Unused OAuth clients, spent codes and tokens, and old grants.
 		go aiModule.SweepOAuth(ctx)
 		return nil
@@ -2021,9 +2022,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
 		aiModule.AssistantLogs = mcpModule.AssistantLogs
 		aiModule.AssistantRead = mcpModule.AssistantRead
-	aiModule.ContainerName = mcpModule.ContainerName
-		aiModule.NotifyDigest = func(ctx context.Context, key, title, message string, route []string) error {
-			return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AIDigest, Level: "info", Title: title, Message: message, Route: route})
+		aiModule.ContainerName = mcpModule.ContainerName
+		aiModule.DigestAlerters = func(ctx context.Context) ([]ai.DigestAlerter, error) {
+			list, err := alertModule.EnabledAlerters(ctx)
+			out := make([]ai.DigestAlerter, 0, len(list))
+			for _, a := range list {
+				out = append(out, ai.DigestAlerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Digests: a.AIDigests})
+			}
+			return out, err
+		}
+		aiModule.SendDigest = func(ctx context.Context, alerterID, key, title, text string) error {
+			a, ok := alertModule.AlerterByID(ctx, alerterID)
+			if !ok {
+				return errors.New("the Alerter is gone or turned off")
+			}
+			return alertModule.SendThrough(ctx, a, alerts.Notification{Event: "ai_digest", Key: key, Title: title, Body: text,
+				Alert: alerts.Alert{Type: "ai_digest", Level: "info", Title: title, Message: text, StartedAt: time.Now()}})
 		}
 	}
 	mcpModule.Register(route("mcp", private))

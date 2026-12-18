@@ -232,7 +232,8 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | POST | `/api/ai/helpers/preview` | Use AI, with the helper on and Explain allowed |
 | GET, POST | `/api/ai/digests` | Use AI, with digests on: your own digests |
 | PUT, DELETE | `/api/ai/digests/{id}` | Your own digest |
-| POST | `/api/ai/digests/{id}/run` | Your own digest, once an hour |
+| POST | `/api/ai/digests/{id}/run` | Your own digest, once an hour, with digests on and the kill switch off |
+| GET | `/api/ai/digests/alerters` | Use AI: the Alerters you may send digests through (every enabled one for administrators, those opened for digests for everyone else) |
 | GET | `/api/ai/knowledge` | Administrators: the Knowledge store's status |
 | POST | `/api/ai/knowledge/reindex` | Administrators, with the Knowledge store on |
 | GET | `/api/ai/knowledge/search` | Everyone signed in, with the Knowledge store on: passages you may open |

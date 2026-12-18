@@ -2,8 +2,10 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"wemanageit/internal/platform"
@@ -37,11 +39,22 @@ func (m *Module) helperParts(ctx context.Context, u platform.User, h helperDef, 
 		if m.AssistantRead == nil {
 			return out, statusError{501, "Helpers cannot read in this edition"}
 		}
-		if s.node != "" {
-			if d := m.Decide(ctx, Question{UserID: u.ID, Node: s.node, Capability: s.capability}); !d.Allowed {
+		// Every source is decided at its own page with the capability that
+		// reads it; a source whose page is not known is not read.
+		snode, scap := s.node, s.capability
+		if snode == "" {
+			var known bool
+			if snode, scap, known = sourcePlace(s.path); !known {
 				out.skipped = append(out.skipped, s.title)
 				continue
 			}
+		}
+		if d := m.Decide(ctx, Question{UserID: u.ID, Node: snode, Capability: scap}); !d.Allowed {
+			if s.required {
+				return out, statusError{403, s.title + ": " + d.Reason}
+			}
+			out.skipped = append(out.skipped, s.title)
+			continue
 		}
 		text, err := m.AssistantRead(ctx, u.ID, principal, s.method, s.path, s.body)
 		if err != nil {
@@ -51,6 +64,20 @@ func (m *Module) helperParts(ctx context.Context, u platform.User, h helperDef, 
 			out.skipped = append(out.skipped, s.title)
 			continue
 		}
+		// Restricted Docs spaces never go to a cloud model, wherever their
+		// pages appear (search results, Docs search).
+		if !local && (strings.HasPrefix(s.path, "/api/search") || strings.HasPrefix(s.path, "/api/docs")) {
+			kept, ok := dropRestricted(text, m.restrictedPages(ctx))
+			if !ok {
+				if s.required {
+					return out, statusError{403, s.title + " names restricted Docs pages, which never go to a cloud model"}
+				}
+				out.skipped = append(out.skipped, s.title)
+				continue
+			}
+			text = kept
+		}
+		text = secretscan.Mask(text, true)
 		out.parts = append(out.parts, helpPart{ID: s.id, Title: s.title, Text: text})
 		out.sources = append(out.sources, HelpSource{Title: s.title, Ref: s.method + " " + s.path})
 	}
@@ -109,4 +136,53 @@ func (m *Module) helperLogs(ctx context.Context, u platform.User, l *HelpLogs) (
 		return "", "", logTarget{}, false
 	}
 	return text, title, target, true
+}
+
+// canonicalItems are the item kinds read first, so a rule decides on the
+// item's one true ID whatever spelling a request used (INC-7, inc-7, the
+// incident's UUID or 7 are one incident, keyed by its number like its
+// page). path reads it as the person; field is its canonical ID.
+var canonicalItems = map[string]struct{ path, field string }{
+	"incident":  {"/api/incidents/", "number"},
+	"approval":  {"/api/approvals/", "id"},
+	"action":    {"/api/actions/", "id"},
+	"execution": {"/api/jobs/", "id"},
+	"runbook":   {"/api/runbooks/", "id"},
+	"flow":      {"/api/flows/", "id"},
+}
+
+// canonicalItem reads an item as the person and answers it keyed by its
+// canonical ID, or an error when it cannot be read. Kinds not listed are
+// answered as they are.
+func (m *Module) canonicalItem(ctx context.Context, u platform.User, item *PageItem) (*PageItem, error) {
+	if item == nil {
+		return nil, nil
+	}
+	c, ok := canonicalItems[item.Kind]
+	if !ok {
+		return item, nil
+	}
+	if m.AssistantRead == nil {
+		return nil, statusError{501, "Helpers cannot read in this edition"}
+	}
+	principal := platform.AIPrincipal{Kind: "assistant", ID: "helper", UserID: u.ID, Client: assistantClient, Tier: "read"}
+	text, err := m.AssistantRead(ctx, u.ID, principal, "GET", c.path+esc(item.ID), nil)
+	if err != nil {
+		return nil, statusError{403, "Could not read the " + item.Kind + " as you"}
+	}
+	var v map[string]any
+	if json.Unmarshal([]byte(text), &v) != nil {
+		return nil, statusError{502, "Could not read the " + item.Kind}
+	}
+	var id string
+	switch x := v[c.field].(type) {
+	case string:
+		id = x
+	case float64:
+		id = strconv.FormatInt(int64(x), 10)
+	}
+	if id == "" || !helperItemRef.MatchString(id) {
+		return nil, statusError{502, "Could not read the " + item.Kind + "'s ID"}
+	}
+	return &PageItem{Kind: item.Kind, ID: id, Name: item.Name}, nil
 }

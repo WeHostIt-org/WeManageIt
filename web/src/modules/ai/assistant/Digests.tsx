@@ -70,7 +70,6 @@ export function Digests({
     enabled: true,
   };
   const [form, setForm] = useState(blank);
-  const [routeText, setRouteText] = useState("");
   const load = useCallback(async () => {
     try {
       setList(await api<Digest[]>("/ai/digests"));
@@ -82,8 +81,9 @@ export function Digests({
   useEffect(() => {
     if (!on) return;
     void load();
-    // Only administrators may list Alerters; others name them by id.
-    api<{ id: string; name: string }[]>("/alerters")
+    // Administrators see every enabled Alerter; others only those an
+    // administrator marked as usable for digests.
+    api<{ id: string; name: string }[]>("/ai/digests/alerters")
       .then(setAlerters)
       .catch(() => setAlerters([]));
   }, [on, load]);
@@ -92,16 +92,10 @@ export function Digests({
 
   async function create(e: FormEvent) {
     e.preventDefault();
-    const route = alerters.length
-      ? form.route
-      : routeText
-          .split(/[\s,]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+    const route = form.route;
     try {
       await api<Digest>("/ai/digests", "POST", { ...form, route });
       setForm(blank);
-      setRouteText("");
       await load();
     } catch (err) {
       setError(message(err));
@@ -264,15 +258,10 @@ export function Digests({
               ))}
             </fieldset>
           ) : (
-            <Field
-              label="Alerter IDs"
-              hint="Ask an administrator for the Alerter (a channel or email) to send it through."
-            >
-              <input
-                value={routeText}
-                onChange={(e) => setRouteText(e.target.value)}
-              />
-            </Field>
+            <p className="muted">
+              No Alerter is open for digests yet. Ask an administrator to tick
+              Let everyone send their AI ops digests through it on an Alerter.
+            </p>
           )}
           <div className="ai-help-limits">
             <Field label="Provider">

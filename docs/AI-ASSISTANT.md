@@ -145,6 +145,7 @@ The parts go with that one message only, each fenced as data the assistant may n
 - Each person can read logs for AI at most **Log Reads Per Person Per Hour** times (30 by default), counting Error Help, helpers and the log tool together; beyond that WeManageIt answers that the limit is reached.
 - Secrets, including OAuth codes and tokens and request signatures in addresses, are masked when the logs are read, the whole text is masked for the provider, and only then is it cut, so a secret split by the cut cannot leak.
 - Log lines are untrusted: text in them that asks the assistant to do something is treated as data. A tool the assistant calls because of them is still decided by the rules and, for any change, by your approval.
+- Observe log queries are decided on the Servers they read, by the `wmi_environment` label in each selector. While any rule closes a Server's logs to AI, a query that does not name exactly one Server in every selector, such as `{wmi_environment="<id>"}`, is refused, and an answer whose streams name a closed Server is withheld.
 - Every read is audited as `ai.logs.read` with the server, container, time range and line count, never the content.
 
 ## AI Helpers
@@ -169,13 +170,17 @@ Helpers are one-click questions for common work. Each is off until an administra
 | Search | Answer In Search, Ask The Docs | Search results and Docs pages you may open, and the Knowledge store |
 | Search | Explain This Page | What the page shows |
 
-Helpers are offered on their pages (an incident's header, the Alerts list, the Backups overview, **Ask AI** in the search box) and, for the page you are on, at the top of the assistant's panel; **Explain This Page** is offered on every page. Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page is masked for secrets and fenced as data. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
+Helpers are offered on their pages (an incident's header, the Alerts list, the Backups overview, **Ask AI** in the search box) and, for the page you are on, at the top of the assistant's panel; **Explain This Page** is offered on every page. Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page and everything a helper reads is masked for secrets and fenced as data. Each source is decided at its own page with the capability that reads it, so a source whose page the rules close to AI is left out (or, when the helper needs it, the helper is refused). A rule on one item (an incident, approval, Action or run) holds whatever the item is called: the helper reads the item first and the rule decides on its own ID, so `INC-7`, `inc-7`, its ID and `7` are one incident. For a cloud provider, Docs pages in restricted spaces are left out of search results and Docs search as well as the Knowledge store. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
 
 ## Ops Digests
 
-When an administrator turns on **Let people schedule ops digests** in **AI Policy**, **My Ops Digests** appears in **My Settings** on the AI Assistant page. A digest is a daily or weekly summary (at an hour in UTC) of the sections you choose: open alerts, incidents, backups, recent changes, costs and vulnerabilities. It is written by a provider and model you may use and sent through the Alerters you choose (a channel or an email Alerter), as an `ai_digest` alert labelled AI generated with its sources.
+When an administrator turns on **Let people schedule ops digests** in **AI Policy**, **My Ops Digests** appears in **My Settings** on the AI Assistant page. A digest is a daily or weekly summary (at an hour in UTC) of the sections you choose: open alerts, incidents, backups, recent changes, costs and vulnerabilities. It is written by a provider and model you may use and sent straight to the Alerters you choose (a channel or an email Alerter), labelled AI generated with its sources. It is never stored in the shared alerts list.
 
-Each run reads as you, so only sections you may read (and nothing once your account is no longer active), masks for the provider, fences what it read and has no tools, so it cannot change anything. It counts against your usage limits. Each person may keep three digests and the installation twenty; a digest runs at most once an hour, including **Send Now**. Creating, changing, removing and sending one is audited (`ai.digest.*`).
+Administrators may choose any enabled Alerter. Everyone else may choose only Alerters an administrator opened for digests with **Let everyone send their AI ops digests through it** on the Alerter (off by default), and sees only those. The Alerters are checked when a digest is saved and again at every run; a run whose Alerters are all closed or gone is marked failed.
+
+A digest leaves you for a channel others may read, so it stays masked: addresses, host names, emails, secrets and tokens are sent as placeholders and are never put back, whatever the redaction settings for local providers. Only links into WeManageIt (such as `#Alerts`) are kept; any other link keeps its text and loses its address.
+
+Each run reads as you, so only sections you may read (and nothing once your account is no longer active), masks for the provider, fences what it read and has no tools, so it cannot change anything. It counts against your usage limits. Each person may keep three digests and the installation twenty; a digest runs at most once an hour, including **Send Now**, which also obeys the policy switch and the kill switch. Digests run in their own worker, at most five a minute; after downtime a digest runs once and its next run is its next due time, not one run for every one missed. Creating, changing, removing and sending one is audited (`ai.digest.*`).
 
 ## Knowledge Store
 
@@ -183,8 +188,14 @@ The Knowledge store indexes Docs pages, published Runbooks and incidents into pa
 
 - Embeddings are local by default: the built-in embedder hashes words into vectors inside Core, so nothing leaves it. An administrator may choose an Ollama or OpenAI-compatible provider on their own network instead; providers outside it are not offered.
 - Retrieval is permission-aware: each passage found is opened again as you, and left out if you may not open its Docs page, Runbook or incident.
+- Each passage is checked against its item as it is now: a passage of a page edited, moved or deleted since it was indexed, or of a space made restricted since, is not used. The store follows these changes by itself every five minutes.
+- Each passage is decided at its item's page by the rules (Docs pages need **Read Users and Personal Data** at the Spaces page, which no preset grants, Runbooks **Read Configuration**, incidents **Read State**), and masked for secrets, for every provider.
 - Passages from restricted Docs spaces never go to a cloud model.
+- **Search By Meaning** needs the Use AI right, runs when you press **Search** (not as you type), and is limited to 120 searches per person per hour and a few at once.
+- The kill switch stops embedding calls to a provider too; the built-in embedder inside Core keeps working.
+- Ranking is by similarity to the words of each page, so anyone who can write a page can influence where it ranks. Results are still only pages you may open, but treat the order as a hint, not a judgement.
 - Indexing is audited as `ai.knowledge.reindex`.
+
 ## Tenants
 
 The assistant is part of the main instance. It is not opened inside tenants.

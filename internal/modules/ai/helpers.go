@@ -479,6 +479,12 @@ func (m *Module) helperPreview(w http.ResponseWriter, r *http.Request) {
 	if !h.NeedsText {
 		in.Text = ""
 	}
+	var err error
+	// A rule decides on the item's one true ID, read as the person.
+	if in.Item, err = m.canonicalItem(ctx, u, in.Item); err != nil {
+		platform.Error(w, StatusOf(err), err.Error())
+		return
+	}
 	if err := m.helpAllowed(ctx, u.ID, h.Key, node, in.Item, logTarget{}); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
