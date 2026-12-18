@@ -114,6 +114,10 @@ Beside people's own limits ([Usage](AI.md#usage)), administrators set monthly li
 
 Paste sample text, choose a provider, and see what it would receive. Nothing is sent.
 
+## Helpers Elsewhere
+
+The provider, key and budgets you use here also serve one-shot helpers in other areas, such as [Work's AI helpers](WORK.md#ai-helpers) on issues. They follow the same permissions and redaction, never call tools, and count in your usage.
+
 ## Tenants
 
 The assistant is part of the main instance. It is not opened inside tenants.

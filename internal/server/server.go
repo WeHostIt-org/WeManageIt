@@ -2240,6 +2240,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return work.AIAnswer{Text: res.Text, Provider: res.Provider, Model: res.Model, Locality: res.Locality, Redacted: res.Redacted}, nil
 	}
+	workModule.AIAllowed = func(ctx context.Context, u platform.User, capability, itemKind, itemID string) bool {
+		return tenant.Of(ctx) == tenant.Platform && aiModule.Decide(ctx, ai.Question{UserID: u.ID, Node: "work/issues", Capability: capability, ItemKind: itemKind, ItemID: itemID}).Allowed
+	}
 	// The Work feed is read as its token's owner, allowed the Work
 	// calendar now, checked on every read.
 	workModule.FeedCan = func(ctx context.Context, userID string) bool {

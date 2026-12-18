@@ -1812,6 +1812,11 @@ export type WebsiteReport = { baseImages: string[] | null; build: string; ci: st
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; checkUrl: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; previewDockerfile: string; previewEnvironmentId: string; previewPort: number; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; checkUrl?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; previewDockerfile?: string; previewEnvironmentId?: string; previewPort?: number; repositoryId: string; version?: number; };
+export type WorkAIDraft = { description: string; locality: string; model: string; provider: string; redacted: boolean; summary: string; text: string; };
+export type WorkAIHelperInput = { helper: string; };
+export type WorkAIHelperResult = { assigneeId: string; assigneeName: string; componentId: string; componentName: string; helper: string; internalLeftOut: boolean; locality: string; model: string; provider: string; redacted: boolean; text: string; };
+export type WorkAIHelpers = { helpers: string[] | null; };
+export type WorkAIThreadInput = { project: string; text: string; };
 export type WorkAbsence = { from: string; id: string; mine: boolean; note: string; to: string; userId: string; userName: string; };
 export type WorkAbsenceInput = { from: string; note?: string; to: string; userId?: string; };
 export type WorkAlertIntake = { actorId?: string; enabled?: boolean; labels?: string[] | null; minLevel?: string; onCallSchedule?: string; resolveTransition?: string; sources?: string[] | null; typeId?: string; types?: string[] | null; };
@@ -1844,6 +1849,7 @@ export type WorkDesk = { allCustomers?: boolean; csat?: boolean; customerQuotaMb
 export type WorkDeskAccess = { kind: string; name: string; principalId: string; };
 export type WorkDeskAccessList = ({ kind?: string; name?: string; principalId?: string; })[] | null;
 export type WorkDraftInput = { definition: { initial?: string; statuses?: string[] | null; transitions?: ({ actions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; approval?: { allowSelf?: boolean; groups?: string[] | null; hours?: number; roles?: string[] | null; } | null; conditions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; from?: string[] | null; global?: boolean; id?: string; name?: string; to?: string; validators?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; })[] | null; }; version: number; };
+export type WorkDuplicate = { key: string; score: number; statusName: string; summary: string; };
 export type WorkEmailIn = { allowUnauthenticated?: boolean; authservIds?: string[] | null; enabled?: boolean; senders?: string[] | null; typeId?: string; };
 export type WorkEmailMessage = { from?: string; headers?: Record<string, string> | null; messageId?: string; subject?: string; text?: string; };
 export type WorkEmailResult = { issue: string; reason: string; result: string; };
@@ -1924,8 +1930,8 @@ export type WorkScheduleResult = { dueDate: string; key: string; startDate: stri
 export type WorkScreen = { explicit: boolean; fields: string[] | null; kind: string; projectId: string; typeId: string; };
 export type WorkScreenInput = { fields: string[] | null; kind: string; projectId?: string; typeId?: string; };
 export type WorkSearchInput = { limit?: number; offset?: number; wql?: string; };
-export type WorkSettings = { absenceVisibility: string; attachmentTypes: string[] | null; canAdminister: boolean; canCreateProjects: boolean; createRole: string; importKeepDays: number; maxAttachmentMb: number; maxLevel: number; panelPlugins: string[] | null; updatedAt: string; updatedBy: string; version: number; };
-export type WorkSettingsInput = { absenceVisibility?: string; attachmentTypes: string[] | null; createRole: string; importKeepDays?: number; maxAttachmentMb: number; maxLevel: number; panelPlugins?: string[] | null; version: number; };
+export type WorkSettings = { absenceVisibility: string; aiInternalComments: boolean; attachmentTypes: string[] | null; canAdminister: boolean; canCreateProjects: boolean; createRole: string; importKeepDays: number; maxAttachmentMb: number; maxLevel: number; panelPlugins: string[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type WorkSettingsInput = { absenceVisibility?: string; aiInternalComments?: boolean; attachmentTypes: string[] | null; createRole: string; importKeepDays?: number; maxAttachmentMb: number; maxLevel: number; panelPlugins?: string[] | null; version: number; };
 export type WorkSimulateInput = { draft?: boolean; path: string[] | null; };
 export type WorkSimulatedStep = { from: string; notes: string[] | null; ok: boolean; to: string; transition: string; };
 export type WorkSprint = { boardId: string; capacity: number | null; completedAt: string | null; done: number; endsOn: string | null; estimate: number; goal: string; id: string; issues: number; name: string; projectId: string; report: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; retro: { actions: string; toImprove: string; updatedAt: string | null; updatedBy: string; wentWell: string; }; startedAt: string | null; startsOn: string | null; state: string; version: number; };
@@ -10804,7 +10810,7 @@ export interface Operations {
   readWorkSettings(query?: Query): Promise<WorkSettings>;
   /**
    * Change the Work settings.
-   * Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50). Current version required. Audited.
+   * Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
    * `PUT /api/work/settings` · requires any role.
    */
   changeWorkSettings(body: WorkSettingsInput): Promise<WorkSettings>;
@@ -11270,6 +11276,36 @@ export interface Operations {
    * `POST /api/work/issues/{issue}/plugin-panels/{plugin}` · requires any role.
    */
   drawPluginSIssuePanel(issue: string, plugin: string, body: WorkIssuePanelInput): Promise<PluginResult>;
+  /**
+   * Run an AI helper on an issue.
+   * Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
+   * `POST /api/work/issues/{issue}/ai` · requires any role.
+   */
+  runAIHelperOnIssue(issue: string, body: WorkAIHelperInput): Promise<WorkAIHelperResult>;
+  /**
+   * List possible duplicates of an issue.
+   * Browse permission on the issue. Up to 10 open issues in projects the caller may browse whose text is close to the issue's summary, by full-text rank; no AI model is used.
+   * `GET /api/work/issues/{issue}/duplicates` · requires any role.
+   */
+  listPossibleDuplicatesOfIssue(issue: string, query?: Query): Promise<WorkDuplicate[]>;
+  /**
+   * List the AI helpers allowed on an issue.
+   * Browse permission on the issue. The helpers the caller may run there (summary, suggest, reply, explain): their issue rights and the AI permission engine both allow them. No model is called; empty when AI is off or inside tenants.
+   * `GET /api/work/issues/{issue}/ai` · requires any role.
+   */
+  listAIHelpersAllowedOnIssue(issue: string, query?: Query): Promise<WorkAIHelpers>;
+  /**
+   * Say whether a conversation may become an issue draft.
+   * Browse permission on project (a key or ID). helpers holds thread when the caller may create issues there and the AI permission engine allows proposals.
+   * `GET /api/work/ai/thread` · requires any role.
+   */
+  sayWhetherConversationMayBecomeIssueDraft(query?: Query): Promise<WorkAIHelpers>;
+  /**
+   * Turn a conversation into an issue draft.
+   * Create permission in the project. Sends the pasted conversation (at most 20,000 characters) to the AI assistant's provider under its permissions, redaction and budgets, and returns a summary and description to review; nothing is created. Limited per person. Audited as work.ai.thread.
+   * `POST /api/work/ai/thread` · requires any role.
+   */
+  turnConversationIntoIssueDraft(body: WorkAIThreadInput): Promise<WorkAIDraft>;
   /**
    * List an issue's plugin panels.
    * Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.
@@ -17446,6 +17482,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   linkTwoIssues: ["POST","/api/work/issues/{issue}/links",["issue"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
+  listAIHelpersAllowedOnIssue: ["GET","/api/work/issues/{issue}/ai",["issue"],false],
   listAIModelPrices: ["GET","/api/flows/ai/prices",[],false],
   listAIPermissionRules: ["GET","/api/ai/permissions/rules",[],false],
   listAIProviderSModels: ["GET","/api/ai/providers/{provider}/models",["provider"],false],
@@ -17727,6 +17764,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPolicies: ["GET","/api/compliance/policies",[],false],
   listPolicyTemplates: ["GET","/api/compliance/policies/templates",[],false],
   listPoolSDecisions: ["GET","/api/cloud/pools/{id}/events",["id"],false],
+  listPossibleDuplicatesOfIssue: ["GET","/api/work/issues/{issue}/duplicates",["issue"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listProfileLabelNames: ["GET","/api/observe/profiles/labels",[],false],
@@ -18715,6 +18753,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   rotateWorkspaceGitWebhookSecret: ["POST","/api/workspaces/{id}/git/secret",["id"],false],
   rotateWorkspaceKey: ["POST","/api/workspaces/{id}/encryption-key",["id"],true],
+  runAIHelperOnIssue: ["POST","/api/work/issues/{issue}/ai",["issue"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
   runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
   runApprovedPlan: ["POST","/api/compliance/plans/{id}/run",["id"],true],
@@ -18810,6 +18849,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourSearchDetail: ["PUT","/api/me/search",[],true],
   saveYourSections: ["PUT","/api/me/sections",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
+  sayWhetherConversationMayBecomeIssueDraft: ["GET","/api/work/ai/thread",[],false],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
@@ -18976,6 +19016,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   toggleReaction: ["POST","/api/work/comments/{id}/reactions",["id"],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnAIKillSwitchOnOrOff: ["POST","/api/ai/kill-switch",[],true],
+  turnConversationIntoIssueDraft: ["POST","/api/work/ai/thread",[],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOffICSFeed: ["DELETE","/api/oncall/schedules/{id}/ics",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],

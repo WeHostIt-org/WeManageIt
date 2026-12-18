@@ -514,6 +514,7 @@ Each person runs one plugin's panels at most 60 times a minute.
 - **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
 - **Keep Import Sources (Days)**, 1 to 365; 14 by default.
 - **Plugins With Issue Panels**, as plugin IDs.
+- **Let Cloud Models Read Internal Comments**, off by default ([AI Helpers](#ai-helpers)).
 
 ## Command Line
 
@@ -535,6 +536,25 @@ wmi work mute|unmute <PROJECT>
 ```
 
 The commands act with your rights, like the API.
+
+## AI Helpers
+
+An issue's **Helpers** panel offers AI helpers once an administrator allows AI for Work issues in [AI permissions](AI.md#permissions) (the Issues node under Work). Each helper goes through the AI permission engine, the provider policy, redaction, budgets and usage like the [AI Assistant](AI-ASSISTANT.md), and changes nothing by itself:
+
+| Helper | Needs | Gives |
+| --- | --- | --- |
+| Summarise | Browse; AI explain | A few bullet points: the problem, what was tried, where it stands and what is next |
+| Suggest Assignee and Component | Edit; AI propose | A person who worked on the project lately and a component, with **Apply Suggestion** |
+| Draft Reply | Comment; AI propose | A reply to the reporter, placed in the comment box as internal for you to edit before adding |
+| Explain Alert | Browse; AI explain | What an alert or failure in the ticket likely means and the first checks to make |
+
+Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. At most 30 comments are sent.
+
+**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary.
+
+**Turn a Thread Into an Issue**, in **Create Issue**, sends a pasted email thread or chat (at most 20,000 characters) and fills in the summary and description for you to check. It needs the right to create issues in the project and AI propose.
+
+Each person runs at most 20 helpers a minute. Every call is audited as `work.ai.<helper>`. Helpers are not available inside tenants.
 
 ## AI Clients
 

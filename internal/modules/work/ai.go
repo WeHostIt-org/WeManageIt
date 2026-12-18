@@ -112,6 +112,64 @@ var aiHelpers = map[string]struct{ capability, ask string }{
 	"explain": {"explain", "Explain the alert or failure this ticket describes: what it likely means, likely causes, and the first checks to make. Say plainly when the ticket does not hold enough to tell."},
 }
 
+// AIHelpers names the helpers a person may run on an issue.
+type AIHelpers struct {
+	Helpers []string `json:"helpers"`
+}
+
+// aiHelperList says which helpers a person may run on an issue they may
+// browse: their issue rights and the AI permission engine both allow it.
+// No model is called.
+func (m *Module) aiHelperList(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	out := AIHelpers{Helpers: []string{}}
+	if m.AI == nil || m.AIAllowed == nil || v.Limited || v.UserID == "" {
+		platform.JSON(w, 200, out)
+		return
+	}
+	u := platform.CurrentUser(r)
+	allowed := map[string]bool{}
+	for _, name := range []string{"summary", "suggest", "reply", "explain"} {
+		h := aiHelpers[name]
+		if (name == "reply" && !can["comment"]) || (name == "suggest" && !can["edit"]) {
+			continue
+		}
+		ok, seen := allowed[h.capability]
+		if !seen {
+			ok = m.AIAllowed(ctx, u, h.capability, "work_issue", x.id)
+			allowed[h.capability] = ok
+		}
+		if ok {
+			out.Helpers = append(out.Helpers, name)
+		}
+	}
+	platform.JSON(w, 200, out)
+}
+
+// aiThreadAllowed says whether a person may turn a thread into an issue
+// draft in a project: create permission and the propose capability.
+func (m *Module) aiThreadAllowed(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	p, can, err := m.project(ctx, v, r.URL.Query().Get("project"))
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	out := AIHelpers{Helpers: []string{}}
+	if m.AI != nil && m.AIAllowed != nil && !v.Limited && v.UserID != "" && can["create"] &&
+		m.AIAllowed(ctx, platform.CurrentUser(r), "propose", "work_project", p.ID) {
+		out.Helpers = append(out.Helpers, "thread")
+	}
+	platform.JSON(w, 200, out)
+}
+
 // aiHelper runs a helper on an issue the person may browse.
 func (m *Module) aiHelper(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

@@ -134,6 +134,7 @@ function General({
         maxLevel: Number(form.maxLevel),
         absenceVisibility: form.absenceVisibility,
         importKeepDays: Number(form.importKeepDays),
+        aiInternalComments: form.aiInternalComments,
         panelPlugins: form.panels
           .toLowerCase()
           .split(/[\s,]+/)
@@ -239,6 +240,21 @@ function General({
             onChange={(e) => setForm({ ...form, panels: e.target.value })}
           />
         </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.aiInternalComments}
+            onChange={(e) =>
+              setForm({ ...form, aiInternalComments: e.target.checked })
+            }
+          />
+          Let Cloud Models Read Internal Comments
+        </label>
+        <p className="help-text">
+          AI helpers on issues always send internal comments to local models.
+          Tick this to send them to cloud models too; otherwise cloud models see
+          only public comments.
+        </p>
         <Field
           label="File Types Issues May Hold"
           hint="Extensions separated by spaces. Pages, scripts and programs are never allowed, whatever this says."

@@ -886,3 +886,18 @@
 .work-month {
   align-self: center;
 }
+
+/* AI helper answers are model text: shown as plain text, wrapped. */
+.work-ai-answer {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+.work-ai-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

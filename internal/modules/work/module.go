@@ -794,6 +794,9 @@ type Module struct {
 	// AI runs one AI helper call for a person through the AI area's
 	// permission engine and policy; nil offers no AI helpers.
 	AI func(ctx context.Context, u platform.User, req AIRequest) (AIAnswer, error)
+	// AIAllowed says the AI area's permission engine lets a person use a
+	// capability on an item, without calling a model.
+	AIAllowed func(ctx context.Context, u platform.User, capability, itemKind, itemID string) bool
 	// Knowledge reads public Docs spaces for the portal's knowledge base
 	// (docs). Nil has no knowledge base.
 	Knowledge Knowledge
@@ -1209,8 +1212,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
 	mux.HandleFunc("POST /api/work/issues/{issue}/ai", m.aiHelper)
+	mux.HandleFunc("GET /api/work/issues/{issue}/ai", m.aiHelperList)
 	mux.HandleFunc("GET /api/work/issues/{issue}/duplicates", m.duplicates)
 	mux.HandleFunc("POST /api/work/ai/thread", m.aiThread)
+	mux.HandleFunc("GET /api/work/ai/thread", m.aiThreadAllowed)
 	mux.HandleFunc("GET /api/work/issues/{issue}/plugin-panels", m.issuePanelList)
 	mux.HandleFunc("GET /api/work/projects/{project}/plugin-panels", m.getPluginPanels)
 	mux.HandleFunc("PUT /api/work/projects/{project}/plugin-panels", m.putPluginPanels)

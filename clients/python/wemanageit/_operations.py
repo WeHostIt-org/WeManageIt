@@ -13884,7 +13884,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50). Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -14618,6 +14618,53 @@ class Operations:
         Body schema: ``WorkIssuePanelInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/issues/{issue}/plugin-panels/{plugin}", {"issue": issue, "plugin": plugin}), None, body)
+
+    def run_a_i_helper_on_issue(self, issue: str, body: Any) -> Any:
+        """Run an AI helper on an issue.
+
+        Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
+
+        ``POST /api/work/issues/{issue}/ai`` · requires any role.
+        Body schema: ``WorkAIHelperInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/ai", {"issue": issue}), None, body)
+
+    def list_possible_duplicates_of_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List possible duplicates of an issue.
+
+        Browse permission on the issue. Up to 10 open issues in projects the caller may browse whose text is close to the issue's summary, by full-text rank; no AI model is used.
+
+        ``GET /api/work/issues/{issue}/duplicates`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/duplicates", {"issue": issue}), query, None)
+
+    def list_a_i_helpers_allowed_on_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the AI helpers allowed on an issue.
+
+        Browse permission on the issue. The helpers the caller may run there (summary, suggest, reply, explain): their issue rights and the AI permission engine both allow them. No model is called; empty when AI is off or inside tenants.
+
+        ``GET /api/work/issues/{issue}/ai`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/ai", {"issue": issue}), query, None)
+
+    def say_whether_conversation_may_become_issue_draft(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Say whether a conversation may become an issue draft.
+
+        Browse permission on project (a key or ID). helpers holds thread when the caller may create issues there and the AI permission engine allows proposals.
+
+        ``GET /api/work/ai/thread`` · requires any role.
+        """
+        return self.call("GET", "/api/work/ai/thread", query, None)
+
+    def turn_conversation_into_issue_draft(self, body: Any) -> Any:
+        """Turn a conversation into an issue draft.
+
+        Create permission in the project. Sends the pasted conversation (at most 20,000 characters) to the AI assistant's provider under its permissions, redaction and budgets, and returns a summary and description to review; nothing is created. Limited per person. Audited as work.ai.thread.
+
+        ``POST /api/work/ai/thread`` · requires any role.
+        Body schema: ``WorkAIThreadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/ai/thread", None, body)
 
     def list_issue_s_plugin_panels(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List an issue's plugin panels.

@@ -54,6 +54,7 @@ export type WorkSettings = {
   absenceVisibility: "team" | "everyone";
   importKeepDays: number;
   panelPlugins: string[] | null;
+  aiInternalComments: boolean;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -1815,4 +1816,49 @@ export const importApi = {
       "POST",
       file,
     ),
+};
+
+export type AIHelper = "summary" | "suggest" | "reply" | "explain";
+export type AIAnswer = {
+  text: string;
+  provider: string;
+  model: string;
+  locality: "local" | "cloud" | string;
+  redacted: boolean;
+};
+export type AIHelperResult = AIAnswer & {
+  helper: AIHelper;
+  assigneeId: string;
+  assigneeName: string;
+  componentId: string;
+  componentName: string;
+  internalLeftOut: boolean;
+};
+export type AIDraft = AIAnswer & { summary: string; description: string };
+export type Duplicate = {
+  key: string;
+  summary: string;
+  statusName: string;
+  score: number;
+};
+
+export const aiApi = {
+  helpers: (issue: string) =>
+    api<{ helpers: AIHelper[] }>(
+      `/work/issues/${encodeURIComponent(issue)}/ai`,
+    ),
+  run: (issue: string, helper: AIHelper) =>
+    api<AIHelperResult>(
+      `/work/issues/${encodeURIComponent(issue)}/ai`,
+      "POST",
+      {
+        helper,
+      },
+    ),
+  duplicates: (issue: string) =>
+    api<Duplicate[]>(`/work/issues/${encodeURIComponent(issue)}/duplicates`),
+  threadAllowed: (project: string) =>
+    api<{ helpers: string[] }>("/work/ai/thread" + query({ project })),
+  thread: (project: string, text: string) =>
+    api<AIDraft>("/work/ai/thread", "POST", { project, text }),
 };

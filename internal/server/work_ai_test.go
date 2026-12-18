@@ -34,7 +34,12 @@ func TestWorkAIHelpers(t *testing.T) {
 	f.decode(f.call(f.admin, "POST", "/api/work/issues", map[string]any{"projectId": "AIH", "typeId": typeID, "summary": "Backup job fails again after upgrade"}, 201), &other)
 	helper := "/api/work/issues/" + issue.Key + "/ai"
 
-	// Off by default: no AI rules.
+	// Off by default: no AI rules, so no helper is offered.
+	var offered struct{ Helpers []string }
+	f.decode(f.call(f.admin, "GET", helper, nil, 200), &offered)
+	if len(offered.Helpers) != 0 {
+		t.Fatalf("offered with AI off: %v", offered.Helpers)
+	}
 	if resp := f.call(f.admin, "POST", helper, map[string]any{"helper": "summary"}, 403); !strings.Contains(string(resp), "not allowed here") {
 		t.Fatalf("off by default: %s", resp)
 	}
@@ -53,6 +58,15 @@ func TestWorkAIHelpers(t *testing.T) {
 		}
 	}
 
+	// The troubleshoot preset explains but does not propose.
+	f.decode(f.call(f.admin, "GET", helper, nil, 200), &offered)
+	if strings.Join(offered.Helpers, ",") != "summary,explain" {
+		t.Fatalf("offered: %v", offered.Helpers)
+	}
+	f.decode(f.call(f.admin, "GET", "/api/work/ai/thread?project=AIH", nil, 200), &offered)
+	if len(offered.Helpers) != 0 {
+		t.Fatalf("thread offered without propose: %v", offered.Helpers)
+	}
 	// A summary from the local model, which may read internal comments.
 	var ans struct {
 		Text, Locality, Helper string
@@ -82,4 +96,6 @@ func TestWorkAIHelpers(t *testing.T) {
 	// Someone who may not browse the project learns nothing.
 	f.call(f.viewer, "GET", "/api/work/issues/"+issue.Key+"/duplicates", nil, 404)
 	f.call(f.viewer, "POST", helper, map[string]any{"helper": "summary"}, 404)
+	f.call(f.viewer, "GET", helper, nil, 404)
+	f.call(f.viewer, "GET", "/api/work/ai/thread?project=AIH", nil, 404)
 }
