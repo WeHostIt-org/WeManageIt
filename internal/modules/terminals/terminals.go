@@ -67,6 +67,12 @@ type Info struct {
 	// Graphical is "rdp" or "vnc" for a graphical session: the browser
 	// draws it from Guacamole instructions instead of terminal output.
 	Graphical string `json:"graphical,omitempty"`
+	// Service is "files" for an SFTP file browser or "forward" for a port
+	// forward (Remote Access RA5): a session with no terminal to attach to,
+	// whose output is its activity log.
+	Service string `json:"service,omitempty"`
+	// Typists are the people its owner lets type in it (shared typing).
+	Typists []Typist `json:"typists,omitempty"`
 	// Recorded says the session is being recorded (Remote Access), so
 	// everyone in it can see that.
 	Recorded bool   `json:"recorded,omitempty"`
@@ -185,6 +191,25 @@ type RemoteTarget struct {
 	// VNCWithoutCredential: the policies let a VNC desktop without a
 	// Credential open.
 	VNCWithoutCredential bool
+	// RA5: SharedTyping lets the owner choose others who may type in the
+	// session; Commands is the command policy for terminal lines;
+	// BlockedExtensions and ScanDownloads apply to file transfers (SFTP).
+	SharedTyping      bool
+	Commands          []CommandRule
+	BlockedExtensions []string
+	ScanDownloads     bool
+}
+
+// Service is the kind of service session a protocol opens ("files" for
+// SFTP, "forward" for a port forward), or "" for a terminal or desktop.
+func Service(protocol string) string {
+	switch protocol {
+	case "sftp":
+		return "files"
+	case "tcp":
+		return "forward"
+	}
+	return ""
 }
 
 // Graphical reports whether a protocol opens a graphical session (RDP or
@@ -369,6 +394,15 @@ type session struct {
 	reason string
 	// opened: a graphical session's one browser attached once.
 	opened bool
+	// typists are the people the owner lets type (ID to name); shared says
+	// someone ever was, so the recording marks who types; lastTypist is
+	// who typed last. lines follow each person's typed line for the
+	// command policy, commands.
+	typists    map[string]string
+	shared     bool
+	lastTypist string
+	lines      map[string]*lineBuf
+	commands   []CommandRule
 }
 
 // input passes typed input to the session's recording.
@@ -788,6 +822,12 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if remote != nil && Graphical(remote.Protocol) {
 		s.info.Graphical = remote.Protocol
 	}
+	if remote != nil {
+		s.info.Service = Service(remote.Protocol)
+		s.commands = remote.Commands
+	} else if policy != nil {
+		s.commands = policy.Commands
+	}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -883,7 +923,19 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if remote == nil && m.Remote != nil {
 		// The access policies of the Server's own connection, whether or not
 		// one applied when it opened: one added later applies too.
-		allowed = both(allowed, m.policyLive(person(r), "", env.ID))
+		who := person(r)
+		allowed = both(allowed, func(ctx context.Context) error {
+			p, err := m.Remote.ServerPolicy(ctx, who, env.ID, true)
+			if err != nil {
+				return err
+			}
+			var rules []CommandRule
+			if p != nil {
+				rules = p.Commands
+			}
+			m.setCommands(id, rules)
+			return nil
+		})
 	}
 	if remote != nil {
 		// A launched connection also ends when its Connect access goes,
@@ -898,6 +950,12 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			if now.EnvironmentID != launched.EnvironmentID || now.Host != launched.Host || now.Port != launched.Port || now.Login != launched.Login ||
 				now.Workspace != launched.Workspace || now.Credential != launched.Credential || now.Protocol != launched.Protocol {
 				return errors.New("The connection changed; open it again")
+			}
+			// The command policy follows the access policies as they are now,
+			// and others type only while the policies still allow it.
+			m.setCommands(id, now.Commands)
+			if !now.SharedTyping {
+				m.dropTypists(id)
 			}
 			if Graphical(launched.Protocol) && narrower(now, launched) {
 				// The rights a graphical session opened with are fixed in
@@ -1335,6 +1393,40 @@ func (m *Module) announce(id, text string, recorded bool) {
 			m.unsubscribeLocked(s, ch)
 		}
 	}
+}
+
+// setCommands replaces a live session's command policy.
+func (m *Module) setCommands(id string, rules []CommandRule) {
+	if s := m.find(id); s != nil {
+		s.mu.Lock()
+		s.commands = rules
+		s.mu.Unlock()
+	}
+}
+
+// Backend is a running service session's backend (an SFTP file browser or
+// a port forward), for its owner only; touch marks the session active.
+// Anything else, or someone else's, is not found.
+func (m *Module) Backend(id, ownerID string) (backend terminal.Session, touch func(), ok bool) {
+	s := m.find(id)
+	if s == nil {
+		return nil, nil, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.info.Service == "" || s.info.OwnerID != ownerID || s.info.State != "running" || s.backend == nil {
+		return nil, nil, false
+	}
+	return s.backend, func() {
+		s.mu.Lock()
+		s.info.LastActivity = time.Now()
+		rec := s.rec
+		s.mu.Unlock()
+		if rec != nil {
+			// Counts as input for the idle limit; nothing is recorded.
+			rec.Input(nil)
+		}
+	}, true
 }
 
 // Shutdown closes every session when Core stops.

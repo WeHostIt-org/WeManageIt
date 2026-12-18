@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -103,7 +104,8 @@ func target(c Connection, v verdict) terminals.RemoteTarget {
 		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
 		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute,
 		Clipboard: v.Controls.Clipboard, ClipboardKB: v.Controls.ClipboardKB, FileTransfer: v.Controls.FileTransfer, TransferMB: v.Controls.TransferMB,
-		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize, VNCWithoutCredential: v.Controls.VNCWithoutCredential}
+		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize, VNCWithoutCredential: v.Controls.VNCWithoutCredential,
+		SharedTyping: v.Controls.SharedTyping, Commands: v.Controls.Commands, BlockedExtensions: v.Controls.BlockedExtensions, ScanDownloads: v.Controls.ScanFiles}
 	if v.Grant != nil {
 		t.Grant = v.Grant.ID
 		if v.Grant.ExpiresAt != nil {
@@ -214,6 +216,12 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	if terminals.Graphical(c.Protocol) {
 		return m.openDesktop(ctx, u, t, c, agentID, terminalID)
 	}
+	if c.Protocol == "tcp" {
+		// Each connection of the forward goes through the Server's agent
+		// and the host rules, as a terminal does.
+		host, port := c.Host, c.Port
+		return openForward(t, c, func(ctx context.Context) (net.Conn, error) { return m.Jump(ctx, agentID, host, port) })
+	}
 	if err := m.credentialHere(ctx, c.Workspace, c.Credential); err != nil {
 		return nil, err
 	}
@@ -258,6 +266,11 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	if err != nil {
 		done(err)
 		return nil, err
+	}
+	if c.Protocol == "sftp" {
+		s, err := newFilesSession(client, *t)
+		done(err)
+		return s, err
 	}
 	s, err := terminal.SSHShell(client, cols, rows)
 	done(err)

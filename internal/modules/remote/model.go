@@ -234,12 +234,15 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 	}
 	def, known := protocols[in.Protocol]
 	if !known {
-		return errors.New("Choose SSH, SFTP, RDP, VNC or Telnet")
+		return errors.New("Choose SSH, SFTP, RDP, VNC, Telnet or Port Forward")
 	}
 	if in.Port == 0 {
 		in.Port = def
 	}
 	if in.Port < 1 || in.Port > 65535 {
+		if in.Protocol == "tcp" {
+			return errors.New("Enter the port a port forward reaches, from 1 to 65535")
+		}
 		return errors.New("Use a port from 1 to 65535")
 	}
 	in.Recording = strings.TrimSpace(in.Recording)
@@ -314,6 +317,11 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 		}
 		if kind != "remote_desktop" {
 			return errors.New("The Credential must be a Remote Desktop Credential")
+		}
+	} else if in.Protocol == "tcp" {
+		// A port forward carries the client's own protocol: no Credential.
+		if in.Credential != "" || in.Workspace != "" {
+			return errors.New("A port forward takes no Credential: the program you connect signs in itself")
 		}
 	} else if in.Credential != "" || in.Workspace != "" {
 		// Telnet Credentials arrive with its launcher.

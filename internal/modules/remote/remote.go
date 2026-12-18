@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,15 +35,17 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
+	"wemanageit/internal/terminal"
 )
 
 // The protocols a connection may use. RA1 launches SSH; the others are
 // catalogued now and launch in later phases (RA4 and RA5).
-var protocols = map[string]int{"ssh": 22, "sftp": 22, "rdp": 3389, "vnc": 5900, "telnet": 23}
+// tcp (a port forward) has no default port: the connection names one.
+var protocols = map[string]int{"ssh": 22, "sftp": 22, "rdp": 3389, "vnc": 5900, "telnet": 23, "tcp": 0}
 
 // Launchable reports whether this version can launch a protocol.
 func Launchable(protocol string) bool {
-	return protocol == "ssh" || protocol == "rdp" || protocol == "vnc"
+	return protocol == "ssh" || protocol == "rdp" || protocol == "vnc" || protocol == "sftp" || protocol == "tcp"
 }
 
 // ServersFolder is the automatic folder of every agent-managed server's
@@ -66,6 +69,11 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Calendar is the Change Calendar (changes.Module): the windows a
+	// policy may use as its hours, and the freezes that may close
+	// connections. Nil: a policy naming windows is closed, and one closing
+	// for freezes refuses (fail closed).
+	Calendar Calendar
 	// Gateways lists the installed guacd add-ons graphical sessions may use:
 	// addons.Module.Gateways.
 	Gateways func(ctx context.Context) ([]Gateway, error)
@@ -80,6 +88,22 @@ type Module struct {
 	Running   func(terminalID string) bool
 	Terminate func(terminalID, reason string) bool
 	Watch     func(w http.ResponseWriter, r *http.Request, terminalID string, check func(context.Context) error, started func() error, feed func() (terminals.WatchFeed, error))
+	// Invite, Uninvite, Typing and Typists share typing in a live terminal
+	// session (terminals.Module): letting a person type, taking it back,
+	// whether a person types now, and who may.
+	Invite   func(terminalID, ownerID string, t terminals.Typist) error
+	Uninvite func(terminalID, ownerID, userID string) error
+	Typing   func(terminalID, userID string) bool
+	Typists  func(terminalID string) []terminals.Typist
+	// Backend finds the caller's own files or forward session
+	// (terminals.Module.Backend), and Scanner checks downloads for malware
+	// when a policy asks (docs.Module).
+	Backend func(terminalID, ownerID string) (terminal.Session, func(), bool)
+	Scanner Scanner
+	// Secure is set when Core serves HTTPS (WebSocket origin checks).
+	Secure bool
+	// Teleport lists Teleport sessions for the Sessions page; nil lists none.
+	Teleport TeleportSessions
 	// CoreID names this Core among the replicas sharing the database
 	// (replicas.Module.ID); sessions record the Core that runs them.
 	CoreID func() string
@@ -200,6 +224,12 @@ ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timest
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS audio boolean NOT NULL DEFAULT false;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS drive boolean NOT NULL DEFAULT false;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS vnc_without_credential boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS shared_typing boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS commands jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS blocked_extensions text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS scan_files boolean NOT NULL DEFAULT false;
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS change_windows text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS change_freezes boolean NOT NULL DEFAULT false;
 ALTER TABLE remote_policies ADD COLUMN IF NOT EXISTS fixed_size boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
 `
@@ -278,6 +308,16 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
 	}
+	// RA5 adds port forwards (tcp) to the protocols a connection may use:
+	// the check is replaced once, when it does not name tcp yet.
+	var check string
+	_ = tx.QueryRow(ctx, `SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid='remote_connections'::regclass AND c.conname='remote_connections_protocol_check'`).Scan(&check)
+	if !strings.Contains(check, "'tcp'") {
+		if _, err = tx.Exec(ctx, `ALTER TABLE remote_connections DROP CONSTRAINT IF EXISTS remote_connections_protocol_check;
+ ALTER TABLE remote_connections ADD CONSTRAINT remote_connections_protocol_check CHECK(protocol IN ('ssh','sftp','rdp','vnc','telnet','tcp'))`); err != nil {
+			return nil, err
+		}
+	}
 	// The module filters every query by tenant_id, so it needs the column
 	// from the first start.
 	for _, t := range tables {
@@ -312,6 +352,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/remote/sessions", m.listSessions)
 	mux.HandleFunc("POST /api/remote/sessions/{id}/terminate", m.terminate)
 	mux.HandleFunc("GET /api/remote/sessions/{id}/watch", m.watchSession)
+	mux.HandleFunc("GET /api/remote/teleport-sessions", m.listTeleportSessions)
+	mux.HandleFunc("GET /api/remote/change-windows", m.listChangeWindows)
+	mux.HandleFunc("GET /api/remote/files/{terminal}", m.listFiles)
+	mux.HandleFunc("GET /api/remote/files/{terminal}/download", m.downloadFile)
+	mux.HandleFunc("PUT /api/remote/files/{terminal}/upload", m.uploadFile)
+	mux.HandleFunc("POST /api/remote/files/{terminal}/folders", m.makeFolder)
+	mux.HandleFunc("GET /api/remote/forwards/{terminal}/connect", m.connectForward)
+	mux.HandleFunc("POST /api/remote/sessions/{id}/typists", m.addTypist)
+	mux.HandleFunc("DELETE /api/remote/sessions/{id}/typists/{user}", m.removeTypist)
 	mux.HandleFunc("GET /api/remote/recordings", m.listRecordings)
 	mux.HandleFunc("GET /api/remote/recordings/{id}", m.getRecording)
 	mux.HandleFunc("DELETE /api/remote/recordings/{id}", m.removeRecording)

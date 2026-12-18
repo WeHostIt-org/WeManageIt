@@ -1567,6 +1567,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	remoteModule.Running, remoteModule.Terminate, remoteModule.Watch = terminalModule.Running, terminalModule.Terminate, terminalModule.Watch
+	// Shared typing in live terminal sessions (RA5).
+	remoteModule.Invite, remoteModule.Uninvite = terminalModule.Invite, terminalModule.Uninvite
+	remoteModule.Typing, remoteModule.Typists = terminalModule.Typing, terminalModule.Typists
+	// SFTP files sessions and port forwards (RA5).
+	remoteModule.Backend, remoteModule.Secure = terminalModule.Backend, secure
 	if has("remote") {
 		terminalModule.Remote = remoteModule
 		terminalModule.Recorder = remoteModule
@@ -1842,6 +1847,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Remote Access scans SFTP downloads with the same malware scanner when
+	// an access policy asks (RA5).
+	remoteModule.Scanner = docsModule
 	docsModule.Register(route("docs", private))
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
@@ -2116,6 +2124,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Access policies may use Change Calendar windows as their hours and
+	// close connections during freezes (Remote Access RA5).
+	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
 	if !has("changes") {
@@ -2714,6 +2725,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	lead("teleport", func(ctx context.Context) error { go teleportModule.Run(ctx); return nil })
+	// Remote Access lists Teleport sessions beside its own (RA5).
+	remoteModule.Teleport = teleportModule.RecentSessions
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err

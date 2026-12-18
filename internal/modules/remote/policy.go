@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -63,6 +64,19 @@ type Policy struct {
 	// VNCWithoutCredential lets a VNC connection without a Credential open:
 	// whoever reaches such a desktop uses it. Off by default.
 	VNCWithoutCredential bool `json:"vncWithoutCredential"`
+	// RA5. SharedTyping lets the owner of a terminal session choose others
+	// who may type in it (off by default). Commands is the command policy
+	// for terminal lines. BlockedExtensions are file name extensions SFTP
+	// transfers refuse; ScanFiles sends every transferred file to the
+	// installation's malware scanner first. ChangeWindows are Change
+	// Calendar windows its connections may be opened in (beside Days);
+	// ChangeFreezes closes them while a change freeze covers their Server.
+	SharedTyping      bool           `json:"sharedTyping"`
+	Commands          []CommandInput `json:"commands"`
+	BlockedExtensions []string       `json:"blockedExtensions"`
+	ScanFiles         bool           `json:"scanFiles"`
+	ChangeWindows     []string       `json:"changeWindows"`
+	ChangeFreezes     bool           `json:"changeFreezes"`
 	// Controls.
 	RecordingRequired bool `json:"recordingRequired"`
 	StepUp            bool `json:"stepUp"`
@@ -83,6 +97,45 @@ type Policy struct {
 	Missing []string `json:"missing,omitempty"`
 	// loc is TimeZone, read once when the policy is loaded.
 	loc *time.Location
+	// rules are Commands compiled; windowOn says whether one of
+	// ChangeWindows was on when the policy was loaded (policies).
+	rules    []terminals.CommandRule
+	windowOn bool
+}
+
+// CommandInput is one rule of a policy's command policy: a regular
+// expression (RE2) and what a matching line does.
+type CommandInput struct {
+	Pattern string `json:"pattern"`
+	Action  string `json:"action"`
+}
+
+// Command policy and file transfer limits.
+const (
+	maxCommandRules   = 50
+	maxCommandPattern = 300
+	maxExtensions     = 50
+	maxChangeWindows  = 20
+)
+
+// patterns caches compiled command patterns.
+var patterns sync.Map
+
+func compileRules(in []CommandInput, group int) []terminals.CommandRule {
+	out := []terminals.CommandRule{}
+	for _, c := range in {
+		var re *regexp.Regexp
+		if v, ok := patterns.Load(c.Pattern); ok {
+			re = v.(*regexp.Regexp)
+		} else if r, err := regexp.Compile(c.Pattern); err == nil {
+			re = r
+			patterns.Store(c.Pattern, r)
+		}
+		if re != nil {
+			out = append(out, terminals.CommandRule{Pattern: c.Pattern, Action: c.Action, Group: group, Re: re})
+		}
+	}
+	return out
 }
 
 // Policy limits.
@@ -100,7 +153,8 @@ const (
 var zoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$`)
 
 const policyColumns = `id::text,name,description,enabled,principals,connections,folders,tags,days,start_minute,end_minute,time_zone,protocols,
- clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at,audio,drive,fixed_size,vnc_without_credential`
+ clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at,audio,drive,fixed_size,vnc_without_credential,
+ shared_typing,commands,blocked_extensions,scan_files,change_windows,change_freezes`
 
 func scanPolicy(row pgx.Row) (Policy, error) {
 	var p Policy
@@ -109,7 +163,11 @@ func scanPolicy(row pgx.Row) (Policy, error) {
 	var at time.Time
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Enabled, &p.Principals, &p.Connections, &p.Folders, &p.Tags, &days, &start, &end, &p.TimeZone,
 		&p.Protocols, &p.Clipboard, &p.ClipboardKB, &p.FileTransfer, &p.TransferMB, &p.RecordingRequired, &p.StepUp, &p.ApprovalRequired, &p.BreakGlass,
-		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at, &p.Audio, &p.Drive, &p.FixedSize, &p.VNCWithoutCredential)
+		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at, &p.Audio, &p.Drive, &p.FixedSize, &p.VNCWithoutCredential,
+		&p.SharedTyping, &p.Commands, &p.BlockedExtensions, &p.ScanFiles, &p.ChangeWindows, &p.ChangeFreezes)
+	if p.Commands == nil {
+		p.Commands = []CommandInput{}
+	}
 	p.Days = []int{}
 	for _, d := range days {
 		p.Days = append(p.Days, int(d))
@@ -164,14 +222,33 @@ func (m *Module) policies(ctx context.Context, enabled bool) ([]Policy, error) {
 	}
 	defer rows.Close()
 	out := []Policy{}
+	windows := []string{}
 	for rows.Next() {
 		p, err := scanPolicy(rows)
 		if err != nil {
 			return nil, err
 		}
+		p.rules = compileRules(p.Commands, len(out))
+		windows = append(windows, p.ChangeWindows...)
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Change Calendar windows are read once for every policy: a policy
+	// naming windows is closed when the calendar cannot say (no Change
+	// Calendar here, or it could not be read).
+	if len(windows) > 0 && m.Calendar != nil {
+		on, err := m.Calendar.WindowsOn(ctx, windows, m.now())
+		if err == nil {
+			for i := range out {
+				for _, w := range out[i].ChangeWindows {
+					out[i].windowOn = out[i].windowOn || on[w]
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // covers reports whether a policy's scope covers c.
@@ -212,8 +289,12 @@ func (p Policy) namesExplicitly(principals []string) bool {
 	return slices.ContainsFunc(p.Principals, func(x string) bool { return x != everyonePrincipal && slices.Contains(principals, x) })
 }
 
-// open reports whether t falls in the policy's hours.
+// open reports whether t falls in the policy's hours: its weekly schedule
+// and, when it names any, one of its Change Calendar windows (as loaded).
 func (p Policy) open(t time.Time) bool {
+	if len(p.ChangeWindows) > 0 && !p.windowOn {
+		return false
+	}
 	if len(p.Days) == 0 {
 		return true
 	}
@@ -272,6 +353,14 @@ type Controls struct {
 	VNCWithoutCredential bool `json:"vncWithoutCredential"`
 	MaxMinutes           int  `json:"maxMinutes"`
 	IdleMinutes          int  `json:"idleMinutes"`
+	// RA5: SharedTyping only when every policy that applies allows it;
+	// Commands and BlockedExtensions from all of them; ScanFiles and
+	// ChangeFreezes when any sets them.
+	SharedTyping      bool                    `json:"sharedTyping"`
+	Commands          []terminals.CommandRule `json:"-"`
+	BlockedExtensions []string                `json:"blockedExtensions"`
+	ScanFiles         bool                    `json:"scanFiles"`
+	ChangeFreezes     bool                    `json:"changeFreezes"`
 	// approvals are the sets of approvers the policies that require
 	// approval ask for, one per distinct set: group IDs of the approval
 	// workspace, or none for administrators. A request needs an answer
@@ -309,12 +398,22 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 		out.Requestable = out.Requestable || p.ApprovalRequired && explicit
 		out.BreakGlass = out.BreakGlass || p.BreakGlass && explicit
 		out.FixedSize = out.FixedSize || p.FixedSize
+		out.Commands = append(out.Commands, p.rules...)
+		for _, e := range p.BlockedExtensions {
+			if !slices.Contains(out.BlockedExtensions, e) {
+				out.BlockedExtensions = append(out.BlockedExtensions, e)
+			}
+		}
+		out.ScanFiles = out.ScanFiles || p.ScanFiles
+		out.ChangeFreezes = out.ChangeFreezes || p.ChangeFreezes
 		if first {
 			out.Clipboard, out.ClipboardKB, out.FileTransfer, out.TransferMB = p.Clipboard, p.ClipboardKB, p.FileTransfer, p.TransferMB
 			out.Audio, out.Drive = p.Audio, p.Drive
 			out.VNCWithoutCredential = p.VNCWithoutCredential
+			out.SharedTyping = p.SharedTyping
 		} else {
 			out.VNCWithoutCredential = out.VNCWithoutCredential && p.VNCWithoutCredential
+			out.SharedTyping = out.SharedTyping && p.SharedTyping
 			out.Audio = out.Audio && p.Audio
 			out.Drive = out.Drive && p.Drive
 			out.Clipboard = out.Clipboard && p.Clipboard
@@ -468,6 +567,9 @@ func (m *Module) validatePolicy(ctx context.Context, p *Policy) error {
 	if !p.FileTransfer {
 		p.TransferMB = 0
 		p.Drive = false
+	}
+	if err := m.validateRA5(ctx, p); err != nil {
+		return err
 	}
 	if len(p.ApproverGroups) > maxApproverGroups {
 		return fmt.Errorf("Name up to %d approver groups", maxApproverGroups)
@@ -628,7 +730,8 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
  approval_required=$19,break_glass=$20,max_minutes=$21,idle_minutes=$22,approver_groups=$23,updated_by=$24,updated_at=now() WHERE tenant_id=$25 AND id::text=$26`, append(args, id)...)
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE remote_policies SET audio=$1,drive=$2,fixed_size=$3,vnc_without_credential=$6 WHERE tenant_id=$4 AND id::text=$5`, in.Audio, in.Drive, in.FixedSize, t, id, in.VNCWithoutCredential)
+		_, err = tx.Exec(ctx, `UPDATE remote_policies SET audio=$1,drive=$2,fixed_size=$3,vnc_without_credential=$12,shared_typing=$6,commands=$7,blocked_extensions=$8,scan_files=$9,change_windows=$10,change_freezes=$11
+ WHERE tenant_id=$4 AND id::text=$5`, in.Audio, in.Drive, in.FixedSize, t, id, in.SharedTyping, in.Commands, in.BlockedExtensions, in.ScanFiles, in.ChangeWindows, in.ChangeFreezes, in.VNCWithoutCredential)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the access policy")

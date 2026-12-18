@@ -53,6 +53,9 @@ const (
 	kindOutput = 'o'
 	kindInput  = 'i'
 	kindResize = 'r'
+	// kindMarker names who typed next in a shared session (asciicast's
+	// marker event); it travels like a resize.
+	kindMarker = 'm'
 )
 
 // maxChunkPlain caps a chunk's plain size when it is read: anything that
@@ -80,7 +83,7 @@ func chunked(evs []event, limit int) [][]event {
 				size += eventOverhead + len(e.data)
 				break
 			}
-			if room > 0 && e.kind != kindResize {
+			if room > 0 && e.kind != kindResize && e.kind != kindMarker {
 				cur = append(cur, event{ms: e.ms, kind: e.kind, data: e.data[:room], watchOnly: e.watchOnly})
 				e.data = e.data[room:]
 			}
@@ -117,7 +120,7 @@ func decodeEvents(b []byte) ([]event, error) {
 			return nil, errChunk
 		}
 		kind, err := r.ReadByte()
-		if err != nil || kind != kindOutput && kind != kindInput && kind != kindResize {
+		if err != nil || kind != kindOutput && kind != kindInput && kind != kindResize && kind != kindMarker {
 			return nil, errChunk
 		}
 		n, err := binary.ReadUvarint(r)
@@ -368,7 +371,7 @@ func newCastWriter(w io.Writer, header map[string]any, input bool) (*castWriter,
 
 func (c *castWriter) write(e event) error {
 	data := e.data
-	if e.kind != kindResize {
+	if e.kind != kindResize && e.kind != kindMarker {
 		if e.kind == kindInput && !c.input {
 			return nil
 		}

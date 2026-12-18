@@ -12,7 +12,7 @@ export type CastHeader = {
   timestamp?: number;
   title?: string;
 };
-export type CastEvent = { t: number; kind: "o" | "i" | "r"; data: string };
+export type CastEvent = { t: number; kind: "o" | "i" | "r" | "m"; data: string };
 export type Cast = {
   header: CastHeader;
   events: CastEvent[];
@@ -53,7 +53,7 @@ export function parseCast(text: string): Cast {
     if (
       typeof t !== "number" ||
       !Number.isFinite(t) ||
-      (kind !== "o" && kind !== "i" && kind !== "r") ||
+      (kind !== "o" && kind !== "i" && kind !== "r" && kind !== "m") ||
       typeof data !== "string"
     )
       continue;
@@ -134,8 +134,9 @@ export function search(events: CastEvent[], query: string, limit = 200) {
 
 export type Marker = { t: number; label: string };
 
-/** markers are the places to jump to: each resize, and where output
- * resumes after a pause of at least gap seconds. */
+/** markers are the places to jump to: each resize, each change of who
+ * types in a shared session, and where output resumes after a pause of at
+ * least gap seconds. */
 export function markers(events: CastEvent[], gap = 5): Marker[] {
   const out: Marker[] = [];
   let last = -Infinity;
@@ -144,6 +145,8 @@ export function markers(events: CastEvent[], gap = 5): Marker[] {
       const s = size(e.data);
       if (s && e.t > 0)
         out.push({ t: e.t, label: `Resized to ${s.cols}×${s.rows}` });
+    } else if (e.kind === "m") {
+      out.push({ t: e.t, label: plain(e.data).slice(0, 200) });
     } else if (e.kind === "o") {
       if (e.t - last >= gap && last > -Infinity)
         out.push({ t: e.t, label: `After a ${formatTime(e.t - last)} pause` });

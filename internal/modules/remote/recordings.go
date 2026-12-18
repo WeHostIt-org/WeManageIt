@@ -41,6 +41,12 @@ type Session struct {
 	RecordingID  string `json:"recordingId,omitempty"`
 	CanWatch     bool   `json:"canWatch"`
 	CanTerminate bool   `json:"canTerminate"`
+	// Typists are the people the owner lets type (shared typing); CanType
+	// says the caller is one, and CanShare that the caller owns a session
+	// that can be shared for typing.
+	Typists  []terminals.Typist `json:"typists,omitempty"`
+	CanType  bool               `json:"canType,omitempty"`
+	CanShare bool               `json:"canShare,omitempty"`
 	// Replica is the Core that runs a live session. Elsewhere says it is
 	// not this one: requests go to the active Core, so it cannot be
 	// watched or ended from here (Note says so).
@@ -261,6 +267,13 @@ func (m *Module) listSessions(w http.ResponseWriter, r *http.Request) {
 		m.place(&s)
 		s.CanWatch = watch && s.Live && !s.Elsewhere
 		s.CanTerminate = scope.all && s.Live && !s.Elsewhere
+		if s.Live && !s.Elsewhere && m.Typists != nil {
+			if t := m.Typists(s.TerminalID); len(t) > 0 && (s.UserID == u.ID || scope.all || watch) {
+				s.Typists = t
+			}
+			s.CanType = m.Typing != nil && m.Typing(s.TerminalID, u.ID)
+			s.CanShare = s.UserID == u.ID && s.ConnectionID != "" && !terminals.Graphical(s.Protocol) && terminals.Service(s.Protocol) == ""
+		}
 		if !watch {
 			s.RecordingID = ""
 		}
@@ -335,12 +348,20 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The session has ended")
 		return
 	}
-	// The watch ends when the watcher loses Watch access.
+	// The watch ends when the watcher loses Watch access; a watcher who
+	// may type stops typing when they may no longer open the connection or
+	// the policies stop allowing shared typing.
 	who := person(r)
 	check := func(ctx context.Context) error {
-		now, err := m.watchScope(tenant.With(ctx, tenant.Of(r.Context())), who)
+		ctx = tenant.With(ctx, tenant.Of(r.Context()))
+		now, err := m.watchScope(ctx, who)
 		if err != nil || !now.covers(s.ConnectionID) {
 			return errors.New("Your Watch access to this session ended")
+		}
+		if m.Typing != nil && m.Typing(s.TerminalID, who.ID) {
+			if err := m.mayType(ctx, who, s); err != nil && !errors.Is(err, platform.ErrCheckUnavailable) && m.Uninvite != nil {
+				_ = m.Uninvite(s.TerminalID, "", who.ID)
+			}
 		}
 		return nil
 	}
