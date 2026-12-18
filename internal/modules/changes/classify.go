@@ -37,6 +37,12 @@ var kinds = map[string]string{
 	"proxmox.operation": Other,
 	// Proxmox provisioning: creating guests and templates, adopting guests.
 	"proxmox.provisioning.": Other,
+	// Proxmox guest management: configuration, clones, templates, deletion
+	// and decommissioning, snapshot clean-up, planned node reboots, orphans.
+	"proxmox.guest.":    Other,
+	"proxmox.snapshot.": Other,
+	"proxmox.node.":     Other,
+	"proxmox.orphans.":  Other,
 	// Proxmox Backup Server changes, built in and under the retired
 	// plugin's kinds, are one class, so freezes and overrides written for
 	// either hold both.

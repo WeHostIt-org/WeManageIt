@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -67,9 +68,17 @@ type Module struct {
 	// Core-side steps other modules offer, by key. HostRun runs a shell
 	// script as root through a Server's agent (Host Scripts) and HostAgent
 	// says whether a Server's agent can run them.
-	Hooks     map[string]StepHook
-	HostRun   func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
-	HostAgent func(ctx context.Context, serverID string) bool
+	Hooks   map[string]StepHook
+	HostRun func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
+	// OpenTerminal makes a console a WeManageIt terminal session (the
+	// terminals module's Adopt); HostTerminal opens a command in a terminal
+	// through a Server's agent, as root on the host.
+	// DecommissionSources are what other modules and plugins register for
+	// the decommission checklist and the orphan scan.
+	DecommissionSources []DecomSource
+	OpenTerminal        func(r *http.Request, name, via string, backend terminal.Session, check func(ctx context.Context) error) (any, error)
+	HostTerminal        func(ctx context.Context, serverID string, command []string, cols, rows int) (terminal.Session, error)
+	HostAgent           func(ctx context.Context, serverID string) bool
 	// CanExecute says whether a person may run things on a Server, for a
 	// backup server reached through its agent. ScopeOf and ExplicitScopes
 	// check an API key's scopes against a route the request did not come
@@ -144,6 +153,10 @@ type Guest struct {
 	Tags     []string `json:"tags"`
 	Volumes  []Volume `json:"volumes"`
 	ConfigOK bool     `json:"configOk"`
+	// OnBoot and Startup are Proxmox's start-on-boot flag and its
+	// startup setting (order=,up=,down=), read with the configuration.
+	OnBoot  bool   `json:"onBoot,omitempty"`
+	Startup string `json:"startup,omitempty"`
 	// SMBIOSUUID (virtual machines) and MACs come from the guest's
 	// configuration, for the inventory's correlation.
 	SMBIOSUUID string   `json:"smbiosUuid,omitempty"`
@@ -223,7 +236,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -568,6 +581,10 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		// The SMBIOS UUID and NIC addresses identify the guest to the
 		// inventory, which merges it with the server its agent reports.
 		g.SMBIOSUUID, g.MACs = guestIdentity(config)
+		g.OnBoot = fmt.Sprint(config["onboot"]) == "1"
+		if s, ok := config["startup"].(string); ok && len(s) <= 200 {
+			g.Startup = s
+		}
 	}
 	for i := range inv.Storage {
 		s := &inv.Storage[i]

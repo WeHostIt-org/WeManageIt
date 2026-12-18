@@ -63039,6 +63039,147 @@ pub struct ProxmoxBreakGlassInput {
     pub reason: ::std::option::Option<::std::string::String>,
 }
 
+/// `ProxmoxChecklist` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxChecklist {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<ProxmoxChecklistItemsItem>>,
+    #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub skipped: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxChecklistItemsItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "removable")]
+    pub removable: bool,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+/// `ProxmoxCleanupResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxCleanupResult {
+    #[serde(rename = "removed")]
+    pub removed: i64,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ProxmoxCloneInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxCloneInput {
+    #[serde(rename = "full", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full: ::std::option::Option<bool>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "storage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub storage: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "target", skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
+}
+
+/// `ProxmoxConfigInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxConfigInput {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "delete", skip_serializing_if = "::std::option::Option::is_none")]
+    pub delete: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "set", skip_serializing_if = "::std::option::Option::is_none")]
+    pub set: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+/// `ProxmoxConsole` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxConsole {
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "terminal")]
+    pub terminal: ::serde_json::Value,
+}
+
+/// `ProxmoxConsoleInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxConsoleInput {
+    #[serde(rename = "cols", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cols: ::std::option::Option<i64>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<i64>,
+}
+
+/// `ProxmoxConvertInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxConvertInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+}
+
+/// `ProxmoxCreateGuestInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxCreateGuestInput {
+    #[serde(rename = "bridge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bridge: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cores", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cores: ::std::option::Option<i64>,
+    #[serde(rename = "disk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disk: ::std::option::Option<i64>,
+    #[serde(rename = "iso", skip_serializing_if = "::std::option::Option::is_none")]
+    pub iso: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "osType", skip_serializing_if = "::std::option::Option::is_none")]
+    pub os_type: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sshKeys", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ssh_keys: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<bool>,
+    #[serde(rename = "storage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub storage: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "template", skip_serializing_if = "::std::option::Option::is_none")]
+    pub template: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vlan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vlan: ::std::option::Option<i64>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
+}
+
 /// `ProxmoxCreateInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -63149,6 +63290,50 @@ pub struct ProxmoxCreatePlanStepsItem {
     pub runs_on: ::std::string::String,
     #[serde(rename = "skip")]
     pub skip: ::std::string::String,
+}
+
+/// `ProxmoxDecision` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxDecision {
+    #[serde(rename = "approve", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approve: ::std::option::Option<bool>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+}
+
+/// `ProxmoxDecommissionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxDecommissionInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "purge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub purge: ::std::option::Option<bool>,
+    #[serde(rename = "remove", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remove: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ProxmoxDeleteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxDeleteInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "purge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub purge: ::std::option::Option<bool>,
+}
+
+/// `ProxmoxDiskInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxDiskInput {
+    #[serde(rename = "disk")]
+    pub disk: ::std::string::String,
+    #[serde(rename = "size", skip_serializing_if = "::std::option::Option::is_none")]
+    pub size: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "storage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub storage: ::std::option::Option<::std::string::String>,
 }
 
 /// `ProxmoxDryRun` in the OpenAPI contract.
@@ -63273,6 +63458,56 @@ pub struct ProxmoxGuest {
     pub uptime: i64,
 }
 
+/// `ProxmoxGuestConfig` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxGuestConfig {
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "disks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disks: ::std::option::Option<::std::vec::Vec<ProxmoxGuestConfigDisksItem>>,
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<ProxmoxGuestConfigEntriesItem>>,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxGuestConfigDisksItem {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "media")]
+    pub media: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: ::std::string::String,
+    #[serde(rename = "storage")]
+    pub storage: ::std::string::String,
+    #[serde(rename = "unused")]
+    pub unused: bool,
+    #[serde(rename = "volume")]
+    pub volume: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxGuestConfigEntriesItem {
+    #[serde(rename = "delete")]
+    pub delete: bool,
+    #[serde(rename = "editable")]
+    pub editable: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "pending")]
+    pub pending: ::std::string::String,
+    #[serde(rename = "secret")]
+    pub secret: bool,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxGuestGuest {
@@ -63296,8 +63531,12 @@ pub struct ProxmoxGuestGuest {
     pub name: ::std::string::String,
     #[serde(rename = "node")]
     pub node: ::std::string::String,
+    #[serde(rename = "onBoot")]
+    pub on_boot: bool,
     #[serde(rename = "smbiosUuid")]
     pub smbios_uuid: ::std::string::String,
+    #[serde(rename = "startup")]
+    pub startup: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
@@ -63401,6 +63640,38 @@ pub struct ProxmoxGuestServer {
     pub name: ::std::string::String,
 }
 
+/// `ProxmoxGuestSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxGuestSettings {
+    #[serde(rename = "chainAlert", skip_serializing_if = "::std::option::Option::is_none")]
+    pub chain_alert: ::std::option::Option<i64>,
+    #[serde(rename = "cleanup", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cleanup: ::std::option::Option<bool>,
+    #[serde(rename = "cleanupHour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cleanup_hour: ::std::option::Option<i64>,
+    #[serde(rename = "consoleFallback", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console_fallback: ::std::option::Option<bool>,
+    #[serde(rename = "deleteApprover", skip_serializing_if = "::std::option::Option::is_none")]
+    pub delete_approver: ::std::option::Option<bool>,
+    #[serde(rename = "keepManualDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_manual_days: ::std::option::Option<i64>,
+    #[serde(rename = "keepNames", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "keepOtherDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_other_days: ::std::option::Option<i64>,
+    #[serde(rename = "keepUpdateDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_update_days: ::std::option::Option<i64>,
+    #[serde(rename = "oldAlert", skip_serializing_if = "::std::option::Option::is_none")]
+    pub old_alert: ::std::option::Option<bool>,
+    #[serde(rename = "oldDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub old_days: ::std::option::Option<i64>,
+    #[serde(rename = "orphanAlert", skip_serializing_if = "::std::option::Option::is_none")]
+    pub orphan_alert: ::std::option::Option<bool>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxGuestSnapshotsItem {
@@ -63497,8 +63768,12 @@ pub struct ProxmoxInventoryGuestsItem {
     pub name: ::std::string::String,
     #[serde(rename = "node")]
     pub node: ::std::string::String,
+    #[serde(rename = "onBoot")]
+    pub on_boot: bool,
     #[serde(rename = "smbiosUuid")]
     pub smbios_uuid: ::std::string::String,
+    #[serde(rename = "startup")]
+    pub startup: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
@@ -63685,6 +63960,47 @@ pub struct ProxmoxOperation {
     pub target: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+/// `ProxmoxOrphanCleanup` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxOrphanCleanup {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "remove", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remove: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ProxmoxOrphans` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxOrphans {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<ProxmoxOrphansItemsItem>>,
+    #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub skipped: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxOrphansItemsItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "removable")]
+    pub removable: bool,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
     #[serde(rename = "vmid")]
     pub vmid: i64,
 }
@@ -64286,6 +64602,116 @@ pub struct ProxmoxProvisionSettingsVariablesItem {
     pub value: ::std::option::Option<::std::string::String>,
 }
 
+/// `ProxmoxRebootInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootInput {
+    #[serde(rename = "backupHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_hours: ::std::option::Option<i64>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dryRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dry_run: ::std::option::Option<bool>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updates: ::std::option::Option<bool>,
+}
+
+/// `ProxmoxRebootPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootPlan {
+    #[serde(rename = "checks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "shutdown", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shutdown: ::std::option::Option<::std::vec::Vec<ProxmoxRebootPlanShutdownItem>>,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<::std::vec::Vec<ProxmoxRebootPlanStartItem>>,
+    #[serde(rename = "updates")]
+    pub updates: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootPlanShutdownItem {
+    #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<ProxmoxRebootPlanShutdownItemDependsOnItem>>,
+    #[serde(rename = "down")]
+    pub down: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "onBoot")]
+    pub on_boot: bool,
+    #[serde(rename = "order")]
+    pub order: i64,
+    #[serde(rename = "plannedDown")]
+    pub planned_down: bool,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "up")]
+    pub up: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootPlanShutdownItemDependsOnItem {
+    #[serde(rename = "dependsOn")]
+    pub depends_on: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+    #[serde(rename = "waitSeconds")]
+    pub wait_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootPlanStartItem {
+    #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<ProxmoxRebootPlanStartItemDependsOnItem>>,
+    #[serde(rename = "down")]
+    pub down: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "onBoot")]
+    pub on_boot: bool,
+    #[serde(rename = "order")]
+    pub order: i64,
+    #[serde(rename = "plannedDown")]
+    pub planned_down: bool,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "up")]
+    pub up: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxRebootPlanStartItemDependsOnItem {
+    #[serde(rename = "dependsOn")]
+    pub depends_on: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+    #[serde(rename = "waitSeconds")]
+    pub wait_seconds: i64,
+}
+
 /// `ProxmoxRestoreInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -64314,6 +64740,16 @@ pub struct ProxmoxSnapshotChange {
     pub start: ::std::option::Option<bool>,
 }
 
+/// `ProxmoxSnapshotCleanup` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxSnapshotCleanup {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dryRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dry_run: ::std::option::Option<bool>,
+}
+
 /// `ProxmoxSnapshotInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -64324,6 +64760,176 @@ pub struct ProxmoxSnapshotInput {
     pub name: ::std::string::String,
     #[serde(rename = "ram", skip_serializing_if = "::std::option::Option::is_none")]
     pub ram: ::std::option::Option<bool>,
+}
+
+/// `ProxmoxSnapshotList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxSnapshotList {
+    #[serde(rename = "errors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub errors: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run: ::std::option::Option<ProxmoxSnapshotListLastRun>,
+    #[serde(rename = "snapshots", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshots: ::std::option::Option<::std::vec::Vec<ProxmoxSnapshotListSnapshotsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxSnapshotListLastRun {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "evidence")]
+    pub evidence: ::std::string::String,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "kept")]
+    pub kept: i64,
+    #[serde(rename = "removed")]
+    pub removed: i64,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "trigger")]
+    pub trigger: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxSnapshotListSnapshotsItem {
+    #[serde(rename = "ageDays")]
+    pub age_days: i64,
+    #[serde(rename = "chain")]
+    pub chain: i64,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "due")]
+    pub due: bool,
+    #[serde(rename = "guest")]
+    pub guest: ::std::string::String,
+    #[serde(rename = "keep")]
+    pub keep: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ram")]
+    pub ram: bool,
+    #[serde(rename = "removeAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remove_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reviewed")]
+    pub reviewed: bool,
+    #[serde(rename = "rolledBack")]
+    pub rolled_back: bool,
+    #[serde(rename = "takenAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub taken_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+/// `ProxmoxSnapshotReview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxSnapshotReview {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
+}
+
+/// `ProxmoxStartInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartInput {
+    #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<ProxmoxStartInputDependsOnItem>>,
+    #[serde(rename = "down", skip_serializing_if = "::std::option::Option::is_none")]
+    pub down: ::std::option::Option<i64>,
+    #[serde(rename = "onBoot", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_boot: ::std::option::Option<bool>,
+    #[serde(rename = "order", skip_serializing_if = "::std::option::Option::is_none")]
+    pub order: ::std::option::Option<i64>,
+    #[serde(rename = "up", skip_serializing_if = "::std::option::Option::is_none")]
+    pub up: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartInputDependsOnItem {
+    #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<i64>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
+    #[serde(rename = "waitSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub wait_seconds: ::std::option::Option<i64>,
+}
+
+/// `ProxmoxStartOrder` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartOrder {
+    #[serde(rename = "guests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub guests: ::std::option::Option<::std::vec::Vec<ProxmoxStartOrderGuestsItem>>,
+    #[serde(rename = "maintenance", skip_serializing_if = "::std::option::Option::is_none")]
+    pub maintenance: ::std::option::Option<::std::vec::Vec<ProxmoxStartOrderMaintenanceItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartOrderGuestsItem {
+    #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub depends_on: ::std::option::Option<::std::vec::Vec<ProxmoxStartOrderGuestsItemDependsOnItem>>,
+    #[serde(rename = "down")]
+    pub down: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "onBoot")]
+    pub on_boot: bool,
+    #[serde(rename = "order")]
+    pub order: i64,
+    #[serde(rename = "plannedDown")]
+    pub planned_down: bool,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "up")]
+    pub up: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartOrderGuestsItemDependsOnItem {
+    #[serde(rename = "dependsOn")]
+    pub depends_on: i64,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+    #[serde(rename = "waitSeconds")]
+    pub wait_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxStartOrderMaintenanceItem {
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "operation")]
+    pub operation: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
 }
 
 /// `ProxmoxStep` in the OpenAPI contract.
@@ -64383,6 +64989,38 @@ pub struct ProxmoxStepParamsItem {
     pub required: ::std::option::Option<bool>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#type: ::std::option::Option<::std::string::String>,
+}
+
+/// `ProxmoxTask` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxTask {
+    #[serde(rename = "ended", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "running")]
+    pub running: bool,
+    #[serde(rename = "started", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "upid")]
+    pub upid: ::std::string::String,
+    #[serde(rename = "user")]
+    pub user: ::std::string::String,
+}
+
+/// `ProxmoxTaskLog` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxTaskLog {
+    #[serde(rename = "log")]
+    pub log: ::std::string::String,
 }
 
 /// `ProxmoxTemplate` in the OpenAPI contract.
@@ -64642,6 +65280,16 @@ pub struct ProxmoxVerifyInput {
     pub storage: ::std::string::String,
     #[serde(rename = "volid")]
     pub volid: ::std::string::String,
+}
+
+/// `ProxmoxWaiting` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxWaiting {
+    #[serde(rename = "operation")]
+    pub operation: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
 }
 
 /// `PruneCount` in the OpenAPI contract.

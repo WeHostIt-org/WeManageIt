@@ -117,6 +117,7 @@ import (
 	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/tenancy"
+	"wemanageit/internal/terminal"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -1230,6 +1231,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 		})
 		return exit, string(out), err
+	}
+	// Guest consoles open as terminal sessions; the fallback runs pct enter
+	// or qm terminal through the node's Server agent.
+	proxmoxModule.OpenTerminal = func(r *http.Request, name, via string, backend terminal.Session, check func(context.Context) error) (any, error) {
+		return terminalModule.Adopt(r, terminals.External{Name: name, Target: "proxmox-guest", Via: via, Backend: backend, Check: check})
+	}
+	proxmoxModule.HostTerminal = func(ctx context.Context, id string, command []string, cols, rows int) (terminal.Session, error) {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return agentModule.Terminal(ctx, agent, terminal.Spec{Mode: "shell", Command: command, Cols: cols, Rows: rows})
 	}
 	if proxmoxModule.Hooks == nil {
 		proxmoxModule.Hooks = map[string]proxmox.StepHook{}

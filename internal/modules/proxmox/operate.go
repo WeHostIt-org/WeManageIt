@@ -232,6 +232,8 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 		m.Jobs.Handle("proxmox.operation", m.runOperation)
 	}
 	m.registerGuests(mux)
+	m.registerStart(mux)
+	m.registerDecommission(mux)
 }
 
 // guestChanges are the operations guests.go runs.
@@ -258,6 +260,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer t.Stop()
 		for {
 			m.PollDue(ctx)
+			m.SweepSnapshots(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -378,7 +381,7 @@ func (c *Client) discover(ctx context.Context, prev *Inventory) (Inventory, erro
 		if !ok || !p.ConfigOK {
 			return false
 		}
-		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs = true, p.Volumes, p.SMBIOSUUID, p.MACs
+		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs, g.OnBoot, g.Startup = true, p.Volumes, p.SMBIOSUUID, p.MACs, p.OnBoot, p.Startup
 		return true
 	})
 }
@@ -516,9 +519,11 @@ func (m *Module) evaluate(ctx context.Context, id, name string, inv Inventory, s
 	if m.alerts.offline == nil {
 		m.alerts.offline = map[string]int{}
 	}
+	held := m.inMaintenance(ctx, id)
 	for _, n := range inv.Nodes {
 		key := id + "/" + n.Name
-		if n.Status == "online" {
+		// A node in a planned reboot is expected to go down.
+		if n.Status == "online" || held[n.Name] {
 			delete(m.alerts.offline, key)
 			continue
 		}
@@ -1167,6 +1172,9 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 	limit := 15 * time.Minute
 	g := Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest}
 	name := guestName(g)
+	if o.Action == "node-reboot" {
+		return m.runReboot(ctx, c, integration, j.Operation, o.Node, options, poll, note, out)
+	}
 	if guestChanges[o.Action] {
 		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
 		if err != nil || done {
@@ -1174,6 +1182,14 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 		}
 		if err = m.follow(ctx, c, o.Node, upid, 12*time.Hour, poll, note, out); err != nil {
 			return err
+		}
+		if o.Action == "destroy" {
+			// A decommission's chosen items go, then what WeManageIt kept
+			// for the guest.
+			if items, ok := options["decommission"]; ok {
+				m.removeItems(ctx, integration, items, note)
+			}
+			m.forgetGuests(ctx, integration, o.VMID)
 		}
 		if start, _ := options["start"].(bool); start && o.Action == "create" {
 			var up string

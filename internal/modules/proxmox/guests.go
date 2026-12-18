@@ -9,7 +9,6 @@ package proxmox
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,13 +32,15 @@ CREATE TABLE IF NOT EXISTS proxmox_guest_settings(singleton boolean PRIMARY KEY 
  keep_names text[] NOT NULL DEFAULT '{}',cleanup boolean NOT NULL DEFAULT false,cleanup_hour integer NOT NULL DEFAULT 3,
  old_alert boolean NOT NULL DEFAULT false,old_days integer NOT NULL DEFAULT 30,chain_alert integer NOT NULL DEFAULT 0,
  console_fallback boolean NOT NULL DEFAULT true,version integer NOT NULL DEFAULT 1);
+ALTER TABLE proxmox_guest_settings ADD COLUMN IF NOT EXISTS orphan_alert boolean NOT NULL DEFAULT false;
 INSERT INTO proxmox_guest_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS proxmox_snapshot_reviews(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
  vmid integer NOT NULL,name text NOT NULL,reviewed_by text NOT NULL,reviewed_at timestamptz NOT NULL,UNIQUE(integration_id,vmid,name));
 CREATE TABLE IF NOT EXISTS proxmox_snapshot_runs(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
  trigger text NOT NULL,removed integer NOT NULL DEFAULT 0,kept integer NOT NULL DEFAULT 0,failed integer NOT NULL DEFAULT 0,
  evidence text NOT NULL DEFAULT '',requested_by text NOT NULL DEFAULT '',at timestamptz NOT NULL);
-ALTER TABLE proxmox_operations ADD COLUMN IF NOT EXISTS decided_by text NOT NULL DEFAULT '';`
+ALTER TABLE proxmox_operations ADD COLUMN IF NOT EXISTS decided_by text NOT NULL DEFAULT '';
+ALTER TABLE proxmox_integrations ADD COLUMN IF NOT EXISTS snapshots_at timestamptz;`
 
 // GuestSettings are the guest-management settings: a second administrator
 // for deletions, snapshot retention and its alerts, and whether a console
@@ -59,14 +60,16 @@ type GuestSettings struct {
 	OldDays         int      `json:"oldDays"`
 	ChainAlert      int      `json:"chainAlert"`
 	ConsoleFallback bool     `json:"consoleFallback"`
-	Version         int      `json:"version"`
+	// OrphanAlert raises an alert while the orphan scan finds records.
+	OrphanAlert bool `json:"orphanAlert"`
+	Version     int  `json:"version"`
 }
 
 func (m *Module) guestSettings(ctx context.Context) (GuestSettings, error) {
 	var s GuestSettings
-	err := m.DB.QueryRow(ctx, `SELECT delete_approver,keep_update_days,keep_manual_days,keep_other_days,keep_names,cleanup,cleanup_hour,old_alert,old_days,chain_alert,console_fallback,version
+	err := m.DB.QueryRow(ctx, `SELECT delete_approver,keep_update_days,keep_manual_days,keep_other_days,keep_names,cleanup,cleanup_hour,old_alert,old_days,chain_alert,console_fallback,orphan_alert,version
  FROM proxmox_guest_settings`).Scan(&s.DeleteApprover, &s.KeepUpdateDays, &s.KeepManualDays, &s.KeepOtherDays, &s.KeepNames, &s.Cleanup, &s.CleanupHour,
-		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.Version)
+		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.OrphanAlert, &s.Version)
 	if s.KeepNames == nil {
 		s.KeepNames = []string{}
 	}
@@ -123,9 +126,9 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE proxmox_guest_settings SET delete_approver=$1,keep_update_days=$2,keep_manual_days=$3,keep_other_days=$4,keep_names=$5,
- cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,version=version+1 WHERE version=$12`,
+ cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,orphan_alert=$13,version=version+1 WHERE version=$12`,
 		in.DeleteApprover, in.KeepUpdateDays, in.KeepManualDays, in.KeepOtherDays, in.KeepNames, in.Cleanup, in.CleanupHour, in.OldAlert, in.OldDays, in.ChainAlert,
-		in.ConsoleFallback, in.Version)
+		in.ConsoleFallback, in.Version, in.OrphanAlert)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
@@ -135,7 +138,7 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.guest.settings", "guest-settings", "success",
-		map[string]any{"deleteApprover": in.DeleteApprover, "cleanup": in.Cleanup, "consoleFallback": in.ConsoleFallback}))
+		map[string]any{"deleteApprover": in.DeleteApprover, "cleanup": in.Cleanup, "consoleFallback": in.ConsoleFallback, "orphanAlert": in.OrphanAlert}))
 	platform.JSON(w, 200, map[string]int{"version": in.Version + 1})
 }
 
@@ -802,7 +805,18 @@ func (m *Module) deleteGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g, ok := m.guestFor(w, r)
-	if !ok || !confirmed(w, g, in.Confirm) {
+	if !ok {
+		return
+	}
+	m.deleteWith(w, r, g, in, nil)
+}
+
+// deleteWith deletes a guest after every check: its typed name, a recent
+// sign-in, not protected, stopped, the Change Calendar, and a second
+// administrator when the settings ask for one. extra goes with the
+// operation (a decommission's chosen items).
+func (m *Module) deleteWith(w http.ResponseWriter, r *http.Request, g Guest, in DeleteInput, extra map[string]any) {
+	if !confirmed(w, g, in.Confirm) {
 		return
 	}
 	if m.Recent != nil && !m.Recent(w, r) {
@@ -840,6 +854,9 @@ func (m *Module) deleteGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	label := fmt.Sprintf("Delete %s (%d)", guestName(g), g.VMID)
 	options := map[string]any{"purge": in.Purge}
+	for k, v := range extra {
+		options[k] = v
+	}
 	if !settings.DeleteApprover {
 		m.queueOperation(w, r, g, "destroy", "", options, label)
 		return
@@ -855,7 +872,7 @@ func (m *Module) deleteGuest(w http.ResponseWriter, r *http.Request) {
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.guest.destroy", fmt.Sprintf("%s/%d", r.PathValue("id"), g.VMID), "success",
 		map[string]any{"operation": id, "waiting": "second administrator"}))
 	_ = live.Publish(ctx, m.DB, "/proxmox/"+r.PathValue("id")+"/operations")
-	platform.JSON(w, 202, map[string]string{"operation": id, "status": "approval"})
+	platform.JSON(w, 202, Waiting{Operation: id, Status: "approval"})
 }
 
 // OperationDecision approves or rejects an operation waiting for a second
@@ -895,6 +912,9 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 	}
 	g := Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest}
 	resource := fmt.Sprintf("%s/%d", cluster, o.VMID)
+	if o.Action == "node-reboot" {
+		resource = cluster + "/" + o.Node
+	}
 	if !in.Approve {
 		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_operations SET status='rejected',decided_by=$2,evidence=$3,finished_at=$4 WHERE id::text=$1 AND status='approval'`,
 			o.ID, u.Username, clean("Rejected by "+u.Username+". "+strings.TrimSpace(in.Note), 1000), m.now())
@@ -914,7 +934,7 @@ func (m *Module) decideOperation(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The operation is not waiting for a decision")
 		return
 	}
-	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "proxmox.operation", fmt.Sprintf("proxmox:%s:%d", cluster, o.VMID), fmt.Sprintf("Delete %s (%d)", guestName(g), g.VMID), operationJob{Operation: o.ID})
+	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "proxmox.operation", operationKey(cluster, o), operationLabel(o, g), operationJob{Operation: o.ID})
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE proxmox_operations SET job_id=$2 WHERE id=$1`, o.ID, j.ID)
 	}
@@ -1185,6 +1205,17 @@ func (m *Module) runGuestChange(ctx context.Context, c *Client, g Guest, action,
 	return upid, false, nil
 }
 
+// TaskLog is a Proxmox task's log.
+type TaskLog struct {
+	Log string `json:"log"`
+}
+
+// Waiting is an operation waiting for a second administrator.
+type Waiting struct {
+	Operation string `json:"operation"`
+	Status    string `json:"status"`
+}
+
 // Task is one Proxmox task.
 type Task struct {
 	UPID    string     `json:"upid"`
@@ -1291,5 +1322,5 @@ func (m *Module) taskLogRoute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	platform.JSON(w, 200, map[string]string{"log": clean(c.taskLog(ctx, node, upid), 1<<20)})
+	platform.JSON(w, 200, TaskLog{Log: clean(c.taskLog(ctx, node, upid), 1<<20)})
 }

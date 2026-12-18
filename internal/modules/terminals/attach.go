@@ -86,14 +86,18 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 	// The attachment ends when the person loses the access that let them
 	// attach, even while the session itself goes on.
 	s.mu.Lock()
-	env, target, via := s.info.EnvironmentID, s.info.Target, serverVia(s.info.Via, s.info.Login)
+	env, target, via, own := s.info.EnvironmentID, s.info.Target, serverVia(s.info.Via, s.info.Login), s.check
 	s.mu.Unlock()
 	server := ""
-	if e, _, err := m.Environments.Get(r.Context(), env); err == nil && strings.HasPrefix(e.Endpoint, "agent://") && via != "teleport" {
-		server = env
+	check := own
+	if check == nil {
+		if e, _, err := m.Environments.Get(r.Context(), env); err == nil && strings.HasPrefix(e.Endpoint, "agent://") && via != "teleport" {
+			server = env
+		}
+		check = m.stillAllowed(env, target, via)
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-attach", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env, target, via),
+		Check: check,
 		Close: func(reason string) {
 			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
 			cancel()
@@ -207,6 +211,14 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
+		return
+	}
+	s.mu.Lock()
+	console := s.check != nil
+	s.mu.Unlock()
+	if console {
+		// A console may be at a login prompt or in any program: type in it.
+		platform.Error(w, 409, "Commands cannot be sent to a guest console; attach and type in it")
 		return
 	}
 	if !s.exec.TryLock() {

@@ -243,6 +243,65 @@ type session struct {
 	exec    sync.Mutex
 	// forget removes the session from the live registry.
 	forget func()
+	// check is an adopted terminal's own live check (see Adopt); nil for
+	// terminals this module opened, which use stillAllowed.
+	check func(ctx context.Context) error
+}
+
+// External is a terminal another module opened, such as a Proxmox guest
+// console, for Adopt.
+type External struct {
+	// Name is what the list shows; Target and Via say what it reaches
+	// (such as "proxmox-guest" and "proxmox" or "proxmox-agent").
+	Name, Target, Via string
+	Backend           terminal.Session
+	// Check ends the terminal, and its attachments, when it fails: the
+	// thing it reaches is gone or no longer allowed.
+	Check func(ctx context.Context) error
+}
+
+// Adopt makes a terminal another module opened a terminal session like any
+// other: it lists, attaches, idles out and ends with the access that opened
+// it. Only its owner and administrators in their own role reach it.
+func (m *Module) Adopt(r *http.Request, x External) (Info, error) {
+	if x.Backend == nil || x.Check == nil {
+		return Info{}, errors.New("a terminal needs its session and its check")
+	}
+	u := platform.CurrentUser(r)
+	now := time.Now()
+	m.mu.Lock()
+	total := 0
+	names := map[string]bool{}
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if s.info.State == "running" {
+			total++
+		}
+		names[strings.ToLower(s.info.Name)] = true
+		s.mu.Unlock()
+	}
+	if total >= maxSessions {
+		m.mu.Unlock()
+		return Info{}, fmt.Errorf("Close a terminal first: at most %d are open", maxSessions)
+	}
+	name := x.Name
+	for n := 2; names[strings.ToLower(name)]; n++ {
+		name = fmt.Sprintf("%s %d", x.Name, n)
+	}
+	s := &session{info: Info{ID: platform.ID(), Name: name, Environment: x.Name, Target: x.Target, Shell: "console", Via: x.Via, Owner: u.Username, OwnerID: u.ID,
+		State: "running", CreatedAt: now, LastActivity: now, elsewhere: true}, subs: map[chan []byte]bool{}, backend: x.Backend, check: x.Check}
+	m.sessions[s.info.ID] = s
+	m.mu.Unlock()
+	id := s.info.ID
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Check: x.Check,
+		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
+	s.mu.Lock()
+	s.forget = forget
+	info := s.info
+	s.mu.Unlock()
+	go m.pump(s)
+	platform.Audit(m.DB, r, "terminal.create", id, "success")
+	return info, nil
 }
 
 func (m *Module) live() *platform.Registry {

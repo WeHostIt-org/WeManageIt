@@ -3735,6 +3735,266 @@ impl Client {
         self.call("DELETE", &crate::path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", &[("id", id), ("vmid", vmid), ("snapshot", snapshot)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read Proxmox guest-management settings.
+    ///
+    /// A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, and the console's host-agent fallback.
+    ///
+    /// `GET /api/proxmox-guests/settings` · requires administrator.
+    pub async fn read_proxmox_guest_management_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-guests/settings", query, None).await
+    }
+
+    /// Save Proxmox guest-management settings.
+    ///
+    /// version must match. Turning off the second administrator needs a recent sign-in. Never raised by rights or delegation.
+    ///
+    /// `PUT /api/proxmox-guests/settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestSettings` in the OpenAPI contract.
+    pub async fn save_proxmox_guest_management_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/proxmox-guests/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Proxmox guest from scratch.
+    ///
+    /// A virtual machine (optionally with an ISO) or a container from a template; dryRun answers what would be made. Needs a recent sign-in and the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/guests` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCreateGuestInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_proxmox_guest_from_scratch<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox guest's configuration.
+    ///
+    /// Settings with pending changes, which need a restart, disks, protection and the digest to edit against. Secret values (cloud-init password) are never returned.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+    pub async fn read_proxmox_guest_s_configuration(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/config", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Change a Proxmox guest's configuration.
+    ///
+    /// set and delete a listed setting each (CPU, memory, ballooning, disks, NICs, boot, CD/ISO, cloud-init, tags, description, start on boot, agent, protection; containers: resources, mount points, features, DNS). Refused when Proxmox's digest changed. Detaching or deleting a disk needs confirm, a recent sign-in and the Change Calendar. One operation at a time per guest.
+    ///
+    /// `PUT /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfigInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn change_proxmox_guest_s_configuration<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/guests/{vmid}/config", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Grow a Proxmox guest disk.
+    ///
+    /// size is the new size or +increment in G; disks only grow.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/disks/resize` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDiskInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn grow_proxmox_guest_disk<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/disks/resize", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a Proxmox guest disk to other storage.
+    ///
+    /// storage is the target storage, on the guest's node.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/disks/move` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDiskInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn move_proxmox_guest_disk_to_other_storage<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/disks/move", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Clone a Proxmox guest or template.
+    ///
+    /// Full or linked clone to a node and storage; the next free ID when none is given. Needs the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/clone` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCloneInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn clone_proxmox_guest_or_template<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/clone", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Convert a Proxmox guest to a template.
+    ///
+    /// The guest must be stopped; confirm is its name. A template becomes a guest again only by cloning it.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/convert` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConvertInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn convert_proxmox_guest_to_template<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/convert", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Proxmox guest.
+    ///
+    /// confirm is the guest's name; it must be stopped and not protected. Needs a recent sign-in and the Change Calendar. With a second administrator on, answers 202 with status approval until another administrator decides. Never raised by rights or delegation.
+    ///
+    /// `DELETE /api/proxmox/{id}/guests/{vmid}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDeleteInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn delete_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/guests/{vmid}", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject a waiting Proxmox operation.
+    ///
+    /// Another administrator than the requester decides; approving needs a recent sign-in. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/operations/{operation}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDecision` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn approve_or_reject_waiting_proxmox_operation<B: Serialize + ?Sized>(&self, id: &str, operation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/operations/{operation}/decision", &[("id", id), ("operation", operation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox tasks.
+    ///
+    /// Every node's recent tasks, newest first; node, vmid and errors=1 filter.
+    ///
+    /// `GET /api/proxmox/{id}/tasks` · requires administrator.
+    pub async fn list_proxmox_tasks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/tasks", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox task's log.
+    ///
+    /// node and upid name the task.
+    ///
+    /// `GET /api/proxmox/{id}/tasks/log` · requires administrator.
+    pub async fn read_proxmox_task_s_log(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/tasks/log", &[("id", id)]), query, None).await
+    }
+
+    /// List a Proxmox cluster's snapshots.
+    ///
+    /// Every guest's snapshots with age, kind (update, manual or other), chain length, whether retention removes it and why it is kept, and recent clean-ups.
+    ///
+    /// `GET /api/proxmox/{id}/snapshots` · requires administrator.
+    pub async fn list_proxmox_cluster_s_snapshots(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/snapshots", &[("id", id)]), query, None).await
+    }
+
+    /// Clean up Proxmox snapshots.
+    ///
+    /// dryRun previews what retention removes. Otherwise confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Protected snapshots, named ones and those after a rollback not yet reviewed are kept; each deletion is recorded.
+    ///
+    /// `POST /api/proxmox/{id}/snapshots/cleanup` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotCleanup` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn clean_up_proxmox_snapshots<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/snapshots/cleanup", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark a snapshot kept after a rollback as reviewed.
+    ///
+    /// After this, retention may remove it.
+    ///
+    /// `POST /api/proxmox/{id}/snapshots/review` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotReview` in the OpenAPI contract.
+    pub async fn mark_snapshot_kept_after_rollback_as_reviewed<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/snapshots/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Open a Proxmox guest console.
+    ///
+    /// Opens Proxmox's terminal through Core (the token never reaches the browser), or the host agent's pct enter or qm terminal when path is agent or Proxmox refuses and the fallback is on. The answer is a terminal session to attach to and says which path is in use. Needs a recent sign-in; audited as proxmox.console.open. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/console` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConsoleInput` in the OpenAPI contract.
+    pub async fn open_proxmox_guest_console<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/console", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's start order.
+    ///
+    /// Guests in start order with start on boot, order, delays and dependencies, and nodes in maintenance.
+    ///
+    /// `GET /api/proxmox/{id}/start-order` · requires administrator.
+    pub async fn read_proxmox_cluster_s_start_order(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/start-order", &[("id", id)]), query, None).await
+    }
+
+    /// Set a Proxmox guest's start order and dependencies.
+    ///
+    /// Writes start on boot and startup to Proxmox; dependencies (another guest, waiting 10 to 3600 seconds) stay in WeManageIt. A cycle is refused.
+    ///
+    /// `PUT /api/proxmox/{id}/guests/{vmid}/start-order` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStartInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn set_proxmox_guest_s_start_order_and_dependencies<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/guests/{vmid}/start-order", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Plan a Proxmox node reboot.
+    ///
+    /// dryRun answers the plan: checks, guests to shut down and start in order. Otherwise confirm is the node's name; needs a recent sign-in, the Change Calendar (or a reason of 10 characters or more) and a second administrator; problems found need a reason. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/reboot` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRebootInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn plan_proxmox_node_reboot<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/reboot", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List what refers to a Proxmox guest.
+    ///
+    /// Each connected source's items, and the sources not connected.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+    pub async fn list_what_refers_to_proxmox_guest(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/decommission", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Decommission a Proxmox guest.
+    ///
+    /// Deletes the guest with every check of DELETE, then removes the items listed in remove and records each result. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDecommissionInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn decommission_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/decommission", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List records whose Proxmox guest is gone.
+    ///
+    /// From each source with an orphan scan.
+    ///
+    /// `GET /api/proxmox/{id}/orphans` · requires administrator.
+    pub async fn list_records_whose_proxmox_guest_is_gone(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/orphans", &[("id", id)]), query, None).await
+    }
+
+    /// Clean up reviewed orphans.
+    ///
+    /// confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Only what the scan still finds is removed. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/orphans/cleanup` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxOrphanCleanup` in the OpenAPI contract.
+    pub async fn clean_up_reviewed_orphans<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/orphans/cleanup", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox backups.
     ///
     /// Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.

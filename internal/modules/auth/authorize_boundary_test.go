@@ -85,6 +85,16 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 	vID, viewer := p.addUser(t, "vic", "viewer")
 	p.grant(t, "user:"+vID, "server", "*", "write")
 	p.call(t, "POST", "/api/proxmox-provisioning/profiles/p1/dry-run", map[string]string{}, viewer, 403)
+	// Consoles, deletions, approvals and reboots are never raised either.
+	for _, p := range []string{"/api/proxmox/c1/guests/1/console", "/api/proxmox/c1/guests/1/decommission", "/api/proxmox/c1/operations/o1/decision",
+		"/api/proxmox/c1/nodes/pve1/reboot", "/api/proxmox/c1/orphans/cleanup", "/api/proxmox-guests/settings"} {
+		if !neverRaised(p) {
+			t.Errorf("%s can be raised", p)
+		}
+	}
+	if !raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100") || raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100/config") {
+		t.Error("guest deletion pattern")
+	}
 	if !neverRaised("/API/Proxmox-Provisioning/steps") || !neverRaised("/api/proxmox/c1/guests/1/adopt/") || neverRaised("/api/proxmox/c1/guests/1") {
 		t.Fatal("neverRaised")
 	}

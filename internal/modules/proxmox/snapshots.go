@@ -406,7 +406,7 @@ func (m *Module) runSnapshotCleanup(ctx context.Context, raw json.RawMessage, ou
 // the scheduled clean-up. Several Core replicas claim each hour once.
 func (m *Module) SweepSnapshots(ctx context.Context) {
 	s, err := m.guestSettings(ctx)
-	if err != nil || !s.OldAlert && s.ChainAlert == 0 && !s.Cleanup {
+	if err != nil || !s.OldAlert && s.ChainAlert == 0 && !s.Cleanup && !s.OrphanAlert {
 		if err == nil {
 			m.resolveSnapshotAlerts(ctx)
 		}
@@ -437,6 +437,7 @@ func (m *Module) SweepSnapshots(ctx context.Context) {
 }
 
 func (m *Module) sweepCluster(ctx context.Context, id, name string, s GuestSettings) {
+	m.orphanAlert(ctx, id, name)
 	if s.OldAlert || s.ChainAlert > 0 {
 		list, err := m.collectSnapshots(ctx, id, s)
 		if err == nil {
