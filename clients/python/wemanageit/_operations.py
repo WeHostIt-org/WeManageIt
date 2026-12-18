@@ -13591,10 +13591,10 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/pages/{id}/move", {"id": id}), None, body)
 
-    def download_docs_page_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Download a Docs page as Markdown.
+    def download_docs_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a Docs page.
 
-        An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.
+        An attachment (text/markdown, nosniff, sandboxed) with the title as a heading. format=html downloads it as HTML; format=print opens it laid out for printing or saving as a PDF (children=1 adds the readable pages under it). HTML leaves out raw HTML and scripts.
 
         ``GET /api/docs/pages/{id}/export`` · requires any role.
         """
@@ -13767,6 +13767,100 @@ class Operations:
         ``GET /api/docs/spaces/{space}/tags`` · requires any role.
         """
         return self.call("GET", self._path("/api/docs/spaces/{space}/tags", {"space": space}), query, None)
+
+    def list_docs_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docs imports.
+
+        Imports into spaces the caller administers, newest first; space narrows to one space. Items are left out.
+
+        ``GET /api/docs/imports`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/imports", query, None)
+
+    def import_from_git_repository_or_wiki_js_a_p_i(self, body: Any) -> Any:
+        """Import from a Git repository or the Wiki.js API.
+
+        Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+
+        ``POST /api/docs/imports`` · requires any role.
+        Body schema: ``DocsImportInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/docs/imports", None, body)
+
+    def import_uploaded_archive(self) -> Any:
+        """Import an uploaded archive.
+
+        Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+
+        ``POST /api/docs/imports/upload`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/docs/imports/upload", None, None)
+
+    def read_docs_import(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Docs import.
+
+        Space administrators. With up to 1000 items, those with issues first; more counts the rest (see the report).
+
+        ``GET /api/docs/imports/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/imports/{id}", {"id": id}), query, None)
+
+    def run_docs_import(self, id: str) -> Any:
+        """Run a Docs import.
+
+        Space administrators, in state ready. Creates and updates pages as previewed, in the background, resumable after a restart. Audited.
+
+        ``POST /api/docs/imports/{id}/start`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/imports/{id}/start", {"id": id}), None, None)
+
+    def cancel_docs_import(self, id: str) -> Any:
+        """Cancel a Docs import.
+
+        Stops reading or running; what was imported stays and can be undone. Audited.
+
+        ``POST /api/docs/imports/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/imports/{id}/cancel", {"id": id}), None, None)
+
+    def undo_docs_import(self, id: str) -> Any:
+        """Undo a Docs import.
+
+        Space administrators. Pages it created go to the trash (unless changed or given pages since), pages it updated get their earlier text back as a new version; pages changed since are kept and reported. Audited.
+
+        ``POST /api/docs/imports/{id}/undo`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/imports/{id}/undo", {"id": id}), None, None)
+
+    def read_space_s_git_sync(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a space's Git sync.
+
+        Space administrators. available says Git repositories can be used here.
+
+        ``GET /api/docs/spaces/{space}/git`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/git", {"space": space}), query, None)
+
+    def set_space_s_git_sync(self, space: str, body: Any) -> Any:
+        """Set a space's Git sync.
+
+        Space administrators who may read the repository. direction push, pull or both; winner docs or repository (which side's text wins when a page changed on both sides); every 5 to 1440 minutes. includeRestricted (pages not every signed-in person may read go to the repository too) only by instance administrators, with confirmRestricted the space's key; recorded with their name. version as read (409 when changed). Audited.
+
+        ``PUT /api/docs/spaces/{space}/git`` · requires any role.
+        Body schema: ``DocsGitSyncInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/spaces/{space}/git", {"space": space}), None, body)
+
+    def sync_space_with_git_now(self, space: str) -> Any:
+        """Sync a space with Git now.
+
+        Space administrators. dry=1 only says what would change. Pages are Markdown files with front matter (id, title, tags). Hooks never run, only regular files are read, a removed file never removes a page, and pages are written as the person who set the sync up. Audited.
+
+        ``POST /api/docs/spaces/{space}/git/sync`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/spaces/{space}/git/sync", {"space": space}), None, None)
 
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.

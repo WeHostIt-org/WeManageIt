@@ -1113,9 +1113,17 @@ func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // exportPage downloads a page as a Markdown file.
 func (m *Module) exportPage(w http.ResponseWriter, r *http.Request) {
-	_, p, err := m.pageWorld(r.Context(), m.viewer(r), r.PathValue("id"), View)
+	wd, p, err := m.pageWorld(r.Context(), m.viewer(r), r.PathValue("id"), View)
 	if err != nil {
 		fail(w, err, "Page")
+		return
+	}
+	if f := r.URL.Query().Get("format"); f != "" && f != "markdown" {
+		if p.DeletedAt != nil {
+			platform.Error(w, 409, "The page is in the trash; restore it first")
+			return
+		}
+		m.exportPageAs(w, r, wd, p, f)
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")

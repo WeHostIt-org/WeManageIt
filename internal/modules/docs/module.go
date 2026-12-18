@@ -26,6 +26,7 @@ package docs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -33,13 +34,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -271,6 +273,113 @@ const schemaV6 = `
 ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_retry_at timestamptz;
 INSERT INTO module_migrations VALUES('docs',6) ON CONFLICT DO NOTHING;`
 
+// schemaV7 is DW4: imports (the job, its items, and which page each
+// source path became, so an import can be repeated) and Git sync per
+// space (its settings and the last synced state of each page).
+const schemaV7 = `
+CREATE TABLE IF NOT EXISTS docs_import_jobs(
+ id uuid PRIMARY KEY,
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ source text NOT NULL CHECK(source IN ('upload','git','api')),
+ label text NOT NULL DEFAULT '' CHECK(length(label)<=500),
+ options jsonb NOT NULL DEFAULT '{}',
+ archive bytea,
+ state text NOT NULL DEFAULT 'reading' CHECK(state IN ('reading','ready','running','done','failed','cancelled','undoing','undone')),
+ phase text NOT NULL DEFAULT '',
+ queue jsonb NOT NULL DEFAULT '[]',
+ cursor integer NOT NULL DEFAULT 0,
+ total integer NOT NULL DEFAULT 0,
+ counts jsonb NOT NULL DEFAULT '{}',
+ notes text[] NOT NULL DEFAULT '{}',
+ error text NOT NULL DEFAULT '',
+ created_by text NOT NULL,
+ undo_by text NOT NULL DEFAULT '',
+ undo_by_name text NOT NULL DEFAULT '',
+ created_by_name text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ started_at timestamptz,
+ finished_at timestamptz,
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_import_items(
+ job_id uuid NOT NULL REFERENCES docs_import_jobs(id) ON DELETE RESTRICT,
+ seq integer NOT NULL,
+ ord integer NOT NULL DEFAULT 0,
+ kind text NOT NULL CHECK(kind IN ('page','asset')),
+ source_path text NOT NULL CHECK(length(source_path) BETWEEN 1 AND 1100),
+ title text NOT NULL DEFAULT '',
+ body text NOT NULL DEFAULT '',
+ data bytea,
+ size integer NOT NULL DEFAULT 0,
+ hash text NOT NULL DEFAULT '',
+ meta jsonb NOT NULL DEFAULT '{}',
+ notes text[] NOT NULL DEFAULT '{}',
+ secrets text[] NOT NULL DEFAULT '{}',
+ public boolean NOT NULL DEFAULT false,
+ private boolean NOT NULL DEFAULT false,
+ docs_path text NOT NULL DEFAULT '',
+ placed text NOT NULL DEFAULT '',
+ plan text NOT NULL DEFAULT '',
+ result text NOT NULL DEFAULT '',
+ result_note text NOT NULL DEFAULT '',
+ page_id uuid,
+ attachment_id uuid,
+ prev_revision integer,
+ new_revision integer,
+ prev_tags text[],
+ alias text NOT NULL DEFAULT '',
+ PRIMARY KEY(job_id,seq));
+CREATE TABLE IF NOT EXISTS docs_import_map(
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('page','asset')),
+ source_path text NOT NULL,
+ page_id uuid,
+ attachment_id uuid,
+ hash text NOT NULL DEFAULT '',
+ revision integer NOT NULL DEFAULT 0,
+ job_id uuid NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_git_sync(
+ space_id uuid PRIMARY KEY REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ repository_id text NOT NULL CHECK(length(repository_id) BETWEEN 1 AND 64),
+ path text NOT NULL DEFAULT '' CHECK(length(path)<=200),
+ direction text NOT NULL DEFAULT 'push' CHECK(direction IN ('push','pull','both')),
+ winner text NOT NULL DEFAULT 'docs' CHECK(winner IN ('docs','repository')),
+ enabled boolean NOT NULL DEFAULT true,
+ include_restricted boolean NOT NULL DEFAULT false,
+ branch text NOT NULL DEFAULT '',
+ running_until timestamptz,
+ restricted_by text NOT NULL DEFAULT '',
+ restricted_at timestamptz,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ interval_minutes integer NOT NULL DEFAULT 15 CHECK(interval_minutes BETWEEN 5 AND 1440),
+ next_at timestamptz NOT NULL DEFAULT now(),
+ commit text NOT NULL DEFAULT '',
+ status text NOT NULL DEFAULT '',
+ error text NOT NULL DEFAULT '',
+ report jsonb NOT NULL DEFAULT '{}',
+ synced_at timestamptz,
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_git_files(
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ file text NOT NULL,
+ here_hash text NOT NULL DEFAULT '',
+ repo_hash text NOT NULL DEFAULT '',
+ written boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(space_id,page_id));`
+
+const indexesV7 = `
+CREATE UNIQUE INDEX IF NOT EXISTS docs_import_map_path ON docs_import_map(tenant_id,space_id,kind,source_path);
+CREATE INDEX IF NOT EXISTS docs_import_jobs_space ON docs_import_jobs(tenant_id,space_id,created_at);
+CREATE INDEX IF NOT EXISTS docs_import_jobs_active ON docs_import_jobs(updated_at) WHERE state IN ('reading','running','undoing');
+CREATE INDEX IF NOT EXISTS docs_import_items_ord ON docs_import_items(tenant_id,job_id,ord);
+CREATE INDEX IF NOT EXISTS docs_import_items_path ON docs_import_items(tenant_id,job_id,kind,source_path);
+CREATE INDEX IF NOT EXISTS docs_git_sync_due ON docs_git_sync(next_at) WHERE enabled;
+INSERT INTO module_migrations VALUES('docs',7) ON CONFLICT DO NOTHING;`
+
 // dropLegacySearch removes the search trigger and its function, which
 // versions 3 and 4 created before Core set search vectors itself:
 // snapshots carry tables, not functions, and refuse a schema that holds
@@ -299,6 +408,24 @@ type Module struct {
 	// (auth.Module.Can): live blocks offer Run only when they may. Nil
 	// offers it to administrators only.
 	Can func(r *http.Request, method, path string) bool
+	// Credentials sends requests with a stored Credential through Core's
+	// outbound guard (imports from the Wiki.js API). Nil turns that off.
+	Credentials credentials.Service
+	// GitFiles reads the regular files at or below dir of a repository of
+	// the Git integration (no checkout: hooks, filters and submodules never
+	// run, links are not files): those larger than maxFile are named in
+	// skipped. GitCommit writes files under owned as one commit and pushes
+	// it. Nil turns Git imports and sync off.
+	GitFiles  func(ctx context.Context, repoID, dir string, maxFile int64, maxFiles int) (files map[string][]byte, skipped []string, err error)
+	GitCommit func(ctx context.Context, repoID string, owned []string, files map[string][]byte, message, author string) (commit string, changed bool, err error)
+	GitHead   func(ctx context.Context, repoID string) (string, error)
+	// GitBranch is the branch a repository uses; GitDeploys names what
+	// deploys from it (Stacks, sites and the like).
+	GitBranch  func(ctx context.Context, repoID string) string
+	GitDeploys func(ctx context.Context, repoID string) []string
+	// UserCan says a person may call method and path now, for work done
+	// on their behalf (Git sync runs as its owner).
+	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
 }
 
 // New prepares the module's tables.
@@ -404,6 +531,22 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV7); err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files"} {
+			if err = tenancy.Own(ctx, tx, table); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV7); err != nil {
+			return nil, err
+		}
+	}
 	var legacy bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname='docs_pages_search')`).Scan(&legacy); err != nil {
 		return nil, err
@@ -472,6 +615,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/docs/pages/{id}/services", m.addPageService)
 	mux.HandleFunc("DELETE /api/docs/pages/{id}/services/{asset}", m.removePageService)
 	mux.HandleFunc("GET /api/docs/services/{asset}/pages", m.servicePages)
+	mux.HandleFunc("GET /api/docs/imports", m.listImports)
+	mux.HandleFunc("POST /api/docs/imports", m.createImport)
+	mux.HandleFunc("POST /api/docs/imports/upload", m.uploadImport)
+	mux.HandleFunc("GET /api/docs/imports/{id}", m.getImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/start", m.startImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/cancel", m.cancelImport)
+	mux.HandleFunc("POST /api/docs/imports/{id}/undo", m.undoImport)
+	mux.HandleFunc("GET /api/docs/imports/{id}/report", m.importReport)
+	mux.HandleFunc("GET /api/docs/imports/{id}/redirects", m.importRedirects)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/git", m.getGitSync)
+	mux.HandleFunc("PUT /api/docs/spaces/{space}/git", m.putGitSync)
+	mux.HandleFunc("POST /api/docs/spaces/{space}/git/sync", m.syncNow)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/export", m.exportSpace)
 }
 
 // tenantOf is the caller's tenant, which every query names.
@@ -549,6 +705,7 @@ func fail(w http.ResponseWriter, err error, what string) {
 	case errors.As(err, &he):
 		platform.Error(w, he.status, he.message)
 	default:
+		slog.Error("docs: request failed", "what", what, "error", err)
 		platform.Error(w, 500, "Docs could not complete the request")
 	}
 }

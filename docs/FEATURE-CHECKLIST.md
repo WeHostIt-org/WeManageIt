@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 72 | 129 |
+| Platform | 83 | 125 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1270** | **434** |
+| **Total** | **1281** | **430** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2583,10 +2583,17 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW4**
 
-- [ ] WMI-1763 — Wiki.js importer from Git storage, a Markdown export or the GraphQL API, keeping paths, titles, tags, authors, links and assets, with a dry run, an import report and a redirect map.
-- [ ] WMI-1764 — Two-way Git sync per space through the GitLab integration, as Markdown with front matter and conflict handling.
-- [ ] WMI-1765 — Exports as a Markdown zip, PDF per page or space, and static HTML.
-- [ ] WMI-1766 — "Migrating from Wiki.js" guide.
+- [x] WMI-1763 — Wiki.js importer from Git storage, a Markdown export or the GraphQL API, keeping paths, titles, tags, authors, links and assets, with a dry run, an import report and a redirect map.
+- [x] WMI-1764 — Two-way Git sync per space through the GitLab integration, as Markdown with front matter and conflict handling.
+- [x] WMI-1765 — Exports as a Markdown zip, PDF per page or space, and static HTML.
+- [x] WMI-1766 — "Migrating from Wiki.js" guide.
+- [x] WMI-2070 — An import preview shows what will be created, updated or kept and what cannot be carried over, with every issue named per page; nothing is written before it starts.
+- [x] WMI-2071 — Imported pages are never readable more widely than in the source: unknown rights and pages with possible secrets import as private, and secrets are reported by kind and line, never by value.
+- [x] WMI-2072 — Imports can be repeated without duplicates, keep pages changed here since the last one, keep old addresses as aliases, and can be undone (created pages to the trash, updated pages back to their earlier text).
+- [x] WMI-2073 — Large imports run as resumable background steps, at most three at once per tenant.
+- [x] WMI-2074 — Uploaded archives are read as hostile: unsafe names, links, special files, nested archives and unpacking bombs are skipped and named, with caps on files, sizes and the total.
+- [x] WMI-2075 — Git sync never runs hooks or follows links, never removes a page for a removed file, says which side won a conflict, and leaves restricted pages out unless an instance administrator types the space's key to include them.
+- [x] WMI-2076 — Space and page exports hold only pages and files the person may read, leave scripts out of HTML, and import reports and redirect maps escape spreadsheet formulas.
 
 **Docs: DW5**
 

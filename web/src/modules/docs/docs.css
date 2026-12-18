@@ -1028,3 +1028,55 @@ a.docs-tag-link:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* DW4: imports, Git sync and exports */
+.docs-import-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+}
+.docs-import-counts > div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8) var(--space-10);
+}
+.docs-import-counts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.docs-import-counts dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.docs-import-state {
+  font-weight: 600;
+}
+.docs-import-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.docs-imports,
+.docs-export-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.docs-import-items td code {
+  overflow-wrap: anywhere;
+}
+.docs-restricted {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8) var(--space-12);
+  margin: var(--space-12) 0;
+}
+.docs-radio,
+.docs-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-right: var(--space-12);
+}
