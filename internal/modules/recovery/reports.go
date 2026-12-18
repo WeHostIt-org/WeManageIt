@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-pdf/fpdf"
@@ -35,6 +36,12 @@ type QuarterReport struct {
 	Trend       []ReportTrend     `json:"trend"`
 	Runs        []ReportRun       `json:"runs"`
 	Links       []ReportReference `json:"links"`
+	// Truncated says the quarter held more runs or drill results than one
+	// report reads: the newest are listed, and the counts cover those.
+	Truncated bool `json:"truncated"`
+	// DrillsOnly says the reader holds only the drill right: live runs are
+	// left out of every part of the report.
+	DrillsOnly bool `json:"drillsOnly"`
 }
 
 // ReportSummary counts the quarter.
@@ -145,11 +152,19 @@ func quarterOf(s string, t time.Time) (string, time.Time, time.Time, error) {
 		}
 	}
 	from := time.Date(year, time.Month((q-1)*3+1), 1, 0, 0, 0, 0, time.UTC)
+	if from.After(t) {
+		return "", time.Time{}, time.Time{}, fmt.Errorf("That quarter has not started")
+	}
 	return fmt.Sprintf("%d-Q%d", year, q), from, from.AddDate(0, 3, 0), nil
 }
 
-// maxReportRuns caps the runs a report lists and checks.
-const maxReportRuns = 500
+// maxReportRuns caps the runs a report lists and checks, and
+// maxReportResults the drill results it reads; past them the report is
+// marked truncated.
+const (
+	maxReportRuns    = 500
+	maxReportResults = 20000
+)
 
 func median(v []int64) *int64 {
 	if len(v) == 0 {
@@ -187,7 +202,10 @@ func (m *Module) quarterReport(ctx context.Context, r *http.Request, quarter str
 	if err != nil {
 		return QuarterReport{}, err
 	}
-	rep := QuarterReport{Quarter: name, From: from, To: to, GeneratedAt: m.now().UTC(), GeneratedBy: pc.u.Username,
+	// Holders of only the drill right see drills, never live runs, as in the
+	// run list.
+	drillsOnly := !m.may(r, RightView, RightManage, RightRun)
+	rep := QuarterReport{Quarter: name, From: from, To: to, GeneratedAt: m.now().UTC(), GeneratedBy: pc.u.Username, DrillsOnly: drillsOnly,
 		Services: []ReportService{}, Gaps: []ReportGap{}, Trend: []ReportTrend{}, Runs: []ReportRun{}, Links: []ReportReference{}}
 	objs, err := m.objectives(ctx, pc.t)
 	if err != nil {
@@ -203,7 +221,8 @@ func (m *Module) quarterReport(ctx context.Context, r *http.Request, quarter str
 
 	// Runs and drills that ended in the quarter.
 	rows, err := m.DB.Query(ctx, `SELECT id::text,plan_name,kind,state,started_at,finished_at,started_by,definition FROM recovery_runs
- WHERE tenant_id=$1 AND finished_at>=$2 AND finished_at<$3 AND NOT (refs && $4::text[]) ORDER BY finished_at,id LIMIT $5`, pc.t, from, to, hidden, maxReportRuns)
+ WHERE tenant_id=$1 AND finished_at>=$2 AND finished_at<$3 AND NOT (refs && $4::text[]) AND (NOT $6 OR kind='drill')
+ ORDER BY finished_at DESC,id DESC LIMIT $5`, pc.t, from, to, hidden, maxReportRuns+1, drillsOnly)
 	if err != nil {
 		return QuarterReport{}, err
 	}
@@ -214,6 +233,10 @@ func (m *Module) quarterReport(ctx context.Context, r *http.Request, quarter str
 		if err := rows.Scan(&x.ID, &x.PlanName, &x.Kind, &x.State, &x.StartedAt, &x.FinishedAt, &x.StartedBy, &raw); err != nil {
 			rows.Close()
 			return QuarterReport{}, err
+		}
+		if len(rep.Runs) == maxReportRuns {
+			rep.Truncated = true
+			continue
 		}
 		rep.Runs = append(rep.Runs, x)
 		// The documentation of the plans run, as each run's version had it.
@@ -253,10 +276,11 @@ func (m *Module) quarterReport(ctx context.Context, r *http.Request, quarter str
 
 	// Drill results of the last four quarters, for the quarter and its trend.
 	trendFrom := from.AddDate(0, -9, 0)
-	results, err := m.reportResults(ctx, pc.t, hidden, trendFrom, to)
+	results, truncated, err := m.reportResults(ctx, pc.t, hidden, trendFrom, to)
 	if err != nil {
 		return QuarterReport{}, err
 	}
+	rep.Truncated = rep.Truncated || truncated
 	for q := 0; q < 4; q++ {
 		qFrom := trendFrom.AddDate(0, 3*q, 0)
 		qName, _, _, _ := quarterOf("", qFrom)
@@ -393,25 +417,30 @@ func (m *Module) quarterReport(ctx context.Context, r *http.Request, quarter str
 	return rep, nil
 }
 
-// reportResults reads the drill results between two times.
-func (m *Module) reportResults(ctx context.Context, t int64, hidden []string, from, to time.Time) ([]DrillResult, error) {
+// reportResults reads the drill results between two times, newest first;
+// truncated says there were more than one report reads.
+func (m *Module) reportResults(ctx context.Context, t int64, hidden []string, from, to time.Time) ([]DrillResult, bool, error) {
 	rows, err := m.DB.Query(ctx, `SELECT d.run_id::text,d.service,d.name,d.counted,d.why,d.rto_minutes,d.rto_seconds,d.rpo_minutes,d.rpo_seconds,d.method,d.at
  FROM recovery_drill_results d JOIN recovery_runs r ON r.tenant_id=d.tenant_id AND r.id=d.run_id
- WHERE d.tenant_id=$1 AND d.at>=$2 AND d.at<$3 AND NOT (r.refs && $4::text[]) ORDER BY d.at,d.run_id,d.service LIMIT 20000`, t, from, to, hidden)
+ WHERE d.tenant_id=$1 AND d.at>=$2 AND d.at<$3 AND NOT (r.refs && $4::text[]) AND r.kind='drill'
+ ORDER BY d.at DESC,d.run_id DESC,d.service LIMIT $5`, t, from, to, hidden, maxReportResults+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	out := []DrillResult{}
 	for rows.Next() {
 		var d DrillResult
 		if err := rows.Scan(&d.RunID, &d.Service, &d.Name, &d.Counted, &d.Why, &d.RTOMinutes, &d.RTOSeconds, &d.RPOMinutes, &d.RPOSeconds, &d.Method, &d.At); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if len(out) == maxReportResults {
+			return out, true, rows.Err()
 		}
 		d.judge()
 		out = append(out, d)
 	}
-	return out, rows.Err()
+	return out, false, rows.Err()
 }
 
 // durationWords writes seconds as "1 h 5 min", "12 min" or "40 s".
@@ -465,6 +494,12 @@ func (rep QuarterReport) CSV() []byte {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	_ = w.Write([]string{"Recovery report", rep.Quarter})
+	if rep.Truncated {
+		_ = w.Write([]string{"Truncated", truncatedWords})
+	}
+	if rep.DrillsOnly {
+		_ = w.Write([]string{"Scope", drillsOnlyWords})
+	}
 	_ = w.Write(nil)
 	_ = w.Write([]string{"Service", "RTO", "RPO", "Drills", "Median recovery", "Longest recovery", "RTO met", "Median data loss", "Largest data loss", "RPO met", "Last drilled"})
 	for _, s := range rep.Services {
@@ -528,6 +563,15 @@ func (rep QuarterReport) PDF() ([]byte, error) {
 	pdf.SetFont("Helvetica", "I", 9)
 	pdf.MultiCell(0, 5, tr("Times are measured by drills of the recovery plans: recovery time from the drill's start to the service answering its checks, data loss from the restored backup's age. "+
 		"A result counts only when the drill restored and checked the service. The report holds what its reader may see."), "", "L", false)
+	for _, note := range []struct {
+		on   bool
+		text string
+	}{{rep.Truncated, truncatedWords}, {rep.DrillsOnly, drillsOnlyWords}} {
+		if note.on {
+			pdf.SetFont("Helvetica", "B", 9)
+			pdf.MultiCell(0, 5, tr(note.text), "", "L", false)
+		}
+	}
 	pdf.Ln(3)
 	s := rep.Summary
 	table := func(name string, cols []string, widths []float64, rows [][]string) {
@@ -649,11 +693,24 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "format is json, csv or pdf")
 		return
 	}
-	if _, _, _, err := quarterOf(q.Get("quarter"), m.now()); err != nil {
+	quarter, _, _, err := quarterOf(q.Get("quarter"), m.now())
+	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	rep, err := m.quarterReport(r.Context(), r, q.Get("quarter"))
+	if format != "json" {
+		ok, err := m.exportAllowed(r.Context(), r)
+		if err != nil {
+			platform.Error(w, 500, "Could not build the report")
+			return
+		}
+		if !ok {
+			w.Header().Set("Retry-After", "3600")
+			platform.Error(w, 429, fmt.Sprintf("Up to %d report downloads an hour each: try again later", maxExportsPerHour))
+			return
+		}
+	}
+	rep, err := m.cachedReport(r.Context(), r, quarter)
 	if err != nil {
 		platform.Error(w, 500, "Could not build the report")
 		return
@@ -689,27 +746,43 @@ type EvidenceInput struct {
 	Control   string `json:"control"`
 }
 
-// EvidencePrefix begins every piece of evidence Recovery records, so the
-// report finds the controls it was recorded for.
+// EvidencePrefix begins every piece of evidence Recovery records.
 const EvidencePrefix = "Recovery report "
 
-// evidenceText is a report in the few lines a control's evidence holds.
+// EvidenceSource marks the evidence Recovery records in Compliance, so the
+// report finds the controls it was recorded for by the mark, not the text.
+const EvidenceSource = "recovery"
+
+// truncatedWords and drillsOnlyWords say, wherever the report goes, that
+// it holds less than the whole quarter.
+const (
+	truncatedWords  = "Truncated: the quarter held more runs or drill results than one report reads; the newest are counted and listed."
+	drillsOnlyWords = "Drills only: the reader holds only the drill right, so live runs are left out."
+)
+
+// evidenceText is a report in the few lines a control's evidence holds:
+// counts only, never a service or plan name, since everyone who reads
+// Compliance reads the evidence; the link leads to the report itself.
 func (rep QuarterReport) evidenceText() string {
 	s := rep.Summary
+	gaps := map[string]int{}
+	for _, g := range rep.Gaps {
+		gaps[g.Kind]++
+	}
 	lines := []string{
-		fmt.Sprintf("%s%s (%s to %s), generated %s by %s.", EvidencePrefix, rep.Quarter, rep.From.Format("2006-01-02"), rep.To.AddDate(0, 0, -1).Format("2006-01-02"),
-			rep.GeneratedAt.Format("2006-01-02 15:04 UTC"), rep.GeneratedBy),
+		fmt.Sprintf("%s%s (%s to %s), generated %s.", EvidencePrefix, rep.Quarter, rep.From.Format("2006-01-02"), rep.To.AddDate(0, 0, -1).Format("2006-01-02"),
+			rep.GeneratedAt.Format("2006-01-02 15:04 UTC")),
 		fmt.Sprintf("Drills: %d ended, %d succeeded. Live runs: %d. Counted results: %d.", s.Drills, s.DrillsSucceeded, s.LiveRuns, s.Results),
 		fmt.Sprintf("Recovery within RTO: %d of %d. Data loss within RPO: %d of %d. Services drilled: %d of %d with objectives.",
 			s.WithinRTO, s.WithinRTO+s.OverRTO, s.WithinRPO, s.WithinRPO+s.OverRPO, s.ServicesDrilled, s.ServicesWithObjectives),
-		fmt.Sprintf("Gaps: %d. Runs whose record was changed: %d.", len(rep.Gaps), s.RecordProblems),
+		fmt.Sprintf("Gaps: %d (over RTO %d, over RPO %d, failed drills %d, not drilled %d, results not counted %d, without objectives %d). Runs whose record was changed: %d.",
+			len(rep.Gaps), gaps[GapOverRTO], gaps[GapOverRPO], gaps[GapFailed], gaps[GapNotDrilled], gaps[GapNotCounted], gaps[GapNoGoal], s.RecordProblems),
 	}
-	for i, g := range rep.Gaps {
-		if i == 10 {
-			lines = append(lines, fmt.Sprintf("And %d more gaps in the report.", len(rep.Gaps)-10))
-			break
-		}
-		lines = append(lines, "- "+gapWords[g.Kind]+": "+clip(g.Subject+": "+g.Text, 200))
+	if rep.Truncated {
+		lines = append(lines, truncatedWords)
+	}
+	if rep.DrillsOnly {
+		lines = append(lines, drillsOnlyWords)
 	}
 	return clip(strings.Join(lines, "\n"), 4000)
 }
@@ -739,8 +812,21 @@ func (m *Module) recordEvidence(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose a framework and a control")
 		return
 	}
-	if _, _, _, err := quarterOf(in.Quarter, m.now()); err != nil || in.Quarter == "" {
+	if in.Quarter == "" {
 		platform.Error(w, 400, "A quarter looks like 2026-Q4")
+		return
+	}
+	if _, _, _, err := quarterOf(in.Quarter, m.now()); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if ok, err := m.exportAllowed(r.Context(), r); err != nil || !ok {
+		if err != nil {
+			platform.Error(w, 500, "Could not build the report")
+			return
+		}
+		w.Header().Set("Retry-After", "3600")
+		platform.Error(w, 429, fmt.Sprintf("Up to %d report downloads an hour each: try again later", maxExportsPerHour))
 		return
 	}
 	rep, err := m.quarterReport(r.Context(), r, in.Quarter)
@@ -767,4 +853,77 @@ func (m *Module) recordEvidence(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = platform.AuditTx(r.Context(), m.DB, r, "recovery.report.evidence", "recovery-report:"+rep.Quarter, "success", nil, map[string]any{"framework": in.Framework, "control": in.Control})
 	platform.JSON(w, 200, map[string]string{"quarter": rep.Quarter, "framework": in.Framework, "control": in.Control})
+}
+
+// reportCacheFor is how long one person's report of a quarter is reused:
+// the page reloads it on every change it hears of.
+const reportCacheFor = 30 * time.Second
+
+// reportCache keeps reports briefly, per tenant, person, what they may see
+// and quarter.
+type reportCache struct {
+	mu sync.Mutex
+	at map[string]cachedReport
+}
+
+type cachedReport struct {
+	rep   QuarterReport
+	until time.Time
+}
+
+// cachedReport is the quarter's report for the person of the request,
+// reused for reportCacheFor.
+func (m *Module) cachedReport(ctx context.Context, r *http.Request, quarter string) (QuarterReport, error) {
+	u := realUser(r)
+	key := fmt.Sprintf("%d|%s|%s|%t|%t|%t|%s", int64(tenant.Of(ctx)), u.ID, u.Role, isAdmin(r), m.may(r, RightView, RightManage, RightRun), isAI(ctx), quarter)
+	now := m.now()
+	m.reports.mu.Lock()
+	c, ok := m.reports.at[key]
+	m.reports.mu.Unlock()
+	if ok && now.Before(c.until) {
+		return c.rep, nil
+	}
+	rep, err := m.quarterReport(ctx, r, quarter)
+	if err != nil {
+		return rep, err
+	}
+	m.reports.mu.Lock()
+	defer m.reports.mu.Unlock()
+	if m.reports.at == nil || len(m.reports.at) >= 500 {
+		m.reports.at = map[string]cachedReport{}
+	}
+	m.reports.at[key] = cachedReport{rep: rep, until: now.Add(reportCacheFor)}
+	return rep, nil
+}
+
+// maxExportsPerHour bounds each person's report downloads and evidence
+// records, counted in the database so every Core shares the count.
+const maxExportsPerHour = 30
+
+// exportAllowed counts one export for the person of the request, or says
+// they reached the limit of the last hour.
+func (m *Module) exportAllowed(ctx context.Context, r *http.Request) (bool, error) {
+	t, who, now := int64(tenant.Of(ctx)), realUser(r).ID, m.now()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, fmt.Sprintf("wmi.recovery.export:%d:%s", t, who)); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM recovery_report_exports WHERE tenant_id=$1 AND actor_id=$2 AND at<$3`, t, who, now.Add(-24*time.Hour)); err != nil {
+		return false, err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_report_exports WHERE tenant_id=$1 AND actor_id=$2 AND at>$3`, t, who, now.Add(-time.Hour)).Scan(&n); err != nil {
+		return false, err
+	}
+	if n >= maxExportsPerHour {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO recovery_report_exports(tenant_id,actor_id,at) VALUES($1,$2,$3)`, t, who, now); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }

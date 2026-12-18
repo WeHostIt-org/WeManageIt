@@ -78,8 +78,10 @@ type (
 		At         time.Time `json:"at"`
 	}
 	recoveryReport struct {
-		Quarter string `json:"quarter"`
-		Summary struct {
+		Quarter    string `json:"quarter"`
+		Truncated  bool   `json:"truncated"`
+		DrillsOnly bool   `json:"drillsOnly"`
+		Summary    struct {
 			Drills, DrillsSucceeded, LiveRuns, Results              int
 			WithinRTO, OverRTO, WithinRPO, OverRPO                  int
 			ServicesDrilled, ServicesWithObjectives, RecordProblems int
@@ -195,15 +197,15 @@ func (c *CLI) recovery(ctx context.Context, args []string) error {
 		if *asJSON {
 			return c.printJSON(r)
 		}
-		fmt.Fprintf(c.Stdout, "%s (%s): %s, %d of %d steps done\n", r.PlanName, r.Kind, r.State, r.Done, len(r.Steps))
+		fmt.Fprintf(c.Stdout, "%s (%s): %s, %d of %d steps done\n", termSafe(r.PlanName), termSafe(r.Kind), termSafe(r.State), r.Done, len(r.Steps))
 		if r.Outcome != "" {
-			fmt.Fprintln(c.Stdout, r.Outcome)
+			fmt.Fprintln(c.Stdout, termSafe(r.Outcome))
 		}
 		if r.Next.Text != "" {
-			fmt.Fprintln(c.Stdout, "Next: "+r.Next.Text)
+			fmt.Fprintln(c.Stdout, "Next: "+termSafe(r.Next.Text))
 		}
 		if r.RecordProblem != "" {
-			fmt.Fprintln(c.Stdout, "Record problem: "+r.RecordProblem)
+			fmt.Fprintln(c.Stdout, "Record problem: "+termSafe(r.RecordProblem))
 		}
 		rows := [][]string{}
 		for _, s := range r.Steps {
@@ -253,7 +255,13 @@ func (c *CLI) recoveryReport(ctx context.Context, quarter, format, out string) e
 			return err
 		}
 		s := rep.Summary
-		fmt.Fprintf(c.Stdout, "Recovery report %s\n", rep.Quarter)
+		fmt.Fprintf(c.Stdout, "Recovery report %s\n", termSafe(rep.Quarter))
+		if rep.Truncated {
+			fmt.Fprintln(c.Stdout, "Truncated: the quarter held more runs or drill results than one report reads; the newest are counted.")
+		}
+		if rep.DrillsOnly {
+			fmt.Fprintln(c.Stdout, "Drills only: live runs are left out.")
+		}
 		fmt.Fprintf(c.Stdout, "Drills: %d (%d succeeded). Live runs: %d. Counted results: %d.\n", s.Drills, s.DrillsSucceeded, s.LiveRuns, s.Results)
 		fmt.Fprintf(c.Stdout, "Within RTO: %d of %d. Within RPO: %d of %d. Services drilled: %d of %d with objectives.\n",
 			s.WithinRTO, s.WithinRTO+s.OverRTO, s.WithinRPO, s.WithinRPO+s.OverRPO, s.ServicesDrilled, s.ServicesWithObjectives)
@@ -308,6 +316,13 @@ func (c *CLI) recoveryReport(ctx context.Context, quarter, format, out string) e
 		if format == "pdf" {
 			return usageError("a PDF is saved with --out FILE")
 		}
+		// What the server sent goes to the terminal line by line, without
+		// the characters that steer it.
+		lines := strings.Split(string(body), "\n")
+		for i, l := range lines {
+			lines[i] = termSafe(l)
+		}
+		body = []byte(strings.Join(lines, "\n"))
 		_, err = c.Stdout.Write(body)
 		return err
 	}

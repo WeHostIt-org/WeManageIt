@@ -76,6 +76,7 @@ func TestQuarterlyReport(t *testing.T) {
 	if _, err := d.db.Exec(d.ctx, `UPDATE recovery_run_events SET message='x' WHERE run_id::text=$1 AND seq=1`, run.ID); err != nil {
 		t.Fatal(err)
 	}
+	d.clock = d.clock.Add(reportCacheFor) // past the cached report
 	rep = decode[QuarterReport](t, d.as("admin", "admin", "GET", "/api/recovery/reports/quarter?quarter=2026-Q4", nil, tenant.Platform))
 	if rep.Summary.RecordProblems != 1 || rep.Gaps[0].Kind != GapRecord {
 		t.Fatalf("a changed record: %+v", rep.Gaps)

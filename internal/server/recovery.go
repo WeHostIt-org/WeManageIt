@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -182,12 +183,14 @@ func wireRecoveryReports(m *recovery.Module, c *compliance.Module, base func(con
 	if c == nil || !has("compliance") {
 		return
 	}
-	m.RecordEvidence = c.RecordEvidence
+	m.RecordEvidence = func(r *http.Request, framework, control, period, evidence, link string) error {
+		return c.RecordEvidence(r, recovery.EvidenceSource, framework, control, period, evidence, link)
+	}
 	m.ReportLinks = func(ctx context.Context, u platform.User, quarter string) []recovery.ReportReference {
 		if u.Role != "viewer" && u.Role != "operator" && u.Role != "admin" {
 			return nil
 		}
-		refs, err := c.EvidenceFrom(ctx, quarter, recovery.EvidencePrefix)
+		refs, err := c.EvidenceFrom(ctx, quarter, recovery.EvidenceSource)
 		if err != nil {
 			return nil
 		}

@@ -34,7 +34,9 @@ type Seer struct {
 
 // Module serves Recovery.
 type Module struct {
-	DB *pgxpool.Pool
+	// reports keeps each person's quarterly reports briefly (reportCacheFor).
+	reports reportCache
+	DB      *pgxpool.Pool
 	// ReportLinks lists where a quarter's evidence lives elsewhere in
 	// WeManageIt (Compliance evidence, Docs pages, the AI Knowledge store),
 	// for the quarterly report; nil lists none.

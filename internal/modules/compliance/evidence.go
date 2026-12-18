@@ -26,8 +26,10 @@ var ErrEvidenceRole = errors.New("Recording compliance evidence needs an operato
 
 // RecordEvidence saves evidence for one control and period as the person
 // of the request, after the checks the control's own form makes, and
-// audits it.
-func (m *Module) RecordEvidence(r *http.Request, framework, control, period, evidence, link string) error {
+// audits it. source names the module that recorded it (recovery), so it
+// finds its own evidence by that mark; evidence typed on the control later
+// replaces it and clears the mark.
+func (m *Module) RecordEvidence(r *http.Request, source, framework, control, period, evidence, link string) error {
 	// The person's own role: a right that raised the request to another
 	// route's role does not make them a Compliance operator.
 	u := platform.CurrentUser(r)
@@ -38,7 +40,7 @@ func (m *Module) RecordEvidence(r *http.Request, framework, control, period, evi
 		return ErrEvidenceRole
 	}
 	evidence = strings.TrimSpace(evidence)
-	if !periodPattern(period) || evidence == "" || len(evidence) > 4000 || len(link) > 1000 || (link != "" && !strings.HasPrefix(link, "https://")) {
+	if source == "" || len(source) > 40 || !periodPattern(period) || evidence == "" || len(evidence) > 4000 || len(link) > 1000 || (link != "" && !strings.HasPrefix(link, "https://")) {
 		return ErrEvidence
 	}
 	ctx := r.Context()
@@ -47,12 +49,12 @@ func (m *Module) RecordEvidence(r *http.Request, framework, control, period, evi
 	if !exists {
 		return ErrNoControl
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO compliance_manual(framework_id,control,period,evidence,link,actor) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(framework_id,control,period) DO UPDATE SET evidence=excluded.evidence,link=excluded.link,actor=excluded.actor,at=now()`,
-		framework, control, period, evidence, link, u.Username); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO compliance_manual(framework_id,control,period,evidence,link,actor,source) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(framework_id,control,period) DO UPDATE SET evidence=excluded.evidence,link=excluded.link,actor=excluded.actor,source=excluded.source,at=now()`,
+		framework, control, period, evidence, link, u.Username, source); err != nil {
 		return err
 	}
-	platform.Audit(m.DB, r, "compliance.evidence.save", framework+" "+control, "success")
+	_ = platform.AuditTx(ctx, m.DB, r, "compliance.evidence.save", framework+" "+control, "success", nil, map[string]any{"period": period, "source": source})
 	return nil
 }
 
@@ -67,11 +69,11 @@ type EvidenceRef struct {
 	At            time.Time `json:"at"`
 }
 
-// EvidenceFrom lists the controls whose evidence for a period begins with
-// prefix: what one module recorded.
-func (m *Module) EvidenceFrom(ctx context.Context, period, prefix string) ([]EvidenceRef, error) {
+// EvidenceFrom lists the controls whose evidence for a period one module
+// recorded, by its source mark.
+func (m *Module) EvidenceFrom(ctx context.Context, period, source string) ([]EvidenceRef, error) {
 	rows, err := m.DB.Query(ctx, `SELECT e.framework_id,COALESCE(f.name,e.framework_id),e.control,e.actor,e.at FROM compliance_manual e
- LEFT JOIN compliance_frameworks f ON f.id=e.framework_id WHERE e.period=$1 AND starts_with(e.evidence,$2) ORDER BY e.framework_id,e.control LIMIT 100`, period, prefix)
+ LEFT JOIN compliance_frameworks f ON f.id=e.framework_id WHERE e.period=$1 AND e.source=$2 ORDER BY e.framework_id,e.control LIMIT 100`, period, source)
 	if err != nil {
 		return nil, err
 	}

@@ -170,6 +170,8 @@ const report = (q) => ({
       startedBy: "recovery-admin",
     },
   ],
+  truncated: true,
+  drillsOnly: false,
   links: [
     {
       kind: "Documentation",
@@ -247,6 +249,7 @@ try {
     .getByRole("heading", { name: "Recovery Reports", level: 1 })
     .waitFor();
   await expect(page.getByText("3 ended, 2 succeeded")).toBeVisible();
+  await expect(page.getByText(/^Truncated:/)).toBeVisible();
   await expect(page.getByText("3 of 4")).toBeVisible();
   await expect(page.getByText("Over RTO")).toBeVisible();
   await expect(page.getByText("Not Drilled")).toBeVisible();

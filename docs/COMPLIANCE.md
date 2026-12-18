@@ -164,6 +164,10 @@ for the control you choose (an ISO/IEC 27001 business continuity control, say). 
 an operator or administrator by their own role, a period, up to 4000 characters and an optional https link, and it
 replaces evidence already recorded for that control and period. It is audited as `compliance.evidence.save`.
 
+Evidence is read by everyone who may read Compliance, so what other modules record holds counts and a link, never the
+names of what they cover. The module that recorded evidence marks it as its own; evidence typed on the control later
+replaces it and clears the mark.
+
 ## Permissions
 
 | Who | May |

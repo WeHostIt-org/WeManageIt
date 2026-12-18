@@ -115,6 +115,17 @@ export default function RecoveryReportsPage() {
       )}
       {report && s && (
         <>
+          {report.truncated && (
+            <div className="notice" role="status">
+              Truncated: this quarter held more runs or drill results than one
+              report reads. The newest are counted and listed.
+            </div>
+          )}
+          {report.drillsOnly && (
+            <p className="help-text">
+              Drills only: you hold the drill right, so live runs are left out.
+            </p>
+          )}
           <Panel
             title="Summary"
             meta={`Generated ${formatDateTime(report.generatedAt)}`}
@@ -126,10 +137,12 @@ export default function RecoveryReportsPage() {
                   {s.drills} ended, {s.drillsSucceeded} succeeded
                 </dd>
               </div>
-              <div>
-                <dt>Live Runs</dt>
-                <dd>{s.liveRuns}</dd>
-              </div>
+              {!report.drillsOnly && (
+                <div>
+                  <dt>Live Runs</dt>
+                  <dd>{s.liveRuns}</dd>
+                </div>
+              )}
               <div>
                 <dt>Recovery Within RTO</dt>
                 <dd>{share(s.withinRto, s.withinRto + s.overRto)}</dd>

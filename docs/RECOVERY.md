@@ -327,11 +327,24 @@ step or service, since whoever reads them may not see those. Notify steps send t
 Message, whatever the setting. Route them like any notification event.
 
 A run's record is append-only: each event has a number and a keyed hash of its contents, and the run page shows
-**Record Problem** when an event was changed, removed or numbered out of order in the database. When a run ends, and with
-each action a person takes on it, Core also seals the record in the audit trail (`recovery.run.seal`: the number of
-events and the hash of the last one). The audit trail is a chain of its own, so removing a run's last events and lowering
-its count together, which the events alone would not show, is found too. Events written after the newest seal are
-covered by their hashes alone.
+**Record Problem** when an event was changed, removed or numbered out of order in the database. All of this is read in
+one snapshot of the database.
+
+When a run ends, and with each action a person takes on it, Core seals its record: the run keeps the number of events
+sealed and a seal, a keyed hash of the run, that number and the last event's hash, and the audit trail gets a copy
+(`recovery.run.seal`). What the seal proves, against someone who can write the database but does not hold Core's
+signing key:
+
+- An event changed, removed or added shows, and so do the last events removed together with the run's count, up to
+  the newest seal: the seal cannot be made again without the key.
+- A seal changed by hand shows. A seal put back to an older one of the same run shows while the audit trail still
+  holds the newer copy; the audit trail is a hash chain of its own and can be forwarded out of Core, where it cannot
+  be rewritten.
+
+What it does not prove: events written after the newest seal are covered by their own hashes only, so the newest of
+them can be removed with the count without a trace; a run deleted as a whole is gone with its seal; and someone who
+holds Core's signing key can make any seal. When audit retention removes old audit entries, the seal on the run stays,
+so a shortened record still shows; only the check against a seal put back to an older one ends with the copies.
 
 ## Cutover
 
@@ -510,13 +523,22 @@ Leftovers and Recovery Drill Schedule Paused. Their titles and text say Drill. W
   Compliance).
 
 **Download PDF** gives auditors the same report, with who generated it and when on every page; **Download CSV** gives
-the services, gaps and trend as tables. Both are audited (`recovery.report.export`). The report holds only what its
-reader may see, like every other Recovery page.
+the services, gaps and trend as tables. Both are audited (`recovery.report.export`), and each person may download up
+to 30 reports an hour. The report holds only what its reader may see, like every other Recovery page: someone who
+holds only `recovery.drill` reads a report of drills, with live runs left out of every part of it. A quarter that has
+not started has no report.
+
+Lists are newest first. A report reads at most 500 runs and 20,000 drill results; past that it says **Truncated** on
+the page, in the PDF, the CSV and the evidence, and counts the newest. A report is reused for 30 seconds per person and
+quarter, so a change can take that long to show.
 
 **Record As Evidence** saves a summary of the report, with a link to it, as the evidence of one Compliance control for
-that quarter (see [Compliance](COMPLIANCE.md#evidence-from-other-modules)). Compliance's rules apply: it needs an
-operator or administrator by their own role, and it replaces evidence already recorded for that control and quarter. AI
-clients cannot record it. Editions without Compliance (WeRecoverIt) do not offer it.
+that quarter (see [Compliance](COMPLIANCE.md#evidence-from-other-modules)). The summary holds counts only, never a
+service or plan name, because **everyone who may read Compliance reads its evidence**, whatever they may see in
+Recovery; the link leads to the report, which shows each reader only their part. Compliance's rules apply: it needs an
+operator or administrator by their own role, and it replaces evidence already recorded for that control and quarter.
+Recovery marks the evidence it records, and finds it by that mark; evidence typed on the control later replaces it and
+clears the mark. AI clients cannot record it. Editions without Compliance (WeRecoverIt) do not offer it.
 
 From the command line, `wmi recovery report` prints the report and `wmi recovery report --format pdf --out FILE` saves
 the PDF (see [CLI](CLI.md#recovery)). AI clients read it with the `wmi_recovery_report` tool (see [MCP](MCP.md)).
@@ -555,6 +577,11 @@ Inside tenants, Recovery is closed for now.
 ### AI Clients and the Assistant
 
 AI clients and the assistant never start, approve, decide, pause, cancel or roll back recovery runs or drills, and never change plans or objectives: those calls are refused through MCP whatever the person's rights. A run's approvals and decisions are always a person's.
+
+They never read where production traffic is switched to. In a plan's draft, waiting version, published versions,
+comparisons and YAML export, cutover and maintenance steps come without their records, on or off, and the values of
+the variables those records use. In a run, those steps' messages, evidence and events read in neutral words, such as
+"The step switched what it changes.", and their saved records are left out.
 
 ## API
 

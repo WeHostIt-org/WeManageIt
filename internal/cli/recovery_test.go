@@ -87,3 +87,30 @@ func TestRecoveryCommands(t *testing.T) {
 		t.Fatalf("calls %v", calls)
 	}
 }
+
+// What the server sent reaches the terminal without the characters that
+// steer it: escape sequences and bidirectional overrides are dropped.
+func TestRecoveryOutputIsTerminalSafe(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/recovery/runs/r1":
+			w.Write([]byte(`{"id":"r1","planName":"Shop\u001b[2J","kind":"drill","state":"failed","outcome":"Stopped \u001b]0;owned\u0007 here\u202e","next":{"text":"Look\u001b[31m"},"steps":[]}`))
+		case "/api/recovery/reports/quarter":
+			w.Write([]byte("Recovery report,2026-Q4\n\x1b[2Jalpha,\u202eevil\n"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+	for _, args := range [][]string{{"recovery", "run", "r1"}, {"recovery", "report", "--format", "csv"}} {
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		if code := c.Run(context.Background(), args); code != 0 {
+			t.Fatalf("%v: %d %s", args, code, stderr.String())
+		}
+		if out := stdout.String(); strings.ContainsAny(out, "\x1b\x07\u202e") || !strings.Contains(out, "alpha") && args[1] == "report" {
+			t.Fatalf("%v printed %q", args, out)
+		}
+	}
+}

@@ -67658,6 +67658,8 @@ pub struct RecoveryPublished {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryQuarterReport {
+    #[serde(rename = "drillsOnly")]
+    pub drills_only: bool,
     #[serde(rename = "from")]
     pub from: ::std::string::String,
     #[serde(rename = "gaps", skip_serializing_if = "::std::option::Option::is_none")]
@@ -67680,6 +67682,8 @@ pub struct RecoveryQuarterReport {
     pub to: ::std::string::String,
     #[serde(rename = "trend", skip_serializing_if = "::std::option::Option::is_none")]
     pub trend: ::std::option::Option<::std::vec::Vec<RecoveryQuarterReportTrendItem>>,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -78,6 +78,10 @@ export type QuarterReport = {
   trend: ReportTrend[];
   runs: ReportRun[];
   links: ReportReference[];
+  // More runs or drill results than one report reads: the newest count.
+  truncated: boolean;
+  // The reader holds only the drill right: live runs are left out.
+  drillsOnly: boolean;
 };
 
 // quarterOf names the quarter a date falls in, in UTC: 2026-Q4.
