@@ -110,7 +110,6 @@ func TestChangedFieldGuard(t *testing.T) {
 	}
 }
 
-
 // TestCallerEmailProblems: callerEmail is API 15's, on guarded write
 // handlers only, and asks for consent per handler.
 func TestCallerEmailProblems(t *testing.T) {

@@ -180,7 +180,6 @@ func TestGuardedConnectionFields(t *testing.T) {
 	}
 }
 
-
 // TestCallerEmail: a handler that asks for it with callerEmail gets the
 // calling person's own address (API 15); another handler of the same
 // plugin, and the same call without a person, get none.
