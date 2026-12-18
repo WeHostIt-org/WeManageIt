@@ -90,7 +90,7 @@ func wikiFiles(files []srcFile, root, locale string) (pages []sourcePage, assets
 	}
 	var langs []string
 	for l, n := range otherLocales {
-		langs = append(langs, fmt.Sprintf("%s (%d files)", l, n))
+		langs = append(langs, fmt.Sprintf("%s (%s)", l, plural(n, "file", "files")))
 	}
 	sort.Strings(langs)
 	if len(langs) > 0 {

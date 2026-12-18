@@ -2005,6 +2005,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
+	docsModule.UserCan = a.UserCan
 	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)

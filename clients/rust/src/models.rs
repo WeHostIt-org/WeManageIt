@@ -19753,6 +19753,8 @@ pub struct DocsGitReport {
     pub removed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "restricted")]
     pub restricted: i64,
+    #[serde(rename = "secrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -19849,6 +19851,8 @@ pub struct DocsGitSyncReport {
     pub removed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "restricted")]
     pub restricted: i64,
+    #[serde(rename = "secrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yuin/goldmark"
@@ -29,8 +30,41 @@ import (
 const (
 	// maxExportPages and maxExportBytes bound one export.
 	maxExportPages = 5000
-	maxExportBytes = 512 << 20
+	maxExportBytes = 256 << 20
+	// maxTenantExports is how many exports a tenant makes at once; a person
+	// makes one at a time.
+	maxTenantExports = 3
 )
+
+// exporting counts the exports being made, per person and per tenant.
+var exporting = struct {
+	sync.Mutex
+	people  map[string]bool
+	tenants map[int64]int
+}{people: map[string]bool{}, tenants: map[int64]int{}}
+
+// startExport claims a person's export; done gives it back.
+func startExport(t int64, user string) (func(), error) {
+	exporting.Lock()
+	defer exporting.Unlock()
+	key := fmt.Sprintf("%d|%s", t, user)
+	switch {
+	case exporting.people[key]:
+		return nil, refuse(429, "Your last export is still being made; wait for it to finish")
+	case exporting.tenants[t] >= maxTenantExports:
+		return nil, refuse(429, "Several exports are being made already; try again shortly")
+	}
+	exporting.people[key] = true
+	exporting.tenants[t]++
+	return func() {
+		exporting.Lock()
+		delete(exporting.people, key)
+		if exporting.tenants[t]--; exporting.tenants[t] <= 0 {
+			delete(exporting.tenants, t)
+		}
+		exporting.Unlock()
+	}, nil
+}
 
 // exportPage is a readable page as an export holds it.
 type exportPage struct {
@@ -40,10 +74,29 @@ type exportPage struct {
 	depth                 int
 }
 
-// exportFile is a file of a page the person may download.
+// exportFile is a file of a page the person may download; its bytes are
+// read one file at a time as the export is written.
 type exportFile struct {
 	id, name, page string
 	data           []byte
+}
+
+// exportPath is a page's place in an export, from the pages above it that
+// the person may read: a hidden page's address never shows. Two pages
+// that would share a place keep apart by their IDs.
+func exportPath(wd *world, id string, taken map[string]bool) string {
+	var segs []string
+	for _, c := range wd.chain(id) {
+		if n := wd.nodes[c]; n != nil && (c == id || wd.level(c) >= View) {
+			segs = append(segs, n.Slug)
+		}
+	}
+	p := strings.Join(segs, "/")
+	if p == "" || taken[p] {
+		p += "-" + id[:8]
+	}
+	taken[p] = true
+	return p
 }
 
 // readableTree is the space's pages the person may read, parents first,
@@ -103,11 +156,12 @@ func (m *Module) readableTree(ctx context.Context, wd *world, top string) ([]exp
 	}
 	rows.Close()
 	if total > maxExportBytes {
-		return nil, refuse(413, "The export would be larger than 512 MB; export a part of the space")
+		return nil, refuse(413, "The export would be larger than 256 MB; export a part of the space")
 	}
+	taken := map[string]bool{}
 	for _, id := range ids {
 		if p, ok := byID[id]; ok {
-			p.path, p.depth = wd.path(id), depths[id]
+			p.path, p.depth = exportPath(wd, id, taken), depths[id]
 			out = append(out, p)
 		}
 	}
@@ -144,17 +198,25 @@ func (m *Module) downloadable(ctx context.Context, wd *world, pages []exportPage
 		total += size
 		if total > budget {
 			rows.Close()
-			return nil, refuse(413, "The export would be larger than 512 MB; export a part of the space")
+			return nil, refuse(413, "The export would be larger than 256 MB; export a part of the space")
 		}
 		keep = append(keep, f)
 	}
 	rows.Close()
-	for i := range keep {
-		if err := m.DB.QueryRow(ctx, `SELECT COALESCE(a.data,b.data) FROM docs_attachments a LEFT JOIN docs_blobs b ON b.tenant_id=a.tenant_id AND b.sha256=a.sha256 WHERE a.tenant_id=$1 AND a.id=$2`, tenantOf(ctx), keep[i].id).Scan(&keep[i].data); err != nil {
-			return nil, err
-		}
-	}
 	return keep, nil
+}
+
+// fileData reads one file's bytes as the export writes it, so an export
+// holds one file in memory at a time.
+func (m *Module) fileData(ctx context.Context) func(exportFile) []byte {
+	return func(f exportFile) []byte {
+		if f.data != nil {
+			return f.data
+		}
+		var data []byte
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(a.data,b.data) FROM docs_attachments a LEFT JOIN docs_blobs b ON b.tenant_id=a.tenant_id AND b.sha256=a.sha256 WHERE a.tenant_id=$1 AND a.id=$2`, tenantOf(ctx), f.id).Scan(&data)
+		return data
+	}
 }
 
 // fileName is where a file goes in an export.
@@ -275,6 +337,12 @@ func (m *Module) exportSpace(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Space")
 		return
 	}
+	done, err := startExport(tenantOf(ctx), wd.v.UserID)
+	if err != nil {
+		fail(w, err, "Space")
+		return
+	}
+	defer done()
 	pages, err := m.readableTree(ctx, wd, "")
 	if err != nil {
 		fail(w, err, "Space")
@@ -307,16 +375,16 @@ func (m *Module) exportSpace(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	zw := zip.NewWriter(w)
 	defer zw.Close()
-	writeExport(zw, wd.space.Name, format == "html", pages, files)
+	writeExport(zw, wd.space.Name, format == "html", pages, files, m.fileData(ctx))
 }
 
 // writeExport fills a zip with pages and files.
-func writeExport(zw *zip.Writer, spaceName string, asHTML bool, pages []exportPage, files []exportFile) {
+func writeExport(zw *zip.Writer, spaceName string, asHTML bool, pages []exportPage, files []exportFile, read func(exportFile) []byte) {
 	fileAt := map[string]string{}
 	for _, f := range files {
 		fileAt[f.id] = f.fileName()
 		if fw, err := zw.Create(f.fileName()); err == nil {
-			_, _ = fw.Write(f.data)
+			_, _ = fw.Write(read(f))
 		}
 	}
 	paths := map[string]bool{}
@@ -370,6 +438,12 @@ func writePrint(w http.ResponseWriter, title string, pages []exportPage) {
 func (m *Module) exportPageAs(w http.ResponseWriter, r *http.Request, wd *world, p Page, format string) {
 	switch format {
 	case "print":
+		done, err := startExport(tenantOf(r.Context()), wd.v.UserID)
+		if err != nil {
+			fail(w, err, "Page")
+			return
+		}
+		defer done()
 		top := p.ID
 		pages, err := m.readableTree(r.Context(), wd, top)
 		if err != nil {

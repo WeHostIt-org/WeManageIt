@@ -312,6 +312,8 @@ CREATE TABLE IF NOT EXISTS docs_import_jobs(
  notes text[] NOT NULL DEFAULT '{}',
  error text NOT NULL DEFAULT '',
  created_by text NOT NULL,
+ undo_by text NOT NULL DEFAULT '',
+ undo_by_name text NOT NULL DEFAULT '',
  created_by_name text NOT NULL DEFAULT '',
  created_at timestamptz NOT NULL DEFAULT now(),
  started_at timestamptz,
@@ -342,6 +344,7 @@ CREATE TABLE IF NOT EXISTS docs_import_items(
  attachment_id uuid,
  prev_revision integer,
  new_revision integer,
+ prev_tags text[],
  alias text NOT NULL DEFAULT '',
  PRIMARY KEY(job_id,seq));
 CREATE TABLE IF NOT EXISTS docs_import_map(
@@ -362,6 +365,8 @@ CREATE TABLE IF NOT EXISTS docs_git_sync(
  winner text NOT NULL DEFAULT 'docs' CHECK(winner IN ('docs','repository')),
  enabled boolean NOT NULL DEFAULT true,
  include_restricted boolean NOT NULL DEFAULT false,
+ branch text NOT NULL DEFAULT '',
+ running_until timestamptz,
  restricted_by text NOT NULL DEFAULT '',
  restricted_at timestamptz,
  owner_id text NOT NULL,
@@ -382,6 +387,7 @@ CREATE TABLE IF NOT EXISTS docs_git_files(
  file text NOT NULL,
  here_hash text NOT NULL DEFAULT '',
  repo_hash text NOT NULL DEFAULT '',
+ written boolean NOT NULL DEFAULT false,
  PRIMARY KEY(space_id,page_id));`
 
 const indexesV7 = `
@@ -462,6 +468,13 @@ type Module struct {
 	CoreNames func() []string
 	// sites remembers the host names of public sites (publicserve.go).
 	sites siteCache
+	// GitBranch is the branch a repository uses; GitDeploys names what
+	// deploys from it (Stacks, sites and the like).
+	GitBranch  func(ctx context.Context, repoID string) string
+	GitDeploys func(ctx context.Context, repoID string) []string
+	// UserCan says a person may call method and path now, for work done
+	// on their behalf (Git sync runs as its owner).
+	UserCan func(ctx context.Context, userID, method, path string, body []byte) bool
 }
 
 // New prepares the module's tables.

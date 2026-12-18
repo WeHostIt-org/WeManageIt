@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -307,8 +308,62 @@ func readArchiveHead(data []byte) (string, int, error) {
 	return "", 0, errNotArchive
 }
 
-// maxActiveImports is how many imports a tenant reads or runs at once.
-const maxActiveImports = 3
+const (
+	// maxActiveImports is how many unfinished imports (read, waiting with
+	// a preview, written or undone) a tenant has at once; maxPersonImports
+	// how many one person has.
+	maxActiveImports = 3
+	maxPersonImports = 2
+	// maxImportStore is how much unfinished imports of a tenant hold.
+	maxImportStore = 1 << 30
+	// importUndoDays is how long a finished import can be undone; a preview
+	// nobody starts expires after importReadyDays.
+	importUndoDays  = 30
+	importReadyDays = 3
+)
+
+// unfinished are the states of an import that holds data.
+const unfinished = `('reading','ready','running','undoing')`
+
+// clearImportData drops what an import no longer needs once it ends: the
+// archive and the items' text and bytes. The report, the redirect map and
+// undo need only the items' paths, results and revisions.
+func clearImportData(ctx context.Context, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, t int64, id string) error {
+	if _, err := q.Exec(ctx, `UPDATE docs_import_jobs SET archive=NULL WHERE tenant_id=$1 AND id=$2`, t, id); err != nil {
+		return err
+	}
+	_, err := q.Exec(ctx, `UPDATE docs_import_items SET body='',data=NULL WHERE tenant_id=$1 AND job_id=$2 AND (body<>'' OR data IS NOT NULL)`, t, id)
+	return err
+}
+
+// expireImports ends previews nobody started in time.
+func (m *Module) expireImports(ctx context.Context) error {
+	rows, err := m.DB.Query(ctx, `UPDATE docs_import_jobs SET state='cancelled',error='The preview expired; read the source again to import it',finished_at=now(),updated_at=now(),archive=NULL
+ WHERE state='ready' AND updated_at<now()-make_interval(days=>$1) RETURNING tenant_id,id::text`, importReadyDays)
+	if err != nil {
+		return err
+	}
+	type job struct {
+		t  int64
+		id string
+	}
+	var list []job
+	for rows.Next() {
+		var j job
+		if rows.Scan(&j.t, &j.id) == nil {
+			list = append(list, j)
+		}
+	}
+	rows.Close()
+	for _, j := range list {
+		if err := clearImportData(tenant.With(ctx, tenant.ID(j.t)), m.DB, j.t, j.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (m *Module) newImport(ctx context.Context, r *http.Request, wd *world, source, label string, opts importOptions, archive []byte) (ImportJob, error) {
 	u := platform.CurrentUser(r)
@@ -319,12 +374,20 @@ func (m *Module) newImport(ctx context.Context, r *http.Request, wd *world, sour
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.docs.imports:' || $1::bigint::text))`, t); err != nil {
 			return err
 		}
-		var active int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM docs_import_jobs WHERE tenant_id=$1 AND state IN ('reading','running','undoing')`, t).Scan(&active); err != nil {
+		var active, mine int
+		var stored int64
+		if err := tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE created_by=$2),
+ COALESCE(sum(octet_length(archive)),0)+COALESCE((SELECT sum(octet_length(i.body)+COALESCE(octet_length(i.data),0)) FROM docs_import_items i JOIN docs_import_jobs k ON k.tenant_id=i.tenant_id AND k.id=i.job_id WHERE i.tenant_id=$1 AND k.state IN `+unfinished+`),0)
+ FROM docs_import_jobs WHERE tenant_id=$1 AND state IN `+unfinished, t, u.ID).Scan(&active, &mine, &stored); err != nil {
 			return err
 		}
-		if active >= maxActiveImports {
-			return refuse(429, fmt.Sprintf("%d imports are already being read or written; wait for one to finish", active))
+		switch {
+		case mine >= maxPersonImports:
+			return refuse(429, fmt.Sprintf("You have %s that have not finished; start, cancel or finish one first", plural(mine, "import", "imports")))
+		case active >= maxActiveImports:
+			return refuse(429, fmt.Sprintf("%s have not finished yet; start, cancel or finish one first", plural(active, "import", "imports")))
+		case stored+int64(len(archive)) > maxImportStore:
+			return refuse(429, "Unfinished imports hold too much data; start, cancel or finish one first")
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO docs_import_jobs(id,tenant_id,space_id,source,label,options,archive,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 			id, t, wd.space.ID, source, label, o, archive, u.ID, u.Username)
@@ -480,17 +543,36 @@ func (m *Module) moveImport(w http.ResponseWriter, r *http.Request, from []strin
 		if !ok {
 			return refuse(409, refusal)
 		}
+		if to == "undoing" {
+			var recent bool
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(finished_at>now()-make_interval(days=>$3),true) FROM docs_import_jobs WHERE tenant_id=$1 AND id=$2`, t, id, importUndoDays).Scan(&recent); err != nil {
+				return err
+			}
+			if !recent {
+				return refuse(409, fmt.Sprintf("Imports can be undone for %d days after they finish; restore or move pages by hand instead", importUndoDays))
+			}
+		}
 		set := `state=$3,updated_at=now()`
+		var args []any
 		switch to {
 		case "running":
 			set += `,cursor=0,started_at=now(),error=''`
 		case "undoing":
-			set += `,cursor=0,error=''`
+			// Any administrator of the space may undo an import; the undo
+			// runs with their rights.
+			u := platform.CurrentUser(r)
+			set += `,cursor=0,error='',undo_by=$4,undo_by_name=$5`
+			args = append(args, u.ID, u.Username)
 		case "cancelled":
 			set += `,finished_at=now(),archive=NULL`
 		}
-		_, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET `+set+` WHERE tenant_id=$1 AND id=$2`, t, id, to)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET `+set+` WHERE tenant_id=$1 AND id=$2`, append([]any{t, id, to}, args...)...); err != nil {
+			return err
+		}
+		if to == "cancelled" {
+			return clearImportData(ctx, tx, t, id)
+		}
+		return nil
 	})
 	if err != nil {
 		fail(w, err, "Import")
@@ -623,6 +705,7 @@ type importRow struct {
 	queue                           []byte
 	cursor, total                   int
 	createdBy, createdByName        string
+	undoBy, undoByName              string
 	notes                           []string
 }
 
@@ -630,11 +713,14 @@ type importRow struct {
 // several Core nodes never work on the same import at once.
 func (m *Module) importBatch(ctx context.Context) (int, error) {
 	worked := 0
+	if err := m.expireImports(ctx); err != nil {
+		return 0, err
+	}
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var j importRow
 		var opts []byte
-		err := tx.QueryRow(ctx, `SELECT id::text,tenant_id,space_id::text,source,state,phase,options,queue,cursor,total,created_by,created_by_name,notes FROM docs_import_jobs
- WHERE state IN ('reading','running','undoing') ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&j.id, &j.t, &j.space, &j.source, &j.state, &j.phase, &opts, &j.queue, &j.cursor, &j.total, &j.createdBy, &j.createdByName, &j.notes)
+		err := tx.QueryRow(ctx, `SELECT id::text,tenant_id,space_id::text,source,state,phase,options,queue,cursor,total,created_by,created_by_name,notes,undo_by,undo_by_name FROM docs_import_jobs
+ WHERE state IN ('reading','running','undoing') ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&j.id, &j.t, &j.space, &j.source, &j.state, &j.phase, &opts, &j.queue, &j.cursor, &j.total, &j.createdBy, &j.createdByName, &j.notes, &j.undoBy, &j.undoByName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -666,8 +752,10 @@ func (m *Module) importBatch(ctx context.Context) (int, error) {
 				slog.Warn("docs import failed", "job", j.id, "error", err)
 				msg = "The import stopped on an error; see Core's log"
 			}
-			_, err = tx.Exec(ctx, `UPDATE docs_import_jobs SET state='failed',error=$3,finished_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, cutBytes(msg, 500))
-			return err
+			if _, err = tx.Exec(ctx, `UPDATE docs_import_jobs SET state='failed',error=$3,finished_at=now(),updated_at=now(),archive=NULL WHERE tenant_id=$1 AND id=$2`, j.t, j.id, cutBytes(msg, 500)); err != nil {
+				return err
+			}
+			return clearImportData(jctx, tx, j.t, j.id)
 		}
 		return nil
 	})
@@ -730,6 +818,8 @@ func (m *Module) readStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 			return err
 		}
 		files, notes, err := readArchive(data, defaultImportLimits)
+		// The archive's bytes are not needed past this point.
+		data = nil
 		if err != nil {
 			return plain("%s", err.Error())
 		}
@@ -751,7 +841,7 @@ func (m *Module) readStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 		}
 		sort.Slice(list, func(a, b int) bool { return list[a].Path < list[b].Path })
 		if len(skipped) > 0 {
-			notes = append(notes, fmt.Sprintf("Skipped %d files larger than %d MB: %s", len(skipped), defaultImportLimits.File>>20, strings.Join(firstN(skipped, 5), ", ")))
+			notes = append(notes, fmt.Sprintf("Skipped %s larger than %d MB: %s", plural(len(skipped), "file", "files"), defaultImportLimits.File>>20, strings.Join(firstN(skipped, 5), ", ")))
 		}
 		notes = append(notes, "Links (symlinks) and submodules in the repository are never followed; repository hooks never run")
 		// The repository was read from its folder already.
@@ -785,12 +875,32 @@ func (m *Module) storeFiles(ctx context.Context, tx pgx.Tx, j *importRow, files 
 			return err
 		}
 	}
-	for _, a := range assets {
-		seq++
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,data,size,hash) VALUES($1,$2,$3,'asset',$4,$5,$6,$7)`,
-			j.id, j.t, seq, a.Path, a.Data, len(a.Data), hashOf(string(a.Data))); err != nil {
-			return err
+	// Uploads go in batches, each file's bytes let go once sent.
+	batch := &pgx.Batch{}
+	var held int
+	flush := func() error {
+		if batch.Len() == 0 {
+			return nil
 		}
+		err := tx.SendBatch(ctx, batch).Close()
+		batch, held = &pgx.Batch{}, 0
+		return err
+	}
+	for i := range assets {
+		a := &assets[i]
+		seq++
+		batch.Queue(`INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,data,size,hash) VALUES($1,$2,$3,'asset',$4,$5,$6,$7)`,
+			j.id, j.t, seq, a.Path, a.Data, len(a.Data), hashOf(string(a.Data)))
+		held += len(a.Data)
+		if batch.Len() >= 50 || held >= 32<<20 {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		a.Data = nil
+	}
+	if err := flush(); err != nil {
+		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET phase='plan',archive=NULL,notes=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, notes)
 	return err
@@ -907,7 +1017,7 @@ func (m *Module) readAPI(ctx context.Context, tx pgx.Tx, j *importRow) error {
 		}
 		notes := j.notes
 		if len(skipped) > 0 {
-			notes = append(notes, fmt.Sprintf("Skipped %d uploads larger than %d MB: %s", len(skipped), defaultImportLimits.File>>20, strings.Join(firstN(skipped, 5), ", ")))
+			notes = append(notes, fmt.Sprintf("Skipped %s larger than %d MB: %s", plural(len(skipped), "upload", "uploads"), defaultImportLimits.File>>20, strings.Join(firstN(skipped, 5), ", ")))
 		}
 		if end < len(q.Assets) {
 			return save("assets", end, len(q.Assets), notes)
@@ -1062,6 +1172,18 @@ func (m *Module) planImport(ctx context.Context, tx pgx.Tx, j *importRow) error 
 	})
 	var c ImportCounts
 	privateAt := map[string]bool{}
+	// A folder page holds nothing of its own: it is readable only when a
+	// page under it is.
+	publicUnder := map[string]bool{}
+	for _, it := range pages {
+		if strings.HasPrefix(it.source, ".folder/") || !it.public || it.secrets > 0 {
+			continue
+		}
+		segs := strings.Split(it.docsPath, "/")
+		for k := 1; k < len(segs); k++ {
+			publicUnder[strings.Join(segs[:k], "/")] = true
+		}
+	}
 	for i, it := range pages {
 		plan := "create"
 		if mp, ok := known[it.source]; ok {
@@ -1078,8 +1200,7 @@ func (m *Module) planImport(ctx context.Context, tx pgx.Tx, j *importRow) error 
 		}
 		private := !it.public || it.secrets > 0
 		if strings.HasPrefix(it.source, ".folder/") {
-			// A folder is private when a page under it is.
-			private = false
+			private = !publicUnder[it.docsPath]
 		}
 		privateAt[it.docsPath] = private
 		switch plan {
@@ -1132,6 +1253,14 @@ func (m *Module) planImport(ctx context.Context, tx pgx.Tx, j *importRow) error 
 	counts, _ := json.Marshal(c)
 	_, err = tx.Exec(ctx, `UPDATE docs_import_jobs SET state='ready',phase='',cursor=0,total=$3,counts=$4,queue='[]',updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, ord, counts)
 	return err
+}
+
+// plural is n with the word for one or for more.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 func nonNil(s []string) []string {
@@ -1287,6 +1416,9 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 			return "kept", "In the trash here; restore it and import again to update it", nil
 		case mp.hash == it.hash:
 			r.mapItem(ctx, it, mp.page, "")
+			if err := r.keepPrivate(ctx, it, mp.page); err != nil {
+				return "", "", err
+			}
 			return "unchanged", note, r.placedAt(ctx, it, mp.page)
 		}
 		body, linkNote, err := content(mp.page)
@@ -1295,12 +1427,21 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 		}
 		note = joinNote(note, linkNote)
 		var cur int
-		if err := tx.QueryRow(ctx, `SELECT revision FROM docs_pages WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, t, mp.page).Scan(&cur); err != nil {
+		var oldTags []string
+		if err := tx.QueryRow(ctx, `SELECT revision,tags FROM docs_pages WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, t, mp.page).Scan(&cur, &oldTags); err != nil {
 			return "", "", err
 		}
 		if cur != mp.revision {
 			r.mapItem(ctx, it, mp.page, "")
+			if err := r.keepPrivate(ctx, it, mp.page); err != nil {
+				return "", "", err
+			}
 			return "kept", "Changed here since the last import; kept as it is here", r.placedAt(ctx, it, mp.page)
+		}
+		// Private in the source now: the deny comes in the same
+		// transaction as the text, before anyone may read it.
+		if err := r.keepPrivate(ctx, it, mp.page); err != nil {
+			return "", "", err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,tags=$5,revision=revision+1,updated_by=$6,updated_by_name=$7,updated_at=now() WHERE tenant_id=$1 AND id=$2`,
 			t, mp.page, cleanTitle(it.title), body, tags, j.createdBy, j.createdByName); err != nil {
@@ -1317,7 +1458,7 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 		if err := refreshLinks(ctx, tx, t, j.space, mp.page, body); err != nil {
 			return "", "", err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET page_id=$3,prev_revision=$4,new_revision=$5,placed=$7 WHERE tenant_id=$1 AND job_id=$2 AND seq=$6`, t, j.id, mp.page, cur, cur+1, it.seq, wd.path(mp.page)); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET page_id=$3,prev_revision=$4,new_revision=$5,placed=$7,prev_tags=$8 WHERE tenant_id=$1 AND job_id=$2 AND seq=$6`, t, j.id, mp.page, cur, cur+1, it.seq, wd.path(mp.page), nonNil(oldTags)); err != nil {
 			return "", "", err
 		}
 		r.mapItem(ctx, it, mp.page, "")
@@ -1385,15 +1526,8 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 	wd.reset()
 	// Rights never wider than the source's: a deny for everyone, unless a
 	// page above already holds one.
-	if it.private && !r.deniedAbove(parent) {
-		rule := Rule{ID: platform.ID(), PageID: id, PrincipalKind: "everyone", Access: "deny"}
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_permissions(id,tenant_id,space_id,page_id,principal_kind,principal_id,principal_name,access,created_by) VALUES($1,$2,$3,$4,'everyone','','Everyone','deny',$5)`,
-			rule.ID, t, j.space, id, j.createdByName); err != nil {
-			return "", "", err
-		}
-		wd.rules = append(wd.rules, rule)
-		wd.prepare()
-		wd.reset()
+	if err := r.keepPrivate(ctx, it, id); err != nil {
+		return "", "", err
 	}
 	// The old address, as an alias when it is not the new one and can be.
 	alias := ""
@@ -1502,6 +1636,25 @@ func importTags(in []string) ([]string, []string) {
 		notes = append(notes, "Left tags Docs cannot hold: "+strings.Join(bad, ", "))
 	}
 	return ok, notes
+}
+
+// keepPrivate sets a deny for everyone on a page the source holds private
+// (or whose text holds a secret), unless the page or one above it denies
+// everyone already: an import never leaves such a page readable, whether
+// it creates, updates or leaves it.
+func (r *importRun) keepPrivate(ctx context.Context, it *runItem, page string) error {
+	if !it.private || r.deniedAbove(page) {
+		return nil
+	}
+	rule := Rule{ID: platform.ID(), PageID: page, PrincipalKind: "everyone", Access: "deny"}
+	if _, err := r.tx.Exec(ctx, `INSERT INTO docs_permissions(id,tenant_id,space_id,page_id,principal_kind,principal_id,principal_name,access,created_by) VALUES($1,$2,$3,$4,'everyone','','Everyone','deny',$5)`,
+		rule.ID, r.j.t, r.j.space, page, r.j.createdByName); err != nil {
+		return err
+	}
+	r.wd.rules = append(r.wd.rules, rule)
+	r.wd.prepare()
+	r.wd.reset()
+	return nil
 }
 
 // deniedAbove says a page at or above parent denies everyone already.
@@ -1642,8 +1795,26 @@ func (r *importRun) looseAsset(ctx context.Context, it *runItem) (string, string
 	if url == "" {
 		return "failed", note, nil
 	}
+	// The line is a new version of the page, with its links, so undo and
+	// history see it as any other change.
 	line := fmt.Sprintf("\n- [%s](%s)", escapeLinkText(it.source), url)
-	if _, err := r.tx.Exec(ctx, `UPDATE docs_pages SET body=body||$3 WHERE tenant_id=$1 AND id=$2`, r.j.t, page, line); err != nil {
+	var rev int
+	var title, slug, body string
+	if err := r.tx.QueryRow(ctx, `UPDATE docs_pages SET body=body||$3,revision=revision+1,updated_by=$4,updated_by_name=$5,updated_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING revision,title,slug,body`,
+		r.j.t, page, line, r.j.createdBy, r.j.createdByName).Scan(&rev, &title, &slug, &body); err != nil {
+		return "", "", err
+	}
+	if _, err := r.tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,'Imported from Wiki.js',$7,$8)`,
+		page, r.j.t, rev, title, slug, body, r.j.createdBy, r.j.createdByName); err != nil {
+		return "", "", err
+	}
+	if err := refreshLinks(ctx, r.tx, r.j.t, r.j.space, page, body); err != nil {
+		return "", "", err
+	}
+	if _, err := r.tx.Exec(ctx, `UPDATE docs_import_items SET new_revision=$4 WHERE tenant_id=$1 AND job_id=$2 AND kind='page' AND source_path=$3`, r.j.t, r.j.id, importedFiles, rev); err != nil {
+		return "", "", err
+	}
+	if _, err := r.tx.Exec(ctx, `UPDATE docs_import_map SET revision=$4 WHERE tenant_id=$1 AND space_id=$2 AND kind='page' AND source_path=$3`, r.j.t, r.j.space, importedFiles, rev); err != nil {
 		return "", "", err
 	}
 	return "created", "No page shows it; kept on the page Imported Files", nil
@@ -1651,18 +1822,47 @@ func (r *importRun) looseAsset(ctx context.Context, it *runItem) (string, string
 
 // filesPage is the private page holding uploads no page shows, made once
 // per space.
+//
+// The page has an item of its own in the import (at place 0, which the run
+// never picks up again), so the report shows it and undo covers it: a page
+// the import made goes to the trash, one it added lines to gets its text
+// from before back.
 func (r *importRun) filesPage(ctx context.Context) (string, error) {
 	var id string
-	err := r.tx.QueryRow(ctx, `SELECT m.page_id::text FROM docs_import_map m JOIN docs_pages p ON p.tenant_id=m.tenant_id AND p.id=m.page_id AND p.deleted_at IS NULL WHERE m.tenant_id=$1 AND m.space_id=$2 AND m.kind='page' AND m.source_path=$3`, r.j.t, r.j.space, importedFiles).Scan(&id)
-	if err == nil {
+	var done bool
+	if err := r.tx.QueryRow(ctx, `SELECT COALESCE(page_id::text,''),true FROM docs_import_items WHERE tenant_id=$1 AND job_id=$2 AND kind='page' AND source_path=$3`, r.j.t, r.j.id, importedFiles).Scan(&id, &done); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if done && id != "" {
 		return id, nil
+	}
+	var seq int
+	if !done {
+		if err := r.tx.QueryRow(ctx, `INSERT INTO docs_import_items(job_id,tenant_id,seq,ord,kind,source_path,title,docs_path,plan,private)
+ VALUES($1,$2,(SELECT COALESCE(max(seq),0)+1 FROM docs_import_items WHERE tenant_id=$2 AND job_id=$1),0,'page',$3,'Imported Files','imported-files','create',true) RETURNING seq`,
+			r.j.id, r.j.t, importedFiles).Scan(&seq); err != nil {
+			return "", err
+		}
+	} else if err := r.tx.QueryRow(ctx, `SELECT seq FROM docs_import_items WHERE tenant_id=$1 AND job_id=$2 AND kind='page' AND source_path=$3`, r.j.t, r.j.id, importedFiles).Scan(&seq); err != nil {
+		return "", err
+	}
+	var rev int
+	err := r.tx.QueryRow(ctx, `SELECT m.page_id::text,p.revision FROM docs_import_map m JOIN docs_pages p ON p.tenant_id=m.tenant_id AND p.id=m.page_id AND p.deleted_at IS NULL WHERE m.tenant_id=$1 AND m.space_id=$2 AND m.kind='page' AND m.source_path=$3`, r.j.t, r.j.space, importedFiles).Scan(&id, &rev)
+	if err == nil {
+		// An earlier import's page: this one adds to it.
+		_, err = r.tx.Exec(ctx, `UPDATE docs_import_items SET page_id=$3,prev_revision=$4,new_revision=$4,result='updated',result_note='Uploads no page shows were added to it',placed=$5 WHERE tenant_id=$1 AND job_id=$2 AND seq=$6`,
+			r.j.t, r.j.id, id, rev, r.wd.path(id), seq)
+		return id, err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	it := &runItem{kind: "page", source: importedFiles, title: "Imported Files", body: "Uploads of the wiki that no page shows, kept so nothing is lost:\n", docsPath: "imported-files", private: true, hash: hashOf(importedFiles)}
+	it := &runItem{seq: seq, kind: "page", source: importedFiles, title: "Imported Files", body: "Uploads of the wiki that no page shows, kept so nothing is lost:\n", docsPath: "imported-files", private: true, hash: hashOf(importedFiles)}
 	result, _, err := r.page(ctx, it)
 	if err != nil || result != "created" {
+		return "", err
+	}
+	if _, err := r.tx.Exec(ctx, `UPDATE docs_import_items SET result='created',result_note='Holds uploads no page shows' WHERE tenant_id=$1 AND job_id=$2 AND seq=$3`, r.j.t, r.j.id, seq); err != nil {
 		return "", err
 	}
 	err = r.tx.QueryRow(ctx, `SELECT page_id::text FROM docs_import_map WHERE tenant_id=$1 AND space_id=$2 AND kind='page' AND source_path=$3`, r.j.t, r.j.space, importedFiles).Scan(&id)
@@ -1685,6 +1885,9 @@ func (m *Module) finishImport(ctx context.Context, tx pgx.Tx, j *importRow, wd *
 	if _, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET state='done',counts=$3,finished_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, b); err != nil {
 		return err
 	}
+	if err := clearImportData(ctx, tx, j.t, j.id); err != nil {
+		return err
+	}
 	_ = wd
 	return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: j.createdByName, ActorID: j.createdBy, Action: "docs.import.finish", Resource: j.id, Outcome: "success",
 		Details: map[string]int{"created": c.Created, "updated": c.Updated, "kept": c.Kept, "failed": c.Failed}})
@@ -1695,6 +1898,12 @@ func (m *Module) finishImport(ctx context.Context, tx pgx.Tx, j *importRow, wd *
 // since), pages it updated get their earlier text back as a new version,
 // and the aliases it added go.
 func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
+	// The undo runs as the administrator who asked for it.
+	if j.undoBy != "" {
+		u := *j
+		u.createdBy, u.createdByName = j.undoBy, j.undoByName
+		j = &u
+	}
 	wd, err := m.importer(ctx, tx, j)
 	if err != nil {
 		return err
@@ -1705,7 +1914,7 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 	if wd, err = m.loadWorldWith(ctx, tx, wd.v, j.space, false); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT seq,ord,result,COALESCE(page_id::text,''),COALESCE(prev_revision,0),COALESCE(new_revision,0),alias,source_path FROM docs_import_items
+	rows, err := tx.Query(ctx, `SELECT seq,ord,result,COALESCE(page_id::text,''),COALESCE(prev_revision,0),COALESCE(new_revision,0),alias,source_path,prev_tags FROM docs_import_items
  WHERE tenant_id=$1 AND job_id=$2 AND kind='page' AND result IN ('created','updated') ORDER BY ord DESC LIMIT $3`, j.t, j.id, importPagesPerStep)
 	if err != nil {
 		return err
@@ -1715,11 +1924,12 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 		result, page  string
 		prev, rev     int
 		alias, source string
+		tags          []string
 	}
 	var batch []undo
 	for rows.Next() {
 		var u undo
-		if err := rows.Scan(&u.seq, &u.ord, &u.result, &u.page, &u.prev, &u.rev, &u.alias, &u.source); err != nil {
+		if err := rows.Scan(&u.seq, &u.ord, &u.result, &u.page, &u.prev, &u.rev, &u.alias, &u.source, &u.tags); err != nil {
 			rows.Close()
 			return err
 		}
@@ -1733,8 +1943,10 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 		_ = json.Unmarshal(countsRaw, &c)
 		_ = tx.QueryRow(ctx, `SELECT count(*) FROM docs_import_items WHERE tenant_id=$1 AND job_id=$2 AND result='undone'`, j.t, j.id).Scan(&c.Undone)
 		b, _ := json.Marshal(c)
-		_, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET state='undone',counts=$3,finished_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, b)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET state='undone',counts=$3,finished_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, b); err != nil {
+			return err
+		}
+		return clearImportData(ctx, tx, j.t, j.id)
 	}
 	batchID := platform.ID()
 	for _, u := range batch {
@@ -1778,7 +1990,8 @@ func (m *Module) undoStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 			if err := tx.QueryRow(ctx, `SELECT title,slug,body FROM docs_page_versions WHERE tenant_id=$1 AND page_id=$2 AND revision=$3`, j.t, u.page, u.prev).Scan(&title, &slug, &body); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,revision=revision+1,updated_by=$5,updated_by_name=$6,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, u.page, title, body, j.createdBy, j.createdByName); err != nil {
+			// Tags come back too, when the import changed them.
+			if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,tags=COALESCE($7::text[],tags),revision=revision+1,updated_by=$5,updated_by_name=$6,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, u.page, title, body, j.createdBy, j.createdByName, u.tags); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'restore',$4,$5,$6,'Import undone',$7,$8)`,

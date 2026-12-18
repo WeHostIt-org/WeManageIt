@@ -10,6 +10,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -86,6 +87,9 @@ type GitReport struct {
 	Restricted int      `json:"restricted"`
 	Removed    []string `json:"removed"`
 	Refused    []string `json:"refused"`
+	// Secrets names pages left out of the push because their text looks
+	// like it holds a secret.
+	Secrets []string `json:"secrets"`
 }
 
 // GitConflict is a page changed on both sides.
@@ -97,15 +101,16 @@ type GitConflict struct {
 type gitSyncRow struct {
 	GitSync
 	space, ownerID string
+	branch         string
 	t              int64
 }
 
 func (m *Module) gitSyncRow(ctx context.Context, q querier, space string) (gitSyncRow, error) {
 	var g gitSyncRow
 	var report []byte
-	err := q.QueryRow(ctx, `SELECT repository_id,path,direction,winner,enabled,include_restricted,restricted_by,restricted_at,owner_id,owner_name,interval_minutes,commit,status,error,report,synced_at,version
+	err := q.QueryRow(ctx, `SELECT repository_id,path,direction,winner,enabled,include_restricted,restricted_by,restricted_at,owner_id,owner_name,interval_minutes,commit,status,error,report,synced_at,version,branch
  FROM docs_git_sync WHERE tenant_id=$1 AND space_id=$2`, tenantOf(ctx), space).Scan(&g.RepositoryID, &g.Path, &g.Direction, &g.Winner, &g.Enabled, &g.IncludeRestricted, &g.RestrictedBy, &g.RestrictedAt,
-		&g.ownerID, &g.OwnerName, &g.IntervalMinutes, &g.Commit, &g.Status, &g.Error, &report, &g.SyncedAt, &g.Version)
+		&g.ownerID, &g.OwnerName, &g.IntervalMinutes, &g.Commit, &g.Status, &g.Error, &report, &g.SyncedAt, &g.Version, &g.branch)
 	g.space, g.t = space, tenantOf(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		g.Direction, g.Winner, g.IntervalMinutes, g.Enabled = "push", "docs", 15, true
@@ -122,7 +127,7 @@ func (m *Module) gitSyncRow(ctx context.Context, q querier, space string) (gitSy
 }
 
 func emptyReport() GitReport {
-	return GitReport{Conflicts: []GitConflict{}, Removed: []string{}, Refused: []string{}}
+	return GitReport{Conflicts: []GitConflict{}, Removed: []string{}, Refused: []string{}, Secrets: []string{}}
 }
 
 func fixReport(r *GitReport) {
@@ -134,6 +139,9 @@ func fixReport(r *GitReport) {
 	}
 	if r.Refused == nil {
 		r.Refused = []string{}
+	}
+	if r.Secrets == nil {
+		r.Secrets = []string{}
 	}
 }
 
@@ -174,6 +182,9 @@ func (m *Module) putGitSync(w http.ResponseWriter, r *http.Request) {
 	case !uuidPattern.MatchString(in.RepositoryID) || !m.mayCall(r, "GET", "/api/git/repositories/"+in.RepositoryID+"/snapshot"):
 		platform.Error(w, 404, "Repository not found")
 		return
+	case !m.mayCall(r, "PUT", "/api/git/repositories/"+in.RepositoryID):
+		platform.Error(w, 403, "Git sync writes to the repository: only people who may change the repository set it up")
+		return
 	case in.Direction != "push" && in.Direction != "pull" && in.Direction != "both":
 		platform.Error(w, 400, "direction is push, pull or both")
 		return
@@ -190,6 +201,18 @@ func (m *Module) putGitSync(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A push must not change what a Stack, site or other deployment takes
+	// from the repository's branch.
+	if in.Direction != "pull" && m.GitDeploys != nil {
+		if used := m.GitDeploys(ctx, in.RepositoryID); len(used) > 0 {
+			platform.Error(w, 409, "Things deploy from this repository's branch ("+strings.Join(firstN(used, 3), ", ")+"); push the pages to a repository or branch of their own, or only pull")
+			return
+		}
+	}
+	branch := ""
+	if m.GitBranch != nil {
+		branch = m.GitBranch(ctx, in.RepositoryID)
+	}
 	u := platform.CurrentUser(r)
 	t := tenantOf(ctx)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -201,10 +224,13 @@ func (m *Module) putGitSync(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, "Someone changed this space's Git sync meanwhile; reload and try again")
 		}
 		include, by, at := cur.IncludeRestricted, cur.RestrictedBy, cur.RestrictedAt
+		// Restricted pages were chosen for one place: a new repository,
+		// branch or folder asks again.
+		moved := cur.RepositoryID != in.RepositoryID || cur.Path != in.Path || cur.branch != branch
 		switch {
 		case !in.IncludeRestricted:
 			include, by, at = false, "", nil
-		case cur.IncludeRestricted:
+		case cur.IncludeRestricted && !moved:
 			// Kept as chosen.
 		case !v.Admin:
 			return refuse(403, "Only instance administrators may publish restricted pages to a repository")
@@ -214,12 +240,19 @@ func (m *Module) putGitSync(w http.ResponseWriter, r *http.Request) {
 			now := time.Now()
 			include, by, at = true, u.Username, &now
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO docs_git_sync(space_id,tenant_id,repository_id,path,direction,winner,enabled,include_restricted,restricted_by,restricted_at,owner_id,owner_name,interval_minutes,next_at,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),$12)
+		_, err = tx.Exec(ctx, `INSERT INTO docs_git_sync(space_id,tenant_id,repository_id,path,direction,winner,enabled,include_restricted,restricted_by,restricted_at,owner_id,owner_name,interval_minutes,next_at,updated_by,branch)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),$12,$14)
  ON CONFLICT(space_id) DO UPDATE SET repository_id=EXCLUDED.repository_id,path=EXCLUDED.path,direction=EXCLUDED.direction,winner=EXCLUDED.winner,enabled=EXCLUDED.enabled,
  include_restricted=EXCLUDED.include_restricted,restricted_by=EXCLUDED.restricted_by,restricted_at=EXCLUDED.restricted_at,owner_id=EXCLUDED.owner_id,owner_name=EXCLUDED.owner_name,
- interval_minutes=EXCLUDED.interval_minutes,next_at=now(),version=docs_git_sync.version+1,updated_by=EXCLUDED.updated_by,updated_at=now()`,
-			wd.space.ID, t, in.RepositoryID, in.Path, in.Direction, in.Winner, in.Enabled, include, by, at, u.ID, u.Username, in.IntervalMinutes)
+ interval_minutes=EXCLUDED.interval_minutes,next_at=now(),version=docs_git_sync.version+1,updated_by=EXCLUDED.updated_by,updated_at=now(),branch=EXCLUDED.branch`,
+			wd.space.ID, t, in.RepositoryID, in.Path, in.Direction, in.Winner, in.Enabled, include, by, at, u.ID, u.Username, in.IntervalMinutes, branch)
+		if err != nil {
+			return err
+		}
+		// Files tracked in another repository or folder are not this sync's.
+		if cur.Configured && (cur.RepositoryID != in.RepositoryID || cur.Path != in.Path) {
+			_, err = tx.Exec(ctx, `DELETE FROM docs_git_files WHERE tenant_id=$1 AND space_id=$2`, t, wd.space.ID)
+		}
 		return err
 	})
 	if err != nil {
@@ -258,6 +291,23 @@ func (m *Module) syncNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dry := r.URL.Query().Get("dry") == "1"
+	if !syncNowLimit.allow(wd.space.ID) {
+		platform.Error(w, 429, "This space was synced several times just now; wait a few minutes")
+		return
+	}
+	if !dry {
+		// The same claim the scheduler takes: one sync of a space at a time.
+		claimed, err := m.claimSync(ctx, g.t, g.space)
+		if err != nil {
+			fail(w, err, "Git sync")
+			return
+		}
+		if !claimed {
+			platform.Error(w, 409, "A sync of this space is running; wait for it to finish")
+			return
+		}
+		defer m.releaseSync(g.t, g.space)
+	}
 	report, err := m.syncSpace(ctx, g, dry)
 	if err != nil {
 		platform.Audit(m.DB, r, "docs.git.sync", wd.space.ID, "failure")
@@ -278,13 +328,15 @@ func (m *Module) gitBatch(ctx context.Context) (int, error) {
 	}
 	var t int64
 	var space string
-	err := m.DB.QueryRow(ctx, `UPDATE docs_git_sync SET next_at=now()+make_interval(mins=>interval_minutes) WHERE space_id=(SELECT space_id FROM docs_git_sync WHERE enabled AND next_at<=now() ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING tenant_id,space_id::text`).Scan(&t, &space)
+	err := m.DB.QueryRow(ctx, `UPDATE docs_git_sync SET next_at=now()+make_interval(mins=>interval_minutes),running_until=now()+interval '15 minutes'
+ WHERE space_id=(SELECT space_id FROM docs_git_sync WHERE enabled AND next_at<=now() AND (running_until IS NULL OR running_until<now()) ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING tenant_id,space_id::text`).Scan(&t, &space)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
+	defer m.releaseSync(t, space)
 	sctx := tenant.With(ctx, tenant.ID(t))
 	g, err := m.gitSyncRow(sctx, m.DB, space)
 	if err != nil {
@@ -294,6 +346,46 @@ func (m *Module) gitBatch(ctx context.Context) (int, error) {
 		slog.Warn("docs: Git sync failed", "space", space, "error", err)
 	}
 	return 1, nil
+}
+
+// claimSync takes a space's sync for one run, as the scheduler does.
+func (m *Module) claimSync(ctx context.Context, t int64, space string) (bool, error) {
+	tag, err := m.DB.Exec(ctx, `UPDATE docs_git_sync SET running_until=now()+interval '15 minutes',next_at=now()+make_interval(mins=>interval_minutes)
+ WHERE tenant_id=$1 AND space_id=$2 AND (running_until IS NULL OR running_until<now())`, t, space)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (m *Module) releaseSync(t int64, space string) {
+	_, _ = m.DB.Exec(tenant.With(context.Background(), tenant.ID(t)), `UPDATE docs_git_sync SET running_until=NULL WHERE tenant_id=$1 AND space_id=$2`, t, space)
+}
+
+// syncNowLimit bounds Sync Now: a few runs per space in ten minutes.
+var syncNowLimit = &windowLimit{n: 10, window: 10 * time.Minute}
+
+// windowLimit counts events per key in fixed windows.
+type windowLimit struct {
+	mu     sync.Mutex
+	n      int
+	window time.Duration
+	at     map[string]time.Time
+	count  map[string]int
+}
+
+func (l *windowLimit) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if l.at == nil {
+		l.at, l.count = map[string]time.Time{}, map[string]int{}
+	}
+	if t, ok := l.at[key]; !ok || now.Sub(t) > l.window {
+		if len(l.at) > 10000 {
+			l.at, l.count = map[string]time.Time{}, map[string]int{}
+		}
+		l.at[key], l.count[key] = now, 0
+	}
+	l.count[key]++
+	return l.count[key] <= l.n
 }
 
 // gitFile is a page as a file of the repository.
@@ -322,18 +414,14 @@ func readPageFile(b []byte) (gitFile, string) {
 	return f, strings.TrimLeft(body, "\n")
 }
 
-// restricted says not every signed-in person of the tenant may read a page.
-func (w *world) restricted(id string) bool {
-	anyone := Viewer{UserID: "\x00anyone", Groups: map[string]bool{}}
-	return Evaluate(anyone, "", w.space.Visibility, w.rules, w.chain(id)) < View
-}
-
 type pageState struct {
 	file        string
 	here, repo  string
 	title, body string
 	tags        []string
 	revision    int
+	// written says the sync wrote the file (a push), not only read it.
+	written bool
 }
 
 // syncSpace pulls and pushes as the space's settings say.
@@ -357,18 +445,46 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 		status("error", err, "")
 		return report, err
 	}
+	// The owner must still be allowed to change the repository: else the
+	// sync turns itself off.
+	if m.UserCan != nil && !m.UserCan(ctx, g.ownerID, "PUT", "/api/git/repositories/"+g.RepositoryID, nil) {
+		err := plain("%s may no longer change the repository, so this sync was turned off; someone who may sets it up again", g.OwnerName)
+		if !dry {
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE docs_git_sync SET enabled=false WHERE tenant_id=$1 AND space_id=$2`, g.t, g.space)
+		}
+		status("error", err, "")
+		return report, err
+	}
+	// Restricted pages were chosen for one branch: another asks again.
+	if g.IncludeRestricted && m.GitBranch != nil {
+		if b := m.GitBranch(ctx, g.RepositoryID); b != g.branch {
+			g.IncludeRestricted = false
+			if !dry {
+				_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE docs_git_sync SET include_restricted=false,restricted_by='',restricted_at=NULL,branch=$3 WHERE tenant_id=$1 AND space_id=$2`, g.t, g.space, b)
+			}
+			report.Refused = append(report.Refused, "The repository's branch changed, so restricted pages are left out until an instance administrator includes them again")
+		}
+	}
 	root := g.Path
+	// Every file is named by its path in the repository, the folder
+	// included; the sync only ever owns files inside its folder.
+	inRoot := func(name string) bool {
+		if _, ok := cleanSourcePath(name); !ok {
+			return false
+		}
+		return root == "" || strings.HasPrefix(name, root+"/")
+	}
 	fileOf := func(id string) string { return path.Join(root, wd.path(id)+".md") }
 	// The last synced state of every page.
 	states := map[string]*pageState{}
-	rows, err := m.DB.Query(ctx, `SELECT f.page_id::text,f.file,f.here_hash,f.repo_hash FROM docs_git_files f WHERE f.tenant_id=$1 AND f.space_id=$2`, g.t, g.space)
+	rows, err := m.DB.Query(ctx, `SELECT f.page_id::text,f.file,f.here_hash,f.repo_hash,f.written FROM docs_git_files f WHERE f.tenant_id=$1 AND f.space_id=$2`, g.t, g.space)
 	if err != nil {
 		return report, err
 	}
 	for rows.Next() {
 		var id string
 		s := &pageState{}
-		if rows.Scan(&id, &s.file, &s.here, &s.repo) == nil {
+		if rows.Scan(&id, &s.file, &s.here, &s.repo, &s.written) == nil {
 			states[id] = s
 		}
 	}
@@ -415,6 +531,7 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 				continue
 			}
 			data := files[name]
+			full := path.Join(root, name)
 			f, body := readPageFile(data)
 			rel := strings.TrimSuffix(name, path.Ext(name))
 			id := ""
@@ -467,7 +584,7 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 				byPath[wd.path(id)] = id
 				cur, _ := current(id)
 				here := hashOf(string(pageFile(id, cur.title, cur.tags, cur.body)))
-				_ = m.saveState(ctx, g, id, name, here, repoHash)
+				_ = m.saveState(ctx, g, id, full, here, repoHash, false)
 				seen[id] = true
 				continue
 			}
@@ -489,13 +606,19 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 			if !repoChanged {
 				continue
 			}
-			if st == nil && hashOf(string(pageFile(id, cur.title, cur.tags, cur.body))) == repoHash {
+			if st == nil {
+				// A page the sync never wrote or read: its file never replaces
+				// it. A conflict is reported once and the state kept, so
+				// later changes of the file sync as usual.
+				if here != repoHash {
+					report.Conflicts = append(report.Conflicts, GitConflict{Path: wd.path(id), Winner: "docs"})
+				}
 				if !dry {
-					_ = m.saveState(ctx, g, id, name, here, repoHash)
+					_ = m.saveState(ctx, g, id, full, here, repoHash, false)
 				}
 				continue
 			}
-			if hereChanged || st == nil {
+			if hereChanged {
 				report.Conflicts = append(report.Conflicts, GitConflict{Path: wd.path(id), Winner: g.Winner})
 				if g.Winner == "docs" {
 					continue
@@ -519,7 +642,7 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 				continue
 			}
 			cur, _ = current(id)
-			_ = m.saveState(ctx, g, id, name, hashOf(string(pageFile(id, cur.title, cur.tags, cur.body))), repoHash)
+			_ = m.saveState(ctx, g, id, full, hashOf(string(pageFile(id, cur.title, cur.tags, cur.body))), repoHash, false)
 		}
 		for id, st := range states {
 			if !seen[id] && st.repo != "" && (g.Direction == "pull" || g.Direction == "both") {
@@ -533,6 +656,7 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 	commit := ""
 	if g.Direction == "push" || g.Direction == "both" {
 		files := map[string][]byte{}
+		keep := map[string]bool{}
 		owned := []string{}
 		ownedSet := map[string]bool{}
 		hashes := map[string][2]string{}
@@ -554,19 +678,32 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 			if err != nil {
 				continue
 			}
+			// Text that looks like a secret never leaves Core: the page is
+			// left out (its earlier file stays as it was) and named.
+			if found := secretFindings(cur.title + "\n" + cur.body); len(found) > 0 {
+				report.Secrets = append(report.Secrets, wd.path(id)+": "+strings.Join(found, ", "))
+				keep[id] = true
+				continue
+			}
 			body := pageFile(id, cur.title, cur.tags, cur.body)
 			name := fileOf(id)
 			files[name] = body
 			h := hashOf(string(body))
 			hashes[id] = [2]string{name, h}
-			if st := states[id]; st == nil || st.here != h || st.file != name {
+			// A file the sync only read is written once, so it becomes the sync's.
+			if st := states[id]; st == nil || !st.written || st.here != h || st.file != name {
 				report.Pushed++
 			}
 		}
 		// Only files this sync wrote before are replaced or removed (a page
 		// moved, renamed, restricted or in the trash); other files of the
 		// folder are left alone.
-		for _, st := range states {
+		for id, st := range states {
+			// Only files this sync wrote, inside its folder; a page left out
+			// for a secret keeps its file as it was.
+			if !st.written || !inRoot(st.file) || keep[id] {
+				continue
+			}
 			if !ownedSet[st.file] {
 				ownedSet[st.file] = true
 				owned = append(owned, st.file)
@@ -591,18 +728,18 @@ func (m *Module) syncSpace(ctx context.Context, g gitSyncRow, dry bool) (GitRepo
 		}
 		if !dry {
 			for id, fh := range hashes {
-				_ = m.saveState(ctx, g, id, fh[0], fh[1], fh[1])
+				_ = m.saveState(ctx, g, id, fh[0], fh[1], fh[1], true)
 			}
 			// Pages no longer pushed are no longer tracked.
 			for id := range states {
-				if _, ok := hashes[id]; !ok {
+				if _, ok := hashes[id]; !ok && !keep[id] {
 					_, _ = m.DB.Exec(ctx, `DELETE FROM docs_git_files WHERE tenant_id=$1 AND space_id=$2 AND page_id=$3`, g.t, g.space, id)
 				}
 			}
 		}
 	}
 	st := "synced"
-	if len(report.Conflicts) > 0 || len(report.Refused) > 0 {
+	if len(report.Conflicts) > 0 || len(report.Refused) > 0 || len(report.Secrets) > 0 {
 		st = "attention"
 	}
 	status(st, nil, commit)
@@ -616,9 +753,12 @@ func nonEmptyTitle(t, fallback string) string {
 	return cleanTitle(titleFromPath(fallback))
 }
 
-func (m *Module) saveState(ctx context.Context, g gitSyncRow, id, file, here, repo string) error {
-	_, err := m.DB.Exec(ctx, `INSERT INTO docs_git_files(space_id,tenant_id,page_id,file,here_hash,repo_hash) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(space_id,page_id) DO UPDATE SET file=EXCLUDED.file,here_hash=EXCLUDED.here_hash,repo_hash=EXCLUDED.repo_hash`, g.space, g.t, id, file, here, repo)
+// saveState records a page's file; written says this sync wrote it (a file
+// it only read stays the repository's to remove).
+func (m *Module) saveState(ctx context.Context, g gitSyncRow, id, file, here, repo string, written bool) error {
+	_, err := m.DB.Exec(ctx, `INSERT INTO docs_git_files(space_id,tenant_id,page_id,file,here_hash,repo_hash,written) VALUES($1,$2,$3,$4,$5,$6,$7)
+ ON CONFLICT(space_id,page_id) DO UPDATE SET file=EXCLUDED.file,here_hash=EXCLUDED.here_hash,repo_hash=EXCLUDED.repo_hash,
+ written=EXCLUDED.written OR (docs_git_files.written AND docs_git_files.file=EXCLUDED.file)`, g.space, g.t, id, file, here, repo, written)
 	return err
 }
 
