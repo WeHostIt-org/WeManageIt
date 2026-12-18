@@ -238,6 +238,7 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	m.registerDecommission(mux)
 	m.registerStorage(mux)
 	m.registerNetwork(mux)
+	m.registerFirewall(mux)
 }
 
 // guestChanges are the operations guests.go runs.
@@ -367,6 +368,9 @@ func (m *Module) PollCluster(ctx context.Context, id string, full bool) (Invento
 	}
 	_ = live.Publish(ctx, m.DB, "/proxmox/"+id)
 	m.evaluate(ctx, id, name, inv, st)
+	if full {
+		m.firewallAlerts(ctx, c, id, name, inv)
+	}
 	return inv, nil
 }
 
