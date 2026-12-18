@@ -119,10 +119,10 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.Containment != nil {
 			add("containment", "", c.Containment.Label, c.Containment.Fields)
 		}
-		if c.Publish != nil && p.Manifest.API >= 13 {
+		if c.Publish != nil && p.Manifest.API >= 14 {
 			add("publish", "", c.Publish.Label, nil)
 		}
-		if c.Mesh != nil && p.Manifest.API >= 13 {
+		if c.Mesh != nil && p.Manifest.API >= 14 {
 			add("mesh", "", "Mesh peers, routes and groups", nil)
 		}
 		for _, a := range c.Alerts {

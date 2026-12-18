@@ -3,7 +3,7 @@ package firewall
 // Network Paths' configured layer beyond proxy routes (docs/NETWORK-PATHS.md):
 // the host firewall engines and the Proxmox firewall, DNS records from the
 // connected DNS integration (and the names its CDN proxies), the mesh
-// plugins' peers, routes and groups (plugin API 13), direct links between
+// plugins' peers, routes and groups (plugin API 14), direct links between
 // Servers seen by the traffic sampler, and when a port last had inbound
 // traffic. Every source is optional; what a plugin reports is bounded and
 // checked before it is used.

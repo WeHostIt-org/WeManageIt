@@ -749,6 +749,7 @@ func (m *Manifest) coreRuns() map[string]string {
 	if p := c.Publish; p != nil {
 		add(p.Options, "publish")
 		add(p.Apply, "publish")
+		add(p.Remove, "publish")
 		add(p.Status, "publish")
 	}
 	if c.Mesh != nil {

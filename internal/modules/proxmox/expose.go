@@ -2,7 +2,7 @@ package proxmox
 
 // Expose through the proxy (Phase 2 with Network Paths). On a guest, and
 // as a step of the create wizard, an operator publishes an app through a
-// connected reverse proxy plugin (plugin API 13, contributes.publish), or
+// connected reverse proxy plugin (plugin API 14, contributes.publish), or
 // records that the guest stays internal. Core names no proxy product: the
 // plugin creates the resource and its target and says whether its tunnel
 // agent picked the change up.

@@ -73,7 +73,7 @@ type Contributes struct {
 	// Containment restricts access to a workload while a vulnerability
 	// mitigation lasts.
 	Containment *Containment `json:"containment,omitempty"`
-	// Publish and Mesh feed Network Paths (API 13, api13.go).
+	// Publish and Mesh feed Network Paths (API 14, api14.go).
 	Publish *Publish `json:"publish,omitempty"`
 	Mesh    *Mesh    `json:"mesh,omitempty"`
 	// FlowSteps are steps Flows can run, with typed inputs and outputs

@@ -10,8 +10,8 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// Publishing through a reverse proxy and mesh evidence (plugin API 13,
-// pluginkit/api13.go). Core's Expose step and Network Paths reach the
+// Publishing through a reverse proxy and mesh evidence (plugin API 14,
+// pluginkit/api14.go). Core's Expose step and Network Paths reach the
 // plugins through these adapters, so neither knows a proxy or mesh
 // product. Core runs every handler here itself; whoever asks Core to
 // publish must hold the contribution's right, which the caller checks
@@ -36,7 +36,7 @@ func (m *Module) Publishers(ctx context.Context) ([]Publisher, error) {
 	out := []Publisher{}
 	for _, p := range list {
 		x := p.Manifest.Contributes.Publish
-		if x == nil || p.Manifest.API < 13 {
+		if x == nil || p.Manifest.API < 14 {
 			continue
 		}
 		out = append(out, Publisher{Plugin: p.ID, Name: p.Manifest.Name, Label: x.Label, Right: pluginkit.RightName(p.ID, x.Right), Connections: conns[p.ID]})
@@ -54,17 +54,17 @@ func (m *Module) Publish(ctx context.Context, plugin, conn, which string, args m
 	for i := range list {
 		p := &list[i]
 		x := p.Manifest.Contributes.Publish
-		if p.ID != plugin || x == nil || p.Manifest.API < 13 {
+		if p.ID != plugin || x == nil || p.Manifest.API < 14 {
 			continue
 		}
 		if !slices.ContainsFunc(conns[p.ID], func(c ConnectionRef) bool { return c.ID == conn }) {
 			return nil, errors.New("That connection of the proxy plugin is not configured")
 		}
-		handler := map[string]string{"options": x.Options, "apply": x.Apply, "status": x.Status}[which]
+		handler := map[string]string{"options": x.Options, "apply": x.Apply, "remove": x.Remove, "status": x.Status}[which]
 		if handler == "" {
 			return nil, errors.New("The proxy plugin does not report that")
 		}
-		return m.runFor(ctx, p, conn, handler, args, nil)
+		return m.runContribution(ctx, p, conn, handler, "publish", args)
 	}
 	return nil, errors.New("No installed plugin publishes through a proxy under that name")
 }
@@ -88,11 +88,11 @@ func (m *Module) Mesh(ctx context.Context) ([]MeshReport, error) {
 	for i := range list {
 		p := &list[i]
 		x := p.Manifest.Contributes.Mesh
-		if x == nil || p.Manifest.API < 13 {
+		if x == nil || p.Manifest.API < 14 {
 			continue
 		}
 		for _, c := range conns[p.ID] {
-			raw, err := m.runFor(ctx, p, c.ID, x.Source, nil, nil)
+			raw, err := m.runContribution(ctx, p, c.ID, x.Source, "mesh", nil)
 			if err != nil {
 				failures = append(failures, p.Manifest.Name+" ("+c.Name+"): "+err.Error())
 				continue
@@ -104,4 +104,17 @@ func (m *Module) Mesh(ctx context.Context) ([]MeshReport, error) {
 		return out, errors.New(strings.Join(failures, "; "))
 	}
 	return out, nil
+}
+
+// runContribution runs an API 14 contribution's handler for Core: the
+// only way one runs (runtime.go refuses it otherwise).
+func (m *Module) runContribution(ctx context.Context, p *Installed, conn, handler, contribution string, args map[string]any) (json.RawMessage, error) {
+	res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, ForCore: true, Contribution: contribution}), p.ID, handler, args)
+	if err != nil {
+		return nil, err
+	}
+	if res.Error != "" {
+		return nil, errors.New(res.Error)
+	}
+	return res.Result, nil
 }

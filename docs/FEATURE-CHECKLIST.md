@@ -1248,7 +1248,7 @@ Lives in the plugins repository.
 - [x] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
 - [x] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
 - [x] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
-- [x] WMI-2651 — Plugin API 13: reverse proxy plugins publish for Core's Expose step, with a right the person needs, mesh plugins report peers, routes and groups, and exposure evidence may name a proxy target and tunnel.
+- [x] WMI-2651 — Plugin API 14: reverse proxy plugins publish for Core's Expose step, with a right the person needs, mesh plugins report peers, routes and groups, and exposure evidence may name a proxy target and tunnel.
 
 ### Backup & recovery
 
