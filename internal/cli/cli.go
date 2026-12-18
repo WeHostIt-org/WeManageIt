@@ -120,6 +120,10 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  recovery overview | plans    Recovery readiness and plans (read only)
+  recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
+  recovery drills [--plan ID]  Measured RTO and RPO of drills
+  recovery report [--quarter 2026-Q4] [--format text|json|csv|pdf] [--out FILE]
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
@@ -319,6 +323,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.security(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
+	case "recovery":
+		err = c.recovery(ctx, args[1:])
 	case "backup-policies", "backup-policy":
 		err = c.policies(ctx, args[1:])
 	case "repositories", "repository", "repos":

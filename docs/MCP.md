@@ -113,6 +113,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Alerts | `wmi_alerts_list` |
 | Incidents and On-Call | `wmi_incidents_list`, `wmi_incidents_get`, `wmi_incidents_timeline`, `wmi_oncall_now` |
 | Backups | `wmi_backups_overview`, `wmi_backups_list_policies`, `wmi_backups_coverage` |
+| Recovery | `wmi_recovery_overview`, `wmi_recovery_plans_list`, `wmi_recovery_plans_get`, `wmi_recovery_runs_list`, `wmi_recovery_runs_get`, `wmi_recovery_drill_results`, `wmi_recovery_report`: read only, as you; AI never starts, approves or decides runs or drills, and sees no cutover records or values |
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |

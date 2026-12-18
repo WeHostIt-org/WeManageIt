@@ -35,6 +35,16 @@ type Seer struct {
 // Module serves Recovery.
 type Module struct {
 	DB *pgxpool.Pool
+	// ReportLinks lists where a quarter's evidence lives elsewhere in
+	// WeManageIt (Compliance evidence, Docs pages, the AI Knowledge store),
+	// for the quarterly report; nil lists none.
+	ReportLinks func(ctx context.Context, u platform.User, quarter string) []ReportReference
+	// RecordEvidence records a quarterly report as one Compliance control's
+	// evidence for the quarter, with Compliance's rules; nil in editions
+	// without Compliance.
+	RecordEvidence func(r *http.Request, framework, control, period, evidence, link string) error
+	// Base is Core's public address, for links in recorded evidence.
+	Base func(ctx context.Context) string
 	// cutReads caches what DNS and route providers answered for previews
 	// (cutoverReads), so opening Start Run does not call them each time.
 	cutMu    sync.Mutex
@@ -205,6 +215,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/recovery/plans/{id}/drill-preview", m.drillPreview)
 	mux.HandleFunc("POST /api/recovery/plans/{id}/drills", noAI(m.startDrill))
 	mux.HandleFunc("GET /api/recovery/drill-results", m.drillResults)
+	mux.HandleFunc("GET /api/recovery/reports/quarter", m.report)
+	mux.HandleFunc("POST /api/recovery/reports/quarter/evidence", noAI(m.recordEvidence))
 	mux.HandleFunc("GET /api/recovery/cutover-providers", m.listCutoverProviders)
 	mux.HandleFunc("GET /api/recovery/cutover-providers/{id}/records", m.listCutoverRecords)
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/revert", noAI(m.revertStep))

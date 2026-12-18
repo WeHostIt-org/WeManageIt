@@ -537,8 +537,55 @@ func eventMAC(key []byte, seq int64, body string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// sealAction is the audit entry that anchors a run's record: the number of
+// its events and the hash of the last one, written when the run ends and
+// with each person's action. The audit trail is a chain of its own, so a
+// change that removes the last events of a run and lowers its count in
+// the same stroke still leaves the seal pointing at events that are gone.
+const sealAction = "recovery.run.seal"
+
+// seal writes the run's anchor in the audit trail, in the transaction that
+// wrote its latest event.
+func (m *Module) seal(ctx context.Context, tx pgx.Tx, t int64, runID string) error {
+	var n int64
+	var mac string
+	err := tx.QueryRow(ctx, `SELECT r.event_seq,COALESCE(e.mac,'') FROM recovery_runs r LEFT JOIN recovery_run_events e ON e.tenant_id=r.tenant_id AND e.run_id=r.id AND e.seq=r.event_seq
+ WHERE r.tenant_id=$1 AND r.id::text=$2`, t, runID).Scan(&n, &mac)
+	if err != nil {
+		return err
+	}
+	return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: systemActor, Action: sealAction, Resource: "recovery-run:" + runID, Outcome: "success",
+		Category: "execution", Details: map[string]any{"events": n, "last": mac}})
+}
+
+// sealProblem checks the run's newest seal: its record must still hold the
+// sealed event, with the sealed hash. It says what is wrong, or "".
+func (m *Module) sealProblem(ctx context.Context, t int64, runID string, count int64) string {
+	var raw []byte
+	err := m.DB.QueryRow(ctx, `SELECT details FROM audit WHERE action=$1 AND resource=$2 ORDER BY id DESC LIMIT 1`, sealAction, "recovery-run:"+runID).Scan(&raw)
+	if err != nil {
+		return "" // no seal yet: a run that has not ended
+	}
+	var s struct {
+		Events int64  `json:"events"`
+		Last   string `json:"last"`
+	}
+	if json.Unmarshal(raw, &s) != nil || s.Events == 0 {
+		return ""
+	}
+	if count < s.Events {
+		return fmt.Sprintf("The run's record ends at event %d, but the audit trail sealed it at event %d: events were removed in the database", count, s.Events)
+	}
+	var mac string
+	if m.DB.QueryRow(ctx, `SELECT mac FROM recovery_run_events WHERE tenant_id=$1 AND run_id::text=$2 AND seq=$3`, t, runID, s.Events).Scan(&mac) != nil || mac != s.Last {
+		return fmt.Sprintf("Event %d of the run's record is not the one the audit trail sealed: it was changed in the database", s.Events)
+	}
+	return ""
+}
+
 // verifyEvents checks a run's record: every event numbered 1 to the run's
-// count, each with the hash Core gave it. It says what is wrong, or "".
+// count, each with the hash Core gave it, and the newest seal in the audit
+// trail still matching. It says what is wrong, or "".
 func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string {
 	var count int64
 	if err := m.DB.QueryRow(ctx, `SELECT event_seq FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(&count); err != nil {
@@ -577,7 +624,7 @@ func (m *Module) verifyEvents(ctx context.Context, t int64, runID string) string
 	if want-1 != count {
 		return fmt.Sprintf("The run's record holds %d events where Core wrote %d: it was changed in the database", want-1, count)
 	}
-	return ""
+	return m.sealProblem(ctx, t, runID, count)
 }
 
 // StartEngine runs plans on this Core. Every Core may run it: steps are
@@ -921,6 +968,9 @@ func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []stri
 		return err
 	}
 	if err := m.event(ctx, tx, t, run.ID, systemActor, "", "run."+to, "", message); err != nil {
+		return err
+	}
+	if err := m.seal(ctx, tx, t, run.ID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
