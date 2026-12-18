@@ -335,3 +335,6 @@ TestNetworkPathsRoutes 120
 TestProxmoxAdministration 200
 TestProxmoxMonitoringRoutes 120
 TestRepeatedEventsAndSharedLimits 20
+TestWorkAIHelperCloud 60
+TestWorkAIHelperReview 60
+TestWorkAIHelpers 90
