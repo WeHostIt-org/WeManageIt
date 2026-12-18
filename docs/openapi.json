@@ -133078,6 +133078,24 @@
         },
         "type": "object"
       },
+      "RemoteChangeWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RemoteConnection": {
         "additionalProperties": false,
         "properties": {
@@ -133273,7 +133291,8 @@
               "sftp",
               "rdp",
               "vnc",
-              "telnet"
+              "telnet",
+              "tcp"
             ],
             "type": "string"
           },
@@ -133310,6 +133329,98 @@
         "additionalProperties": false,
         "properties": {
           "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteFileListing": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entries": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dir": {
+                      "type": "boolean"
+                    },
+                    "link": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "modified": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limitMb": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "scanned": {
+            "type": "boolean"
+          },
+          "transfer": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteFileUpload": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
             "type": "string"
           }
         },
@@ -133519,6 +133630,18 @@
         },
         "type": "object"
       },
+      "RemoteNewFolderInput": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "RemotePolicy": {
         "additionalProperties": false,
         "properties": {
@@ -133554,14 +133677,65 @@
           "audio": {
             "type": "boolean"
           },
+          "blockedExtensions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "breakGlass": {
             "type": "boolean"
+          },
+          "changeFreezes": {
+            "type": "boolean"
+          },
+          "changeWindows": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "clipboard": {
             "type": "boolean"
           },
           "clipboardKb": {
             "type": "integer"
+          },
+          "commands": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "connections": {
             "anyOf": [
@@ -133678,13 +133852,20 @@
                 "sftp",
                 "rdp",
                 "vnc",
-                "telnet"
+                "telnet",
+                "tcp"
               ],
               "type": "string"
             },
             "type": "array"
           },
           "recordingRequired": {
+            "type": "boolean"
+          },
+          "scanFiles": {
+            "type": "boolean"
+          },
+          "sharedTyping": {
             "type": "boolean"
           },
           "start": {
@@ -134170,7 +134351,13 @@
       "RemoteSession": {
         "additionalProperties": false,
         "properties": {
+          "canShare": {
+            "type": "boolean"
+          },
           "canTerminate": {
+            "type": "boolean"
+          },
+          "canType": {
             "type": "boolean"
           },
           "canWatch": {
@@ -134243,6 +134430,28 @@
           "terminalId": {
             "type": "string"
           },
+          "typists": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "userId": {
             "type": "string"
           },
@@ -134268,6 +134477,60 @@
         ],
         "type": "object"
       },
+      "RemoteTeleportSession": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster": {
+            "type": "string"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "impersonator": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "recordingUrl": {
+            "type": "string"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "terminalId": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RemoteTerminateInput": {
         "additionalProperties": false,
         "properties": {
@@ -134275,6 +134538,18 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RemoteTypistInput": {
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ],
         "type": "object"
       },
       "Removed": {
@@ -155049,6 +155324,9 @@
           "recorded": {
             "type": "boolean"
           },
+          "service": {
+            "type": "string"
+          },
           "shell": {
             "type": "string"
           },
@@ -155069,6 +155347,28 @@
           },
           "teleportSession": {
             "type": "string"
+          },
+          "typists": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "via": {
             "type": "string"
@@ -411489,6 +411789,131 @@
         "x-access": "admin"
       }
     },
+    "/api/remote/change-windows": {
+      "get": {
+        "description": "The enabled freeze windows an access policy may name as its hours.",
+        "operationId": "get_api_remote_change_windows",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteChangeWindow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List Change Calendar windows for access policies",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/remote/connections": {
       "get": {
         "description": "Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.",
@@ -411611,7 +412036,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).",
+        "description": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh opens a terminal, rdp and vnc a desktop, sftp a files session (an SSH Credential) and tcp a port forward (a host and port, no Credential, always an approved access request); telnet is catalogued only. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).",
         "operationId": "post_api_remote_connections",
         "parameters": [
           {
@@ -412456,6 +412881,575 @@
         "x-access": "user"
       }
     },
+    "/api/remote/files/{terminal}": {
+      "get": {
+        "description": "The caller's own running SFTP files session only (404 otherwise). path defaults to the login's home folder; up to 1000 entries, folders first. Each listing goes into the session's activity log, which is its recording. The response also says whether files may move, the size limit, the blocked extensions and whether downloads are scanned.",
+        "operationId": "get_api_remote_files_terminal_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteFileListing"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a folder in a files session",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/remote/files/{terminal}/download": {
+      "get": {
+        "description": "Needs the File Transfer right of the access policies, within its size limit; blocked extensions are refused. With Scan Files the whole file is scanned by the malware scanner first and refused when it finds something or cannot scan. An attachment (application/octet-stream, nosniff). Audited as remote.session.file with direction, path, size and SHA-256, also for refusals.",
+        "operationId": "get_api_remote_files_terminal_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/gzip": {
+                "schema": {
+                  "contentMediaType": "application/gzip",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Download a file from a files session",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/remote/files/{terminal}/folders": {
+      "post": {
+        "description": "Needs the File Transfer right. Audited as remote.session.folder.",
+        "operationId": "post_api_remote_files_terminal_folders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteNewFolderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make a folder in a files session",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/remote/files/{terminal}/upload": {
+      "put": {
+        "description": "The raw file as the body; path names the file to write. Refuses an existing file unless overwrite=true. Same rights, limits and blocked extensions as downloads; a file over the limit or cut short is removed. Audited as remote.session.file with path, size and SHA-256.",
+        "operationId": "put_api_remote_files_terminal_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteFileUpload"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Upload a file in a files session",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/remote/folders": {
       "post": {
         "description": "Folders nest up to 8 levels; Servers is the automatic folder.",
@@ -412891,6 +413885,140 @@
         "x-access": "admin"
       }
     },
+    "/api/remote/forwards/{terminal}/connect": {
+      "get": {
+        "description": "Requires the wmi.forward.v1 subprotocol. The caller's own running forward only (404 otherwise): binary frames carry one TCP connection to the connection's host and port, through its Server's agent and the host rules. Up to 8 at once per forward (429). Its content is not recorded; the session's log of connections and their sizes is.",
+        "operationId": "get_api_remote_forwards_terminal_connect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terminal",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Sec-WebSocket-Protocol",
+            "required": true,
+            "schema": {
+              "const": "wmi.v1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade; subsequent JSON frames follow WebSocketMessage and WebSocketReply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Carry one connection of a port forward",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/remote/gateway": {
       "get": {
         "description": "Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).",
@@ -413279,7 +414407,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "principals user:\u003cid\u003e or group:\u003cid\u003e; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.",
+        "description": "principals user:\u003cid\u003e or group:\u003cid\u003e; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default. sharedTyping lets session owners let others type (every policy must allow it). commands are up to 50 rules {pattern (RE2, up to 300 characters), action allow, deny or alert} checked against typed terminal lines: a guard rail, not a security boundary. blockedExtensions (up to 50, without dots) and scanFiles apply to SFTP transfers. changeWindows names Change Calendar freeze windows during which the policy's hours are open (with days, if set); changeFreezes closes the connections while a block, approval or defer freeze covers their Server (break-glass goes through).",
         "operationId": "post_api_remote_policies",
         "parameters": [
           {
@@ -416479,9 +417607,312 @@
         "x-access": "admin"
       }
     },
+    "/api/remote/sessions/{id}/typists": {
+      "post": {
+        "description": "Shared typing. Only the session's owner, for a live terminal session opened from a connection, when every access policy that covers it allows shared typing for the owner and for the person. The person needs Watch access to the connection and must be able to open it now; up to 3 people. Everyone in the session sees who may type, the recording marks who typed, and the person types through the watch socket. Audited as remote.session.typist.add.",
+        "operationId": "post_api_remote_sessions_id_typists",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteTypistInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Let a person type in your session",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/remote/sessions/{id}/typists/{user}": {
+      "delete": {
+        "description": "The session's owner or an administrator. Takes effect at once. Audited as remote.session.typist.remove.",
+        "operationId": "delete_api_remote_sessions_id_typists_user_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Take typing back",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/remote/sessions/{id}/watch": {
       "get": {
-        "description": "Requires the wmi.terminal.v1 subprotocol and Watch access (administrators have it). Read only: sends recent output and live output as binary frames, masked like a recording and a moment behind the terminal; nothing sent is passed on. Up to 4 watchers per session, 3 watches per person (429 past them). 409 for a session another Core runs. Audited as remote.session.watch; ends when Watch access goes.",
+        "description": "Requires the wmi.terminal.v1 subprotocol and Watch access (administrators have it). Sends recent output and live output as binary frames, masked like a recording and a moment behind the terminal. Read only, except for a person the owner lets type (shared typing): their binary frames reach the terminal, under the command policy, checked on every frame. Up to 4 watchers per session, 3 watches per person (429 past them). 409 for a session another Core runs. Audited as remote.session.watch; ends when Watch access goes.",
         "operationId": "get_api_remote_sessions_id_watch",
         "parameters": [
           {
@@ -416611,6 +418042,131 @@
           "remote"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/remote/teleport-sessions": {
+      "get": {
+        "description": "Administrators of the platform organisation only (404 to anyone else): the sessions of connected Teleport clusters, from their audit logs, newest first. state live, before and limit as for remote sessions. They run under Teleport's own controls and replay in Teleport; Core does not import their recordings.",
+        "operationId": "get_api_remote_teleport_sessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteTeleportSession"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List Teleport sessions",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/resource-types": {

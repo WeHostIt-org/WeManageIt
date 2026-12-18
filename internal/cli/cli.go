@@ -153,6 +153,9 @@ Terminals (Ctrl+] detaches and leaves the session running):
                               Launch a Remote Access connection (docs/REMOTE-ACCESS.md)
   connections [--json]        Remote Access connections you may launch
   sessions [--live] [--json]  Remote Access sessions, live and ended
+  remote end|share|unshare|files|forward|teleport ...
+                              Remote Access: end sessions, shared typing, SFTP files,
+                              port forwards, Teleport sessions (wmi remote for help)
   recordings [query] [--json] Session recordings you may watch
   recordings verify <recording> [--json]
                               Check a recording's hash chain against the audit trail
@@ -317,6 +320,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.access(ctx, args[1:])
 	case "sessions":
 		err = c.remoteSessions(ctx, args[1:])
+	case "remote":
+		err = c.remote(ctx, args[1:])
 	case "recordings", "recording":
 		err = c.recordings(ctx, args[1:])
 	case "exec":

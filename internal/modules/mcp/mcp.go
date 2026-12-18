@@ -482,7 +482,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// exec, kubectl, plugin console or terminal. Such sessions may have to
 	// be recorded, and an AI client could not be.
 	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && sessionPath(path) {
-		return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+		return errors.New("AI clients cannot open terminals, exec sessions, kubectl, consoles, or Remote Access sessions and recordings")
 	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
@@ -1009,5 +1009,28 @@ func (e apiError) Error() string { return e.msg }
 func sessionPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/terminals") || strings.HasSuffix(p, "/exec") || strings.Contains(p, "/kubernetes/exec/") ||
-		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/"))
+		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/")) ||
+		remoteSessionPath(p)
+}
+
+// remoteSessionPath: Remote Access routes that open, join or act inside a
+// session, or read what one showed: watching, shared typing, SFTP files,
+// port forwards, ending a session, and a recording's content and shares.
+// AI clients may list sessions and recordings, check a recording and ask
+// for access, nothing more; no setting changes this.
+func remoteSessionPath(p string) bool {
+	if !strings.HasPrefix(p, "/api/remote/") {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/remote/files/") || strings.HasPrefix(p, "/api/remote/forwards/") {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/sessions/"); ok {
+		return strings.Contains(rest, "/")
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/recordings/"); ok {
+		_, sub, nested := strings.Cut(rest, "/")
+		return nested && sub != "verify"
+	}
+	return false
 }

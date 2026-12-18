@@ -363,7 +363,8 @@ func TestDocsAndRemoteTools(t *testing.T) {
 	})}
 	want := map[string]string{
 		"wmi_docs_list_spaces": "docs/spaces", "wmi_docs_search_pages": "docs/spaces", "wmi_docs_get_page": "docs/spaces",
-		"wmi_remote_list_connections": "remote-access/remote-connections",
+		"wmi_remote_list_connections": "remote-access/remote-connections", "wmi_remote_list_sessions": "remote-access/remote-sessions",
+		"wmi_remote_list_requests": "remote-access/access-requests",
 	}
 	req := aiRequest(reviewKey, nil)
 	for _, s := range m.catalog() {
@@ -404,9 +405,17 @@ func TestAIClientsOpenNoSessions(t *testing.T) {
 	})}
 	req := aiRequest(reviewKey, nil)
 	for _, path := range []string{"/api/environments/e1/containers/c1/exec", "/api/environments/e1/kubernetes/namespaces/n/pods/p/exec",
-		"/api/environments/e1/kubernetes/kubectl", "/api/plugins/p1/consoles/c/tickets", "/api/terminals"} {
+		"/api/environments/e1/kubernetes/kubectl", "/api/plugins/p1/consoles/c/tickets", "/api/terminals",
+		"/api/remote/sessions/s1/watch", "/api/remote/sessions/s1/typists", "/api/remote/sessions/s1/terminate", "/api/remote/files/t1?path=/",
+		"/api/remote/forwards/t1/connect", "/api/remote/recordings/r1/cast", "/api/remote/recordings/r1/export", "/api/remote/recordings/r1/shares"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot open") {
 			t.Errorf("%s: %v", path, err)
+		}
+	}
+	// Listing and checking stay open to them.
+	for _, path := range []string{"/api/remote/sessions", "/api/remote/recordings", "/api/remote/recordings/r1", "/api/remote/recordings/r1/verify", "/api/remote/requests"} {
+		if sessionPath(path) {
+			t.Errorf("%s is not a session", path)
 		}
 	}
 	args := map[string]any{"server": "e1", "container": "c1", "environment": "e1", "page": "p1", "request": "r1"}

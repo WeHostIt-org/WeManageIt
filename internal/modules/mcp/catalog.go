@@ -379,6 +379,14 @@ func (m *Module) catalog() []spec {
 		{Tool: Tool{Name: "wmi_remote_list_connections", Title: "List Remote Connections", Description: "The remote connections and folders you may see: protocol, host, port and the name of the stored credential, never the credential.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},
 			Domain: "remote", Tier: "read", Node: "remote-access/remote-connections", Cap: "read.config", Probe: "GET /api/remote/connections", read: masked(reader("/api/remote/connections"))},
+		// Sessions and access requests: who is connected where, never what
+		// they typed or saw (no recordings, no watching).
+		{Tool: Tool{Name: "wmi_remote_list_sessions", Title: "List Remote Sessions", Description: "Remote Access sessions you may see, newest first: who, which connection, when, whether live or recorded. Never their content: AI clients cannot open live sessions or recordings.",
+			InputSchema: obj(map[string]any{"state": str("live or ended"), "limit": num("At most this many (100 by default)", 1, 500)}), Annotations: readOnly()},
+			Domain: "remote", Tier: "read", Node: "remote-access/remote-sessions", Cap: "read.personal", Probe: "GET /api/remote/sessions", read: masked(reader("/api/remote/sessions", "state", "limit"))},
+		{Tool: Tool{Name: "wmi_remote_list_requests", Title: "List Access Requests", Description: "Your Remote Access requests and their state (pending, approved, rejected, cancelled, expired).",
+			InputSchema: obj(map[string]any{}), Annotations: readOnly()},
+			Domain: "remote", Tier: "read", Node: "remote-access/access-requests", Cap: "read.personal", Probe: "GET /api/remote/requests", read: masked(reader("/api/remote/requests"))},
 	}
 	if m.Docs != nil {
 		list = append(list, spec{Tool: Tool{Name: "wmi_docs_search", Title: "Search Docs", Description: "Search WeManageIt's own guides and return the best passages with their page and heading.",

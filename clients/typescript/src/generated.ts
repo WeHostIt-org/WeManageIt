@@ -1305,16 +1305,20 @@ export type RemoteAccessInput = { principal: string; right?: string; scope: "con
 export type RemoteAccessRequest = { active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed"; userId: string; username: string; waitUntil: string; };
 export type RemoteAccessSettings = { approvalWorkspace?: string; approvalWorkspaceName?: string; breakGlassMinutes?: number; requestMaxMinutes?: number; requestWaitHours?: number; reviewDays?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteCatalogue = { connections: ({ access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
+export type RemoteChangeWindow = { id: string; mode: string; on: boolean; title: string; };
 export type RemoteConnection = { access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
-export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet"; rdpSecurity?: string; recording?: string; tags?: string[] | null; workspace?: string; };
+export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp"; rdpSecurity?: string; recording?: string; tags?: string[] | null; workspace?: string; };
 export type RemoteEndInput = { reason?: string; };
+export type RemoteFileListing = { blocked: string[] | null; entries: ({ dir: boolean; link: boolean; mode: string; modified: string; name: string; path: string; size: number; })[] | null; limitMb: number; path: string; readOnly: boolean; recording: boolean; scanned: boolean; transfer: boolean; truncated: boolean; };
+export type RemoteFileUpload = { bytes: number; path: string; sha256: string; };
 export type RemoteFolder = { automatic: boolean; id: string; name: string; parentId: string; };
 export type RemoteFolderInput = { name: string; parentId?: string; };
 export type RemoteGatewaySettings = { fingerprint?: string; installation?: string; relayAddress?: string; sourceAddress?: string; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteGatewayView = { gateways: ({ address: string; detail: string; environment: string; installation: string; local: boolean; name: string; relay: string; source: string; status: string; })[] | null; problem: string; ready: boolean; relayInUse: string; settings: { fingerprint: string; installation: string; relayAddress: string; sourceAddress: string; updatedAt: string | null; updatedBy: string; }; sourceInUse: string; };
 export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
-export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; audio?: boolean; breakGlass?: boolean; clipboard?: boolean; clipboardKb?: number; connections?: string[] | null; days?: number[] | null; description?: string; drive?: boolean; enabled?: boolean; end?: string; fileTransfer?: boolean; fixedSize?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet")[]; recordingRequired?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; vncWithoutCredential?: boolean; };
+export type RemoteNewFolderInput = { path: string; };
+export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; audio?: boolean; blockedExtensions?: string[] | null; breakGlass?: boolean; changeFreezes?: boolean; changeWindows?: string[] | null; clipboard?: boolean; clipboardKb?: number; commands?: ({ action?: string; pattern?: string; })[] | null; connections?: string[] | null; days?: number[] | null; description?: string; drive?: boolean; enabled?: boolean; end?: string; fileTransfer?: boolean; fixedSize?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp")[]; recordingRequired?: boolean; scanFiles?: boolean; sharedTyping?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; vncWithoutCredential?: boolean; };
 export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; parts: number; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
 export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; status: string; };
 export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
@@ -1322,9 +1326,11 @@ export type RemoteRecordingShare = { createdAt: string; createdBy: string; expir
 export type RemoteRequestInput = { breakGlass?: boolean; connectionId: string; minutes?: number; reason: string; };
 export type RemoteReviewInput = { note: string; };
 export type RemoteReviews = { breakGlass: ({ active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: string; userId: string; username: string; waitUntil: string; })[] | null; grants: ({ createdAt: string; createdBy: string; due: boolean; id: string; lastUsedAt: string | null; name: string; principal: string; reviewedAt: string | null; reviewedBy: string; right: string; scope: string; scopeId: string; scopeName: string; unused: boolean; })[] | null; reviewDays: number; };
-export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
+export type RemoteSession = { canShare: boolean; canTerminate: boolean; canType: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; typists: ({ id: string; name: string; })[] | null; userId: string; username: string; };
 export type RemoteShareInput = { hours: number; userId: string; };
+export type RemoteTeleportSession = { cluster: string; connection: string; connectionName: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; serverId: string; startedAt: string; terminalId: string; user: string; };
 export type RemoteTerminateInput = { reason?: string; };
+export type RemoteTypistInput = { userId: string; };
 export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
@@ -1630,7 +1636,7 @@ export type TenantWorkResult = { deployed: boolean; error: string; id: string; k
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; connectionId?: string; container?: string; environmentId: string; height?: number; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; width?: number; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; graphical: string; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
+export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; graphical: string; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; service: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; typists: ({ id: string; name: string; })[] | null; via: string; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -14514,7 +14520,7 @@ export interface Operations {
   listRemoteConnections(query?: Query): Promise<RemoteCatalogue>;
   /**
    * Save a remote connection.
-   * environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
+   * environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh opens a terminal, rdp and vnc a desktop, sftp a files session (an SSH Credential) and tcp a port forward (a host and port, no Credential, always an approved access request); telnet is catalogued only. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
    * `POST /api/remote/connections` · requires administrator.
    */
   saveRemoteConnection(body: RemoteConnectionInput): Promise<RemoteConnection>;
@@ -14594,6 +14600,48 @@ export interface Operations {
    */
   endRemoteSession(id: string, body: RemoteTerminateInput): Promise<OK>;
   /**
+   * Let a person type in your session.
+   * Shared typing. Only the session's owner, for a live terminal session opened from a connection, when every access policy that covers it allows shared typing for the owner and for the person. The person needs Watch access to the connection and must be able to open it now; up to 3 people. Everyone in the session sees who may type, the recording marks who typed, and the person types through the watch socket. Audited as remote.session.typist.add.
+   * `POST /api/remote/sessions/{id}/typists` · requires any role.
+   */
+  letPersonTypeInYourSession(id: string, body: RemoteTypistInput): Promise<OK>;
+  /**
+   * Take typing back.
+   * The session's owner or an administrator. Takes effect at once. Audited as remote.session.typist.remove.
+   * `DELETE /api/remote/sessions/{id}/typists/{user}` · requires any role.
+   */
+  takeTypingBack(id: string, user: string): Promise<OK>;
+  /**
+   * List Teleport sessions.
+   * Administrators of the platform organisation only (404 to anyone else): the sessions of connected Teleport clusters, from their audit logs, newest first. state live, before and limit as for remote sessions. They run under Teleport's own controls and replay in Teleport; Core does not import their recordings.
+   * `GET /api/remote/teleport-sessions` · requires administrator.
+   */
+  listTeleportSessions(query?: Query): Promise<RemoteTeleportSession[]>;
+  /**
+   * List Change Calendar windows for access policies.
+   * The enabled freeze windows an access policy may name as its hours.
+   * `GET /api/remote/change-windows` · requires administrator.
+   */
+  listChangeCalendarWindowsForAccessPolicies(query?: Query): Promise<RemoteChangeWindow[]>;
+  /**
+   * List a folder in a files session.
+   * The caller's own running SFTP files session only (404 otherwise). path defaults to the login's home folder; up to 1000 entries, folders first. Each listing goes into the session's activity log, which is its recording. The response also says whether files may move, the size limit, the blocked extensions and whether downloads are scanned.
+   * `GET /api/remote/files/{terminal}` · requires any role.
+   */
+  listFolderInFilesSession(terminal: string, query?: Query): Promise<RemoteFileListing>;
+  /**
+   * Upload a file in a files session.
+   * The raw file as the body; path names the file to write. Refuses an existing file unless overwrite=true. Same rights, limits and blocked extensions as downloads; a file over the limit or cut short is removed. Audited as remote.session.file with path, size and SHA-256.
+   * `PUT /api/remote/files/{terminal}/upload` · requires any role.
+   */
+  uploadFileInFilesSession(terminal: string, body: FlowFile): Promise<RemoteFileUpload>;
+  /**
+   * Make a folder in a files session.
+   * Needs the File Transfer right. Audited as remote.session.folder.
+   * `POST /api/remote/files/{terminal}/folders` · requires any role.
+   */
+  makeFolderInFilesSession(terminal: string, body: RemoteNewFolderInput): Promise<OK>;
+  /**
    * List session recordings.
    * The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
    * `GET /api/remote/recordings` · requires any role.
@@ -14649,7 +14697,7 @@ export interface Operations {
   listAccessPolicies(query?: Query): Promise<RemotePolicy[]>;
   /**
    * Create an access policy.
-   * principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.
+   * principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default. sharedTyping lets session owners let others type (every policy must allow it). commands are up to 50 rules {pattern (RE2, up to 300 characters), action allow, deny or alert} checked against typed terminal lines: a guard rail, not a security boundary. blockedExtensions (up to 50, without dots) and scanFiles apply to SFTP transfers. changeWindows names Change Calendar freeze windows during which the policy's hours are open (with days, if set); changeFreezes closes the connections while a block, approval or defer freeze covers their Server (break-glass goes through).
    * `POST /api/remote/policies` · requires administrator.
    */
   createAccessPolicy(body: RemotePolicy): Promise<ID>;
@@ -15412,6 +15460,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
   keepStandingAccessAfterReview: ["POST","/api/remote/access/{id}/review",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
+  letPersonTypeInYourSession: ["POST","/api/remote/sessions/{id}/typists",["id"],true],
   linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -15465,6 +15514,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCITests: ["GET","/api/ci-tests",[],false],
   listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
+  listChangeCalendarWindowsForAccessPolicies: ["GET","/api/remote/change-windows",[],false],
   listChangeRequests: ["GET","/api/changes/requests",[],false],
   listChanges: ["GET","/api/changes/events",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
@@ -15563,6 +15613,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFlowTemplates: ["GET","/api/flow-templates",[],false],
   listFlows: ["GET","/api/flows",[],false],
   listFolderAndItemPermissions: ["GET","/api/workspaces/{id}/permissions",["id"],false],
+  listFolderInFilesSession: ["GET","/api/remote/files/{terminal}",["terminal"],false],
   listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
   listFrameworks: ["GET","/api/compliance/frameworks",[],false],
   listFreezeOverrides: ["GET","/api/changes/overrides",[],false],
@@ -15767,6 +15818,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
+  listTeleportSessions: ["GET","/api/remote/teleport-sessions",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTenantSDomains: ["GET","/api/tenants/{id}/domains",["id"],false],
   listTenantSInvitations: ["GET","/api/tenants/{id}/invitations",["id"],false],
@@ -15824,6 +15876,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makeAIKey: ["POST","/api/me/ai/keys",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
+  makeFolderInFilesSession: ["POST","/api/remote/files/{terminal}/folders",["terminal"],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
@@ -16748,6 +16801,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
+  takeTypingBack: ["DELETE","/api/remote/sessions/{id}/typists/{user}",["id","user"],false],
   testAIProviderSKey: ["POST","/api/ai/providers/{provider}/test",["provider"],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testBaoReference: ["POST","/api/secret-references/test",[],true],
@@ -16896,6 +16950,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadFileInFilesSession: ["PUT","/api/remote/files/{terminal}/upload",["terminal"],true],
   uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
