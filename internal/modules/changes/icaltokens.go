@@ -355,3 +355,50 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Disposition", `inline; filename="change-calendar.ics"`)
 	_, _ = w.Write(body)
 }
+
+// ErrFeedLimited says a feed token was read too often; Wait is how long
+// until it may be read again.
+type ErrFeedLimited struct{ Wait time.Duration }
+
+// RetryAfter is how long until the token may be read again.
+func (e ErrFeedLimited) RetryAfter() time.Duration { return e.Wait }
+
+func (e ErrFeedLimited) Error() string {
+	return "This calendar address was read too often; try again later"
+}
+
+// errFeedToken is a token that is not valid, revoked, or whose owner may
+// no longer read.
+var errFeedToken = errors.New("This calendar address is not valid or was revoked")
+
+// FeedOwner names the person a calendar feed token belongs to, spending
+// one of the token's reads, as the Change Calendar feed does. Other
+// calendar feeds (Work's) take the same tokens, so a person keeps one
+// subscription secret. It fails with ErrFeedLimited when the token was
+// read too often, and with a plain error for any token that is not live.
+func (m *Module) FeedOwner(ctx context.Context, token string) (string, error) {
+	if !strings.HasPrefix(token, tokenPrefix) || len(token) > 100 {
+		return "", errFeedToken
+	}
+	sum := sha256.Sum256([]byte(token))
+	var id, userID string
+	var used *time.Time
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,user_id::text,last_used_at FROM change_ical_tokens WHERE digest=$1 AND revoked_at IS NULL`, sum[:]).Scan(&id, &userID, &used); err != nil {
+		return "", errFeedToken
+	}
+	now := m.now()
+	if ok, wait := m.feedLimits.allow(id, now); !ok {
+		return "", ErrFeedLimited{Wait: wait}
+	}
+	if used == nil || now.Sub(*used) > time.Minute {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE change_ical_tokens SET last_used_at=$2 WHERE id::text=$1`, id, now)
+	}
+	return userID, nil
+}
+
+// ICalText escapes an iCalendar TEXT value; ICalLine ends and folds a
+// content line. Other calendar feeds write with them.
+func ICalText(s string) string { return text(s) }
+
+// ICalLine ends a content line with CRLF, folded at 75 octets.
+func ICalLine(s string) string { return fold(s) }

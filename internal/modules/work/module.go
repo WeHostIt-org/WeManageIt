@@ -49,7 +49,8 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
 	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen",
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
-	"work_canned", "work_csat", "work_kb_feedback"}
+	"work_canned", "work_csat", "work_kb_feedback",
+	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -764,6 +765,11 @@ type Module struct {
 	// Customers makes customer accounts for the service desk (auth). Nil
 	// refuses to create them.
 	Customers CustomerAccounts
+	// FeedOwner and ICal serve the Work calendar feed with the Change
+	// Calendar's subscription tokens and iCalendar writer. Nil FeedOwner
+	// serves no feed.
+	FeedOwner FeedOwner
+	ICal      ICal
 	// Knowledge reads public Docs spaces for the portal's knowledge base
 	// (docs). Nil has no knowledge base.
 	Knowledge Knowledge
@@ -906,6 +912,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV10 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=10)`).Scan(&appliedV10); err != nil {
+		return nil, err
+	}
+	if !appliedV10 {
+		if _, err = tx.Exec(ctx, schemaV10); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -964,6 +979,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV10 {
+		if _, err = tx.Exec(ctx, indexesV10); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -975,6 +995,8 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // deliveries, whose secret is their only credential.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
+	// The Work calendar feed: the subscription token is the credential.
+	mux.HandleFunc("GET /api/work/calendar.ics", m.icsFeed)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -1063,6 +1085,30 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/orgs/{id}/members/{user}", m.orgMember)
 	mux.HandleFunc("DELETE /api/work/orgs/{id}/members/{user}", m.orgMember)
 	mux.HandleFunc("GET /api/work/customers", m.listCustomers)
+	// Roadmaps and planning (WK7).
+	mux.HandleFunc("GET /api/work/timeline", m.getTimeline)
+	mux.HandleFunc("PUT /api/work/issues/{issue}/schedule", m.scheduleIssue)
+	mux.HandleFunc("GET /api/work/teams", m.listTeams)
+	mux.HandleFunc("POST /api/work/teams", m.saveTeam)
+	mux.HandleFunc("PUT /api/work/teams/{id}", m.saveTeam)
+	mux.HandleFunc("GET /api/work/teams/{id}/capacity", m.teamCapacity)
+	mux.HandleFunc("GET /api/work/absences", m.listAbsences)
+	mux.HandleFunc("POST /api/work/absences", m.createAbsence)
+	mux.HandleFunc("DELETE /api/work/absences/{id}", m.removeAbsence)
+	mux.HandleFunc("GET /api/work/plans", m.listPlans)
+	mux.HandleFunc("POST /api/work/plans", m.createPlan)
+	mux.HandleFunc("GET /api/work/plans/{id}", m.getPlan)
+	mux.HandleFunc("PUT /api/work/plans/{id}", m.updatePlan)
+	mux.HandleFunc("POST /api/work/plans/{id}/scenarios", m.saveScenario)
+	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}", m.saveScenario)
+	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}", m.archiveScenario)
+	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
+	mux.HandleFunc("POST /api/work/plans/{id}/risks", m.saveRisk)
+	mux.HandleFunc("PUT /api/work/plans/{id}/risks/{risk}", m.saveRisk)
+	mux.HandleFunc("GET /api/work/goals", m.listGoals)
+	mux.HandleFunc("POST /api/work/goals", m.saveGoal)
+	mux.HandleFunc("PUT /api/work/goals/{id}", m.saveGoal)
+	mux.HandleFunc("GET /api/work/calendar", m.getCalendar)
 	mux.HandleFunc("POST /api/work/customers", m.createCustomer)
 	mux.HandleFunc("POST /api/work/issues/{issue}/attachments", m.upload)
 	mux.HandleFunc("GET /api/work/attachments/{id}", m.download)

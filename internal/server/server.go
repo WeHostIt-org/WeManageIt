@@ -2221,6 +2221,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	changeModule.Base = actionModule.PublicURL
 	changeModule.Register(route("changes", private))
 	changeModule.RegisterFeed(route("changes", public))
+	// The Work calendar feed takes the Change Calendar's subscription tokens,
+	// so a person keeps one calendar secret.
+	workModule.FeedOwner = changeModule.FeedOwner
+	workModule.ICal = work.ICal{Text: changes.ICalText, Line: changes.ICalLine}
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
 	// agents and Local APIs, Ban and Unban behind the Block and Unblock

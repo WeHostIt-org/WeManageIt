@@ -81,6 +81,8 @@ type Component struct {
 	LeadID      string `json:"leadId"`
 	LeadName    string `json:"leadName"`
 	Archived    bool   `json:"archived"`
+	// TeamID names the team that owns the component; empty for none.
+	TeamID string `json:"teamId"`
 }
 
 // ComponentInput creates or changes a component.
@@ -88,6 +90,7 @@ type ComponentInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	LeadID      string `json:"leadId"`
+	TeamID      string `json:"teamId"`
 	Archived    bool   `json:"archived"`
 }
 
@@ -537,7 +540,7 @@ func (m *Module) putRules(w http.ResponseWriter, r *http.Request) {
 // Components and versions.
 
 func (m *Module) components(ctx context.Context, projectID string) ([]Component, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,description,lead_id,lead_name,archived FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 ORDER BY lower(name)`, tenantOf(ctx), projectID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,description,lead_id,lead_name,archived,COALESCE(team_id::text,'') FROM work_components WHERE tenant_id=$1 AND project_id::text=$2 ORDER BY lower(name)`, tenantOf(ctx), projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -576,6 +579,12 @@ func (m *Module) componentInput(ctx context.Context, in ComponentInput) (Compone
 			return in, "", refuse(400, "The lead is not a person here")
 		}
 	}
+	if in.TeamID != "" {
+		var ok bool
+		if !uuidPattern.MatchString(in.TeamID) || m.DB.QueryRow(ctx, `SELECT true FROM work_teams WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), in.TeamID).Scan(&ok) != nil {
+			return in, "", refuse(400, "The team is not known")
+		}
+	}
 	return in, lead, nil
 }
 
@@ -601,8 +610,8 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO work_components(tenant_id,id,project_id,name,description,lead_id,lead_name,archived) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			tenantOf(ctx), id, p.ID, in.Name, in.Description, in.LeadID, lead, in.Archived); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_components(tenant_id,id,project_id,name,description,lead_id,lead_name,archived,team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid)`,
+			tenantOf(ctx), id, p.ID, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.component.create", id, "success", nil, in)
@@ -611,7 +620,7 @@ func (m *Module) createComponent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Component")
 		return
 	}
-	platform.JSON(w, 201, Component{ID: id, ProjectID: p.ID, Name: in.Name, Description: in.Description, LeadID: in.LeadID, LeadName: lead, Archived: in.Archived})
+	platform.JSON(w, 201, Component{ID: id, ProjectID: p.ID, Name: in.Name, Description: in.Description, LeadID: in.LeadID, LeadName: lead, Archived: in.Archived, TeamID: in.TeamID})
 }
 
 // owning finds the project that owns a row of table by its ID and checks
@@ -652,8 +661,8 @@ func (m *Module) updateComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE work_components SET name=$3,description=$4,lead_id=$5,lead_name=$6,archived=$7 WHERE tenant_id=$1 AND id::text=$2`,
-			tenantOf(ctx), id, in.Name, in.Description, in.LeadID, lead, in.Archived); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_components SET name=$3,description=$4,lead_id=$5,lead_name=$6,archived=$7,team_id=NULLIF($8,'')::uuid WHERE tenant_id=$1 AND id::text=$2`,
+			tenantOf(ctx), id, in.Name, in.Description, in.LeadID, lead, in.Archived, in.TeamID); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.component.update", id, "success", nil, in)
