@@ -65,6 +65,9 @@ func (s Settings) max(kind LimitKind) int {
 	return 0
 }
 
+// Limits and duplicates hold with the performance layer off too: each Core
+// then counts and remembers on its own, as when Valkey is absent.
+
 // Over counts n hits on key of tenant t in this minute and reports whether
 // they go past the kind's limit. A refused hit still counts, so a sender
 // that keeps going stays refused until a minute passes without it.
@@ -74,12 +77,12 @@ func (s *Limiter) Over(ctx context.Context, t tenant.ID, kind LimitKind, key str
 	}
 	set := s.current()
 	limit := set.max(kind)
-	if !set.Enabled || limit <= 0 {
+	if limit <= 0 {
 		return false
 	}
 	minute := time.Now().Unix() / 60
 	id := "limit:t" + t.String() + ":" + string(kind) + ":"
-	if l := s.Layer; l.usable() {
+	if l := s.Layer; set.Enabled && l.usable() {
 		k := l.Prefix + "perf:v1:" + id + l.mac(32, string(kind), t.String(), key) + ":" + strconv.FormatInt(minute, 10)
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		v, err := l.Data.Do(c, "INCRBY", k, strconv.Itoa(n))
@@ -113,11 +116,11 @@ func (s *Limiter) Delivered(ctx context.Context, t tenant.ID, kind, key, digest,
 	}
 	set := s.current()
 	window := time.Duration(set.DuplicateSeconds) * time.Second
-	if !set.Enabled || window <= 0 {
+	if window <= 0 {
 		return
 	}
 	value := digest + "\n" + answer
-	if l := s.Layer; l.usable() {
+	if l := s.Layer; set.Enabled && l.usable() {
 		k := s.markKey(t, kind, key)
 		if l.set(ctx, l.Data, k, l.seal(k, time.Now(), value), window) {
 			return
@@ -138,12 +141,12 @@ func (s *Limiter) Duplicate(ctx context.Context, t tenant.ID, kind, key, digest 
 	}
 	set := s.current()
 	window := time.Duration(set.DuplicateSeconds) * time.Second
-	if !set.Enabled || window <= 0 {
+	if window <= 0 {
 		return "", false
 	}
 	var value string
 	found := false
-	if l := s.Layer; l.usable() {
+	if l := s.Layer; set.Enabled && l.usable() {
 		k := s.markKey(t, kind, key)
 		if raw, ok := l.get(ctx, l.Data, k); ok {
 			// A mark older than the window (its expiry extended by someone
@@ -170,7 +173,7 @@ func (s *Limiter) Duplicate(ctx context.Context, t tenant.ID, kind, key, digest 
 
 func (s *Limiter) markKey(t tenant.ID, kind, key string) string {
 	l := s.Layer
-	return l.Prefix + "perf:v1:seen:t" + t.String() + ":" + kind + ":" + l.mac(32, "seen", kind, t.String(), key)
+	return l.Prefix + "perf:v1:mark:t" + t.String() + ":" + kind + ":" + l.mac(32, "mark", kind, t.String(), key)
 }
 
 // localCounts are this Core's own counters and marks, for when Valkey is

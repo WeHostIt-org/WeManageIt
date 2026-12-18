@@ -535,6 +535,8 @@ export const settingsCategories: SettingsCategory[] = [
         "speed",
         "batching",
         "kept results",
+        "rate limit",
+        "duplicates",
       ]),
     ],
     elsewhere: [

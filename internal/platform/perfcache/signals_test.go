@@ -88,6 +88,21 @@ func TestLimitsHoldWithoutValkey(t *testing.T) {
 	if !solo.Over(ctx, 1, LimitDomain, "x", 1) {
 		t.Fatal("a Core without Valkey did not limit")
 	}
+	// With the performance layer off, too: limits and duplicates are not
+	// a cache.
+	off := s
+	off.Enabled = false
+	offline := &Limiter{Settings: func() Settings { return off }}
+	for range 3 {
+		offline.Over(ctx, 1, LimitDomain, "y", 1)
+	}
+	if !offline.Over(ctx, 1, LimitDomain, "y", 1) {
+		t.Fatal("turning the performance layer off lifted a limit")
+	}
+	offline.Delivered(ctx, 1, "webhook", "k", "d", "answer")
+	if got, ok := offline.Duplicate(ctx, 1, "webhook", "k", "d"); !ok || got != "answer" {
+		t.Fatal("turning the performance layer off forgot deliveries")
+	}
 }
 
 func TestDuplicatesAreTheLatestDeliveryOnly(t *testing.T) {
@@ -116,7 +131,7 @@ func TestDuplicatesAreTheLatestDeliveryOnly(t *testing.T) {
 	}
 	// Marks expire with the window, and a mark kept past its window (its
 	// expiry removed by someone who writes Valkey) is no mark.
-	keys := keysOf(t, client, "*seen*")
+	keys := keysOf(t, client, "*:mark:*")
 	if len(keys) != 1 || strings.Contains(keys[0], "disk-full") {
 		t.Fatalf("marks: %v", keys)
 	}

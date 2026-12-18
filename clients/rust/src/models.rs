@@ -60642,8 +60642,14 @@ pub struct PasswordResetRequest {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PerformanceSettings {
+    #[serde(rename = "apiKeyPerMinute")]
+    pub api_key_per_minute: i64,
     #[serde(rename = "cacheMemoryPercent")]
     pub cache_memory_percent: i64,
+    #[serde(rename = "domainPerMinute")]
+    pub domain_per_minute: i64,
+    #[serde(rename = "duplicateSeconds")]
+    pub duplicate_seconds: i64,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "lifetimes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -60656,14 +60662,22 @@ pub struct PerformanceSettings {
     pub seen_batch_seconds: i64,
     #[serde(rename = "version")]
     pub version: i64,
+    #[serde(rename = "webhookPerMinute")]
+    pub webhook_per_minute: i64,
 }
 
 /// `PerformanceSettingsInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PerformanceSettingsInput {
+    #[serde(rename = "apiKeyPerMinute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub api_key_per_minute: ::std::option::Option<i64>,
     #[serde(rename = "cacheMemoryPercent", skip_serializing_if = "::std::option::Option::is_none")]
     pub cache_memory_percent: ::std::option::Option<i64>,
+    #[serde(rename = "domainPerMinute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain_per_minute: ::std::option::Option<i64>,
+    #[serde(rename = "duplicateSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub duplicate_seconds: ::std::option::Option<i64>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "lifetimes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -60676,6 +60690,8 @@ pub struct PerformanceSettingsInput {
     pub seen_batch_seconds: ::std::option::Option<i64>,
     #[serde(rename = "version")]
     pub version: i64,
+    #[serde(rename = "webhookPerMinute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub webhook_per_minute: ::std::option::Option<i64>,
 }
 
 /// `PerformanceStatus` in the OpenAPI contract.
@@ -60739,12 +60755,16 @@ pub struct PerformanceStatusStats {
     pub bypasses: i64,
     #[serde(rename = "down")]
     pub down: bool,
+    #[serde(rename = "duplicates")]
+    pub duplicates: i64,
     #[serde(rename = "errors")]
     pub errors: i64,
     #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub kinds: ::std::option::Option<::std::vec::Vec<PerformanceStatusStatsKindsItem>>,
     #[serde(rename = "lastError")]
     pub last_error: ::std::string::String,
+    #[serde(rename = "limited")]
+    pub limited: i64,
     #[serde(rename = "liveHits")]
     pub live_hits: i64,
     #[serde(rename = "liveMisses")]

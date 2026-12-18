@@ -1241,9 +1241,9 @@ export type PasskeyOptions = { challenge: string; options: Record<string, unknow
 export type Password = { current?: string; password: string; };
 export type PasswordResetConfirm = { password: string; token: string; };
 export type PasswordResetRequest = { account: string; };
-export type PerformanceSettings = { cacheMemoryPercent: number; enabled: boolean; lifetimes: Record<string, number> | null; liveState: boolean; sampleBatchSeconds: number; seenBatchSeconds: number; version: number; };
-export type PerformanceSettingsInput = { cacheMemoryPercent?: number; enabled?: boolean; lifetimes: Record<string, number> | null; liveState?: boolean; sampleBatchSeconds?: number; seenBatchSeconds?: number; version: number; };
-export type PerformanceStatus = { connection: { cachePassword: boolean; cacheTLS: boolean; configured: boolean; password: boolean; separate: boolean; tls: boolean; }; lastFlush: string | null; liveState: boolean; memory: { limit: number; over: boolean; policy: string; used: number; } | null; sampleBatching: boolean; seenBatching: boolean; stats: { budgetSkips: number; bumps: number; bypasses: number; down: boolean; errors: number; kinds: ({ hits: number; kind: string; misses: number; })[] | null; lastError: string; liveHits: number; liveMisses: number; pendingBumps: boolean; refused: number; rejected: number; sampleBuffered: number; sampleDirect: number; sampleDropped: number; sampleFlushed: number; seenBuffered: number; seenDirect: number; seenFailed: number; seenFlushed: number; }; };
+export type PerformanceSettings = { apiKeyPerMinute: number; cacheMemoryPercent: number; domainPerMinute: number; duplicateSeconds: number; enabled: boolean; lifetimes: Record<string, number> | null; liveState: boolean; sampleBatchSeconds: number; seenBatchSeconds: number; version: number; webhookPerMinute: number; };
+export type PerformanceSettingsInput = { apiKeyPerMinute?: number; cacheMemoryPercent?: number; domainPerMinute?: number; duplicateSeconds?: number; enabled?: boolean; lifetimes: Record<string, number> | null; liveState?: boolean; sampleBatchSeconds?: number; seenBatchSeconds?: number; version: number; webhookPerMinute?: number; };
+export type PerformanceStatus = { connection: { cachePassword: boolean; cacheTLS: boolean; configured: boolean; password: boolean; separate: boolean; tls: boolean; }; lastFlush: string | null; liveState: boolean; memory: { limit: number; over: boolean; policy: string; used: number; } | null; sampleBatching: boolean; seenBatching: boolean; stats: { budgetSkips: number; bumps: number; bypasses: number; down: boolean; duplicates: number; errors: number; kinds: ({ hits: number; kind: string; misses: number; })[] | null; lastError: string; limited: number; liveHits: number; liveMisses: number; pendingBumps: boolean; refused: number; rejected: number; sampleBuffered: number; sampleDirect: number; sampleDropped: number; sampleFlushed: number; seenBuffered: number; seenDirect: number; seenFailed: number; seenFlushed: number; }; };
 export type Permission = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; kind: string; level: string; note: string; principal: string; principalName: string; specific: string[] | null; target: string; targetName: string; };
 export type PermissionInput = { expiresAt?: string | null; kind?: string; level?: string; note?: string; principal?: string; specific?: string[] | null; target?: string; };
 export type PinInput = { pinned?: boolean; };
@@ -12395,7 +12395,7 @@ export interface Operations {
   readPerformanceSettings(query?: Query): Promise<PerformanceSettings>;
   /**
    * Change performance settings.
-   * Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90. Current version required (409 otherwise). Audited.
+   * Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90, apiKeyPerMinute, webhookPerMinute and domainPerMinute 0–1000000 (0 is no limit), duplicateSeconds 0–600. Current version required (409 otherwise). Audited.
    * `PUT /api/performance/settings` · requires administrator.
    */
   changePerformanceSettings(body: PerformanceSettingsInput): Promise<PerformanceSettings>;

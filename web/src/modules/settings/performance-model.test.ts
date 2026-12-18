@@ -3,6 +3,7 @@ import {
   allKinds,
   answerKinds,
   formatBytes,
+  limitFields,
   maxLifetime,
   memoryShare,
   sameSettings,
@@ -18,6 +19,10 @@ const settings = (
   sampleBatchSeconds: 10,
   liveState: true,
   cacheMemoryPercent: 50,
+  apiKeyPerMinute: 1200,
+  webhookPerMinute: 120,
+  domainPerMinute: 300,
+  duplicateSeconds: 60,
   version: 1,
   ...over,
 });
@@ -33,6 +38,7 @@ test("a changed lifetime or switch is a change to save", () => {
       settings({ lifetimes: { ...settings().lifetimes, dns: 0 } }),
     ),
   );
+  assert.ok(!sameSettings(settings(), settings({ duplicateSeconds: 0 })));
   assert.ok(!sameSettings(settings(), settings({ liveState: false })));
   assert.ok(!sameSettings(settings(), settings({ cacheMemoryPercent: 60 })));
 });
@@ -70,4 +76,17 @@ test("every kind has one place on the card", () => {
   assert.equal(new Set(kinds).size, kinds.length);
   assert.ok(kinds.includes("permissions") && kinds.includes("catalog"));
   assert.equal(answerKinds.length + 4, kinds.length);
+});
+
+test("shared limits name each setting once, in Title Case, within Core's bounds", () => {
+  const keys = limitFields.map((f) => f.key);
+  assert.equal(new Set(keys).size, 4);
+  for (const f of limitFields) {
+    assert.match(
+      f.label,
+      /^([A-Z(][a-zA-Z)]*)( [A-Z(][a-zA-Z)]*|( per| on))*$/,
+    );
+    assert.equal(f.min, 0);
+  }
+  assert.equal(limitFields.find((f) => f.key === "duplicateSeconds")?.max, 600);
 });

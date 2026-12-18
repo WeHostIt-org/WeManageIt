@@ -20,6 +20,10 @@ export type PerformanceSettings = {
   sampleBatchSeconds: number;
   liveState: boolean;
   cacheMemoryPercent: number;
+  apiKeyPerMinute: number;
+  webhookPerMinute: number;
+  domainPerMinute: number;
+  duplicateSeconds: number;
   version: number;
 };
 
@@ -54,6 +58,8 @@ export type PerformanceStatus = {
     down: boolean;
     bumps: number;
     pendingBumps: boolean;
+    limited: number;
+    duplicates: number;
   };
   seenBatching: boolean;
   sampleBatching: boolean;
@@ -99,6 +105,7 @@ export function sameSettings(a: PerformanceSettings, b: PerformanceSettings) {
     a.sampleBatchSeconds === b.sampleBatchSeconds &&
     a.liveState === b.liveState &&
     a.cacheMemoryPercent === b.cacheMemoryPercent &&
+    limitFields.every(({ key }) => a[key] === b[key]) &&
     allKinds.every(
       ({ kind }) => (a.lifetimes[kind] ?? 0) === (b.lifetimes[kind] ?? 0),
     )
@@ -118,3 +125,46 @@ export function memoryShare(m: { used: number; limit: number }) {
   if (!m.limit) return "no limit set";
   return `${Math.round((m.used / m.limit) * 100)}%`;
 }
+
+/** limitFields are the shared limits and the duplicate window, with their
+ * bounds (as Core checks them). */
+export const limitFields: {
+  key:
+    | "apiKeyPerMinute"
+    | "webhookPerMinute"
+    | "domainPerMinute"
+    | "duplicateSeconds";
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+}[] = [
+  {
+    key: "apiKeyPerMinute",
+    label: "API Key Requests per Minute",
+    hint: "Per API key. 0 turns the limit off.",
+    min: 0,
+    max: 1000000,
+  },
+  {
+    key: "webhookPerMinute",
+    label: "Webhook Deliveries per Minute",
+    hint: "Per incoming webhook or alert integration. 0 turns the limit off.",
+    min: 0,
+    max: 1000000,
+  },
+  {
+    key: "domainPerMinute",
+    label: "Requests per Minute on Tenant Domains",
+    hint: "Per domain and address, on public tenant pages. 0 turns the limit off.",
+    min: 0,
+    max: 1000000,
+  },
+  {
+    key: "duplicateSeconds",
+    label: "Duplicate Window (Seconds)",
+    hint: "0 to 600. How long a repeated delivery is recognised. 0 turns it off.",
+    min: 0,
+    max: 600,
+  },
+];

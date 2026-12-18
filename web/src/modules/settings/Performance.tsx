@@ -11,6 +11,7 @@ import {
   allKinds,
   answerKinds,
   computedKinds,
+  limitFields,
   maxLifetime,
   formatBytes,
   memoryShare,
@@ -266,6 +267,30 @@ export function Performance() {
             once and never wait for a batch.
           </p>
         </fieldset>
+        <fieldset className="performance-fields">
+          <legend>Shared Limits and Duplicates</legend>
+          <div className="form-grid performance-grid">
+            {limitFields.map((f) => (
+              <Field key={f.key} label={f.label} keepHint hint={f.hint}>
+                <input
+                  type="number"
+                  min={f.min}
+                  max={f.max}
+                  value={form[f.key]}
+                  onChange={(e) => set({ [f.key]: seconds(e.target.value) })}
+                />
+              </Field>
+            ))}
+          </div>
+          <p className="help-text muted small">
+            With Valkey, every Core counts against the same limits and knows the
+            last delivery each Core received. Without it, with the performance
+            layer off, or while Valkey does not answer, each Core counts and
+            remembers on its own. Repeated alert events within the window are
+            answered without being queued again; a change, such as resolving,
+            always is.
+          </p>
+        </fieldset>
         <fieldset disabled={!form.enabled} className="performance-fields">
           <legend>Live State and Memory</legend>
           <label className="check">
@@ -377,7 +402,9 @@ export function Performance() {
             {status.stats.sampleBuffered}, written at once{" "}
             {status.stats.sampleDirect}; tenants' last-seen writes that failed
             and were tried again {status.stats.seenFailed}; samples the database
-            refused and dropped {status.stats.sampleDropped}.
+            refused and dropped {status.stats.sampleDropped}. Requests over a
+            shared limit {status.stats.limited}; repeated deliveries answered
+            without work {status.stats.duplicates}.
           </p>
           {status.stats.lastError && (
             <p className="muted small">

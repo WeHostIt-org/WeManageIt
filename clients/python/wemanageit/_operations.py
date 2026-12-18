@@ -16425,7 +16425,7 @@ class Operations:
     def change_performance_settings(self, body: Any) -> Any:
         """Change performance settings.
 
-        Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90. Current version required (409 otherwise). Audited.
+        Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90, apiKeyPerMinute, webhookPerMinute and domainPerMinute 0–1000000 (0 is no limit), duplicateSeconds 0–600. Current version required (409 otherwise). Audited.
 
         ``PUT /api/performance/settings`` · requires administrator.
         Body schema: ``PerformanceSettingsInput`` in the OpenAPI contract.
