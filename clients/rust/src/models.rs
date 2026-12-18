@@ -19733,6 +19733,273 @@ pub struct DocsDraftInput {
     pub title: ::std::option::Option<::std::string::String>,
 }
 
+/// `DocsGitReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitReport {
+    #[serde(rename = "conflicts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conflicts: ::std::option::Option<::std::vec::Vec<DocsGitReportConflictsItem>>,
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "dryRun")]
+    pub dry_run: bool,
+    #[serde(rename = "pulled")]
+    pub pulled: i64,
+    #[serde(rename = "pushed")]
+    pub pushed: i64,
+    #[serde(rename = "refused", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refused: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "removed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restricted")]
+    pub restricted: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitReportConflictsItem {
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "winner")]
+    pub winner: ::std::string::String,
+}
+
+/// `DocsGitSync` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitSync {
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "configured")]
+    pub configured: bool,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "includeRestricted")]
+    pub include_restricted: bool,
+    #[serde(rename = "intervalMinutes")]
+    pub interval_minutes: i64,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "report")]
+    pub report: DocsGitSyncReport,
+    #[serde(rename = "repositoryId")]
+    pub repository_id: ::std::string::String,
+    #[serde(rename = "restrictedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restricted_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "restrictedBy")]
+    pub restricted_by: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub synced_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "winner")]
+    pub winner: ::std::string::String,
+}
+
+/// `DocsGitSyncInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitSyncInput {
+    #[serde(rename = "confirmRestricted", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_restricted: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "includeRestricted", skip_serializing_if = "::std::option::Option::is_none")]
+    pub include_restricted: ::std::option::Option<bool>,
+    #[serde(rename = "intervalMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interval_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "repositoryId")]
+    pub repository_id: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "winner")]
+    pub winner: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitSyncReport {
+    #[serde(rename = "conflicts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conflicts: ::std::option::Option<::std::vec::Vec<DocsGitSyncReportConflictsItem>>,
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "dryRun")]
+    pub dry_run: bool,
+    #[serde(rename = "pulled")]
+    pub pulled: i64,
+    #[serde(rename = "pushed")]
+    pub pushed: i64,
+    #[serde(rename = "refused", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refused: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "removed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restricted")]
+    pub restricted: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsGitSyncReportConflictsItem {
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "winner")]
+    pub winner: ::std::string::String,
+}
+
+/// `DocsImportInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsImportInput {
+    #[serde(rename = "credentialId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credential_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "locale", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locale: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "repositoryId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repository_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "root", skip_serializing_if = "::std::option::Option::is_none")]
+    pub root: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "spaceId")]
+    pub space_id: ::std::string::String,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "workspaceId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsImportJob` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsImportJob {
+    #[serde(rename = "counts")]
+    pub counts: DocsImportJobCounts,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdByName")]
+    pub created_by_name: ::std::string::String,
+    #[serde(rename = "done")]
+    pub done: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<DocsImportJobItemsItem>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "locale")]
+    pub locale: ::std::string::String,
+    #[serde(rename = "more")]
+    pub more: i64,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "phase")]
+    pub phase: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "spaceId")]
+    pub space_id: ::std::string::String,
+    #[serde(rename = "spaceKey")]
+    pub space_key: ::std::string::String,
+    #[serde(rename = "spaceName")]
+    pub space_name: ::std::string::String,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsImportJobCounts {
+    #[serde(rename = "assets")]
+    pub assets: i64,
+    #[serde(rename = "conflict")]
+    pub conflict: i64,
+    #[serde(rename = "converted")]
+    pub converted: i64,
+    #[serde(rename = "create")]
+    pub create: i64,
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "folders")]
+    pub folders: i64,
+    #[serde(rename = "inTrash")]
+    pub in_trash: i64,
+    #[serde(rename = "issues")]
+    pub issues: i64,
+    #[serde(rename = "kept")]
+    pub kept: i64,
+    #[serde(rename = "pages")]
+    pub pages: i64,
+    #[serde(rename = "private")]
+    pub private: i64,
+    #[serde(rename = "secrets")]
+    pub secrets: i64,
+    #[serde(rename = "unchanged")]
+    pub unchanged: i64,
+    #[serde(rename = "undone")]
+    pub undone: i64,
+    #[serde(rename = "update")]
+    pub update: i64,
+    #[serde(rename = "updated")]
+    pub updated: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsImportJobItemsItem {
+    #[serde(rename = "author")]
+    pub author: ::std::string::String,
+    #[serde(rename = "docsPath")]
+    pub docs_path: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "plan")]
+    pub plan: ::std::string::String,
+    #[serde(rename = "private")]
+    pub private: bool,
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+    #[serde(rename = "resultNote")]
+    pub result_note: ::std::string::String,
+    #[serde(rename = "secrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "sourcePath")]
+    pub source_path: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
 /// `DocsJobProgress` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

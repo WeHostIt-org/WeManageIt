@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Download,
   FileText,
+  GitBranch,
   GripVertical,
   History as HistoryIcon,
   Pencil,
@@ -21,6 +22,7 @@ import {
   Settings2,
   ShieldCheck,
   Unlink,
+  Upload,
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { leave } from "../../lib/leave-guard";
@@ -50,6 +52,7 @@ import {
   PropertiesDialog,
 } from "./Linking";
 import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
+import { ExportDialog, GitSyncDialog, ImportDialog } from "./Imports";
 import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
@@ -279,6 +282,14 @@ function DocsSearch({
   );
 }
 
+/** download fetches an address as a file. */
+function download(href: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = "";
+  a.click();
+}
+
 // --- A space ----------------------------------------------------------------
 
 type Dialog =
@@ -293,7 +304,10 @@ type Dialog =
   | { kind: "aliases" }
   | { kind: "links" }
   | { kind: "assets" }
-  | { kind: "runbook" };
+  | { kind: "runbook" }
+  | { kind: "imports" }
+  | { kind: "git" }
+  | { kind: "export" };
 
 function SpaceView({
   spaceKey,
@@ -553,12 +567,21 @@ function SpaceView({
           : []),
         {
           label: "Download Markdown",
-          onSelect: () => {
-            const a = document.createElement("a");
-            a.href = `/api/docs/pages/${page.id}/export`;
-            a.download = "";
-            a.click();
-          },
+          onSelect: () => download(`/api/docs/pages/${page.id}/export`),
+        },
+        {
+          label: "Download HTML",
+          onSelect: () =>
+            download(`/api/docs/pages/${page.id}/export?format=html`),
+        },
+        {
+          label: "Print or Save as PDF",
+          onSelect: () =>
+            window.open(
+              `/api/docs/pages/${page.id}/export?format=print`,
+              "_blank",
+              "noopener",
+            ),
         },
         ...(canEdit(page.access)
           ? [
@@ -611,6 +634,15 @@ function SpaceView({
             <button
               type="button"
               className="icon-button"
+              aria-label="Export Space"
+              title="Export Space"
+              onClick={() => setDialog({ kind: "export" })}
+            >
+              <Download size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
               aria-label="Check Links"
               title="Check Links"
               onClick={() => setDialog({ kind: "links" })}
@@ -636,6 +668,24 @@ function SpaceView({
                   onClick={() => setDialog({ kind: "space-rights" })}
                 >
                   <ShieldCheck size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Import Pages"
+                  title="Import Pages"
+                  onClick={() => setDialog({ kind: "imports" })}
+                >
+                  <Upload size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Git Sync"
+                  title="Git Sync"
+                  onClick={() => setDialog({ kind: "git" })}
+                >
+                  <GitBranch size={16} aria-hidden="true" />
                 </button>
               </>
             )}
@@ -728,6 +778,27 @@ function SpaceView({
                 }
               : undefined
           }
+        />
+      )}
+      {dialog?.kind === "imports" && (
+        <ImportDialog
+          space={space}
+          onClose={() => {
+            setDialog(null);
+            void refreshTree();
+          }}
+          onImported={() => void refreshTree()}
+        />
+      )}
+      {dialog?.kind === "export" && (
+        <ExportDialog space={space} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "git" && (
+        <GitSyncDialog
+          space={space}
+          isAdmin={user.role === "admin"}
+          onClose={() => setDialog(null)}
+          onSynced={() => void refreshTree()}
         />
       )}
       {dialog?.kind === "space-rights" && (

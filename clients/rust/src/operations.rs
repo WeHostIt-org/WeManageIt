@@ -13949,12 +13949,12 @@ impl Client {
         self.call("POST", &crate::path("/api/docs/pages/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Download a Docs page as Markdown.
+    /// Download a Docs page.
     ///
-    /// An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.
+    /// An attachment (text/markdown, nosniff, sandboxed) with the title as a heading. format=html downloads it as HTML; format=print opens it laid out for printing or saving as a PDF (children=1 adds the readable pages under it). HTML leaves out raw HTML and scripts.
     ///
     /// `GET /api/docs/pages/{id}/export` · requires any role.
-    pub async fn download_docs_page_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn download_docs_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/docs/pages/{id}/export", &[("id", id)]), query, None).await
     }
 
@@ -14130,6 +14130,102 @@ impl Client {
     /// `GET /api/docs/spaces/{space}/tags` · requires any role.
     pub async fn list_space_s_tags(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/docs/spaces/{space}/tags", &[("space", space)]), query, None).await
+    }
+
+    /// List Docs imports.
+    ///
+    /// Imports into spaces the caller administers, newest first; space narrows to one space. Items are left out.
+    ///
+    /// `GET /api/docs/imports` · requires any role.
+    pub async fn list_docs_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/imports", query, None).await
+    }
+
+    /// Import from a Git repository or the Wiki.js API.
+    ///
+    /// Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+    ///
+    /// `POST /api/docs/imports` · requires any role.
+    ///
+    /// Body schema: `DocsImportInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_from_git_repository_or_wiki_js_a_p_i<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/docs/imports", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import an uploaded archive.
+    ///
+    /// Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+    ///
+    /// `POST /api/docs/imports/upload` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_uploaded_archive(&self) -> Result<Value> {
+        self.call("POST", "/api/docs/imports/upload", &[], None).await
+    }
+
+    /// Read a Docs import.
+    ///
+    /// Space administrators. With up to 1000 items, those with issues first; more counts the rest (see the report).
+    ///
+    /// `GET /api/docs/imports/{id}` · requires any role.
+    pub async fn read_docs_import(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/imports/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Run a Docs import.
+    ///
+    /// Space administrators, in state ready. Creates and updates pages as previewed, in the background, resumable after a restart. Audited.
+    ///
+    /// `POST /api/docs/imports/{id}/start` · requires any role.
+    pub async fn run_docs_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/imports/{id}/start", &[("id", id)]), &[], None).await
+    }
+
+    /// Cancel a Docs import.
+    ///
+    /// Stops reading or running; what was imported stays and can be undone. Audited.
+    ///
+    /// `POST /api/docs/imports/{id}/cancel` · requires any role.
+    pub async fn cancel_docs_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/imports/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Undo a Docs import.
+    ///
+    /// Space administrators. Pages it created go to the trash (unless changed or given pages since), pages it updated get their earlier text back as a new version; pages changed since are kept and reported. Audited.
+    ///
+    /// `POST /api/docs/imports/{id}/undo` · requires any role.
+    pub async fn undo_docs_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/imports/{id}/undo", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a space's Git sync.
+    ///
+    /// Space administrators. available says Git repositories can be used here.
+    ///
+    /// `GET /api/docs/spaces/{space}/git` · requires any role.
+    pub async fn read_space_s_git_sync(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/git", &[("space", space)]), query, None).await
+    }
+
+    /// Set a space's Git sync.
+    ///
+    /// Space administrators who may read the repository. direction push, pull or both; winner docs or repository (which side's text wins when a page changed on both sides); every 5 to 1440 minutes. includeRestricted (pages not every signed-in person may read go to the repository too) only by instance administrators, with confirmRestricted the space's key; recorded with their name. version as read (409 when changed). Audited.
+    ///
+    /// `PUT /api/docs/spaces/{space}/git` · requires any role.
+    ///
+    /// Body schema: `DocsGitSyncInput` in the OpenAPI contract.
+    pub async fn set_space_s_git_sync<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}/git", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Sync a space with Git now.
+    ///
+    /// Space administrators. dry=1 only says what would change. Pages are Markdown files with front matter (id, title, tags). Hooks never run, only regular files are read, a removed file never removes a page, and pages are written as the person who set the sync up. Audited.
+    ///
+    /// `POST /api/docs/spaces/{space}/git/sync` · requires any role.
+    pub async fn sync_space_with_git_now(&self, space: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/spaces/{space}/git/sync", &[("space", space)]), &[], None).await
     }
 
     /// Start a Runbook run.

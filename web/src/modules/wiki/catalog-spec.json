@@ -325,6 +325,11 @@
           "pages": ["Runbooks"]
         },
         {
+          "file": "MIGRATING-FROM-WIKIJS.md",
+          "label": "Migrating from Wiki.js",
+          "pages": ["Spaces"]
+        },
+        {
           "file": "SCHEDULES.md",
           "label": "Schedules",
           "pages": ["Schedules"]

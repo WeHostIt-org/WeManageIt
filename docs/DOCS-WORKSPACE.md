@@ -168,10 +168,74 @@ The search box beside a page searches its space. Either way, search lists only p
 - **Who May Download Files Not Scanned**: their uploader and the page's administrators (the default), or everyone who may read the page;
 - **Background Work** (administrators): what Docs still does on existing pages and files (search language, links, moving stored files, taking metadata out of older images), and **Rescan Files** for files the scanner has not checked.
 
+## Imports, Git Sync and Exports
+
+These are in the full WeManageIt edition, with the rest of Docs. Git sync also needs the Git integration.
+
+### Importing a Wiki
+
+A space's administrators can bring in the pages of a Wiki.js wiki with **Import Pages** in the space's tools. [Migrating from Wiki.js](MIGRATING-FROM-WIKIJS.md) walks through a whole move. An import reads one of three sources:
+
+- **Archive**: a zip or tar.gz of the wiki's Git storage folder or its Markdown export, at most 256 MB.
+- **Git Repository**: a repository of the Git integration that holds the wiki's Git storage. Core reads its files without checking it out, so no hooks, filters or submodules run.
+- **Wiki.js API**: the wiki's address and a stored [Credential](CREDENTIALS.md) holding an administrator's API key. Requests go only through the Credential's allowed hosts, and the key never reaches the page.
+
+Reading runs in the background and ends with a preview. Nothing is written until you choose **Start Import**. The preview shows the following:
+
+- what will be created or updated, what is unchanged since the last import, and pages changed here since then (which stay as they are);
+- which pages import as private;
+- what could not be carried over: dropped scripts, frames and forms, unsafe links, other languages, skipped files, and pages flattened because they were nested too deep.
+
+Each issue is named with the page it belongs to. Nothing is left out without a note.
+
+- **Rights**: rights are never wider than in the source. A page that the source let guests read imports readable by the space's readers. Every other page imports as private, for the space's administrators only, until someone opens it up. Rights from Wiki.js groups other than Guests are not carried over. Git storage and exports hold no rights, so their pages all import as private.
+- **Secrets**: a page holding something that looks like a secret (a key, token or password) also imports as private. The preview and report name the kind of secret and its line, never its value. Remove the secret, then open the page up.
+- **Content**: page titles, paths, tags, authors and publication state are kept. Pages written in the visual editor are converted from HTML to Markdown. Links between pages and to uploads are pointed at their new places.
+- **Files**: uploads go through the same checks and malware scanner as any other file. An upload no page shows is kept on a private Imported Files page.
+- **Old addresses**: an old address that differs from the new one is kept as an alias. **Download Redirect Map** gives every old address with its new one, for a web server's redirects. **Download Report** lists every page and file with its plan, result and notes. Both are CSV files, and a cell that a spreadsheet would read as a formula starts with an apostrophe.
+
+Imports can be repeated: each source page updates the page it became the first time, rather than making a copy. **Undo Import** works as follows:
+
+- pages the import created go to the trash, where they can be restored;
+- pages it updated get their earlier text back, as a new version;
+- pages changed since the import are kept and reported.
+
+Large wikis import in small steps that carry on after a restart. At most three imports read or run at once per tenant.
+
+Archives are treated as hostile:
+
+- These are skipped and named in the preview: names that leave the folder, links, special files, encrypted entries, and entries that unpack more than 100 times their packed size.
+- Archives inside the archive are kept as files and never opened.
+- The total, each file and the number of files are capped as the archive unpacks, whatever its headers claim.
+
+### Git Sync
+
+**Git Sync** in a space's tools keeps the space and a folder of a repository of the Git integration in step. Pages are Markdown files with front matter (`id`, `title`, `tags`): the page at `guide/setup` is `guide/setup.md`. A sync runs on its schedule (every 5 to 1440 minutes), or at once with **Sync Now**. **Preview Sync** says what a sync would change without changing anything. Each sync has a direction:
+
+- **Push** writes the pages to the repository in one commit. Only files the sync wrote before are replaced or removed, for example when a page moved or went to the trash. Other files in the folder are left alone.
+- **Pull** reads the files back. A changed file becomes a new version of its page. A new file becomes a new page under the page of its folder. A removed file never removes a page: it is reported.
+- **Both Ways** pulls, then pushes.
+
+When a page and its file both changed since the last sync, **When Both Sides Changed** decides which text wins. The other side's text stays in its own history: the page's versions, or the repository's commits.
+
+The sync runs as the person who set it up, who must still administer the space. It writes only pages they may edit.
+
+Pages not every signed-in person may read stay out of the repository, because anyone who can read the repository would read them. This covers every page of a restricted space, and pages with a deny above them. Only an instance administrator can include them, by typing the space's key to confirm. The choice is recorded with their name and shown in the dialog.
+
+Core never checks the repository out, so no hooks run. Only regular files are read, and links are never followed.
+
+### Exports
+
+Every export holds only what the person exporting may read: pages they may read, and the files on those pages they may download.
+
+- **Space**: the **Export** menu in a space's tools downloads the space as a zip of Markdown files with front matter, or as a zip of static HTML pages with a contents page. The menu also opens the whole space laid out for printing, where the browser's Print command saves it as a PDF.
+- **Page**: a page's menu adds **Download HTML** and **Print or Save as PDF** to **Download Markdown**.
+- **Limits**: an export holds at most 5000 pages and 512 MB.
+- **Safety**: HTML exports leave out raw HTML and scripts, and blank dangerous link addresses. Printed pages load nothing from outside Docs.
 ## Tenants
 
 Spaces and pages belong to their tenant and are never visible from another. The Docs workspace is not yet opened to tenants; see [Tenancy](TENANCY.md).
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports and the trash.

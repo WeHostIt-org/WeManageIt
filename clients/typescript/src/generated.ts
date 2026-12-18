@@ -437,6 +437,11 @@ export type DocsBrokenLink = { href: string; pageId: string; path: string; space
 export type DocsDeleted = { pageId: string; pages: number; };
 export type DocsDraft = { baseRevision: number; body: string; savedAt: string; title: string; };
 export type DocsDraftInput = { baseRevision: number; body: string; title?: string; };
+export type DocsGitReport = { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; };
+export type DocsGitSync = { available: boolean; commit: string; configured: boolean; direction: string; enabled: boolean; error: string; includeRestricted: boolean; intervalMinutes: number; ownerName: string; path: string; report: { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; }; repositoryId: string; restrictedAt: string | null; restrictedBy: string; status: string; syncedAt: string | null; version: number; winner: string; };
+export type DocsGitSyncInput = { confirmRestricted?: string; direction: string; enabled?: boolean; includeRestricted?: boolean; intervalMinutes?: number; path?: string; repositoryId: string; version?: number; winner: string; };
+export type DocsImportInput = { credentialId?: string; locale?: string; repositoryId?: string; root?: string; source: string; spaceId: string; url?: string; workspaceId?: string; };
+export type DocsImportJob = { counts: { assets: number; conflict: number; converted: number; create: number; created: number; failed: number; folders: number; inTrash: number; issues: number; kept: number; pages: number; private: number; secrets: number; unchanged: number; undone: number; update: number; updated: number; }; createdAt: string; createdByName: string; done: number; error: string; finishedAt: string | null; id: string; items: ({ author: string; docsPath: string; kind: string; notes: string[] | null; pageId: string; plan: string; private: boolean; result: string; resultNote: string; secrets: string[] | null; size: number; sourcePath: string; title: string; })[] | null; label: string; locale: string; more: number; notes: string[] | null; phase: string; root: string; source: string; spaceId: string; spaceKey: string; spaceName: string; startedAt: string | null; state: string; total: number; };
 export type DocsJobProgress = { files: number; links: number; search: number; unscanned: number; };
 export type DocsLinkedPage = { pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
 export type DocsLiveCard = { available: boolean; facts: ({ label: string; value: string; })[] | null; kind: string; link: string; points: number[] | null; ref: string; run: { label: string; version: number; } | null; status: string; title: string; };
@@ -10270,11 +10275,11 @@ export interface Operations {
    */
   moveOrReorderDocsPage(id: string, body: DocsMove): Promise<DocsPage>;
   /**
-   * Download a Docs page as Markdown.
-   * An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.
+   * Download a Docs page.
+   * An attachment (text/markdown, nosniff, sandboxed) with the title as a heading. format=html downloads it as HTML; format=print opens it laid out for printing or saving as a PDF (children=1 adds the readable pages under it). HTML leaves out raw HTML and scripts.
    * `GET /api/docs/pages/{id}/export` · requires any role.
    */
-  downloadDocsPageAsMarkdown(id: string, query?: Query): Promise<DocsMarkdown>;
+  downloadDocsPage(id: string, query?: Query): Promise<DocsMarkdown>;
   /**
    * List a page's versions.
    * Newest first, without text: revision, kind (create, edit, restore), title, note, author and size.
@@ -10383,6 +10388,66 @@ export interface Operations {
    * `GET /api/docs/spaces/{space}/tags` · requires any role.
    */
   listSpaceSTags(space: string, query?: Query): Promise<DocsTagCount[]>;
+  /**
+   * List Docs imports.
+   * Imports into spaces the caller administers, newest first; space narrows to one space. Items are left out.
+   * `GET /api/docs/imports` · requires any role.
+   */
+  listDocsImports(query?: Query): Promise<DocsImportJob[]>;
+  /**
+   * Import from a Git repository or the Wiki.js API.
+   * Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+   * `POST /api/docs/imports` · requires any role.
+   */
+  importFromGitRepositoryOrWikiJsAPI(body: DocsImportInput): Promise<Job>;
+  /**
+   * Import an uploaded archive.
+   * Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+   * `POST /api/docs/imports/upload` · requires any role.
+   */
+  importUploadedArchive(): Promise<Job>;
+  /**
+   * Read a Docs import.
+   * Space administrators. With up to 1000 items, those with issues first; more counts the rest (see the report).
+   * `GET /api/docs/imports/{id}` · requires any role.
+   */
+  readDocsImport(id: string, query?: Query): Promise<DocsImportJob>;
+  /**
+   * Run a Docs import.
+   * Space administrators, in state ready. Creates and updates pages as previewed, in the background, resumable after a restart. Audited.
+   * `POST /api/docs/imports/{id}/start` · requires any role.
+   */
+  runDocsImport(id: string): Promise<DocsImportJob>;
+  /**
+   * Cancel a Docs import.
+   * Stops reading or running; what was imported stays and can be undone. Audited.
+   * `POST /api/docs/imports/{id}/cancel` · requires any role.
+   */
+  cancelDocsImport(id: string): Promise<DocsImportJob>;
+  /**
+   * Undo a Docs import.
+   * Space administrators. Pages it created go to the trash (unless changed or given pages since), pages it updated get their earlier text back as a new version; pages changed since are kept and reported. Audited.
+   * `POST /api/docs/imports/{id}/undo` · requires any role.
+   */
+  undoDocsImport(id: string): Promise<DocsImportJob>;
+  /**
+   * Read a space's Git sync.
+   * Space administrators. available says Git repositories can be used here.
+   * `GET /api/docs/spaces/{space}/git` · requires any role.
+   */
+  readSpaceSGitSync(space: string, query?: Query): Promise<DocsGitSync>;
+  /**
+   * Set a space's Git sync.
+   * Space administrators who may read the repository. direction push, pull or both; winner docs or repository (which side's text wins when a page changed on both sides); every 5 to 1440 minutes. includeRestricted (pages not every signed-in person may read go to the repository too) only by instance administrators, with confirmRestricted the space's key; recorded with their name. version as read (409 when changed). Audited.
+   * `PUT /api/docs/spaces/{space}/git` · requires any role.
+   */
+  setSpaceSGitSync(space: string, body: DocsGitSyncInput): Promise<DocsGitSync>;
+  /**
+   * Sync a space with Git now.
+   * Space administrators. dry=1 only says what would change. Pages are Markdown files with front matter (id, title, tags). Hooks never run, only regular files are read, a removed file never removes a page, and pages are written as the person who set the sync up. Audited.
+   * `POST /api/docs/spaces/{space}/git/sync` · requires any role.
+   */
+  syncSpaceWithGitNow(space: string): Promise<DocsGitReport>;
   /**
    * Start a Runbook run.
    * Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
@@ -14768,6 +14833,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
   cancelCloudChange: ["POST","/api/cloud/operations/{id}/cancel",["id"],false],
+  cancelDocsImport: ["POST","/api/docs/imports/{id}/cancel",["id"],false],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelEvaluationRun: ["POST","/api/flows/{id}/evaluation-runs/{run}/cancel",["id","run"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
@@ -15169,7 +15235,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadAlertSPacket: ["GET","/api/firewall/ids/alerts/{id}/packet",["id"],false],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
-  downloadDocsPageAsMarkdown: ["GET","/api/docs/pages/{id}/export",["id"],false],
+  downloadDocsPage: ["GET","/api/docs/pages/{id}/export",["id"],false],
   downloadFileOfCase: ["GET","/api/cases/{id}/uploads/{item}",["id","item"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
@@ -15249,6 +15315,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
+  importFromGitRepositoryOrWikiJsAPI: ["POST","/api/docs/imports",[],true],
   importGrafanaDashboard: ["POST","/api/dashboard-import/grafana",[],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importManualAssetsFromCSV: ["POST","/api/inventory/import",[],true],
@@ -15258,6 +15325,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importRules: ["POST","/api/observe/rules/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
+  importUploadedArchive: ["POST","/api/docs/imports/upload",[],false],
   importWorkflowExportedFromN8n: ["POST","/api/flows/import/n8n",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
   initialiseOpenBaoInstallation: ["POST","/api/addons/openbao/installations/{installation}/init",["installation"],false],
@@ -15391,6 +15459,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerSocketHosts: ["GET","/api/uptime/docker-hosts",[],false],
   listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
+  listDocsImports: ["GET","/api/docs/imports",[],false],
   listDocsPageSAssets: ["GET","/api/docs/pages/{id}/services",["id"],false],
   listDocsPageTemplates: ["GET","/api/docs/templates",[],false],
   listDocsPagesAboutAsset: ["GET","/api/docs/services/{asset}/pages",["asset"],false],
@@ -15929,6 +15998,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
+  readDocsImport: ["GET","/api/docs/imports/{id}",["id"],false],
   readDocsPage: ["GET","/api/docs/pages/{id}",["id"],false],
   readDocsSettings: ["GET","/api/docs/settings",[],false],
   readDocsSpace: ["GET","/api/docs/spaces/{space}",["space"],false],
@@ -16145,6 +16215,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readShareUser: ["GET","/api/share-users/{id}",["id"],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
+  readSpaceSGitSync: ["GET","/api/docs/spaces/{space}/git",["space"],false],
   readSpaceSPageTree: ["GET","/api/docs/spaces/{space}/tree",["space"],false],
   readSpaceSRights: ["GET","/api/docs/spaces/{space}/permissions",["space"],false],
   readStackSCosts: ["GET","/api/costs/stacks/{id}",["id"],false],
@@ -16421,6 +16492,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
   runContainerLifecycleAction: ["POST","/api/environments/{id}/containers/{container}/{action}",["id","container","action"],false],
+  runDocsImport: ["POST","/api/docs/imports/{id}/start",["id"],false],
   runEdgeJob: ["POST","/api/fleets/edge-jobs/{id}/run",["id"],false],
   runEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/runs",["id","evaluation"],true],
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
@@ -16562,6 +16634,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],
+  setSpaceSGitSync: ["PUT","/api/docs/spaces/{space}/git",["space"],true],
   setSpaceSRights: ["PUT","/api/docs/spaces/{space}/permissions",["space"],true],
   setTenantSBillingReferences: ["PUT","/api/tenants/{id}/billing",["id"],true],
   setTenantSPlanAndLimits: ["PUT","/api/tenants/{id}/quota",["id"],true],
@@ -16607,6 +16680,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   suspendShareUser: ["POST","/api/share-users/{id}/suspend",["id"],false],
   suspendTenant: ["POST","/api/tenants/{id}/suspend",["id"],true],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
+  syncSpaceWithGitNow: ["POST","/api/docs/spaces/{space}/git/sync",["space"],false],
   syncThreatIntelFeedNow: ["POST","/api/firewall/threat-intel/feeds/{id}/sync",["id"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
@@ -16652,6 +16726,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   unbanAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/unban",["id"],true],
   unbanAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/unban",["id"],true],
   undoActiveResponseBan: ["POST","/api/firewall/response/{id}/undo",["id"],true],
+  undoDocsImport: ["POST","/api/docs/imports/{id}/undo",["id"],false],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
