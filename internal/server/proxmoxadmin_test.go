@@ -397,6 +397,8 @@ func TestProxmoxAdministration(t *testing.T) {
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 12, "gitPath": "proxmox", "expectedHours": "25-99", "version": set.Version}, 400)
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 12, "gitPath": "proxmox", "signIns": true, "expectedHours": "08-18", "version": set.Version}, 200)
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 6, "gitPath": "proxmox", "version": set.Version}, 409)
+	// Regression (PX6 review): front proxies are single addresses only.
+	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 12, "gitPath": "proxmox", "frontProxies": []string{"10.0.0.0/24"}, "version": set.Version + 1}, 400)
 	// Regression (PX5 review): every change is kept in the history and
 	// audited with what it was before.
 	var history []struct {

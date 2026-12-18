@@ -126572,6 +126572,19 @@
           "expectedHours": {
             "type": "string"
           },
+          "frontProxies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gitPath": {
             "type": "string"
           },
@@ -126640,6 +126653,19 @@
                 },
                 "expectedHours": {
                   "type": "string"
+                },
+                "frontProxies": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "gitPath": {
                   "type": "string"

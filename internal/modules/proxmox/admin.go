@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -106,7 +107,11 @@ type AdminSettings struct {
 	// ExpectedHours ("08-18") raises an alert for sign-ins outside them.
 	SignIns       bool   `json:"signIns"`
 	ExpectedHours string `json:"expectedHours"`
-	Version       int    `json:"version"`
+	// FrontProxies are single addresses of proxies in front of the
+	// cluster's web interface: sign-ins they relay make no event. Ranges
+	// are refused, so a whole network is never hidden.
+	FrontProxies []string `json:"frontProxies"`
+	Version      int      `json:"version"`
 }
 
 const adminSchema = `CREATE TABLE IF NOT EXISTS proxmox_admin_settings(integration_id uuid PRIMARY KEY REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
@@ -141,6 +146,9 @@ func (m *Module) adminSettings(ctx context.Context, cluster string) AdminSetting
 	if s.Units == nil {
 		s.Units = []string{}
 	}
+	if s.FrontProxies == nil {
+		s.FrontProxies = []string{}
+	}
 	return s
 }
 
@@ -171,6 +179,15 @@ func checkAdminSettings(s *AdminSettings) error {
 		return errors.New("Give a folder in the repository, such as proxmox")
 	case len(s.Units) > 50:
 		return errors.New("List at most 50 units and cron files")
+	case len(s.FrontProxies) > 20:
+		return errors.New("List at most 20 front proxies")
+	}
+	for i, a := range s.FrontProxies {
+		ip, err := netip.ParseAddr(strings.TrimSpace(a))
+		if err != nil || ip.IsUnspecified() {
+			return errors.New(a + " is not a single address; ranges are not taken")
+		}
+		s.FrontProxies[i] = ip.Unmap().String()
 	}
 	for _, u := range s.Units {
 		if !unitName.MatchString(u) {
@@ -190,6 +207,9 @@ func (m *Module) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Units == nil {
 		in.Units = []string{}
+	}
+	if in.FrontProxies == nil {
+		in.FrontProxies = []string{}
 	}
 	if in.DrillVMIDStart == 0 && in.DrillVMIDEnd == 0 {
 		d := defaultAdminSettings()

@@ -63108,6 +63108,8 @@ pub struct ProxmoxAdminSettings {
     pub drill_vmid_start: ::std::option::Option<i64>,
     #[serde(rename = "expectedHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub expected_hours: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "frontProxies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub front_proxies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "gitPath", skip_serializing_if = "::std::option::Option::is_none")]
     pub git_path: ::std::option::Option<::std::string::String>,
     #[serde(rename = "gitRepository", skip_serializing_if = "::std::option::Option::is_none")]
@@ -63156,6 +63158,8 @@ pub struct ProxmoxAdminSettingsHistoryItemSettings {
     pub drill_vmid_start: i64,
     #[serde(rename = "expectedHours")]
     pub expected_hours: ::std::string::String,
+    #[serde(rename = "frontProxies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub front_proxies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "gitPath")]
     pub git_path: ::std::string::String,
     #[serde(rename = "gitRepository")]

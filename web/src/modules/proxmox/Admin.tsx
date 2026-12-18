@@ -2592,6 +2592,21 @@ function SettingsSection({ cluster, inventory }: Props) {
           />
           Read sign-in events from the nodes
         </label>
+        <Field label="Front Proxies">
+          <input
+            value={(s.frontProxies ?? []).join(", ")}
+            placeholder="10.0.0.20"
+            onChange={(e) =>
+              set({
+                frontProxies: e.target.value.split(/[\s,]+/).filter(Boolean),
+              })
+            }
+          />
+        </Field>
+        <p>
+          Sign-ins relayed by these proxies make no event. Single addresses
+          only; ranges are refused so a whole network is never hidden.
+        </p>
         <Field label="Expected Hours">
           <input
             value={s.expectedHours}

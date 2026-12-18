@@ -169,8 +169,10 @@ func TestCaptureRetryPacing(t *testing.T) {
 	}
 }
 
-// TestSignInsSkipCore: a failed sign-in naming Core's own address, or a
-// proxy Core is behind, makes no event; another address does.
+// TestSignInsSkipCore: a failed sign-in naming Core's own address or a
+// front proxy set for the cluster makes no event; an address inside Core's
+// trusted proxy ranges still does (PX6 review: those ranges can cover a
+// whole private network).
 func TestSignInsSkipCore(t *testing.T) {
 	line := func(addr string) string {
 		b, _ := json.Marshal(map[string]string{"MESSAGE": "authentication failure; rhost=" + addr + " user=root@pam msg=no such user", "_SYSTEMD_UNIT": "pvedaemon.service",
@@ -178,15 +180,32 @@ func TestSignInsSkipCore(t *testing.T) {
 		return string(b)
 	}
 	m := &Module{CoreAddresses: func(context.Context) []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.0.0.5")} }}
-	own := map[netip.Addr]bool{}
+	own := map[netip.Addr]bool{netip.MustParseAddr("10.0.0.200"): true} // a front proxy
 	for _, a := range m.CoreAddresses(context.Background()) {
 		own[a] = true
 	}
-	_, proxy, _ := net.ParseCIDR("10.0.0.200/32")
-	platform.SetTrustedProxies([]*net.IPNet{proxy})
+	_, private, _ := net.ParseCIDR("10.0.0.0/8")
+	platform.SetTrustedProxies([]*net.IPNet{private})
 	t.Cleanup(func() { platform.SetTrustedProxies(nil) })
 	got := parseSignIns(line("10.0.0.5")+"\n"+line("::ffff:10.0.0.5")+"\n"+line("10.0.0.200")+"\n"+line("10.0.0.77"), "pve1", "srv", own)
 	if len(got) != 1 || got[0].Address != "10.0.0.77" {
 		t.Fatalf("events %+v", got)
+	}
+}
+
+// TestFrontProxiesSingleAddresses: front proxies are single addresses;
+// ranges and the unspecified address are refused.
+func TestFrontProxiesSingleAddresses(t *testing.T) {
+	for _, bad := range []string{"10.0.0.0/24", "0.0.0.0", "::", "proxy.example.com"} {
+		s := defaultAdminSettings()
+		s.FrontProxies = []string{bad}
+		if checkAdminSettings(&s) == nil {
+			t.Errorf("%s taken", bad)
+		}
+	}
+	s := defaultAdminSettings()
+	s.FrontProxies = []string{" ::ffff:10.0.0.9 ", "2001:db8::1"}
+	if err := checkAdminSettings(&s); err != nil || s.FrontProxies[0] != "10.0.0.9" {
+		t.Errorf("%v %v", err, s.FrontProxies)
 	}
 }

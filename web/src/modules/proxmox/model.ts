@@ -900,6 +900,7 @@ export type AdminSettings = {
   rotateDays: number;
   signIns: boolean;
   expectedHours: string;
+  frontProxies: string[];
   version: number;
 };
 

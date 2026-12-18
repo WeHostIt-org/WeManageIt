@@ -23,8 +23,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"wemanageit/internal/platform"
 )
 
 const signInSchema = `CREATE TABLE IF NOT EXISTS proxmox_signin_addresses(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
@@ -91,7 +89,7 @@ func parseSignIns(out, node, server string, own map[netip.Addr]bool) []SignInEve
 				continue
 			}
 			a = a.Unmap()
-			if own[a] || a.IsLoopback() || a.IsUnspecified() || platform.TrustedProxy(net.IP(a.AsSlice())) {
+			if own[a] || a.IsLoopback() || a.IsUnspecified() {
 				continue
 			}
 			ev.Address, ev.User = a.String(), cleanUser(mm[2])
@@ -158,6 +156,13 @@ func (m *Module) ownAddresses(ctx context.Context, cluster string) map[netip.Add
 	}
 	for _, a := range m.ProvisionedCoreAddresses(ctx) {
 		own[a] = true
+	}
+	// Only the exact front proxies set for this cluster; never Core's
+	// trusted proxy ranges, which may cover whole private networks.
+	for _, p := range m.adminSettings(ctx, cluster).FrontProxies {
+		if a, err := netip.ParseAddr(p); err == nil {
+			own[a.Unmap()] = true
+		}
 	}
 	return own
 }
