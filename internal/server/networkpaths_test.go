@@ -40,6 +40,8 @@ type pathsView struct {
 // settings; the evaluation round trip with stale findings and acceptances
 // that expire or reopen; and the export.
 func TestNetworkPathsRoutes(t *testing.T) {
+	incidentFixtureFor = 10 * time.Minute
+	t.Cleanup(func() { incidentFixtureFor = 4 * time.Minute })
 	f := newIncidentFixture(t)
 	db := f.app.Audit.DB
 	ctx := f.ctx
