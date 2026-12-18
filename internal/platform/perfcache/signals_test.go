@@ -2,6 +2,7 @@ package perfcache
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +100,7 @@ func TestLimitsHoldWithoutValkey(t *testing.T) {
 	if !offline.Over(ctx, 1, LimitDomain, "y", 1) {
 		t.Fatal("turning the performance layer off lifted a limit")
 	}
-	offline.Delivered(ctx, 1, "webhook", "k", "d", "answer")
+	offline.Delivered(ctx, 1, "webhook", "k", 1, "d", "answer")
 	if got, ok := offline.Duplicate(ctx, 1, "webhook", "k", "d"); !ok || got != "answer" {
 		t.Fatal("turning the performance layer off forgot deliveries")
 	}
@@ -112,7 +113,7 @@ func TestDuplicatesAreTheLatestDeliveryOnly(t *testing.T) {
 	if _, dup := a.Duplicate(ctx, 1, "alert", "int:disk-full", "d-trigger"); dup {
 		t.Fatal("a first delivery was a duplicate")
 	}
-	a.Delivered(ctx, 1, "alert", "int:disk-full", "d-trigger", "queued")
+	a.Delivered(ctx, 1, "alert", "int:disk-full", 1, "d-trigger", "queued")
 	// The same delivery on another Core is answered as before.
 	if answer, dup := b.Duplicate(ctx, 1, "alert", "int:disk-full", "d-trigger"); !dup || answer != "queued" {
 		t.Fatalf("a repeat was not suppressed: %v %q", dup, answer)
@@ -125,7 +126,7 @@ func TestDuplicatesAreTheLatestDeliveryOnly(t *testing.T) {
 	if _, dup := b.Duplicate(ctx, 1, "alert", "int:disk-full", "d-resolve"); dup {
 		t.Fatal("a resolve was suppressed")
 	}
-	b.Delivered(ctx, 1, "alert", "int:disk-full", "d-resolve", "queued")
+	b.Delivered(ctx, 1, "alert", "int:disk-full", 2, "d-resolve", "queued")
 	if _, dup := a.Duplicate(ctx, 1, "alert", "int:disk-full", "d-trigger"); dup {
 		t.Fatal("an alert that triggered again was suppressed")
 	}
@@ -164,16 +165,60 @@ func TestDuplicatesWithoutValkey(t *testing.T) {
 	s := Defaults()
 	a, b, srv, _ := twoCores(t, &s)
 	ctx := context.Background()
-	a.Delivered(ctx, 1, "webhook", "trigger", "d1", "job")
+	a.Delivered(ctx, 1, "webhook", "trigger", 1, "d1", "job")
 	srv.Close()
 	if _, dup := b.Duplicate(ctx, 1, "webhook", "trigger", "d1"); dup {
 		t.Fatal("a mark nobody can read suppressed a delivery")
 	}
-	a.Delivered(ctx, 1, "webhook", "trigger", "d2", "job2")
+	a.Delivered(ctx, 1, "webhook", "trigger", 2, "d2", "job2")
 	if answer, dup := a.Duplicate(ctx, 1, "webhook", "trigger", "d2"); !dup || answer != "job2" {
 		t.Fatal("this Core's own delivery was not remembered")
 	}
 	if _, dup := a.Duplicate(ctx, 1, "webhook", "trigger", "d3"); dup {
 		t.Fatal("a new delivery was suppressed")
+	}
+}
+
+// TestALateTriggerMarkNeverHidesARetrigger: a trigger committed before a
+// resolve but marked after it must not leave its mark standing, or the
+// next real trigger would be answered as a repeat.
+func TestALateTriggerMarkNeverHidesARetrigger(t *testing.T) {
+	s := Defaults()
+	a, b, _, _ := twoCores(t, &s)
+	ctx := context.Background()
+	b.Delivered(ctx, 1, "alert", "int:k", 2, "d-resolve", "queued")
+	a.Delivered(ctx, 1, "alert", "int:k", 1, "d-trigger", "queued") // late
+	for _, c := range []*Limiter{a, b} {
+		if _, dup := c.Duplicate(ctx, 1, "alert", "int:k", "d-trigger"); dup {
+			t.Fatal("a stale trigger mark suppressed a re-trigger")
+		}
+	}
+	// This Core alone, too.
+	solo := &Limiter{Settings: func() Settings { return s }}
+	solo.Delivered(ctx, 1, "alert", "k", 2, "d-resolve", "queued")
+	solo.Delivered(ctx, 1, "alert", "k", 1, "d-trigger", "queued")
+	if _, dup := solo.Duplicate(ctx, 1, "alert", "k", "d-trigger"); dup {
+		t.Fatal("a stale local mark suppressed a re-trigger")
+	}
+	if _, dup := solo.Duplicate(ctx, 1, "alert", "k", "d-resolve"); !dup {
+		t.Fatal("the newest mark was lost")
+	}
+}
+
+// TestLocalCountsAreBoundedPerKind: a full map takes no new keys; it does
+// not forget the keys it counts, nor touch other kinds.
+func TestLocalCountsAreBoundedPerKind(t *testing.T) {
+	var c localCounts
+	for i := range localMax {
+		c.add("domain", strconv.Itoa(i), 1, 1)
+	}
+	if c.add("domain", "new", 1, 5) != 0 {
+		t.Fatal("a full map took a new key")
+	}
+	if c.add("domain", "0", 1, 1) != 2 {
+		t.Fatal("a full map forgot a key it counted")
+	}
+	if c.add("apikey", "x", 1, 3) != 3 {
+		t.Fatal("one kind's full map stopped another kind")
 	}
 }

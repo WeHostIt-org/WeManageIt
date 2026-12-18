@@ -362,7 +362,9 @@ func (l *serviceLogs) Count(ctx context.Context, s *Scope, q LogQuery, step time
 // lines (shared.Wake, through Valkey when it is in use), so a tail reads
 // once per batch written instead of once a second; it still reads every
 // tailPoll (every second without a shared store, which only wakes tails on
-// this Core) in case a wake was lost.
+// this Core) in case a wake was lost. Whether a shared store is in use is
+// checked again before each wait, and a tail reads at most once a second
+// however many wakes arrive (tailGap).
 func (l *serviceLogs) Tail(ctx context.Context, s *Scope, q LogQuery) (<-chan LogLine, error) {
 	out := make(chan LogLine, 256)
 	var last int64
@@ -371,18 +373,10 @@ func (l *serviceLogs) Tail(ctx context.Context, s *Scope, q LogQuery) (<-chan Lo
 	go func() {
 		defer close(out)
 		defer stop()
-		every := time.Second
-		if shared.Shared() {
-			every = tailPoll
-		}
-		t := time.NewTicker(every)
-		defer t.Stop()
+		var lastRead time.Time
 		for {
-			select {
-			case <-ctx.Done():
+			if !tailWait(ctx, wake, &lastRead) {
 				return
-			case <-t.C:
-			case <-wake:
 			}
 			b := &sqlBuilder{}
 			lq := q
@@ -421,3 +415,33 @@ const ServiceLogsStream = "service_logs"
 // tailPoll is how often a tail reads without a wake when a shared store
 // wakes it from every Core.
 const tailPoll = 5 * time.Second
+
+// tailGap is the least time between two reads of one tail.
+const tailGap = time.Second
+
+// tailWait waits for a wake or the poll interval, and then until tailGap
+// has passed since the last read; it reports false when ctx ended.
+func tailWait(ctx context.Context, wake <-chan struct{}, lastRead *time.Time) bool {
+	every := time.Second
+	if shared.Shared() {
+		every = tailPoll
+	}
+	t := time.NewTimer(every)
+	select {
+	case <-ctx.Done():
+		t.Stop()
+		return false
+	case <-t.C:
+	case <-wake:
+		t.Stop()
+	}
+	if wait := tailGap - time.Since(*lastRead); wait > 0 {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+	}
+	*lastRead = time.Now()
+	return true
+}

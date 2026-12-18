@@ -753,10 +753,12 @@ func (m *Module) DomainHosts(next http.Handler, pattern func(*http.Request) stri
 		}
 		p := pattern(r)
 		page := p == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/")
-		// Routes without sign-in on a tenant's domain are counted per
-		// address for every Core (Performance settings), so a flood at one
-		// tenant's address cannot wear down Core for every tenant.
-		if domainPublic[p] && m.Limits != nil {
+		// Requests without sign-in on a tenant's domain that do work (sign-in,
+		// password reset, accepting an invitation: not the cheap reads of the
+		// brand and pages) are counted per address for
+		// every Core (Performance settings), so a flood at one tenant's
+		// address cannot wear down Core for every tenant.
+		if domainPublic[p] && m.Limits != nil && domainCounted(r) {
 			source := RequestHost(r.RemoteAddr)
 			if m.LimitKey != nil {
 				source = m.LimitKey(r)
@@ -783,4 +785,16 @@ type onDomainKey struct{}
 func OnDomain(ctx context.Context) bool {
 	on, _ := ctx.Value(onDomainKey{}).(bool)
 	return on
+}
+
+// domainCounted reports whether a request on a tenant's domain counts
+// against the domain limit: one that does work (not GET, HEAD or OPTIONS).
+// A session cookie does not exempt it: anyone can send one, and these
+// routes are the ones served without sign-in.
+func domainCounted(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return true
 }

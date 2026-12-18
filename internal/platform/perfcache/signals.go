@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/platform/valkey"
 )
 
 // Limits and duplicates (docs/PERFORMANCE.md "Shared limits and
@@ -85,10 +86,8 @@ func (s *Limiter) Over(ctx context.Context, t tenant.ID, kind LimitKind, key str
 	if l := s.Layer; set.Enabled && l.usable() {
 		k := l.Prefix + "perf:v1:" + id + l.mac(32, string(kind), t.String(), key) + ":" + strconv.FormatInt(minute, 10)
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		v, err := l.Data.Do(c, "INCRBY", k, strconv.Itoa(n))
-		if err == nil {
-			_, err = l.Data.Do(c, "EXPIRE", k, "120")
-		}
+		// Counted and given its expiry in one step.
+		v, err := l.Data.Do(c, "EVAL", valkey.CountScript, "1", k, strconv.Itoa(n), "120")
 		cancel()
 		if got, ok := v.(int64); err == nil && ok {
 			over := got > int64(limit)
@@ -99,7 +98,7 @@ func (s *Limiter) Over(ctx context.Context, t tenant.ID, kind LimitKind, key str
 		}
 		l.failed(context.Background(), err)
 	}
-	over := s.local.add(id+key, minute, n) > limit
+	over := s.local.add(string(kind), t.String()+":"+key, minute, n) > limit
 	if over && s.Layer != nil {
 		s.Layer.stats.limited.Add(1)
 	}
@@ -108,9 +107,11 @@ func (s *Limiter) Over(ctx context.Context, t tenant.ID, kind LimitKind, key str
 
 // Delivered remembers that a delivery of kind for key (a webhook trigger, an
 // incident integration's alert) was processed with digest, for the
-// duplicate window, with what to answer a repeat. Call it only once the
-// delivery is committed.
-func (s *Limiter) Delivered(ctx context.Context, t tenant.ID, kind, key, digest, answer string) {
+// duplicate window, with what to answer a repeat. seq orders deliveries for
+// one key (an inbound row's ID): a mark is written only when seq is above
+// the one kept, so a delivery committed late never replaces a newer one.
+// Call it only once the delivery is committed.
+func (s *Limiter) Delivered(ctx context.Context, t tenant.ID, kind, key string, seq int64, digest, answer string) {
 	if s == nil {
 		return
 	}
@@ -120,21 +121,30 @@ func (s *Limiter) Delivered(ctx context.Context, t tenant.ID, kind, key, digest,
 		return
 	}
 	value := digest + "\n" + answer
+	// This Core's own mark is kept too: Duplicate reads it beside Valkey's.
+	s.local.mark(kind, "t"+t.String()+":"+key, seq, value, time.Now().Add(window))
 	if l := s.Layer; set.Enabled && l.usable() {
 		k := s.markKey(t, kind, key)
-		if l.set(ctx, l.Data, k, l.seal(k, time.Now(), value), window) {
-			return
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		_, err := l.Data.Do(c, "EVAL", valkey.MarkScript, "1", k, strconv.FormatInt(seq, 10), l.seal(k, time.Now(), value), strconv.FormatInt(window.Milliseconds(), 10))
+		if err != nil {
+			// A mark that could not be written must not leave an older one
+			// standing: remove it, so a repeat is processed again.
+			_, _ = l.Data.Do(c, "DEL", k)
+			l.failed(context.Background(), err)
 		}
 	}
-	s.local.mark(string(kind)+":t"+t.String()+":"+key, value, time.Now().Add(window))
 }
 
 // Duplicate reports whether the last delivery of kind for key processed
 // within the duplicate window had digest, and what was answered then. Only
 // the latest delivery per key is remembered, so an alert that triggers,
-// resolves and triggers again is processed every time. When Valkey does
-// not answer, only this Core's own marks are read: a duplicate may then be
-// processed again, never a new delivery dropped.
+// resolves and triggers again is processed every time. This Core's own
+// mark is read as well: when it names a different delivery, it is no
+// duplicate. When Valkey does not answer, only this Core's own marks are
+// read: a duplicate may then be processed again, never a new delivery
+// dropped.
 func (s *Limiter) Duplicate(ctx context.Context, t tenant.ID, kind, key, digest string) (string, bool) {
 	if s == nil {
 		return "", false
@@ -144,19 +154,19 @@ func (s *Limiter) Duplicate(ctx context.Context, t tenant.ID, kind, key, digest 
 	if window <= 0 {
 		return "", false
 	}
-	var value string
-	found := false
+	localSeq, localValue, localFound := s.local.marked(kind, "t"+t.String()+":"+key, time.Now())
+	value, found := localValue, localFound
 	if l := s.Layer; set.Enabled && l.usable() {
 		k := s.markKey(t, kind, key)
 		if raw, ok := l.get(ctx, l.Data, k); ok {
+			head, sealed, _ := strings.Cut(raw, ".")
+			seq, err := strconv.ParseInt(head, 10, 64)
 			// A mark older than the window (its expiry extended by someone
-			// else) is no mark.
-			if at, v, ok := l.open(k, raw); ok && time.Since(at) <= window {
+			// else) is no mark; nor is one older than this Core's own.
+			if at, v, ok := l.open(k, sealed); err == nil && ok && time.Since(at) <= window && (!localFound || seq >= localSeq) {
 				value, found = v, true
 			}
 		}
-	} else {
-		value, found = s.local.marked(string(kind)+":t"+t.String()+":"+key, time.Now())
 	}
 	if !found {
 		return "", false
@@ -165,70 +175,98 @@ func (s *Limiter) Duplicate(ctx context.Context, t tenant.ID, kind, key, digest 
 	if got != digest {
 		return "", false
 	}
+	if localFound {
+		if mine, _, _ := strings.Cut(localValue, "\n"); mine != digest {
+			return "", false
+		}
+	}
 	if s.Layer != nil {
 		s.Layer.stats.duplicates.Add(1)
 	}
 	return answer, true
 }
-
 func (s *Limiter) markKey(t tenant.ID, kind, key string) string {
 	l := s.Layer
 	return l.Prefix + "perf:v1:mark:t" + t.String() + ":" + kind + ":" + l.mac(32, "mark", kind, t.String(), key)
 }
 
 // localCounts are this Core's own counters and marks, for when Valkey is
-// absent or down. They are bounded: past localMax entries the oldest
-// minute's counters and expired marks are dropped, then everything.
+// absent or down. Each kind has its own maps, bounded at localMax keys:
+// when one is full, a new key is not kept (its hits are not counted, its
+// delivery not remembered) rather than clearing everything, so filling one
+// kind cannot reset the counts of another or of keys already counted.
 type localCounts struct {
-	mu     sync.Mutex
+	mu    sync.Mutex
+	kinds map[string]*localKind
+}
+
+type localKind struct {
 	minute int64
 	counts map[string]int
 	marks  map[string]localMark
 }
 
 type localMark struct {
+	seq   int64
 	value string
 	until time.Time
 }
 
 const localMax = 100000
 
-func (c *localCounts) add(key string, minute int64, n int) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.counts == nil || c.minute != minute || len(c.counts) >= localMax {
-		c.counts, c.minute = map[string]int{}, minute
+func (c *localCounts) kind(kind string) *localKind {
+	if c.kinds == nil {
+		c.kinds = map[string]*localKind{}
 	}
-	c.counts[key] += n
-	return c.counts[key]
+	k := c.kinds[kind]
+	if k == nil {
+		k = &localKind{counts: map[string]int{}, marks: map[string]localMark{}}
+		c.kinds[kind] = k
+	}
+	return k
 }
 
-func (c *localCounts) mark(key, value string, until time.Time) {
+func (c *localCounts) add(kind, key string, minute int64, n int) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.marks == nil {
-		c.marks = map[string]localMark{}
+	k := c.kind(kind)
+	if k.minute != minute {
+		k.counts, k.minute = map[string]int{}, minute
 	}
-	if len(c.marks) >= localMax {
-		now := time.Now()
-		for k, m := range c.marks {
+	if _, ok := k.counts[key]; !ok && len(k.counts) >= localMax {
+		return 0
+	}
+	k.counts[key] += n
+	return k.counts[key]
+}
+
+func (c *localCounts) mark(kind, key string, seq int64, value string, until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	k := c.kind(kind)
+	now := time.Now()
+	if old, ok := k.marks[key]; ok && now.Before(old.until) && old.seq >= seq {
+		return
+	}
+	if _, ok := k.marks[key]; !ok && len(k.marks) >= localMax {
+		for x, m := range k.marks {
 			if now.After(m.until) {
-				delete(c.marks, k)
+				delete(k.marks, x)
 			}
 		}
-		if len(c.marks) >= localMax {
-			c.marks = map[string]localMark{}
+		if len(k.marks) >= localMax {
+			return
 		}
 	}
-	c.marks[key] = localMark{value, until}
+	k.marks[key] = localMark{seq, value, until}
 }
 
-func (c *localCounts) marked(key string, now time.Time) (string, bool) {
+func (c *localCounts) marked(kind, key string, now time.Time) (int64, string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m, ok := c.marks[key]
+	m, ok := c.kind(kind).marks[key]
 	if !ok || now.After(m.until) {
-		return "", false
+		return 0, "", false
 	}
-	return m.value, true
+	return m.seq, m.value, true
 }

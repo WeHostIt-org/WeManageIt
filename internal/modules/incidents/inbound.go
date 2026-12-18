@@ -312,11 +312,13 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !inboundLimit.take(id, m.now(), len(fresh)) || m.Limits.Over(ctx, owner, perfcache.LimitWebhook, "incidents:"+id, len(fresh)) {
+		w.Header().Set("Retry-After", "60")
 		platform.Error(w, 429, "Too many events for this integration; try again in a minute")
 		return
 	}
+	refs := make([]int64, len(fresh))
 	err = m.tx(ctx, func(tx pgx.Tx) error {
-		for _, e := range fresh {
+		for i, e := range fresh {
 			details, _ := json.Marshal(e.Details)
 			links, _ := json.Marshal(e.Links)
 			var ref int64
@@ -324,6 +326,7 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 				id, e.DedupKey, e.Action, e.Summary, e.Severity, e.Source, details, links).Scan(&ref); err != nil {
 				return err
 			}
+			refs[i] = ref
 			if _, err := tx.Exec(ctx, `INSERT INTO incident_signal_queue(kind,ref,event) VALUES('event',$1,$2)`, strconv.FormatInt(ref, 10), map[string]string{"trigger": "open", "acknowledge": "acknowledge", "resolve": "resolve"}[e.Action]); err != nil {
 				return err
 			}
@@ -335,8 +338,10 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not queue the events")
 		return
 	}
-	for _, mk := range marks {
-		m.Limits.Delivered(ctx, owner, "alert", mk.key, mk.digest, "queued")
+	// Each mark carries its row's ID, so one committed late never replaces
+	// a newer event's mark.
+	for i, mk := range marks {
+		m.Limits.Delivered(ctx, owner, "alert", mk.key, refs[i], mk.digest, "queued")
 	}
 	m.signal()
 	platform.JSON(w, 202, out)

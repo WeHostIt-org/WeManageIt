@@ -382,6 +382,8 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Could not accept delivery")
 		return
 	}
-	m.Limits.Delivered(ctx, owner, "webhook", t.ID+":"+delivery, digest, j.ID)
+	// The key names the delivery ID, so only repeats of one delivery meet;
+	// the time orders them.
+	m.Limits.Delivered(ctx, owner, "webhook", t.ID+":"+delivery, time.Now().UnixNano(), digest, j.ID)
 	jobs.Accepted(w, j, nil)
 }
