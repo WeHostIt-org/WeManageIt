@@ -42,6 +42,13 @@ type containerSpec struct {
 	// after it ends, applied or failed partway (missing ones are skipped).
 	Apply    bool
 	ReadBack []string
+	// Cost reads the plan's cost estimate back, when there is one.
+	Cost bool
+	// Step is "" (one container: an Ansible check), "plan" (the plan
+	// file only: its JSON is never taken from where repository code ran)
+	// or "show" (a fresh container that turns the sealed plan file into
+	// JSON and the cost estimate, running no repository code).
+	Step string
 }
 
 // runLabel marks a run's container with the run's ID, so containers are
@@ -60,6 +67,9 @@ type containerResult struct {
 	ExitCode int
 	// ReadErrors are why files to read back could not be read.
 	ReadErrors map[string]error
+	// Cost is the plan's cost estimate; CostNote why there is none.
+	Cost     *CostEstimate
+	CostNote string
 }
 
 // errNoFile is a file a run did not leave.
@@ -221,7 +231,7 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if err := checkNetwork(ctx, e, s.Network, out); err != nil {
 		return res, err
 	}
-	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)), containerConfig(s))
+	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)+map[bool]string{true: "-show"}[s.Step == "show"]), containerConfig(s))
 	if err != nil {
 		return res, fmt.Errorf("Could not create the run's container: %w", err)
 	}
@@ -324,8 +334,13 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if waited.StatusCode != 0 {
 		return res, exitError(waited.StatusCode)
 	}
-	if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
-		return res, err
+	if s.Step != "show" {
+		if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
+			return res, err
+		}
+	}
+	if s.Step == "plan" {
+		return res, nil
 	}
 	plan, err := openFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.json", maxPlanJSON)
 	if err != nil {
@@ -335,6 +350,16 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if s.ReadPlan != nil {
 		if err = s.ReadPlan(plan); err != nil {
 			return res, err
+		}
+	}
+	if s.Cost {
+		// An estimate that is missing or unreadable never fails the plan.
+		b, err := readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/cost.json", maxCostFile)
+		if err == nil {
+			res.Cost, err = parseCost(b)
+		}
+		if err != nil {
+			res.CostNote = clip(err.Error(), 200)
 		}
 	}
 	return res, nil

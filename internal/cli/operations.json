@@ -31498,7 +31498,7 @@
     "Method": "POST",
     "Path": "/api/iac/projects/{id}/environments",
     "Title": "Add an environment to a project",
-    "Note": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses. Server tags are checked against the caller's rights. A change pauses the project's webhook.",
+    "Note": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.",
     "Access": "admin",
     "Input": "IacEnvironmentInput",
     "Output": "IacEnvironment",
@@ -31915,6 +31915,162 @@
     "Output": "IacDigest",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "listInfrastructureAsCodePolicies",
+    "Method": "GET",
+    "Path": "/api/iac/policies",
+    "Title": "List infrastructure-as-code policies",
+    "Note": "Administrators' Rego policies (package wmi, deny and warn rules) that every plan of the environments they name must pass before it is applied.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacPolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addInfrastructureAsCodePolicy",
+    "Method": "POST",
+    "Path": "/api/iac/policies",
+    "Title": "Add an infrastructure-as-code policy",
+    "Note": "Administrators only, never AI clients. rego is checked when saved, in a bounded child process: package wmi, at most 64 KB, and only pure builtins (data, strings, numbers, sets, objects, regular expressions and time; nothing that reaches the network, files or the runtime). enforcement deny blocks an apply when the policy fails or cannot run; warn only reports. environments are environment IDs (empty: every environment); environmentNames name the ones the reader sees. At most 50 policies are enabled (400 past it). Audited as iac.policy.create.",
+    "Access": "admin",
+    "Input": "IacPolicyInput",
+    "Output": "IacPolicy",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "tryPolicyOnPlan",
+    "Method": "POST",
+    "Path": "/api/iac/policies/test",
+    "Title": "Try a policy on a plan",
+    "Note": "Administrators only, never AI clients, at most 10 a minute per person (429). Evaluates rego on a run's masked changes, cost estimate, project and environment, as a plan's policies are, and returns its deny and warn messages. 400 when it cannot run.",
+    "Access": "admin",
+    "Input": "IacPolicyTest",
+    "Output": "IacPolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateInfrastructureAsCodePolicy",
+    "Method": "PUT",
+    "Path": "/api/iac/policies/{id}",
+    "Title": "Update an infrastructure-as-code policy",
+    "Note": "Administrators only; current version required (409 when it changed). Audited as iac.policy.update.",
+    "Access": "admin",
+    "Input": "IacPolicyInput",
+    "Output": "IacPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeInfrastructureAsCodePolicy",
+    "Method": "DELETE",
+    "Path": "/api/iac/policies/{id}",
+    "Title": "Remove an infrastructure-as-code policy",
+    "Note": "Administrators only. Its waivers go with it. Audited as iac.policy.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPlanSPolicyResults",
+    "Method": "GET",
+    "Path": "/api/iac/runs/{id}/policies",
+    "Title": "Read a plan's policy results",
+    "Note": "Each policy's verdict on the plan (of an apply: on its plan): pass, fail, warn, error, or waived while a waiver covers a failure of an administrator's policy in the environment. source repository marks policies from the project's policy folder, which only add failures and are never waived. A failing or erroring enforced policy that no waiver covers blocks the apply, when it is asked for and again when it starts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacPolicyResult[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPolicyWaivers",
+    "Method": "GET",
+    "Path": "/api/iac/waivers",
+    "Title": "List policy waivers",
+    "Note": "The newest 200, of environments of projects the caller may see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacWaiver[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "waivePolicyForEnvironment",
+    "Method": "POST",
+    "Path": "/api/iac/waivers",
+    "Title": "Waive a policy for an environment",
+    "Note": "Administrators only; AI clients are refused. Lets a failing administrator's policy pass in one environment until expiresAt, at most 90 days ahead; reason 5 to 500 characters. Audited as iac.policy.waive.",
+    "Access": "admin",
+    "Input": "IacWaiverInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokePolicyWaiver",
+    "Method": "POST",
+    "Path": "/api/iac/waivers/{id}/revoke",
+    "Title": "Revoke a policy waiver",
+    "Note": "Administrators only. The policy blocks applies again, also of plans already made. Audited as iac.policy.waiver_revoke.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDriftReports",
+    "Method": "GET",
+    "Path": "/api/iac/drift",
+    "Title": "List drift reports",
+    "Note": "What environments' scheduled plans (and Ansible checks on their hosts) found to differ from the configuration, of the projects the caller may see. state current (open and accepted, the default), open, accepted, resolved or all. A report resolves when a scheduled run finds nothing different; an iac_drift_detected alert is open while a report is.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacDriftReport[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acceptDrift",
+    "Method": "POST",
+    "Path": "/api/iac/drift/{id}/accept",
+    "Title": "Accept drift",
+    "Note": "Needs Apply infrastructure changes (iac.apply). note 3 to 500 characters; days 1 to 90; updatedAt is the report as read. 409 when the report changed since, and nothing is closed. Closes the alert; a drift that changes, or still differs after days, opens again. Audited as iac.drift.accept.",
+    "Access": "admin",
+    "Input": "IacDriftAccept",
+    "Output": "IacDriftReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reconcileDrift",
+    "Method": "POST",
+    "Path": "/api/iac/drift/{id}/reconcile",
+    "Title": "Reconcile drift",
+    "Note": "Starts a plan of the environment as the caller (the right to plan the project and execute rights on its runner); applying it goes through its Approvals as any apply. Audited as iac.drift.reconcile.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IacRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
   },
   {
     "Name": "readInfrastructureAsCodeSettings",

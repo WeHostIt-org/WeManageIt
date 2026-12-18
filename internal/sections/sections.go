@@ -337,6 +337,7 @@ var eventSections = map[string]string{
 	"alert.recovery_untested":         "backup-recovery/recovery-objectives",
 	"alert.remote_break_glass":        "remote-access/access-requests",
 	"alert.recovery_drill_failed":     "backup-recovery/recovery-drills",
+	"alert.iac_drift_detected":        "iac/iac-drift",
 	"update.available":                "infrastructure/image-updates",
 	"firewall.report":                 "security-access/firewall",
 }
@@ -538,6 +539,8 @@ var pageSections = map[string]string{
 	"IaC projects":          "iac/iac-projects",
 	"IaC runs":              "iac/iac-runs",
 	"IaC runners":           "iac/iac-runners",
+	"IaC drift":             "iac/iac-drift",
+	"IaC policies":          "iac/iac-policies",
 	"Your work":             "work/your-work",
 	"Work projects":         "work/work-projects",
 	"Issues":                "work/issues",

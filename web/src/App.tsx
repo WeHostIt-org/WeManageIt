@@ -511,6 +511,8 @@ const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
 const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
 const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
 const IacRunners = lazy(() => import("./modules/iac/IacRunners"));
+const IacPolicies = lazy(() => import("./modules/iac/IacPolicies"));
+const IacDrift = lazy(() => import("./modules/iac/IacDrift"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -2325,6 +2327,8 @@ export default function App() {
           ["IaC overview", Gauge],
           ["IaC projects", FileCode2],
           ["IaC runs", History],
+          ["IaC drift", GitCompare],
+          ["IaC policies", ShieldCheck],
           ["IaC runners", Cpu],
         ] as typeof nav)
       : []),
@@ -3076,6 +3080,10 @@ export default function App() {
                   <IacProjects servers={docker} />
                 )}
                 {(admin || iacAccess) && page === "IaC runs" && <IacRuns />}
+                {(admin || iacAccess) && page === "IaC drift" && <IacDrift />}
+                {(admin || iacAccess) && page === "IaC policies" && (
+                  <IacPolicies admin={admin} />
+                )}
                 {(admin || iacAccess) && page === "IaC runners" && (
                   <IacRunners servers={docker} admin={admin} />
                 )}

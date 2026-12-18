@@ -217,6 +217,9 @@ func (m *Module) openApply(ctx context.Context, u platform.User, plan Run, p Pro
 	if m.ApprovalOpen == nil {
 		return Run{}, errors.New("Approvals are unavailable, so nothing is applied")
 	}
+	if err := m.policyBlock(ctx, plan.ID, e.ID); err != nil {
+		return Run{}, err
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return Run{}, err

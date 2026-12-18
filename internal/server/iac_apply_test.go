@@ -148,7 +148,13 @@ func TestInfrastructureApply(t *testing.T) {
 	if p1.StateSerial != 3 {
 		t.Fatalf("planned from serial %d", p1.StateSerial)
 	}
-	last := engine.Containers()[len(engine.Containers())-1]
+	// The plan's JSON is made in a fresh container (named -show), given the
+	// sealed plan file only: never the state.
+	all := engine.Containers()
+	last, show := all[len(all)-2], all[len(all)-1]
+	if !strings.HasSuffix(show.Name, "-show") || len(show.Copied["work/.wmi-state/terraform.tfstate"]) != 0 || len(show.Copied["work/.wmi-in/plan.bin"]) == 0 {
+		t.Fatalf("show step %q", show.Name)
+	}
 	if !strings.Contains(string(last.Copied["work/.wmi-state/terraform.tfstate"]), "lin-1") || len(last.Copied["work/network/wmi_backend_override.tf"]) == 0 {
 		t.Fatal("the state or the backend override was not copied in")
 	}

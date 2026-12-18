@@ -13,6 +13,10 @@ import {
   summaryText,
   triggerLabel,
   hostAccessLabel,
+  costChange,
+  policiesBlock,
+  policyLabel,
+  type PolicyResult,
   type Run,
 } from "./api";
 
@@ -137,4 +141,37 @@ test("Ansible runs: checks count changes, schedules are named", () => {
   );
   assert.equal(hostAccessLabel(run({})), "");
   assert.deepEqual(splitList("web, db\n tag_x ,,"), ["web", "db", "tag_x"]);
+});
+
+test("iac policy results and cost changes", () => {
+  const r = (patch: Partial<PolicyResult>): PolicyResult => ({
+    name: "p",
+    source: "admin",
+    outcome: "pass",
+    enforced: true,
+    messages: [],
+    ...patch,
+  });
+  assert.deepEqual(policyLabel(r({ outcome: "fail" })), ["Failed", "bad"]);
+  assert.deepEqual(policyLabel(r({ outcome: "fail", enforced: false })), [
+    "Failed (Advisory)",
+    "bad",
+  ]);
+  assert.deepEqual(policyLabel(r({ outcome: "waived" })), [
+    "Waived",
+    "neutral",
+  ]);
+  assert.equal(policiesBlock([r({}), r({ outcome: "waived" })]), false);
+  assert.equal(policiesBlock([r({ outcome: "error" })]), true);
+  assert.equal(policiesBlock([r({ outcome: "fail", enforced: false })]), false);
+  const cost = {
+    currency: "USD",
+    monthly: "1.00",
+    past: "0.50",
+    diff: "0.50",
+    resources: [],
+    unsupported: 0,
+  };
+  assert.equal(costChange(cost), "+0.50 USD");
+  assert.equal(costChange({ ...cost, diff: "-2.00" }), "-2.00 USD");
 });

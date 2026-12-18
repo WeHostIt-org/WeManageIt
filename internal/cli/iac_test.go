@@ -82,6 +82,18 @@ func TestIacReview(t *testing.T) {
 				"files": []map[string]any{{"path": "infra/main.tf", "status": "M", "shown": true}, {"path": "README.md", "status": "M"}}})
 		case "/api/iac/networks":
 			json.NewEncoder(w).Encode([]map[string]any{{"id": "n1", "server": "runner", "name": "iac-egress", "untrusted": true}})
+		case "/api/iac/drift":
+			if r.URL.Query().Get("state") != "open" {
+				http.Error(w, "state", 400)
+				return
+			}
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "d1", "project": "network", "environment": "production", "state": "open", "changes": 3}})
+		case "/api/iac/policies":
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "p1", "name": "No destroys", "enforcement": "deny", "environments": []string{}, "enabled": true}})
+		case "/api/iac/waivers":
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "w1", "policy": "No destroys", "project": "network", "environment": "production", "expiresAt": "2027-01-01T00:00:00Z"}})
+		case "/api/iac/runs/run1/policies":
+			json.NewEncoder(w).Encode([]map[string]any{{"name": "No destroys", "source": "admin", "outcome": "fail", "messages": []string{"edge is destroyed"}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -98,6 +110,15 @@ func TestIacReview(t *testing.T) {
 	}
 	if code, out := run("iac", "networks"); code != 0 || !strings.Contains(out, "iac-egress") || !strings.Contains(out, "yes") {
 		t.Fatalf("networks %d %q", code, out)
+	}
+	if code, out := run("iac", "drift", "--state", "open"); code != 0 || !strings.Contains(out, "network · production") || !strings.Contains(out, "3") {
+		t.Fatalf("drift %d %q", code, out)
+	}
+	if code, out := run("iac", "policies"); code != 0 || !strings.Contains(out, "No destroys") || !strings.Contains(out, "all") || !strings.Contains(out, "2027-01-01") {
+		t.Fatalf("policies %d %q", code, out)
+	}
+	if code, out := run("iac", "policy-results", "run1"); code != 0 || !strings.Contains(out, "fail") || !strings.Contains(out, "edge is destroyed") {
+		t.Fatalf("policy results %d %q", code, out)
 	}
 }
 

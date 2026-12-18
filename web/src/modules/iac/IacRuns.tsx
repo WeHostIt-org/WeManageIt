@@ -38,6 +38,11 @@ import {
   stateLabel,
   triggerLabel,
   hostAccessLabel,
+  costChange,
+  loadRunPolicies,
+  policiesBlock,
+  policyLabel,
+  type PolicyResult,
   type Project,
   type Run,
   type Review,
@@ -370,6 +375,8 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               </p>
             )}
           </div>
+          {run.cost && <CostSection run={run} />}
+          <PolicySection run={run} />
           {(run.applies?.length ?? 0) > 0 && (
             <div className="iac-section">
               <header>
@@ -749,5 +756,114 @@ function ApplyDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** CostSection shows a plan's estimated monthly cost. */
+function CostSection({ run }: { run: Run }) {
+  const c = run.cost!;
+  return (
+    <div className="iac-section">
+      <header>
+        <h3>Cost Estimate</h3>
+      </header>
+      <dl className="iac-values">
+        <div>
+          <dt>Monthly After the Plan</dt>
+          <dd>
+            {c.monthly} {c.currency}
+          </dd>
+        </div>
+        <div>
+          <dt>Monthly Before</dt>
+          <dd>
+            {c.past} {c.currency}
+          </dd>
+        </div>
+        <div>
+          <dt>Change</dt>
+          <dd>{costChange(c)}</dd>
+        </div>
+      </dl>
+      {c.resources.length > 0 && (
+        <TableWrap label="Costliest resources">
+          <table className="iac-table">
+            <thead>
+              <tr>
+                <th scope="col">Resource</th>
+                <th scope="col">Monthly</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.resources.map((r) => (
+                <tr key={r.name}>
+                  <td>
+                    <code>{r.name}</code>
+                  </td>
+                  <td>
+                    {r.monthly} {c.currency}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+      <p className="help-text">
+        An estimate from the runner image&apos;s infracost.
+        {c.unsupported > 0 &&
+          ` ${c.unsupported} resources could not be priced and are left out.`}
+      </p>
+    </div>
+  );
+}
+
+/** PolicySection shows a plan's policy verdicts: a failing enforced policy
+ * blocks its apply unless an administrator waived it for the environment. */
+function PolicySection({ run }: { run: Run }) {
+  const [list, setList] = useState<PolicyResult[] | null>(null);
+  useEffect(() => {
+    if (run.state === "queued" || run.state === "running") return;
+    loadRunPolicies(run.id)
+      .then(setList)
+      .catch(() => setList(null));
+  }, [run.id, run.state]);
+  if (!list || list.length === 0) return null;
+  return (
+    <div className="iac-section">
+      <header>
+        <h3>Policies</h3>
+      </header>
+      {policiesBlock(list) && (
+        <p className="iac-unknown" role="note">
+          Failing policies block the apply. Change the configuration and plan
+          again, or ask an administrator to waive a failing policy of theirs for
+          this environment on IaC Policies. Repository policies are never
+          waived.
+        </p>
+      )}
+      <ul className="iac-changes">
+        {list.map((r) => {
+          const [l, t] = policyLabel(r);
+          return (
+            <li key={r.source + r.name}>
+              <Badge tone={t}>{l}</Badge> <strong>{r.name}</strong>{" "}
+              <small className="iac-sub">
+                {r.source === "repository" ? "Repository" : "Administrator"}
+                {r.waivedUntil &&
+                  ` · Waived until ${formatDateTime(r.waivedUntil)}`}
+              </small>
+              {r.messages.length > 0 && (
+                <ul>
+                  {r.messages.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

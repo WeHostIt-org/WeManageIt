@@ -23142,7 +23142,7 @@ impl Client {
 
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses. Server tags are checked against the caller's rights. A change pauses the project's webhook.
+    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -23449,6 +23449,125 @@ impl Client {
     /// Body schema: `IacDigestInput` in the OpenAPI contract.
     pub async fn look_up_image_s_digest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/iac/runner-images/digest", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List infrastructure-as-code policies.
+    ///
+    /// Administrators' Rego policies (package wmi, deny and warn rules) that every plan of the environments they name must pass before it is applied.
+    ///
+    /// `GET /api/iac/policies` · requires administrator.
+    pub async fn list_infrastructure_as_code_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/policies", query, None).await
+    }
+
+    /// Add an infrastructure-as-code policy.
+    ///
+    /// Administrators only, never AI clients. rego is checked when saved, in a bounded child process: package wmi, at most 64 KB, and only pure builtins (data, strings, numbers, sets, objects, regular expressions and time; nothing that reaches the network, files or the runtime). enforcement deny blocks an apply when the policy fails or cannot run; warn only reports. environments are environment IDs (empty: every environment); environmentNames name the ones the reader sees. At most 50 policies are enabled (400 past it). Audited as iac.policy.create.
+    ///
+    /// `POST /api/iac/policies` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyInput` in the OpenAPI contract.
+    pub async fn add_infrastructure_as_code_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Try a policy on a plan.
+    ///
+    /// Administrators only, never AI clients, at most 10 a minute per person (429). Evaluates rego on a run's masked changes, cost estimate, project and environment, as a plan's policies are, and returns its deny and warn messages. 400 when it cannot run.
+    ///
+    /// `POST /api/iac/policies/test` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyTest` in the OpenAPI contract.
+    pub async fn try_policy_on_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an infrastructure-as-code policy.
+    ///
+    /// Administrators only; current version required (409 when it changed). Audited as iac.policy.update.
+    ///
+    /// `PUT /api/iac/policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyInput` in the OpenAPI contract.
+    pub async fn update_infrastructure_as_code_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/iac/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an infrastructure-as-code policy.
+    ///
+    /// Administrators only. Its waivers go with it. Audited as iac.policy.delete.
+    ///
+    /// `DELETE /api/iac/policies/{id}` · requires administrator.
+    pub async fn remove_infrastructure_as_code_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/iac/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a plan's policy results.
+    ///
+    /// Each policy's verdict on the plan (of an apply: on its plan): pass, fail, warn, error, or waived while a waiver covers a failure of an administrator's policy in the environment. source repository marks policies from the project's policy folder, which only add failures and are never waived. A failing or erroring enforced policy that no waiver covers blocks the apply, when it is asked for and again when it starts.
+    ///
+    /// `GET /api/iac/runs/{id}/policies` · requires administrator.
+    pub async fn read_plan_s_policy_results(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/iac/runs/{id}/policies", &[("id", id)]), query, None).await
+    }
+
+    /// List policy waivers.
+    ///
+    /// The newest 200, of environments of projects the caller may see.
+    ///
+    /// `GET /api/iac/waivers` · requires administrator.
+    pub async fn list_policy_waivers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/waivers", query, None).await
+    }
+
+    /// Waive a policy for an environment.
+    ///
+    /// Administrators only; AI clients are refused. Lets a failing administrator's policy pass in one environment until expiresAt, at most 90 days ahead; reason 5 to 500 characters. Audited as iac.policy.waive.
+    ///
+    /// `POST /api/iac/waivers` · requires administrator.
+    ///
+    /// Body schema: `IacWaiverInput` in the OpenAPI contract.
+    pub async fn waive_policy_for_environment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/waivers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a policy waiver.
+    ///
+    /// Administrators only. The policy blocks applies again, also of plans already made. Audited as iac.policy.waiver_revoke.
+    ///
+    /// `POST /api/iac/waivers/{id}/revoke` · requires administrator.
+    pub async fn revoke_policy_waiver(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/waivers/{id}/revoke", &[("id", id)]), &[], None).await
+    }
+
+    /// List drift reports.
+    ///
+    /// What environments' scheduled plans (and Ansible checks on their hosts) found to differ from the configuration, of the projects the caller may see. state current (open and accepted, the default), open, accepted, resolved or all. A report resolves when a scheduled run finds nothing different; an iac_drift_detected alert is open while a report is.
+    ///
+    /// `GET /api/iac/drift` · requires administrator.
+    pub async fn list_drift_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/drift", query, None).await
+    }
+
+    /// Accept drift.
+    ///
+    /// Needs Apply infrastructure changes (iac.apply). note 3 to 500 characters; days 1 to 90; updatedAt is the report as read. 409 when the report changed since, and nothing is closed. Closes the alert; a drift that changes, or still differs after days, opens again. Audited as iac.drift.accept.
+    ///
+    /// `POST /api/iac/drift/{id}/accept` · requires administrator.
+    ///
+    /// Body schema: `IacDriftAccept` in the OpenAPI contract.
+    pub async fn accept_drift<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/drift/{id}/accept", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reconcile drift.
+    ///
+    /// Starts a plan of the environment as the caller (the right to plan the project and execute rights on its runner); applying it goes through its Approvals as any apply. Audited as iac.drift.reconcile.
+    ///
+    /// `POST /api/iac/drift/{id}/reconcile` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn reconcile_drift(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/drift/{id}/reconcile", &[("id", id)]), &[], None).await
     }
 
     /// Read the infrastructure-as-code settings.

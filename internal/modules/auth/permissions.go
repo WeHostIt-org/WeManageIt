@@ -264,16 +264,17 @@ var Rights = []Right{
 	{Name: "iac.read", Label: "Read infrastructure as code", Description: "Applies to the infrastructure-as-code projects its holder may see (every project without an access list, and those that list them or their groups): read projects, environments, variables (never a sensitive value), runner images, settings, runs, their output and resource changes with sensitive values masked. Not plan files.",
 		match: iacReads()},
 	{Name: "iac.plan", Label: "Run infrastructure plans", Description: "Applies to the environments of the projects its holder may see: start plans and stop them. Plans run in a disposable container on the environment's runner and change nothing; the environment's Credential is used as the person who starts the plan, so they also need use access to it.",
-		match: append(iacReads(), "POST /api/iac/environments/{id}/plan", "POST /api/iac/runs/{id}/cancel", "GET /api/iac/runs/{id}/review", "POST /api/iac/runs/{id}/approve")},
+		match: append(iacReads(), "POST /api/iac/environments/{id}/plan", "POST /api/iac/runs/{id}/cancel", "GET /api/iac/runs/{id}/review", "POST /api/iac/runs/{id}/approve", "POST /api/iac/drift/{id}/reconcile")},
 	{Name: "iac.manage", Label: "Manage infrastructure as code", Description: "Applies to the projects its holder may see: create, change and remove projects, environments, variables and runner images, set webhooks and limits. Access lists may only keep their holder on them.",
 		match: append(iacReads(), "POST /api/iac/projects", "PUT /api/iac/projects/{id}", "DELETE /api/iac/projects/{id}", "POST /api/iac/projects/{id}/webhook", "POST /api/iac/projects/{id}/webhook/confirm",
 			"POST /api/iac/projects/{id}/environments", "PUT /api/iac/environments/{id}", "DELETE /api/iac/environments/{id}",
 			"POST /api/iac/projects/{id}/variables", "PUT /api/iac/variables/{id}", "DELETE /api/iac/variables/{id}",
-			"POST /api/iac/runner-images", "PUT /api/iac/runner-images/{id}", "DELETE /api/iac/runner-images/{id}", "POST /api/iac/runner-images/digest", "PUT /api/iac/settings")},
+			"POST /api/iac/runner-images", "PUT /api/iac/runner-images/{id}", "DELETE /api/iac/runner-images/{id}", "POST /api/iac/runner-images/digest", "PUT /api/iac/settings",
+			"POST /api/iac/policies/test")},
 	{Name: "iac.plan_files", Label: "Download plan files", Separated: true, Description: "Applies to runs of the projects its holder may see: download a run's sealed plan file while it is kept. Plan files can hold secret values, so every download is audited.",
 		match: []string{"GET /api/iac/runs/{id}/plan-file"}},
-	{Name: "iac.apply", Label: "Apply infrastructure changes", Separated: true, Description: "Applies to the environments of the projects its holder may see: ask for an apply of a trusted plan, cancel one waiting for approval, and approve other people's applies. An apply runs exactly the approved plan file after its Approvals, inside the Change Calendar; the person who asked never approves it alone unless an administrator marked the environment safe. It also asks for an Ansible Check On Hosts, which connects with the environment's login and waits for the same Approvals. AI clients never start or approve an apply.",
-		match: append(iacReads(), "POST /api/iac/runs/{id}/apply", "POST /api/iac/runs/{id}/cancel", "POST /api/iac/environments/{id}/check-on-hosts")},
+	{Name: "iac.apply", Label: "Apply infrastructure changes", Separated: true, Description: "Applies to the environments of the projects its holder may see: ask for an apply of a trusted plan, cancel one waiting for approval, and approve other people's applies. An apply runs exactly the approved plan file after its Approvals, inside the Change Calendar; the person who asked never approves it alone unless an administrator marked the environment safe. It also asks for an Ansible Check On Hosts, which connects with the environment's login and waits for the same Approvals, and accepts drift for up to 90 days. AI clients never start or approve an apply.",
+		match: append(iacReads(), "POST /api/iac/runs/{id}/apply", "POST /api/iac/runs/{id}/cancel", "POST /api/iac/environments/{id}/check-on-hosts", "POST /api/iac/drift/{id}/accept")},
 	{Name: "iac.state", Label: "Handle infrastructure state", Separated: true, Description: "Applies to environments with built-in state of the projects its holder may see: download state versions, upload (import) a state, roll back to an earlier version, force-unlock, and make or remove state tokens for the HTTP backend. State holds secret values: every action needs a recent sign-in or is audited.",
 		match: append(iacReads(), "GET /api/iac/environments/{id}/state/download", "POST /api/iac/environments/{id}/state", "POST /api/iac/environments/{id}/state/versions/{version}/rollback",
 			"POST /api/iac/environments/{id}/state/unlock", "POST /api/iac/environments/{id}/state-tokens", "DELETE /api/iac/state-tokens/{id}", "POST /api/iac/state-tokens/{id}/renew")},
@@ -1180,5 +1181,6 @@ func principalsChecked(ctx context.Context, q querier, userID string) ([]string,
 // iacReads are the infrastructure-as-code reads every iac right includes,
 // so its holder can see what they act on.
 func iacReads() []string {
-	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks", "GET /api/iac/environments/{id}/state"}
+	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks", "GET /api/iac/environments/{id}/state",
+		"GET /api/iac/drift", "GET /api/iac/runs/{id}/policies", "GET /api/iac/policies", "GET /api/iac/waivers"}
 }
