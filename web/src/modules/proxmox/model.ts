@@ -719,6 +719,8 @@ export type BackupJob = {
   notesTemplate: string;
   comment: string;
   nextRun?: number;
+  other?: Record<string, string>;
+  script?: string;
 };
 
 export type NodeUpdates = {
@@ -873,6 +875,7 @@ export type NotificationStatus = {
   available: string[];
   recent: NotificationEvent[];
   unknown: number;
+  error: string;
 };
 
 export const notificationKindLabels: Record<string, string> = {
@@ -891,6 +894,9 @@ export type AdminSettings = {
   drillDays: number;
   drillAlertDays: number;
   drillStorage: string;
+  drillVmidStart: number;
+  drillVmidEnd: number;
+  captureSecrets: boolean;
   rotateDays: number;
   signIns: boolean;
   expectedHours: string;

@@ -126161,6 +126161,9 @@
       "ProxmoxAdminSettings": {
         "additionalProperties": false,
         "properties": {
+          "captureSecrets": {
+            "type": "boolean"
+          },
           "drillAlertDays": {
             "type": "integer"
           },
@@ -126169,6 +126172,12 @@
           },
           "drillStorage": {
             "type": "string"
+          },
+          "drillVmidEnd": {
+            "type": "integer"
+          },
+          "drillVmidStart": {
+            "type": "integer"
           },
           "expectedHours": {
             "type": "string"
@@ -126206,6 +126215,83 @@
           }
         },
         "type": "object"
+      },
+      "ProxmoxAdminSettingsHistory": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "changedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "changedBy": {
+              "type": "string"
+            },
+            "settings": {
+              "additionalProperties": false,
+              "properties": {
+                "captureSecrets": {
+                  "type": "boolean"
+                },
+                "drillAlertDays": {
+                  "type": "integer"
+                },
+                "drillDays": {
+                  "type": "integer"
+                },
+                "drillStorage": {
+                  "type": "string"
+                },
+                "drillVmidEnd": {
+                  "type": "integer"
+                },
+                "drillVmidStart": {
+                  "type": "integer"
+                },
+                "expectedHours": {
+                  "type": "string"
+                },
+                "gitPath": {
+                  "type": "string"
+                },
+                "gitRepository": {
+                  "type": "string"
+                },
+                "hostBackupHours": {
+                  "type": "integer"
+                },
+                "rotateDays": {
+                  "type": "integer"
+                },
+                "signIns": {
+                  "type": "boolean"
+                },
+                "units": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "version": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "type": "array"
       },
       "ProxmoxAdoptInput": {
         "additionalProperties": false,
@@ -126381,13 +126467,42 @@
           "notesTemplate": {
             "type": "string"
           },
+          "other": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pool": {
             "type": "string"
+          },
+          "removeOptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retention": {
             "type": "string"
           },
           "schedule": {
+            "type": "string"
+          },
+          "script": {
             "type": "string"
           },
           "storage": {
@@ -129708,6 +129823,9 @@
               }
             ]
           },
+          "error": {
+            "type": "string"
+          },
           "installed": {
             "type": "boolean"
           },
@@ -132911,6 +133029,18 @@
         ],
         "type": "object"
       },
+      "ProxmoxUpgradeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "type": "string"
+          },
+          "withoutCapture": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ProxmoxUploadResult": {
         "additionalProperties": false,
         "properties": {
@@ -132924,6 +133054,9 @@
         "additionalProperties": false,
         "properties": {
           "comment": {
+            "type": "string"
+          },
+          "confirm": {
             "type": "string"
           },
           "email": {
@@ -409971,7 +410104,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Choosing a new Git repository or turning sign-in events off needs a recent sign-in.",
+        "description": "Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.",
         "operationId": "put_api_proxmox_id_admin_settings",
         "parameters": [
           {
@@ -410115,6 +410248,138 @@
           }
         ],
         "summary": "Change a Proxmox cluster's administration settings",
+        "tags": [
+          "proxmox"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/proxmox/{id}/admin-settings/history": {
+      "get": {
+        "description": "The last 100 versions of the administration settings, newest first.",
+        "operationId": "get_api_proxmox_id_admin_settings_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxmoxAdminSettingsHistory"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a Proxmox cluster's settings history",
         "tags": [
           "proxmox"
         ],
@@ -417277,7 +417542,7 @@
     },
     "/api/proxmox/{id}/nodes/{node}/apt/upgrade": {
       "post": {
-        "description": "Type the node's name; needs a recent sign-in and the node's Server agent. The host configuration is captured first.",
+        "description": "Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.",
         "operationId": "post_api_proxmox_id_nodes_node_apt_upgrade",
         "parameters": [
           {
@@ -417313,7 +417578,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProxmoxConfirm"
+                "$ref": "#/components/schemas/ProxmoxUpgradeInput"
               }
             }
           },
@@ -418176,6 +418441,167 @@
           }
         ],
         "summary": "Read a Proxmox disk's SMART data",
+        "tags": [
+          "proxmox"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/proxmox/{id}/nodes/{node}/identity": {
+      "delete": {
+        "description": "After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.",
+        "operationId": "delete_api_proxmox_id_nodes_node_identity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "node",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxmoxConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Forget a Proxmox node's pinned identity",
         "tags": [
           "proxmox"
         ],
@@ -419275,7 +419701,7 @@
     },
     "/api/proxmox/{id}/nodes/{node}/power": {
       "post": {
-        "description": "Type the node's name; needs a recent sign-in. Refused while guests run unless force is set with a reason.",
+        "description": "Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.",
         "operationId": "post_api_proxmox_id_nodes_node_power",
         "parameters": [
           {

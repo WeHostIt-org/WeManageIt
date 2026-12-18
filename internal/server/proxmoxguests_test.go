@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -276,6 +277,13 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	if _, err := f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_provision_settings(id,node_servers,tenant_id) VALUES(gen_random_uuid(),jsonb_build_object('pve1',$1::text),1)
  ON CONFLICT (tenant_id) DO UPDATE SET node_servers=excluded.node_servers`, f.env); err != nil {
 		t.Fatal(err)
+	}
+	// The node's agent proves it runs on pve1 before any root command.
+	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
+		if strings.HasPrefix(script, "hostname -s") {
+			return 0, "pve1\n0123456789abcdef0123456789abcdef\n", nil
+		}
+		return 1, "", errors.New("unexpected script")
 	}
 	var got []string
 	f.app.Proxmox.HostTerminal = func(ctx context.Context, server string, command []string, cols, rows int) (terminal.Session, error) {

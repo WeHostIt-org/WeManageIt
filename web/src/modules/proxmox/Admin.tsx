@@ -269,11 +269,14 @@ function BackupJobForm({
       notesTemplate: job?.notesTemplate ?? "{{guestname}}",
       comment: job?.comment ?? "",
     }),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [remove, setRemove] = useState<string[]>([]);
+  const other = Object.entries(job?.other ?? {});
   const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
   async function submit(e: FormEvent) {
     e.preventDefault();
     const body = {
+      removeOptions: remove,
       id: form.id,
       enabled: form.enabled,
       schedule: form.schedule,
@@ -424,6 +427,37 @@ function BackupJobForm({
           />
           Enabled
         </label>
+        {other.length > 0 && (
+          <fieldset className="px-checks">
+            <legend>Other Options</legend>
+            <p>
+              Set in Proxmox and kept when you save. Tick an option to remove
+              it.
+            </p>
+            {other.map(([k, v]) => (
+              <label key={k} className="check">
+                <input
+                  type="checkbox"
+                  checked={remove.includes(k)}
+                  onChange={(e) =>
+                    setRemove(
+                      e.target.checked
+                        ? [...remove, k]
+                        : remove.filter((x) => x !== k),
+                    )
+                  }
+                />
+                Remove {k}: {v}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {job?.script && (
+          <p>
+            Hook script {job.script} runs as root on the node with every backup.
+            It is shown here only; change it in Proxmox.
+          </p>
+        )}
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -446,6 +480,10 @@ const criticalServices = [
   "sshd",
   "ssh",
   "networking",
+  "pve-firewall",
+  "proxmox-firewall",
+  "pve-ha-lrm",
+  "pve-ha-crm",
 ];
 
 function NodesAdmin({ cluster, inventory }: Props) {
@@ -464,7 +502,8 @@ function NodesAdmin({ cluster, inventory }: Props) {
     [log, setLog] = useState<string[] | null>(null),
     [smart, setSmart] = useState<{ disk: string; text: string } | null>(null),
     [uploading, setUploading] = useState(false),
-    [power, setPower] = useState<"reboot" | "shutdown" | null>(null);
+    [power, setPower] = useState<"reboot" | "shutdown" | null>(null),
+    [withoutCapture, setWithoutCapture] = useState(false);
   const running = inventory.guests.filter(
     (g) => g.node === node && g.status === "running",
   ).length;
@@ -525,6 +564,14 @@ function NodesAdmin({ cluster, inventory }: Props) {
             >
               Refresh
             </button>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={withoutCapture}
+                onChange={(e) => setWithoutCapture(e.target.checked)}
+              />
+              Upgrade Without a Capture
+            </label>
             <button
               type="button"
               className="primary"
@@ -535,15 +582,25 @@ function NodesAdmin({ cluster, inventory }: Props) {
                   name: node,
                   action: "Upgrade",
                   body: (
-                    <p>
-                      The node&apos;s agent upgrades every package listed, after
-                      capturing the host&apos;s configuration. Guests keep
-                      running; plan a reboot afterwards if one is needed.
-                    </p>
+                    <>
+                      <p>
+                        The node&apos;s agent captures the host&apos;s
+                        configuration, checks a dry run (no Proxmox package
+                        removed, no Debian release change), then upgrades in a
+                        unit that keeps running if the agent restarts. Guests
+                        keep running; plan a reboot afterwards if one is needed.
+                      </p>
+                      {withoutCapture && (
+                        <p>
+                          It goes ahead even if the capture fails, as you chose.
+                        </p>
+                      )}
+                    </>
                   ),
                   run: async (typed) => {
                     const j = await api<Job>(`${base}/apt/upgrade`, "POST", {
                       confirm: typed,
+                      withoutCapture,
                     });
                     setJob(j.id);
                   },
@@ -791,6 +848,34 @@ function NodesAdmin({ cluster, inventory }: Props) {
             onClick={() => setPower("shutdown")}
           >
             Shut Down
+          </button>
+        </div>
+      </Panel>
+      <Panel title="Identity">
+        <p>
+          Before running anything as root, WeManageIt checks the agent set for{" "}
+          {node} runs on it, and pins the node&apos;s machine ID. After
+          reinstalling the node, forget the pinned identity.
+        </p>
+        <div className="form-actions">
+          <button
+            type="button"
+            onClick={() =>
+              setConfirm({
+                title: `Forget Identity of ${node}`,
+                name: node,
+                action: "Forget Identity",
+                body: (
+                  <p>The next command on {node} pins its machine ID again.</p>
+                ),
+                run: async (typed) => {
+                  await api(`${base}/identity`, "DELETE", { confirm: typed });
+                  setNote(`The identity of ${node} is checked again next time`);
+                },
+              })
+            }
+          >
+            Forget Identity
           </button>
         </div>
       </Panel>
@@ -1340,11 +1425,16 @@ function OptionsForm({
       Object.fromEntries(Object.entries(options).map(([k, v]) => [k, text(v)])),
     ),
     [error, setError] = useState(""),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    [confirmName, setConfirmName] = useState("");
+  const insecure = (values.migration ?? "").includes("insecure");
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      await api(`${base}/options`, "PUT", values);
+      await api(`${base}/options`, "PUT", {
+        ...values,
+        ...(insecure ? { confirm: confirmName } : {}),
+      });
       setSaved(true);
       setError("");
       onSaved();
@@ -1363,6 +1453,18 @@ function OptionsForm({
             />
           </Field>
         ))}
+        <p>
+          Each value is checked before it goes to Proxmox; an empty value
+          removes the option. Proxy credentials are never shown here.
+        </p>
+        {insecure && (
+          <Field label="Type the Cluster Name To Allow Insecure Migration">
+            <input
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+            />
+          </Field>
+        )}
         {saved && <p className="px-note">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">
@@ -2217,6 +2319,7 @@ function NotificationsSection({ cluster, clusterName }: Props) {
         }
       >
         <ErrorBox error={error} />
+        {data.error && <p>The last install failed: {data.error}</p>}
         <p>
           Proxmox posts its notifications to Core with a secret WeManageIt keeps
           sealed. Warnings and errors become alerts.
@@ -2344,7 +2447,16 @@ function SettingsSection({ cluster, inventory }: Props) {
   const { data, error, setError } = useLoad<AdminSettings>(path);
   const [s, setS] = useState<AdminSettings | null>(null),
     [repos, setRepos] = useState<{ id: string; name: string }[]>([]),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    [history, setHistory] = useState<
+      | {
+          version: number;
+          changedBy: string;
+          changedAt: string;
+          settings: AdminSettings;
+        }[]
+      | null
+    >(null);
   useEffect(() => {
     if (data) setS(data);
   }, [data]);
@@ -2391,6 +2503,14 @@ function SettingsSection({ cluster, inventory }: Props) {
             ))}
           </select>
         </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.captureSecrets}
+            onChange={(e) => set({ captureSecrets: e.target.checked })}
+          />
+          Keep the cluster auth key, token secrets and root CA key in captures
+        </label>
         <Field label="Folder in the Repository">
           <input
             value={s.gitPath}
@@ -2426,6 +2546,26 @@ function SettingsSection({ cluster, inventory }: Props) {
             ))}
           </select>
         </Field>
+        <Field label="Drill Guest IDs From">
+          <input
+            type="number"
+            min={100}
+            value={s.drillVmidStart}
+            onChange={(e) => set({ drillVmidStart: Number(e.target.value) })}
+          />
+        </Field>
+        <Field label="Drill Guest IDs To">
+          <input
+            type="number"
+            min={100}
+            value={s.drillVmidEnd}
+            onChange={(e) => set({ drillVmidEnd: Number(e.target.value) })}
+          />
+        </Field>
+        <p>
+          Drills and verifications restore into this ID range only, and remove
+          only a guest they restored and marked. Keep other guests out of it.
+        </p>
         <Field label="Alert Without a Passing Drill (Days)">
           <input
             type="number"
@@ -2462,11 +2602,52 @@ function SettingsSection({ cluster, inventory }: Props) {
         {saved && <p className="px-note">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">
+          <button
+            type="button"
+            onClick={() =>
+              void api<NonNullable<typeof history>>(`${path}/history`)
+                .then(setHistory)
+                .catch((err: unknown) => setError(message(err)))
+            }
+          >
+            History
+          </button>
           <button type="submit" className="primary">
             Save Settings
           </button>
         </div>
       </form>
+      {history && (
+        <div className="table-scroll" tabIndex={0}>
+          <table aria-label="Settings History">
+            <thead>
+              <tr>
+                <th>VERSION</th>
+                <th>CHANGED</th>
+                <th>BY</th>
+                <th>CAPTURE</th>
+                <th>DRILL</th>
+                <th>GIT COPY</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((h) => (
+                <tr key={h.version}>
+                  <td>{h.version}</td>
+                  <td>{formatDateTime(h.changedAt)}</td>
+                  <td>{h.changedBy}</td>
+                  <td>Every {h.settings.hostBackupHours} hours</td>
+                  <td>
+                    Every {h.settings.drillDays} days,{" "}
+                    {h.settings.drillVmidStart} to {h.settings.drillVmidEnd}
+                  </td>
+                  <td>{h.settings.gitRepository ? "On" : "Off"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Panel>
   );
 }

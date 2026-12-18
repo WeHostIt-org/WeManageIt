@@ -1128,7 +1128,7 @@ func (m *Module) cleanupSnippet(ctx context.Context, provision string) {
 		return
 	}
 	if server != "" && m.HostRun != nil {
-		_, _, _ = m.HostRun(ctx, server, "rm -f -- "+shellQuote(snippet), 60)
+		_, _, _ = m.nodeRun(ctx, server, "rm -f -- "+shellQuote(snippet), 60)
 	}
 	if c, _, err := m.Connect(ctx, cluster); err == nil {
 		_ = c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), url.Values{"delete": {"cicustom"}}, nil)

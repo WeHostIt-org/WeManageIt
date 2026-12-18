@@ -26,6 +26,8 @@ func (m *Module) registerAdmin(mux *http.ServeMux) {
 	m.registerHostBackup(mux)
 	mux.HandleFunc("GET /api/proxmox/{id}/admin-settings", m.getAdminSettings)
 	mux.HandleFunc("PUT /api/proxmox/{id}/admin-settings", m.putAdminSettings)
+	mux.HandleFunc("GET /api/proxmox/{id}/admin-settings/history", m.adminSettingsHistory)
+	mux.HandleFunc("DELETE /api/proxmox/{id}/nodes/{node}/identity", m.resetNodeIdentity)
 }
 
 // adminClient checks the administrator and connects to the cluster.
@@ -86,6 +88,9 @@ type AdminSettings struct {
 	GitPath       string `json:"gitPath"`
 	// Units are extra systemd units and cron files to capture.
 	Units []string `json:"units"`
+	// CaptureSecrets keeps the cluster's auth key, token secrets and root
+	// CA key in captures; off, they are left out.
+	CaptureSecrets bool `json:"captureSecrets"`
 	// DrillDays is how often a restore drill runs (0 off); DrillAlertDays
 	// raises an alert when no drill passed for that long.
 	DrillDays      int    `json:"drillDays"`
@@ -106,6 +111,9 @@ type AdminSettings struct {
 
 const adminSchema = `CREATE TABLE IF NOT EXISTS proxmox_admin_settings(integration_id uuid PRIMARY KEY REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
  settings jsonb NOT NULL DEFAULT '{}',version integer NOT NULL DEFAULT 1,host_backup_at timestamptz,drill_at timestamptz,login_at timestamptz,updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS proxmox_admin_settings_history(id bigserial PRIMARY KEY,integration_id uuid NOT NULL REFERENCES proxmox_integrations(id) ON DELETE CASCADE,
+ version integer NOT NULL,settings jsonb NOT NULL,changed_by text NOT NULL,changed_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS proxmox_admin_settings_history_at ON proxmox_admin_settings_history(integration_id,changed_at DESC);
 ALTER TABLE proxmox_integrations ADD COLUMN IF NOT EXISTS token_rotated_at timestamptz;
 ALTER TABLE proxmox_integrations ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT '';
 ALTER TABLE proxmox_integrations ADD COLUMN IF NOT EXISTS webhook_at timestamptz;
@@ -183,6 +191,10 @@ func (m *Module) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Units == nil {
 		in.Units = []string{}
 	}
+	if in.DrillVMIDStart == 0 && in.DrillVMIDEnd == 0 {
+		d := defaultAdminSettings()
+		in.DrillVMIDStart, in.DrillVMIDEnd = d.DrillVMIDStart, d.DrillVMIDEnd
+	}
 	if err := checkAdminSettings(&in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -195,7 +207,7 @@ func (m *Module) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// Sending configuration to a new place, or reading fewer sign-ins,
 	// needs a recent sign-in.
-	if (in.GitRepository != old.GitRepository && in.GitRepository != "" || !in.SignIns && old.SignIns) && m.Recent != nil && !m.Recent(w, r) {
+	if (in.GitRepository != old.GitRepository && in.GitRepository != "" || !in.SignIns && old.SignIns || in.CaptureSecrets && !old.CaptureSecrets) && m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
 	in.Version = 0
@@ -210,9 +222,44 @@ func (m *Module) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone else changed these settings; reload them")
 		return
 	}
-	m.networkAudit(r, "proxmox.admin.settings", cluster, nil, map[string]any{"gitRepository": in.GitRepository, "hostBackupHours": in.HostBackupHours,
-		"drillDays": in.DrillDays, "drillVmidStart": in.DrillVMIDStart, "drillVmidEnd": in.DrillVMIDEnd, "rotateDays": in.RotateDays, "signIns": in.SignIns})
-	platform.JSON(w, 200, m.adminSettings(ctx, cluster))
+	// Every change is audited with what it was and what it is now, and
+	// kept in the settings history.
+	saved := m.adminSettings(ctx, cluster)
+	snapshot, _ := json.Marshal(saved)
+	_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_admin_settings_history(integration_id,version,settings,changed_by) VALUES($1,$2,$3,$4)`, cluster, saved.Version, snapshot, platform.CurrentUser(r).Username)
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.admin.settings", cluster, "success", map[string]any{"before": old, "after": saved}))
+	platform.JSON(w, 200, saved)
+}
+
+// AdminSettingsChange is a past version of a cluster's settings.
+type AdminSettingsChange struct {
+	Version   int           `json:"version"`
+	Settings  AdminSettings `json:"settings"`
+	ChangedBy string        `json:"changedBy"`
+	ChangedAt time.Time     `json:"changedAt"`
+}
+
+func (m *Module) adminSettingsHistory(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT version,settings,changed_by,changed_at FROM proxmox_admin_settings_history WHERE integration_id::text=$1 ORDER BY changed_at DESC LIMIT 100`, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 500, "Could not read the history")
+		return
+	}
+	defer rows.Close()
+	out := []AdminSettingsChange{}
+	for rows.Next() {
+		var c AdminSettingsChange
+		var raw []byte
+		if rows.Scan(&c.Version, &raw, &c.ChangedBy, &c.ChangedAt) == nil {
+			_ = json.Unmarshal(raw, &c.Settings)
+			c.Settings.Version = c.Version
+			out = append(out, c)
+		}
+	}
+	platform.JSON(w, 200, out)
 }
 
 // AdminDue runs what is due for each cluster: host configuration
@@ -233,11 +280,17 @@ func (m *Module) AdminDue(ctx context.Context) {
 	rows.Close()
 	for _, c := range list {
 		s := m.adminSettings(ctx, c.id)
-		cctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		m.hostBackupDue(cctx, c.id, c.name, s)
-		m.drillDue(cctx, c.id, c.name, s)
-		m.signInsDue(cctx, c.id, c.name, s)
-		m.rotationReminder(cctx, c.id, c.name, s)
-		cancel()
+		// Captures limit each node on their own; the rest have their own
+		// time limits.
+		m.hostBackupDue(ctx, c.id, c.name, s)
+		for _, task := range []func(context.Context){
+			func(x context.Context) { m.drillDue(x, c.id, c.name, s) },
+			func(x context.Context) { m.signInsDue(x, c.id, c.name, s) },
+			func(x context.Context) { m.rotationReminder(x, c.id, c.name, s) },
+		} {
+			tctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+			task(tctx)
+			cancel()
+		}
 	}
 }

@@ -98,7 +98,7 @@ func (m *Module) openConsole(w http.ResponseWriter, r *http.Request) {
 		if proxmoxErr != nil {
 			note = "Proxmox's console did not open (" + proxmoxErr.Error() + "), so this goes through the host agent."
 		}
-		backend, serverID, err = m.hostConsole(ctx, g, cols, rows)
+		backend, serverID, err = m.hostConsole(ctx, cluster, g, cols, rows)
 		var refused *TerminalRefused
 		if errors.As(err, &refused) {
 			_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.console.open", fmt.Sprintf("%s/%d", cluster, g.VMID), "failure",
@@ -171,7 +171,7 @@ type TerminalRefused struct{ Message string }
 
 func (e *TerminalRefused) Error() string { return e.Message }
 
-func (m *Module) hostConsole(ctx context.Context, g Guest, cols, rows int) (terminal.Session, string, error) {
+func (m *Module) hostConsole(ctx context.Context, cluster string, g Guest, cols, rows int) (terminal.Session, string, error) {
 	if m.HostTerminal == nil {
 		return nil, "", errors.New("host agent terminals are not available")
 	}
@@ -179,7 +179,7 @@ func (m *Module) hostConsole(ctx context.Context, g Guest, cols, rows int) (term
 	if err != nil {
 		return nil, "", err
 	}
-	server := s.NodeServers[g.Node]
+	server := m.nodeServer(s, cluster, g.Node)
 	if server == "" {
 		return nil, "", errors.New("no Server is set for node " + g.Node + " in the provisioning settings")
 	}
@@ -188,6 +188,11 @@ func (m *Module) hostConsole(ctx context.Context, g Guest, cols, rows int) (term
 		// opens anything.
 		if err := m.ServerTerminalAllowed(ctx, server); err != nil {
 			return nil, "", &TerminalRefused{err.Error()}
+		}
+	}
+	if m.HostRun != nil {
+		if err := m.verifyNode(ctx, cluster, g.Node, server); err != nil {
+			return nil, "", err
 		}
 	}
 	command := []string{"pct", "enter", strconv.Itoa(g.VMID)}

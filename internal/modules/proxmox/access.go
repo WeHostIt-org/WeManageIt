@@ -282,6 +282,9 @@ type UserInput struct {
 	Email   string   `json:"email"`
 	Comment string   `json:"comment"`
 	Groups  []string `json:"groups"`
+	// Confirm is the user's name, typed, when the change adds it to a group
+	// that holds a wide role.
+	Confirm string `json:"confirm"`
 }
 
 func (m *Module) saveUser(w http.ResponseWriter, r *http.Request) {
@@ -308,8 +311,38 @@ func (m *Module) saveUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	ctx, cluster := r.Context(), r.PathValue("id")
+	facts, err := m.readAccessFacts(ctx, c, cluster)
+	if err != nil {
+		platform.Error(w, 502, "Could not check the change: "+clean(err.Error(), 300))
+		return
+	}
+	slices.Sort(in.Groups)
+	in.Groups = slices.Compact(in.Groups)
+	if id == facts.ownUser && (!in.Enabled || in.Expire != 0 || !slices.Equal(in.Groups, facts.ownGroups)) {
+		platform.Error(w, 409, "This is the user WeManageIt signs in as: disabling it, giving it an expiry or changing its groups would cut WeManageIt off")
+		return
+	}
+	// Joining a group that holds a wide role is a wide grant.
+	wide := false
+	var before []string
+	if !create {
+		var u map[string]any
+		if err := c.Get(ctx, "/access/users/"+url.PathEscape(id), &u); err == nil {
+			before = splitGroups(u["groups"])
+		}
+	}
+	for _, g := range in.Groups {
+		if !slices.Contains(before, g) && facts.wideGroup(g) {
+			wide = true
+		}
+	}
+	want := ""
+	if wide {
+		want = id
+	}
 	// Disabling a user is a change to sign-in, so it needs a recent sign-in.
-	if !m.guarded(w, r, "proxmox.access.user", "Save user "+id, "", "", !in.Enabled) {
+	if !m.guarded(w, r, "proxmox.access.user", "Save user "+id, want, in.Confirm, !in.Enabled || wide) {
 		return
 	}
 	f := url.Values{"enable": {map[bool]string{true: "1", false: "0"}[in.Enabled]}, "expire": {strconv.FormatInt(in.Expire, 10)}, "groups": {strings.Join(in.Groups, ",")}}
@@ -319,14 +352,13 @@ func (m *Module) saveUser(w http.ResponseWriter, r *http.Request) {
 	if in.Comment != "" {
 		f.Set("comment", in.Comment)
 	}
-	var err error
 	if create {
 		f.Set("userid", id)
 		err = c.Post(r.Context(), "/access/users", f, nil)
 	} else {
 		err = c.Put(r.Context(), "/access/users/"+url.PathEscape(id), f, nil)
 	}
-	m.answer(w, r, "proxmox.access.user_save", r.PathValue("id")+"/"+id, err, map[string]any{"create": create, "enabled": in.Enabled, "groups": in.Groups}, nil)
+	m.answer(w, r, "proxmox.access.user_save", r.PathValue("id")+"/"+id, err, map[string]any{"create": create, "enabled": in.Enabled, "groups": in.Groups, "wide": wide}, nil)
 }
 
 func (m *Module) removeUser(w http.ResponseWriter, r *http.Request) {
@@ -406,10 +438,19 @@ func (m *Module) removeGroup(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Group not found")
 		return
 	}
+	facts, err := m.readAccessFacts(r.Context(), c, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 502, "Could not check the change: "+clean(err.Error(), 300))
+		return
+	}
+	if slices.Contains(facts.ownGroups, id) {
+		platform.Error(w, 409, "WeManageIt's own user is in this group; removing it could cut WeManageIt off")
+		return
+	}
 	if !m.guarded(w, r, "proxmox.access.group", "Remove group "+id, id, in.Confirm, true) {
 		return
 	}
-	err := c.Delete(r.Context(), "/access/groups/"+url.PathEscape(id), nil)
+	err = c.Delete(r.Context(), "/access/groups/"+url.PathEscape(id), nil)
 	m.answer(w, r, "proxmox.access.group_remove", r.PathValue("id")+"/"+id, err, nil, nil)
 }
 
@@ -433,7 +474,8 @@ func (m *Module) changeACL(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if !pveACLPath.MatchString(in.Path) || !roleID.MatchString(in.Role) {
+	in.Path = canonicalACLPath(in.Path)
+	if in.Path == "" || !roleID.MatchString(in.Role) {
 		platform.Error(w, 400, "Choose a path such as /vms/100 and a role")
 		return
 	}
@@ -444,15 +486,20 @@ func (m *Module) changeACL(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose a user, group or token")
 		return
 	}
+	facts, err := m.readAccessFacts(r.Context(), c, r.PathValue("id"))
+	if err != nil {
+		platform.Error(w, 502, "Could not check the change: "+clean(err.Error(), 300))
+		return
+	}
 	// Wide grants and every removal need the typed name and a recent
 	// sign-in: both can lock people out or open everything.
-	wide := slices.Contains(wideRoles, in.Role) && in.Path == "/"
+	wide := !in.Remove && facts.wideGrant(in.Role, in.Path)
 	want := ""
 	if wide || in.Remove {
 		want = in.UGID
 	}
-	if in.Remove && in.UGID == m.ownToken(r.Context(), r.PathValue("id")) {
-		platform.Error(w, 409, "Removing WeManageIt's own permissions would cut it off; rotate or change the token in Proxmox")
+	if in.Remove && facts.ownACL(in.Type, in.UGID) {
+		platform.Error(w, 409, "WeManageIt's own access rests on these permissions; removing them would cut it off")
 		return
 	}
 	if !m.guarded(w, r, "proxmox.access.acl", "Change permissions of "+in.UGID, want, in.Confirm, want != "") {
@@ -462,8 +509,8 @@ func (m *Module) changeACL(w http.ResponseWriter, r *http.Request) {
 	if in.Remove {
 		f.Set("delete", "1")
 	}
-	err := c.Put(r.Context(), "/access/acl", f, nil)
-	m.answer(w, r, "proxmox.access.acl", r.PathValue("id")+in.Path, err, map[string]any{"type": in.Type, "ugid": in.UGID, "role": in.Role, "remove": in.Remove}, nil)
+	err = c.Put(r.Context(), "/access/acl", f, nil)
+	m.answer(w, r, "proxmox.access.acl", r.PathValue("id")+in.Path, err, map[string]any{"type": in.Type, "ugid": in.UGID, "role": in.Role, "remove": in.Remove, "wide": wide}, nil)
 }
 
 func (m *Module) ownToken(ctx context.Context, cluster string) string {
@@ -585,9 +632,24 @@ func (m *Module) rotateToken(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, res)
 }
 
-func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName string, expireDays int) (RotateResult, error) {
-	res := RotateResult{Steps: []string{}}
+func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName string, expireDays int) (res RotateResult, err error) {
+	res = RotateResult{Steps: []string{}}
 	old := user + "!" + oldName
+	// One rotation at a time per cluster.
+	conn, err := m.DB.Acquire(ctx)
+	if err != nil {
+		return res, errors.New("Could not start the rotation")
+	}
+	defer conn.Release()
+	const lockKey = `hashtext(current_schema() || ':wmi.proxmox.rotate:' || $1)`
+	var locked bool
+	if conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(`+lockKey+`)`, cluster).Scan(&locked) != nil || !locked {
+		return res, errors.New("Another rotation of this token is running")
+	}
+	defer func() {
+		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(`+lockKey+`)`, cluster)
+	}()
+	m.cleanOrphanTokens(ctx, c, cluster, user, oldName, &res)
 	var info struct {
 		Privsep number `json:"privsep"`
 		Expire  number `json:"expire"`
@@ -597,8 +659,11 @@ func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName s
 	}
 	name := "wmi-" + m.now().UTC().Format("20060102-150405")
 	f := url.Values{"privsep": {strconv.Itoa(int(info.Privsep))}, "comment": {"WeManageIt, rotated from " + oldName}}
+	// The new token keeps the old one's expiry unless a new one is given.
 	if expireDays > 0 {
 		f.Set("expire", strconv.FormatInt(m.now().AddDate(0, 0, expireDays).Unix(), 10))
+	} else if info.Expire > 0 {
+		f.Set("expire", strconv.FormatInt(int64(info.Expire), 10))
 	}
 	var created struct {
 		Value string `json:"value"`
@@ -623,9 +688,9 @@ func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName s
 			if field(e, "type") != "token" || field(e, "ugid") != old {
 				continue
 			}
-			p, role := field(e, "path"), field(e, "roleid")
-			if !pveACLPath.MatchString(p) || !roleID.MatchString(role) {
-				continue
+			p, role := canonicalACLPath(field(e, "path")), field(e, "roleid")
+			if p == "" || !roleID.MatchString(role) {
+				return undo("A permission of the old token could not be read, so it could not be copied")
 			}
 			if err := c.Put(ctx, "/access/acl", url.Values{"path": {p}, "roles": {role}, "tokens": {newID}, "propagate": {firstNonEmpty(field(e, "propagate"), "1")}}, nil); err != nil {
 				return undo("Could not copy the permission on " + p)
@@ -640,10 +705,11 @@ func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName s
 		return undo("The new token could not read the cluster")
 	}
 	res.Steps = append(res.Steps, "Tested the new token")
-	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_integrations SET token_id=$2,token_secret=$3,token_rotated_at=now(),version=version+1 WHERE id::text=$1`,
-		cluster, newID, m.Vault.Seal(created.Value))
+	// Swapped only if the token is still the one this rotation started from.
+	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_integrations SET token_id=$2,token_secret=$3,token_rotated_at=now(),version=version+1 WHERE id::text=$1 AND token_id=$4`,
+		cluster, newID, m.Vault.Seal(created.Value), old)
 	if err != nil || tag.RowsAffected() == 0 {
-		return undo("Could not keep the new token")
+		return undo("Could not keep the new token: it changed while this rotation ran")
 	}
 	res.Token = newID
 	res.Steps = append(res.Steps, "Switched WeManageIt to the new token")
@@ -655,6 +721,32 @@ func (m *Module) rotate(ctx context.Context, c *Client, cluster, user, oldName s
 	m.alert(ctx, "proxmox-rotate:"+cluster, cluster, "", "warning", "", "", false)
 	return res, nil
 }
+
+// cleanOrphanTokens removes tokens an earlier rotation made and never
+// switched to (it stopped half way): named wmi-<time>, commented as
+// rotated by WeManageIt, and used by no WeManageIt cluster.
+func (m *Module) cleanOrphanTokens(ctx context.Context, c *Client, cluster, user, current string, res *RotateResult) {
+	var toks []map[string]any
+	if c.Get(ctx, "/access/users/"+url.PathEscape(user)+"/token", &toks) != nil {
+		return
+	}
+	for _, t := range toks {
+		name := field(t, "tokenid")
+		if name == current || !rotatedName.MatchString(name) || !strings.HasPrefix(field(t, "comment"), "WeManageIt, rotated from ") {
+			continue
+		}
+		var used bool
+		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_integrations WHERE token_id=$1)`, user+"!"+name).Scan(&used)
+		if used {
+			continue
+		}
+		if c.Delete(ctx, "/access/users/"+url.PathEscape(user)+"/token/"+url.PathEscape(name), nil) == nil {
+			res.Steps = append(res.Steps, "Removed "+user+"!"+name+", left by a rotation that did not finish")
+		}
+	}
+}
+
+var rotatedName = regexp.MustCompile(`^wmi-\d{8}-\d{6}$`)
 
 // rotationReminder raises an alert when WeManageIt's token is older than
 // the cluster's rotation period.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
@@ -90,9 +91,12 @@ type Module struct {
 	// GitCopy commits files (paths below dir) to a Git repository and
 	// returns the commit; SignIns hands Proxmox sign-in events to the
 	// firewall's security events.
-	GitCopy    func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error)
-	SignIns    func(ctx context.Context, cluster string, events []SignInEvent) error
-	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	GitCopy func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error)
+	SignIns func(ctx context.Context, cluster string, events []SignInEvent) error
+	// CoreAddresses are Core's own addresses: sign-ins from them make no
+	// events.
+	CoreAddresses func(ctx context.Context) []netip.Addr
+	CanExecute    func(ctx context.Context, userID, kind, id string) bool
 	// ProbeTimeout bounds each new connection the firewall's dead-man
 	// switch opens to a node (5 seconds when 0).
 	ProbeTimeout   time.Duration
@@ -248,7 +252,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)

@@ -62908,12 +62908,18 @@ pub struct ProxmoxAddressRecord {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxAdminSettings {
+    #[serde(rename = "captureSecrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub capture_secrets: ::std::option::Option<bool>,
     #[serde(rename = "drillAlertDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub drill_alert_days: ::std::option::Option<i64>,
     #[serde(rename = "drillDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub drill_days: ::std::option::Option<i64>,
     #[serde(rename = "drillStorage", skip_serializing_if = "::std::option::Option::is_none")]
     pub drill_storage: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "drillVmidEnd", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drill_vmid_end: ::std::option::Option<i64>,
+    #[serde(rename = "drillVmidStart", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drill_vmid_start: ::std::option::Option<i64>,
     #[serde(rename = "expectedHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub expected_hours: ::std::option::Option<::std::string::String>,
     #[serde(rename = "gitPath", skip_serializing_if = "::std::option::Option::is_none")]
@@ -62930,6 +62936,54 @@ pub struct ProxmoxAdminSettings {
     pub units: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+pub type ProxmoxAdminSettingsHistory = ::std::vec::Vec<ProxmoxAdminSettingsHistoryItem>;
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxAdminSettingsHistoryItem {
+    #[serde(rename = "changedAt")]
+    pub changed_at: ::std::string::String,
+    #[serde(rename = "changedBy")]
+    pub changed_by: ::std::string::String,
+    #[serde(rename = "settings")]
+    pub settings: ProxmoxAdminSettingsHistoryItemSettings,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxAdminSettingsHistoryItemSettings {
+    #[serde(rename = "captureSecrets")]
+    pub capture_secrets: bool,
+    #[serde(rename = "drillAlertDays")]
+    pub drill_alert_days: i64,
+    #[serde(rename = "drillDays")]
+    pub drill_days: i64,
+    #[serde(rename = "drillStorage")]
+    pub drill_storage: ::std::string::String,
+    #[serde(rename = "drillVmidEnd")]
+    pub drill_vmid_end: i64,
+    #[serde(rename = "drillVmidStart")]
+    pub drill_vmid_start: i64,
+    #[serde(rename = "expectedHours")]
+    pub expected_hours: ::std::string::String,
+    #[serde(rename = "gitPath")]
+    pub git_path: ::std::string::String,
+    #[serde(rename = "gitRepository")]
+    pub git_repository: ::std::string::String,
+    #[serde(rename = "hostBackupHours")]
+    pub host_backup_hours: i64,
+    #[serde(rename = "rotateDays")]
+    pub rotate_days: i64,
+    #[serde(rename = "signIns")]
+    pub sign_ins: bool,
+    #[serde(rename = "units", skip_serializing_if = "::std::option::Option::is_none")]
+    pub units: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `ProxmoxAdoptInput` in the OpenAPI contract.
@@ -63037,12 +63091,18 @@ pub struct ProxmoxBackupJob {
     pub node: ::std::option::Option<::std::string::String>,
     #[serde(rename = "notesTemplate", skip_serializing_if = "::std::option::Option::is_none")]
     pub notes_template: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "other", skip_serializing_if = "::std::option::Option::is_none")]
+    pub other: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "pool", skip_serializing_if = "::std::option::Option::is_none")]
     pub pool: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removeOptions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remove_options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "retention", skip_serializing_if = "::std::option::Option::is_none")]
     pub retention: ::std::option::Option<::std::string::String>,
     #[serde(rename = "schedule", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedule: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "script", skip_serializing_if = "::std::option::Option::is_none")]
+    pub script: ::std::option::Option<::std::string::String>,
     #[serde(rename = "storage", skip_serializing_if = "::std::option::Option::is_none")]
     pub storage: ::std::option::Option<::std::string::String>,
     #[serde(rename = "vmids", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64737,6 +64797,8 @@ pub struct ProxmoxNotificationStatus {
     pub delivered: i64,
     #[serde(rename = "deliveredAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub delivered_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
     #[serde(rename = "installed")]
     pub installed: bool,
     #[serde(rename = "installedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66493,6 +66555,16 @@ pub struct ProxmoxUpdateSettingsWindowsItem {
     pub timezone: ::std::option::Option<::std::string::String>,
 }
 
+/// `ProxmoxUpgradeInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxUpgradeInput {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "withoutCapture", skip_serializing_if = "::std::option::Option::is_none")]
+    pub without_capture: ::std::option::Option<bool>,
+}
+
 /// `ProxmoxUploadResult` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -66507,6 +66579,8 @@ pub struct ProxmoxUploadResult {
 pub struct ProxmoxUserInput {
     #[serde(rename = "comment", skip_serializing_if = "::std::option::Option::is_none")]
     pub comment: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
     #[serde(rename = "email", skip_serializing_if = "::std::option::Option::is_none")]
     pub email: ::std::option::Option<::std::string::String>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]

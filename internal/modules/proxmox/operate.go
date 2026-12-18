@@ -267,6 +267,19 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.PollDue(ctx)
 			m.SweepSnapshots(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	// Administration tasks (captures, drills, sign-ins, reminders) run on
+	// their own loop, so a slow node never holds up the health poll.
+	go func() {
+		t := time.NewTicker(max(tick, 30*time.Second))
+		defer t.Stop()
+		for {
 			m.AdminDue(ctx)
 			select {
 			case <-ctx.Done():

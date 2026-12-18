@@ -197,6 +197,9 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
 		agentMu.Lock()
 		defer agentMu.Unlock()
+		if strings.HasPrefix(script, "hostname -s") {
+			return 0, "pve1\n0123456789abcdef0123456789abcdef\n", nil
+		}
 		scripts = append(scripts, script)
 		switch {
 		case strings.Contains(script, "ip_forward"):

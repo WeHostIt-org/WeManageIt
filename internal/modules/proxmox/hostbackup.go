@@ -23,9 +23,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/modules/jobs"
@@ -55,6 +57,44 @@ var hostFiles = []string{"/etc/pve", "/etc/network/interfaces", "/etc/network/in
 	"/etc/corosync", "/etc/vzdump.conf", "/etc/apt/sources.list", "/etc/apt/sources.list.d", "/etc/default/grub", "/etc/modprobe.d",
 	"/etc/modules", "/etc/kernel/cmdline", "/etc/fstab", "/etc/sysctl.d", "/etc/crontab", "/etc/cron.d", "/etc/ssh/sshd_config"}
 
+// gitFiles are the only files the Git copy takes: configuration known to
+// hold no secret files, and even then redacted by key (redact).
+var gitFiles = []string{"etc/network/interfaces", "etc/network/interfaces.d/*", "etc/hosts", "etc/hostname", "etc/resolv.conf",
+	"etc/pve/storage.cfg", "etc/pve/datacenter.cfg", "etc/pve/corosync.conf", "etc/pve/user.cfg", "etc/pve/jobs.cfg", "etc/pve/vzdump.cron",
+	"etc/pve/firewall/*.fw", "etc/pve/nodes/*/host.fw", "etc/pve/ha/*.cfg", "etc/pve/sdn/*.cfg", "etc/pve/notifications.cfg",
+	"etc/pve/nodes/*/qemu-server/*.conf", "etc/pve/nodes/*/lxc/*.conf", "etc/pve/qemu-server/*.conf", "etc/pve/lxc/*.conf",
+	"etc/vzdump.conf", "etc/apt/sources.list", "etc/apt/sources.list.d/*.list", "etc/apt/sources.list.d/*.sources", "etc/default/grub",
+	"etc/modprobe.d/*.conf", "etc/modules", "etc/kernel/cmdline", "etc/fstab", "etc/sysctl.d/*.conf", "etc/crontab", "etc/cron.d/*",
+	"etc/ssh/sshd_config", "etc/corosync/corosync.conf", "etc/systemd/system/*.service", "etc/systemd/system/*.timer",
+	"etc/systemd/system/*.socket", "etc/systemd/system/*.mount", "etc/systemd/system/*.path"}
+
+// gitSafe says whether a captured file may go to the Git copy.
+func gitSafe(name string) bool {
+	if secretFile(name) {
+		return false
+	}
+	for _, p := range gitFiles {
+		if ok, _ := path.Match(p, name); ok {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	secretKey     = regexp.MustCompile(`(?im)^(\s*[\w.-]*(?:client-key|password|passwd|token|secret|key|wpa-[\w-]+|cipassword|credentials?)[\w.-]*\s*[:= ]\s*)\S.*$`)
+	urlCredential = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@`)
+	environment   = regexp.MustCompile(`(?m)^(\s*Environment\s*=).*$`)
+)
+
+// redact blanks the values of secret-looking keys, credentials in URLs and
+// systemd Environment= lines.
+func redact(b []byte) []byte {
+	b = secretKey.ReplaceAll(b, []byte("${1}<redacted>"))
+	b = urlCredential.ReplaceAll(b, []byte("${1}<redacted>@"))
+	return environment.ReplaceAll(b, []byte("${1}<redacted>"))
+}
+
 // secretFile names what never goes to Git: keys, password and token files.
 func secretFile(name string) bool {
 	base := path.Base(name)
@@ -63,7 +103,11 @@ func secretFile(name string) bool {
 		strings.HasPrefix(name, "etc/corosync/authkey")
 }
 
-func captureScript(units []string) string {
+// captureSecrets are left out of captures unless the administrator opts
+// in: the cluster's auth key, the token secrets and the root CA key.
+var captureSecrets = []string{"etc/pve/priv/authkey.key", "etc/pve/priv/token.cfg", "etc/pve/priv/pve-root-ca.key"}
+
+func captureScript(units []string, secrets bool) string {
 	files := slices.Clone(hostFiles)
 	for _, u := range units {
 		if strings.HasPrefix(u, "/etc/cron.d/") {
@@ -77,12 +121,35 @@ list=""
 for f in ` + strings.Join(files, " ") + `; do [ -e "$f" ] && list="$list ${f#/}"; done
 cd /
 echo "WMI-MANIFEST"
-find $list -type f -size -4M -print0 2>/dev/null | xargs -0 -r sha256sum
+find $list -type f -size -4M ! -path 'etc/pve/.*' ` + excludeFind(secrets) + ` -print0 2>/dev/null | xargs -0 -r sha256sum
 echo "WMI-ARCHIVE"
-tar --ignore-failed-read -czf - $list 2>/dev/null | base64 -w0
+tar --ignore-failed-read --exclude='etc/pve/.*' ` + excludeTar(secrets) + ` -czf - $list 2>/dev/null | base64 -w0
 echo
 echo "WMI-END"
 `
+}
+
+// excludeFind and excludeTar leave the secrets out unless opted in.
+func excludeFind(secrets bool) string {
+	if secrets {
+		return ""
+	}
+	parts := []string{}
+	for _, f := range captureSecrets {
+		parts = append(parts, "! -path '"+f+"'")
+	}
+	return strings.Join(parts, " ")
+}
+
+func excludeTar(secrets bool) string {
+	if secrets {
+		return ""
+	}
+	parts := []string{}
+	for _, f := range captureSecrets {
+		parts = append(parts, "--exclude='"+f+"'")
+	}
+	return strings.Join(parts, " ")
 }
 
 // HostBackup is a capture of a node's configuration, without its content.
@@ -176,12 +243,12 @@ func (m *Module) capture(ctx context.Context, cluster, node, reason string, out 
 		return "", errors.New("No agent can reach the nodes")
 	}
 	set, _ := m.provisionSettings(ctx)
-	server := set.NodeServers[node]
+	server := m.nodeServer(set, cluster, node)
 	if server == "" {
 		return "", errors.New("Set the Server whose agent runs on " + node + " to capture its configuration")
 	}
 	s := m.adminSettings(ctx, cluster)
-	exit, text, err := m.HostRun(ctx, server, captureScript(s.Units), 300)
+	exit, text, err := m.nodeRun(ctx, server, captureScript(s.Units, s.CaptureSecrets), 300)
 	if err != nil || exit != 0 {
 		return "", fmt.Errorf("The capture failed on %s: %s", node, firstNonEmpty(errString(err), fmt.Sprintf("exit code %d", exit)))
 	}
@@ -199,7 +266,7 @@ func (m *Module) capture(ctx context.Context, cluster, node, reason string, out 
 	man, _ := json.Marshal(manifest)
 	id := platform.ID()
 	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_host_backups(id,integration_id,node,reason,manifest,archive,size,changed) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-		id, cluster, node, clean(reason, 200), man, m.Vault.Seal(base64.StdEncoding.EncodeToString(archive)), len(archive), changed); err != nil {
+		id, cluster, node, clean(reason, 200), man, m.Vault.SealFor("proxmox.hostbackup", id, base64.StdEncoding.EncodeToString(archive)), len(archive), changed); err != nil {
 		return "", errors.New("Could not keep the capture")
 	}
 	_, _ = m.DB.Exec(ctx, `DELETE FROM proxmox_host_backups WHERE integration_id::text=$1 AND node=$2 AND id NOT IN
@@ -224,8 +291,8 @@ func (m *Module) gitCopy(ctx context.Context, id, cluster, node string, s AdminS
 		_ = m.DB.QueryRow(ctx, `SELECT name FROM proxmox_integrations WHERE id::text=$1`, cluster).Scan(&name)
 		dir := path.Join(strings.Trim(s.GitPath, "/"), safeSegment(name), node)
 		for f, b := range files {
-			if !secretFile(f) {
-				copyFiles[path.Join(dir, f)] = b
+			if gitSafe(f) {
+				copyFiles[path.Join(dir, f)] = redact(b)
 			}
 		}
 		sha, err = m.GitCopy(ctx, s.GitRepository, dir, copyFiles, "Proxmox configuration of "+node)
@@ -322,7 +389,7 @@ func (m *Module) notCovered(ctx context.Context, cluster string) []string {
 	}
 	set, _ := m.provisionSettings(ctx)
 	for _, n := range inv.Nodes {
-		if set.NodeServers[n.Name] == "" || m.HostRun == nil {
+		if m.nodeServer(set, cluster, n.Name) == "" || m.HostRun == nil {
 			list = append(list, n.Name)
 		}
 	}
@@ -366,9 +433,14 @@ func (m *Module) openBackup(ctx context.Context, cluster, id string) (node strin
 		return "", nil, nil, errors.New("Capture not found")
 	}
 	_ = json.Unmarshal(raw, &manifest)
-	plain, err := m.Vault.Open(sealed)
+	// Sealed bound to its row: a capture copied into another row does not
+	// open. An older capture sealed without it is sealed again, bound.
+	plain, legacy, err := m.Vault.OpenFor("proxmox.hostbackup", id, sealed)
 	if err != nil {
 		return node, manifest, nil, errors.New("Could not decrypt the capture")
+	}
+	if legacy {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_host_backups SET archive=$3 WHERE integration_id::text=$1 AND id::text=$2 AND archive=$4`, cluster, id, m.Vault.SealFor("proxmox.hostbackup", id, plain), sealed)
 	}
 	archive, err := base64.StdEncoding.DecodeString(plain)
 	if err != nil {
@@ -475,25 +547,37 @@ func (m *Module) hostBackupDue(ctx context.Context, cluster, name string, s Admi
 	if s.HostBackupHours <= 0 {
 		return
 	}
-	var at *time.Time
-	_ = m.DB.QueryRow(ctx, `SELECT host_backup_at FROM proxmox_admin_settings WHERE integration_id::text=$1`, cluster).Scan(&at)
-	if at != nil && m.now().Sub(*at) < time.Duration(s.HostBackupHours)*time.Hour {
-		return
-	}
-	_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_admin_settings(integration_id,host_backup_at) VALUES($1,now()) ON CONFLICT (integration_id) DO UPDATE SET host_backup_at=now()`, cluster)
+	// Each node is due on its own: its newest capture is older than the
+	// period. A node that failed is tried again after an hour.
 	missing := m.notCovered(ctx, cluster)
 	inv, err := m.Inventory(ctx, cluster)
 	if err != nil {
 		return
 	}
-	failed := []string{}
+	period := time.Duration(s.HostBackupHours) * time.Hour
+	failed, ran := []string{}, false
 	for _, n := range inv.Nodes {
 		if n.Status != "online" || slices.Contains(missing, n.Name) {
 			continue
 		}
-		if _, err := m.capture(ctx, cluster, n.Name, "scheduled", nil); err != nil {
-			failed = append(failed, n.Name)
+		var last *time.Time
+		_ = m.DB.QueryRow(ctx, `SELECT max(taken_at) FROM proxmox_host_backups WHERE integration_id::text=$1 AND node=$2`, cluster, n.Name).Scan(&last)
+		if last != nil && m.now().Sub(*last) < period || !captureAttempts.due(cluster+"/"+n.Name, m.now()) {
+			continue
 		}
+		ran = true
+		nctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
+		_, err := m.capture(nctx, cluster, n.Name, "scheduled", nil)
+		cancel()
+		if err != nil {
+			captureAttempts.failed(cluster+"/"+n.Name, m.now())
+			failed = append(failed, n.Name)
+		} else {
+			_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_admin_settings(integration_id,host_backup_at) VALUES($1,now()) ON CONFLICT (integration_id) DO UPDATE SET host_backup_at=now()`, cluster)
+		}
+	}
+	if !ran && len(missing) == 0 {
+		return
 	}
 	m.alert(ctx, "proxmox-hostbackup:"+cluster+":uncovered", cluster, name, "warning", "Host configuration of "+name+" is not covered",
 		"No capture covers "+strings.Join(missing, ", ")+": set the Server whose agent runs on each node under Provisioning settings.", len(missing) > 0)
@@ -512,8 +596,10 @@ func (m *Module) drillDue(ctx context.Context, cluster, name string, s AdminSett
 			// The node whose newest capture was drilled longest ago.
 			if m.DB.QueryRow(ctx, `SELECT DISTINCT ON (node) id::text FROM proxmox_host_backups WHERE integration_id::text=$1 ORDER BY node,taken_at DESC`, cluster).Scan(&id) == nil {
 				var pick string
-				_ = m.DB.QueryRow(ctx, `SELECT id FROM (SELECT DISTINCT ON (node) id::text AS id,drill_at FROM proxmox_host_backups WHERE integration_id::text=$1 ORDER BY node,taken_at DESC) l
- ORDER BY drill_at NULLS FIRST LIMIT 1`, cluster).Scan(&pick)
+				// Nodes take turns by when any of their captures was last
+				// drilled: a node captured every day does not stay first.
+				_ = m.DB.QueryRow(ctx, `SELECT id FROM (SELECT DISTINCT ON (node) id::text AS id,node FROM proxmox_host_backups WHERE integration_id::text=$1 ORDER BY node,taken_at DESC) l
+ ORDER BY (SELECT max(drill_at) FROM proxmox_host_backups b WHERE b.integration_id::text=$1 AND b.node=l.node) NULLS FIRST,l.node LIMIT 1`, cluster).Scan(&pick)
 				if pick != "" {
 					ok, msg := m.drill(ctx, cluster, pick)
 					m.alert(ctx, "proxmox-hostbackup:"+cluster+":drill", cluster, name, "warning", "Restore drill failed on "+name, msg, !ok)
@@ -667,20 +753,19 @@ func (m *Module) rebuildRunbook(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	platform.JSON(w, 200, rebuildDraft(node, manifest, files))
+	platform.JSON(w, 200, rebuildDraft(node, r.PathValue("backup"), manifest, files))
 }
 
-func rebuildDraft(node string, manifest map[string]string, files map[string][]byte) RunbookDraft {
+// rebuildDraft links to the capture's files instead of copying them: a
+// runbook is read by more people than the capture.
+func rebuildDraft(node, backup string, manifest map[string]string, files map[string][]byte) RunbookDraft {
 	has := func(f string) bool { _, ok := files[f]; return ok }
 	fence := func(f string) string {
-		if secretFile(f) {
-			return "Reveal `/" + f + "` from the capture in WeManageIt (it holds secrets)."
+		sum := manifest[f]
+		if len(sum) > 12 {
+			sum = sum[:12]
 		}
-		b := files[f]
-		if len(b) > 8000 {
-			b = append(b[:8000:8000], []byte("\n…")...)
-		}
-		return "`/" + f + "`:\n\n```\n" + strings.ReplaceAll(string(b), "```", "` ` `") + "\n```"
+		return "Put back `/" + f + "` from capture " + backup + " (Proxmox, Administration, Host Configuration Backups, View File), and check its SHA-256 starts with `" + sum + "`."
 	}
 	steps := []RunbookStep{
 		{Kind: "instruction", Section: "Prepare", Title: "Install Proxmox VE", Body: "Install the same Proxmox VE major version on the replacement hardware, with the host name `" + node + "`.", Minutes: 30},
@@ -718,4 +803,25 @@ func prefixed(manifest map[string]string, prefix string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// attemptLog paces retries of failed scheduled captures per node.
+type attemptLog struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+var captureAttempts = &attemptLog{at: map[string]time.Time{}}
+
+func (a *attemptLog) due(key string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	t, ok := a.at[key]
+	return !ok || now.Sub(t) >= time.Hour
+}
+
+func (a *attemptLog) failed(key string, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.at[key] = now
 }

@@ -99,6 +99,14 @@ func TestProxmoxAdministration(t *testing.T) {
 			data(w, `null`)
 		case strings.HasSuffix(p, "/status") && strings.HasPrefix(p, "/nodes/") && r.Method == "POST":
 			data(w, `null`)
+		case p == "/cluster/ha/resources":
+			data(w, `[{"sid":"vm:100"}]`)
+		case p == "/nodes/pve1/qemu" && r.Method == "GET":
+			data(w, `[{"vmid":100,"status":"running"}]`)
+		case p == "/nodes/pve2/lxc" && r.Method == "GET":
+			data(w, `[{"vmid":101,"status":"stopped"}]`)
+		case (p == "/nodes/pve1/lxc" || p == "/nodes/pve2/qemu") && r.Method == "GET":
+			data(w, `[]`)
 		default:
 			return false
 		}
@@ -146,6 +154,24 @@ func TestProxmoxAdministration(t *testing.T) {
 	f.call(admin, "POST", base+"/nodes/pve1/power", map[string]any{"action": "reboot", "confirm": "pve1", "force": true, "reason": "short"}, 400)
 	f.call(admin, "POST", base+"/nodes/pve2/power", map[string]any{"action": "halt", "confirm": "pve2"}, 400)
 	f.call(admin, "POST", base+"/nodes/pve2/power", map[string]any{"action": "shutdown", "confirm": "pve2"}, 200)
+	// Regression (PX5 review): a forced power change goes through the
+	// reboot guards too. pve2 was just shut down, so pve1 waits, and the
+	// change was recorded as an operation the guards see.
+	f.call(admin, "POST", base+"/nodes/pve1/power", map[string]any{"action": "reboot", "confirm": "pve1", "force": true, "reason": "kernel panic recovery"}, 409)
+	var powerOps int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM proxmox_operations WHERE action='node-power' AND target='pve2' AND status='succeeded'`).Scan(&powerOps)
+	if powerOps != 1 {
+		t.Fatalf("power operations %d", powerOps)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_operations SET finished_at=finished_at-interval '1 hour' WHERE action='node-power'`)
+	// Forced, the HA guest on pve1 is flagged in the record.
+	f.call(admin, "POST", base+"/nodes/pve1/power", map[string]any{"action": "reboot", "confirm": "pve1", "force": true, "reason": "kernel panic recovery"}, 200)
+	var haFlag string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT options->>'ha' FROM proxmox_operations WHERE action='node-power' AND target='pve1'`).Scan(&haFlag)
+	if haFlag != "[100]" {
+		t.Fatalf("ha flag %q", haFlag)
+	}
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_operations SET finished_at=finished_at-interval '1 hour' WHERE action='node-power'`)
 
 	// Access: tokens are flagged; WeManageIt's own token cannot be revoked;
 	// a new token's secret is answered once and not audited.
@@ -206,9 +232,31 @@ func TestProxmoxAdministration(t *testing.T) {
 	}
 	files := map[string]string{"etc/pve/storage.cfg": "dir: local\n", "etc/network/interfaces": "auto lo\n", "etc/hostname": "pve1\n", "etc/pve/priv/token.cfg": "wemanageit@pve!ops secret-value\n"}
 	var hostMu sync.Mutex
+	// Regression (PX5 review): before any root command the agent must run
+	// on the node it is mapped to; the old node-name key was migrated to
+	// this cluster.
+	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
+		if strings.HasPrefix(script, "hostname -s") {
+			return 0, "pve2\n0123456789abcdef0123456789abcdef\n", nil
+		}
+		t.Errorf("ran %q on the wrong host", script)
+		return 0, "", nil
+	}
+	f.decode(f.call(admin, "POST", base+"/host-backups/pve1", nil, 202), &job)
+	if j := waitJob(t, f.call, admin, job.ID); j.State != "failed" || !strings.Contains(j.Output, "runs on pve2") {
+		t.Fatalf("wrong host %+v", j)
+	}
+	var migrated string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT node_servers->>($1::text||'/pve1') FROM proxmox_provision_settings`, cluster).Scan(&migrated)
+	if migrated != f.env {
+		t.Fatalf("node agents not migrated: %q", migrated)
+	}
 	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
 		hostMu.Lock()
 		defer hostMu.Unlock()
+		if strings.HasPrefix(script, "hostname -s") {
+			return 0, "pve1\n0123456789abcdef0123456789abcdef\n", nil
+		}
 		if strings.Contains(script, "WMI-MANIFEST") {
 			return 0, captureOutput(t, files), nil
 		}
@@ -262,7 +310,9 @@ func TestProxmoxAdministration(t *testing.T) {
 		t.Fatalf("drill %s", d)
 	}
 	rb := string(f.call(admin, "GET", base+"/host-backups/"+id+"/runbook", nil, 200))
-	if !strings.Contains(rb, "pve1") || strings.Contains(rb, "secret-value") {
+	// Regression (PX5 review): the runbook links to the capture's files
+	// instead of copying them.
+	if !strings.Contains(rb, "pve1") || strings.Contains(rb, "secret-value") || strings.Contains(rb, "auto lo") || !strings.Contains(rb, "from capture "+id) {
 		t.Fatalf("runbook %s", rb)
 	}
 
@@ -318,6 +368,22 @@ func TestProxmoxAdministration(t *testing.T) {
 	if open != 1 {
 		t.Fatalf("notification alert %d", open)
 	}
+	// Regression (PX5 review): a success older than the error does not
+	// resolve it, nor does one dated outside the window; a newer one does.
+	ok := func(at int64) map[string]any {
+		return map[string]any{"title": "vzdump backup status (pve1): backup successful", "severity": "info", "timestamp": at, "fields": map[string]any{"type": "vzdump", "job-id": "backup-daily"}}
+	}
+	hook(ok(time.Now().Add(-time.Hour).Unix()), secret, 200)
+	hook(ok(time.Now().Add(-48*time.Hour).Unix()), secret, 200)
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM alerts WHERE key=$1 AND resolved_at IS NULL`, "proxmox:"+cluster+":notify:vzdump:backup-daily").Scan(&open)
+	if open != 1 {
+		t.Fatalf("an old success resolved the alert: %d open", open)
+	}
+	hook(ok(time.Now().Add(time.Minute).Unix()), secret, 200)
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM alerts WHERE key=$1 AND resolved_at IS NULL`, "proxmox:"+cluster+":notify:vzdump:backup-daily").Scan(&open)
+	if open != 0 {
+		t.Fatalf("a newer success left the alert open: %d", open)
+	}
 	f.call(admin, "DELETE", base+"/notifications", map[string]any{"confirm": "wrong"}, 400)
 	f.call(admin, "DELETE", base+"/notifications", map[string]any{"confirm": "lab"}, 200)
 	hook(failed, secret, 404)
@@ -329,4 +395,20 @@ func TestProxmoxAdministration(t *testing.T) {
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 12, "gitPath": "proxmox", "expectedHours": "25-99", "version": set.Version}, 400)
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 12, "gitPath": "proxmox", "signIns": true, "expectedHours": "08-18", "version": set.Version}, 200)
 	f.call(admin, "PUT", base+"/admin-settings", map[string]any{"hostBackupHours": 6, "gitPath": "proxmox", "version": set.Version}, 409)
+	// Regression (PX5 review): every change is kept in the history and
+	// audited with what it was before.
+	var history []struct {
+		Version   int
+		ChangedBy string
+		Settings  struct{ HostBackupHours, DrillVMIDStart int }
+	}
+	f.decode(f.call(admin, "GET", base+"/admin-settings/history", nil, 200), &history)
+	if len(history) != 1 || history[0].Settings.HostBackupHours != 12 || history[0].Settings.DrillVMIDStart != 990000 || history[0].ChangedBy == "" {
+		t.Fatalf("history %+v", history)
+	}
+	var settingsAudit int
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='proxmox.admin.settings' AND details::text LIKE '%before%'`).Scan(&settingsAudit)
+	if settingsAudit != 1 {
+		t.Fatalf("settings audit %d", settingsAudit)
+	}
 }
