@@ -264,6 +264,13 @@ may have partly run. When it could not be stopped, the step says so and the run 
 rollback starts until that work ends. A check step with nothing to check fails. A step whose start ends with an error that
 does not show the work did not begin waits for a person to decide, like an interrupted one.
 
+An Action, Procedure, Flow or restore step without a timeout of its own is given one of 24 hours, so nothing waits on
+lost work forever. When its execution ends without an outcome (its Server went offline or its agent stopped reporting
+during the work, or Core restarted under it), it may have run partly, fully or not at all: it is never retried on its
+own, even with retries left, and waits for a person to decide, as above. In a drill, whose work only touches the drill
+target, such a step fails as interrupted and may run again. A safety backup that ends without an outcome fails the
+restore step, since nothing was restored.
+
 A step whose work comes in two parts (a restore over the original: the safety backup, then the restore) starts its second
 part as a new start: the run must still be running in the same mode, the claim is taken again, the person's rights are
 checked again, and a unique key makes sure the second part never starts twice; if it may already have started, a person

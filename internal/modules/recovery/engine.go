@@ -110,9 +110,25 @@ type Work struct {
 // stContinue is what Poll answers when a Continuer's next effect is due.
 const stContinue = "continue"
 
+// StUnknown is what Poll answers when the work ended without an outcome:
+// Core lost track of it (its Server dropped, its agent stopped reporting,
+// or Core restarted under it), so it may have run partly, fully or not at
+// all. It is never retried on its own: a person decides, except in a drill,
+// whose work only ever touches its drill target and may run again.
+const StUnknown = "unknown"
+
+// workGiveUp bounds execution work started without a timeout of its own:
+// a step whose work has not ended after this long is stopped and failed like a
+// timeout, so nothing waits on lost work forever.
+const workGiveUp = 24 * time.Hour
+
+// executionWork are the step types whose work is an execution or agent
+// task; Runbook runs and Approvals wait on people, who have no such bound.
+var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true}
+
 // Outcome is where a step's work stands.
 type Outcome struct {
-	// State is running, succeeded or failed.
+	// State is running, succeeded, failed or StUnknown.
 	State string
 	// Ref finds the work again (an execution ID); Link opens it.
 	Ref, Link string
@@ -1168,6 +1184,9 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		if s.TimeoutMinutes > 0 {
 			d := now.Add(time.Duration(s.TimeoutMinutes) * time.Minute)
 			deadline = &d
+		} else if executionWork[s.Type] {
+			d := now.Add(workGiveUp)
+			deadline = &d
 		}
 		who := owner
 		if who == "" {
@@ -1254,6 +1273,9 @@ func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence 
 		var deadline *time.Time
 		if s.TimeoutMinutes > 0 {
 			d := now.Add(time.Duration(s.TimeoutMinutes) * time.Minute)
+			deadline = &d
+		} else if executionWork[s.Type] {
+			d := now.Add(workGiveUp)
 			deadline = &d
 		}
 		tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='running',ref_kind='work',ref=$5,link=COALESCE(NULLIF($6,''),link),message=$7,
@@ -1360,9 +1382,13 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 		// A timeout really stops the work, with the delegation it started
 		// under; work that cannot be stopped stays known to the run.
 		stop := ex.Cancel(ctx, w, r.Ref)
-		msg := fmt.Sprintf("Timed out after %d minutes and was stopped; it may have partly run", s.TimeoutMinutes)
+		limit := fmt.Sprintf("%d minutes", s.TimeoutMinutes)
+		if s.TimeoutMinutes == 0 {
+			limit = fmt.Sprintf("%d hours, the longest work without a timeout may run", int(workGiveUp.Hours()))
+		}
+		msg := "Timed out after " + limit + " and was stopped; it may have partly run"
 		if !stop.Stopped {
-			msg = fmt.Sprintf("Timed out after %d minutes and could not be stopped (%s); it may still be running", s.TimeoutMinutes, stop.Message)
+			msg = "Timed out after " + limit + " and could not be stopped (" + stop.Message + "); it may still be running"
 		}
 		if m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, clip(msg, 2000), r.Link, "[]", true) && !stop.Stopped {
 			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET loose_ref=$4 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID, r.Ref)
@@ -1391,6 +1417,20 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	case stSucceeded, stFailed:
 		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, out.State == stSucceeded, clip(out.Message, 2000), out.Link, string(ev), false)
 		m.publishRun(ctx)
+	case StUnknown:
+		msg := clip(out.Message, 1500)
+		if run.Kind == kindDrill {
+			// A drill's work runs on its drill target only, so running it
+			// again changes nothing anyone relies on.
+			m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, "Interrupted, its outcome unknown: "+msg, out.Link, string(ev), false)
+			m.publishRun(ctx)
+			return
+		}
+		if len(out.Evidence) > 0 {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET evidence=evidence||$5::jsonb,link=COALESCE(NULLIF($6,''),link) WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state='running'`,
+				t, run.ID, s.ID, r.Fence, string(ev), safeLink(out.Link))
+		}
+		m.toDecision(ctx, t, run, s, r.Fence, stRunning, "Its work ended without an outcome ("+msg+"), so it may have run partly, fully or not at all. Check, then choose Mark Done, Run Again or Mark Failed")
 	}
 }
 

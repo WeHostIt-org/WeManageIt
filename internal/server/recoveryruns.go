@@ -150,6 +150,15 @@ func (s recoveryRunSources) follow(ctx context.Context, ref string) recovery.Out
 	if message == "" {
 		message = "The execution failed"
 	}
+	// An execution that ended interrupted (Core restarted under it, or its
+	// Server dropped and the agent's outcome is unknown) did not fail: it
+	// may have done its work. Recovery hands it to a person instead of
+	// trying it again on its own.
+	if kind, id, _ := strings.Cut(ref, ":"); kind == "job" {
+		if j, err := s.queue.Get(ctx, id); err == nil && j.Interrupted {
+			return recovery.Outcome{State: recovery.StUnknown, Message: message}
+		}
+	}
 	return recovery.Outcome{State: "failed", Message: message}
 }
 
@@ -355,6 +364,10 @@ func (e restoreExecutor) Poll(ctx context.Context, w recovery.Work, raw string) 
 			return out, nil
 		case "failed":
 			return recovery.Outcome{State: "failed", Message: "The safety backup failed, so nothing was restored: " + out.Message}, nil
+		case recovery.StUnknown:
+			// Without a finished safety backup the restore never starts, so
+			// nothing was restored and the step may simply run again.
+			return recovery.Outcome{State: "failed", Message: "The safety backup was interrupted, so nothing was restored: " + out.Message}, nil
 		}
 		// The restore over the original is a new start: the engine checks
 		// the run, the runner and its claim again, takes the start's unique

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
 	"wemanageit/internal/platform/tenant"
@@ -467,7 +468,10 @@ wait:
 		state = "failed"
 		fmt.Fprintln(&output, "Execution stopped or timed out. Inspect the engine before retrying; some changes may already have been applied.")
 	}
-	if parent.Err() != nil {
+	// Core lost track of agent work the handler waited on (its Server
+	// dropped or its agent stopped reporting): the outcome is unknown, as
+	// after a restart, and callers must not take it for a plain failure.
+	if parent.Err() != nil || errors.Is(result, agentprotocol.ErrOutcomeUnknown) {
 		interrupted = true
 	}
 	state, err := m.save(owner, id, state, interrupted, abandoned, &output)
