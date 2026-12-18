@@ -23,7 +23,7 @@ import (
 const api15Manifest = `{"id":"dev.example.fifteen","name":"Fifteen","version":"1.0.0","publisher":"Example","summary":"API 15 fixture","category":"cloud","license":"MIT","api":15,
  "connection":{"multiple":true,"fields":[{"id":"url","label":"Address","type":"url","required":true},
    {"id":"allowChanges","label":"Allow Changes","type":"boolean"},
-   {"id":"consolePorts","label":"Console Ports","type":"text"},
+   {"id":"consolePorts","label":"Console Ports","type":"text"},{"id":"token","label":"Token","type":"secret"},
    {"id":"mapping","label":"Field Mapping","type":"textarea","guards":["suspend","terminate"]}]},
  "egress":["{url}"],
  "rights":[{"id":"change","label":"Change services"},{"id":"console","label":"Watch consoles"}],
@@ -234,6 +234,21 @@ func TestGuardedConnectionFields(t *testing.T) {
 	db.QueryRow(ctx, `SELECT revision FROM plugin_connections WHERE id::text=$1`, saved.ID).Scan(&revision)
 	if w := save(saved.ID, NamedConnectionInput{Name: "Main", Values: big, Revision: revision, Confirmed: "Main"}); w.Code != 400 || !strings.Contains(w.Body.String(), "too large to show") {
 		t.Fatalf("a change too large to show: %d %s", w.Code, w.Body)
+	}
+	// A secret typed again goes with the change, said but not shown.
+	if _, err := db.Exec(ctx, `UPDATE plugin_connections SET connection=$2 WHERE id::text=$1`, saved.ID, m.Vault.Seal(mustJSON(t, map[string]string{"url": values["url"], "consolePorts": "8080", "mapping": `{"old":1}`, "token": "tok-old"}))); err != nil {
+		t.Fatal(err)
+	}
+	small := maps.Clone(values)
+	small["mapping"], small["token"] = `{}`, "tok-SENTINEL"
+	w = save(saved.ID, NamedConnectionInput{Name: "Main", Values: small, Revision: revision, Confirmed: "Main"})
+	if w.Code != 202 {
+		t.Fatalf("a guarded change with a secret typed again: %d %s", w.Code, w.Body)
+	}
+	json.Unmarshal(w.Body.Bytes(), &queued)
+	a, _ = ap.ByID(ctx, queued.Approval.ID)
+	if !strings.Contains(a.Description, "Token: set again (not shown)") || strings.Contains(a.Description, "SENTINEL") {
+		t.Fatalf("the secret in the approval: %s", a.Description)
 	}
 }
 

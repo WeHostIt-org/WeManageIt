@@ -38,8 +38,8 @@ const heldConnectionHandler = "@connection"
 
 // maxHeldDescription bounds an approval's description of a kept change:
 // a change that cannot be shown in full is not kept (approvals.go allows
-// 32000 characters).
-const maxHeldDescription = 30000
+// 10000 characters for a plugin approval).
+const maxHeldDescription = 10000
 
 // heldConnection is a connection change kept for an approval.
 type heldConnection struct {
@@ -178,7 +178,9 @@ func (m *Module) guardFields(w http.ResponseWriter, r *http.Request, p *Installe
 		// Saved alone, so the approver and the audit see the whole change.
 		var others []string
 		for _, f := range p.Manifest.Connection.Fields {
-			if len(f.Guards) == 0 && strings.TrimSpace(old[f.ID]) != strings.TrimSpace(held.Values[f.ID]) {
+			// A secret typed again (an address move needs it) goes with the
+			// change; the approval says it was set, never its value.
+			if len(f.Guards) == 0 && f.Type != "secret" && strings.TrimSpace(old[f.ID]) != strings.TrimSpace(held.Values[f.ID]) {
 				others = append(others, f.Label)
 			}
 		}
@@ -231,6 +233,13 @@ func (m *Module) guardFields(w http.ResponseWriter, r *http.Request, p *Installe
 			continue
 		}
 		fmt.Fprintf(&desc, "%s before:\n%s\n%s after:\n%s\n\n", f.Label, fenced(old[f.ID]), f.Label, fenced(held.Values[f.ID]))
+	}
+	if !isNew {
+		for _, f := range p.Manifest.Connection.Fields {
+			if f.Type == "secret" && old[f.ID] != held.Values[f.ID] {
+				fmt.Fprintf(&desc, "%s: set again (not shown)\n\n", f.Label)
+			}
+		}
 	}
 	if isNew {
 		desc.WriteString("This is a new connection. Its other settings:\n\n")
