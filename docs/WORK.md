@@ -321,17 +321,21 @@ On the project's **Service Desk** tab, **Settings**, a project administrator:
 - turns on **Open the Desk on the Portal**, and may give it a **Portal Name** and an **Introduction**;
 - chooses who may use it: **Every Customer Account May Use It**, or organisations and customers added under **Who May Use It**. People who may browse the project may always use it;
 - may name a **Knowledge Base Space**: the key of a public Docs space whose pages the portal offers as help articles;
-- may turn on **Ask Customers to Rate Resolved Requests**.
+- may turn on **Ask Customers to Rate Resolved Requests**;
+- may turn on **Show Staff Replies as From Support**: customers then see every staff reply as from Support. Otherwise they see the member of staff's display name (or Support when they have none), never a username;
+- sets the desk's limits: **Files per Customer (MB)** (200 by default), **Files for This Desk (MB)** (10240 by default) and **New Requests per Minute** for the whole desk (30 by default). Files staff show on the portal do not count.
 
 A project made from the **Service Desk** template starts with the desk turned on.
 
 ### Customers and Organisations
 
-Customer accounts reach only the support portal and their own account; the rest of WeManageIt refuses them. Instance administrators add them on **Work Settings**, **Customers** (with an emailed link to choose a password), or let new single sign-on users become customers with **Customers** in an identity provider's sign-in policy (OIDC, Google, GitHub or SAML).
+Customer accounts reach only the support portal and their own account; the rest of WeManageIt refuses them. Instance administrators add them on **Work Settings**, **Customers** (with an emailed link to choose a password; **Send Set-Up Link** sends a new one, and earlier links stop working), or let new single sign-on users become customers with **Customers** in an identity provider's sign-in policy (OIDC, Google, GitHub or SAML). Those customers come only as far as the instance's sign-up mode and the provider's provisioning allow, and wait for an administrator's approval unless the provider's approval is set to **Activate Immediately**, which the policy warns about.
+
+A customer cannot take the display name or username of a member of staff. Wherever staff see a customer (as reporter or as the author of a comment), they are marked **Customer**.
 
 Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations.
 
-Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full.
+Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full. On **Work Settings**, **Customers**, instance administrators see every customer and organisation; administrators of a desk see only those on their own desks' **Who May Use It** lists.
 
 ### Request Types
 
@@ -347,13 +351,19 @@ Customers sign in at `/support/` with their account or single sign-on. They:
 - rate a resolved request from 1 to 5, when the desk asks for ratings;
 - read help articles as plain text and say whether each helped.
 
-The portal is limited per person: 10 new requests, 30 comments, 10 files and 120 reads a minute. Everything people wrote is shown as text, never as markup.
+The portal is limited per person: 10 new requests, 30 comments, 10 files and 120 reads a minute, and by each desk's own limits. Everything people wrote is shown as text, never as markup, and nothing customers write mentions anyone: an `@name` in a request or a customer's comment notifies nobody.
 
-The person who raised a request hears of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project.
+The portal takes signed-in browser sessions only. API keys and access tokens are refused there, whoever holds them; staff work requests through the issue routes.
+
+The person who raised a request hears of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address.
 
 ### Working Requests
 
-A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it. Once a request is resolved, **Create Article** starts a draft page in the knowledge base from its description and public comments.
+A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
+
+Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
+
+Once a request is resolved, **Draft Article** saves a draft in the knowledge base from its description and public replies, never internal notes. Drafts wait under the space's **Article Drafts From Requests** page, which Docs keeps from everyone but the space's administrators (a deny for everyone), so customers, public readers, public sites and exports never see them. A space administrator reviews a draft and moves it out of that page to publish it. You need the right to add pages to the space.
 
 **Canned responses** are kept on **Work Settings**, **Canned Responses**. Your own are only yours; one shared with a desk is offered to its agents.
 
@@ -364,6 +374,8 @@ A request opens like any issue, with a **Customer Request** panel: who raised it
 ### SLAs
 
 An **SLA** sets a goal for the time to the first public reply from an agent, or to resolution. It applies to the request types and priorities you choose (none means all), may pause while a request is in chosen statuses, and warns at a percentage of its target. The assignee, or the project lead when nobody is assigned, hears when a goal is at risk and when it is breached; a breach also starts Flows on the `work.issue.sla_breached` event, for escalation. Removing an SLA removes its timers.
+
+A goal starts counting when it starts to apply: when the request is raised, or, for a new SLA or a change of priority or request type that makes a goal match, at that moment. It is never backdated, so a new SLA never sends breach notices for time already past, and a goal whose moment has passed (a request already answered or resolved) is not timed. Each timer keeps when it is next due, and the check every minute reads only due timers, fairly across tenants.
 
 An SLA counts all hours unless it names an **SLA calendar** (**Work Settings**, **SLA Calendars**, for administrators): working hours for each day of the week, holidays, and a time zone such as America/Toronto, with daylight saving time handled.
 

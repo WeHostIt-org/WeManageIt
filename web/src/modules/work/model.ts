@@ -252,6 +252,7 @@ export type Issue = IssueRow & {
   description: string;
   reporterId: string;
   reporterName: string;
+  reporterCustomer?: boolean;
   componentIds: string[] | null;
   fixVersionIds: string[] | null;
   affectedVersionIds: string[] | null;
@@ -300,6 +301,7 @@ export type Comment = {
   visibility: "internal" | "public";
   authorId: string;
   authorName: string;
+  customer?: boolean;
   createdAt: string;
   editedAt: string | null;
   reactions: Reaction[];
@@ -1078,6 +1080,10 @@ export type Desk = {
   allCustomers: boolean;
   knowledgeSpace: string;
   csat: boolean;
+  customerQuotaMb: number;
+  deskQuotaMb: number;
+  requestsPerMinute: number;
+  hideAgentNames: boolean;
 };
 export type ShowWhen = { fieldId: string; equals: string };
 export type RequestField = {
@@ -1280,7 +1286,7 @@ export const deskApi = {
   customer: (key: string) =>
     api<CustomerContext>(`/work/issues/${encodeURIComponent(key)}/customer`),
   article: (key: string) =>
-    api<{ id: string }>(
+    api<{ id: string; draft: boolean }>(
       `/work/issues/${encodeURIComponent(key)}/article`,
       "POST",
     ),
@@ -1316,4 +1322,5 @@ export const deskApi = {
     orgId: string;
     sendSetup: boolean;
   }) => api<{ id: string; setupSent: boolean }>("/work/customers", "POST", c),
+  resendSetup: (id: string) => api(`/work/customers/${id}/setup`, "POST"),
 };

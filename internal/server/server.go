@@ -1895,7 +1895,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.Knowledge = deskKnowledge{d: docsModule}
 	workPortal := http.NewServeMux()
 	workModule.RegisterPortal(workPortal)
-	route("work", public).Handle("/portal-api/", a.Protect(workPortal))
+	route("work", public).Handle("/portal-api/", portalSessionOnly(a.Protect(workPortal)))
 	// Waiting changes whose approval ended, and transition webhooks and
 	// Flows, from a bounded queue.
 	lead("work", func(ctx context.Context) error { workModule.Start(ctx); return nil })

@@ -364,7 +364,7 @@ func rawText(raw json.RawMessage) string {
 func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	p, _, err := m.deskFor(ctx, v, r.PathValue("desk"))
+	p, desk, err := m.deskFor(ctx, v, r.PathValue("desk"))
 	if err != nil {
 		fail(w, err, "Desk")
 		return
@@ -374,6 +374,10 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := m.allow(ctx, v.UserID, "portal-request", portalRequestsPerMinute); err != nil {
+		fail(w, err, "Request")
+		return
+	}
+	if err := m.allow(ctx, "desk:"+p.ID, "portal-desk-request", desk.RequestsPerMinute); err != nil {
 		fail(w, err, "Request")
 		return
 	}
@@ -388,7 +392,7 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt := types[i]
-	var c checked
+	c := checked{portal: true}
 	if c.summary, err = line(in.Summary, 255, "Summary"); err != nil || c.summary == "" {
 		platform.Error(w, 400, "Say what you need in the summary (at most 255 characters)")
 		return
@@ -554,8 +558,13 @@ func (m *Module) portalLoad(ctx context.Context, v Viewer, key string) (PortalRe
 		return out, err
 	}
 	out.Desk, out.DeskKey, out.Resolved = deskName(x.p, x.desk), x.p.Key, resolved != nil
-	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.body,c.author_name,c.author_id<>i.reporter_id AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id::text=c.author_id AND to_jsonb(u)->>'kind'='customer'),c.created_at
- FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.issue_id::text=$2 AND c.visibility='public' AND c.deleted_at IS NULL ORDER BY c.created_at LIMIT 500`, t, x.id)
+	// Customers see a customer's name as written, and staff by their display
+	// name (never their username), or as Support when the desk hides names.
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.body,
+ CASE WHEN a.agent THEN (CASE WHEN $3 THEN 'Support' ELSE COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),'Support') END) ELSE c.author_name END,
+ a.agent,c.created_at
+ FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id LEFT JOIN users u ON u.id::text=c.author_id
+ CROSS JOIN LATERAL (SELECT c.author_id<>i.reporter_id AND COALESCE(to_jsonb(u)->>'kind','')<>'customer' AS agent) a WHERE c.tenant_id=$1 AND c.issue_id::text=$2 AND c.visibility='public' AND c.deleted_at IS NULL ORDER BY c.created_at LIMIT 500`, t, x.id, x.desk.HideAgentNames)
 	if err != nil {
 		return out, err
 	}
@@ -634,6 +643,9 @@ func (m *Module) portalComment(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id); err != nil {
 			return err
 		}
+		if err := stampResponse(ctx, tx, x.id, x.reporterID, v); err != nil {
+			return err
+		}
 		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": "public", "via": "portal"})
 	})
 	if err != nil {
@@ -641,6 +653,9 @@ func (m *Module) portalComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.activity(ctx, x.p, x.id, "commented", v.UserID, v.Name)
+	if staffReply(x.reporterID, v) {
+		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+	}
 	out, err := m.portalLoad(ctx, v, x.key)
 	if err != nil {
 		fail(w, err, "Request")

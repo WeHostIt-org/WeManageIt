@@ -16,9 +16,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +43,66 @@ type Desk struct {
 	KnowledgeSpace string `json:"knowledgeSpace"`
 	// CSAT asks customers to rate resolved requests.
 	CSAT bool `json:"csat"`
+	// CustomerQuotaMb is how many megabytes of files each customer may
+	// upload through the portal, across the tenant's desks.
+	CustomerQuotaMb int `json:"customerQuotaMb"`
+	// DeskQuotaMb is how many megabytes of files customers may upload to
+	// this desk's requests in all.
+	DeskQuotaMb int `json:"deskQuotaMb"`
+	// RequestsPerMinute is how many requests customers may raise on this
+	// desk a minute in all (each customer also has their own limit).
+	RequestsPerMinute int `json:"requestsPerMinute"`
+	// HideAgentNames shows every staff reply to customers as from Support;
+	// otherwise they see the display name of the member of staff.
+	HideAgentNames bool `json:"hideAgentNames"`
+}
+
+// Desk limit defaults and bounds, used when a desk leaves them at zero.
+const (
+	defaultCustomerQuotaMb   = 200
+	defaultDeskQuotaMb       = 10240
+	defaultRequestsPerMinute = 30
+)
+
+// withDefaults fills the limits a desk left at zero.
+func (d Desk) withDefaults() Desk {
+	if d.CustomerQuotaMb <= 0 {
+		d.CustomerQuotaMb = defaultCustomerQuotaMb
+	}
+	if d.DeskQuotaMb <= 0 {
+		d.DeskQuotaMb = defaultDeskQuotaMb
+	}
+	if d.RequestsPerMinute <= 0 {
+		d.RequestsPerMinute = defaultRequestsPerMinute
+	}
+	return d
+}
+
+// portalQuota refuses a customer's upload of size bytes that would take
+// them past their quota, or the desk past its own. Customers' uploads are
+// counted; files staff show on the portal are not. The desk is locked, so
+// uploads at once cannot both pass.
+func (m *Module) portalQuota(ctx context.Context, tx pgx.Tx, projectID, userID string, size int64) error {
+	d := m.deskOf(ctx, tx, projectID)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('wmi.work.desk-quota:'||$1::text,0))`, projectID); err != nil {
+		return err
+	}
+	t := tenantOf(ctx)
+	var mine, desk int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(size),0) FROM work_attachments WHERE tenant_id=$1 AND created_by=$2 AND portal AND deleted_at IS NULL`, t, userID).Scan(&mine); err != nil {
+		return err
+	}
+	if mine+size > int64(d.CustomerQuotaMb)<<20 {
+		return refuse(413, fmt.Sprintf("You may upload at most %d MB of files; ask the support team to remove old ones", d.CustomerQuotaMb))
+	}
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(a.size),0) FROM work_attachments a JOIN work_issues i ON i.id=a.issue_id AND i.tenant_id=a.tenant_id
+ WHERE a.tenant_id=$1 AND i.project_id::text=$2 AND a.portal AND a.deleted_at IS NULL AND EXISTS(SELECT 1 FROM users u WHERE u.id::text=a.created_by AND to_jsonb(u)->>'kind'='customer')`, t, projectID).Scan(&desk); err != nil {
+		return err
+	}
+	if desk+size > int64(d.DeskQuotaMb)<<20 {
+		return refuse(413, "This desk takes no more files just now; describe the problem in a comment instead")
+	}
+	return nil
 }
 
 // RequestField is one field of a request form: a custom field that applies
@@ -143,6 +205,10 @@ type Knowledge interface {
 	Space(ctx context.Context, ref string) (id string, public bool, err error)
 	Search(ctx context.Context, spaceID, q string, limit int) ([]Article, error)
 	Article(ctx context.Context, spaceID, pageID string) (Article, error)
+	// Draft saves an article drafted from a request, as the person making
+	// the request r, where only the space's administrators see it until
+	// one of them publishes it; it answers the page's ID.
+	Draft(ctx context.Context, r *http.Request, spaceID, title, body string) (string, error)
 }
 
 // requestFieldTypes are the custom field types a request form may hold:
@@ -156,7 +222,7 @@ func (m *Module) deskOf(ctx context.Context, q querier, projectID string) Desk {
 	if q.QueryRow(ctx, `SELECT desk FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&raw) == nil {
 		_ = json.Unmarshal(raw, &d)
 	}
-	return d
+	return d.withDefaults()
 }
 
 func (m *Module) getDesk(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +252,10 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Name, err = line(in.Name, 120, "Portal name"); err == nil {
 		in.Intro, err = clean(in.Intro, 2000, "Introduction")
+	}
+	in = in.withDefaults()
+	if err == nil && (in.CustomerQuotaMb > 102400 || in.DeskQuotaMb > 1048576 || in.RequestsPerMinute > 10000) {
+		err = refuse(400, "Limits are at most 102400 MB a customer, 1048576 MB a desk and 10000 requests a minute")
 	}
 	if err != nil {
 		fail(w, err, "Service desk")
@@ -436,37 +506,50 @@ func (m *Module) deleteRequestType(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// administersAny says whether a person administers some project (or the
-// instance): who may see the organisations and customers.
-func (m *Module) administersAny(ctx context.Context, v Viewer) bool {
-	if v.Admin {
-		return true
-	}
+// administeredDesks answers the service desks a person administers (nil
+// for none). Instance administrators see every organisation and customer;
+// a desk administrator only those on their own desks' access lists.
+func (m *Module) administeredDesks(ctx context.Context, v Viewer) []string {
 	if v.Limited || v.UserID == "" {
-		return false
+		return nil
 	}
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM work_projects WHERE tenant_id=$1 AND archived_at IS NULL AND desk->>'enabled'='true' LIMIT 500`, tenantOf(ctx))
 	if err != nil {
-		return false
+		return nil
 	}
 	ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+	var out []string
 	for _, id := range ids {
 		if _, can, err := m.project(ctx, v, id); err == nil && can["administer"] {
-			return true
+			out = append(out, id)
 		}
 	}
-	return false
+	return out
+}
+
+// onDesks limits organisations (o) or customers (u) to the access lists of
+// the desks given as the parameter $n: an organisation on a list, or a
+// person on one directly or through an organisation on one.
+func onDesks(kind string, n int) string {
+	p := "$" + strconv.Itoa(n) + "::text[]"
+	if kind == "org" {
+		return `EXISTS(SELECT 1 FROM work_desk_access a WHERE a.tenant_id=o.tenant_id AND a.kind='org' AND a.principal_id=o.id::text AND a.project_id::text=ANY(` + p + `))`
+	}
+	return `EXISTS(SELECT 1 FROM work_desk_access a WHERE a.tenant_id=$1 AND a.project_id::text=ANY(` + p + `) AND ((a.kind='user' AND a.principal_id=u.id::text)
+ OR (a.kind='org' AND EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=a.tenant_id AND x.org_id::text=a.principal_id AND x.user_id=u.id::text))))`
 }
 
 func (m *Module) listOrgs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !m.administersAny(ctx, m.viewer(r)) {
+	v := m.viewer(r)
+	desks := m.administeredDesks(ctx, v)
+	if !v.Admin && len(desks) == 0 {
 		platform.Error(w, 403, "Only service desk administrators see organisations")
 		return
 	}
 	rows, err := m.DB.Query(ctx, `SELECT o.id::text,o.name,COALESCE(json_agg(json_build_object('userId',x.user_id,'name',COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username,'')) ORDER BY u.username) FILTER (WHERE x.user_id IS NOT NULL),'[]')
  FROM work_orgs o LEFT JOIN work_org_members x ON x.org_id=o.id AND x.tenant_id=o.tenant_id LEFT JOIN users u ON u.id::text=x.user_id
- WHERE o.tenant_id=$1 GROUP BY o.id,o.name ORDER BY o.name LIMIT 1000`, tenantOf(ctx))
+ WHERE o.tenant_id=$1 AND ($2 OR `+onDesks("org", 3)+`) GROUP BY o.id,o.name ORDER BY o.name LIMIT 1000`, tenantOf(ctx), v.Admin, desks)
 	if err != nil {
 		fail(w, err, "Organisations")
 		return
@@ -654,7 +737,8 @@ func mask(email string) string {
 func (m *Module) listCustomers(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	if !m.administersAny(ctx, v) {
+	desks := m.administeredDesks(ctx, v)
+	if !v.Admin && len(desks) == 0 {
 		platform.Error(w, 403, "Only service desk administrators see customers")
 		return
 	}
@@ -665,7 +749,8 @@ func (m *Module) listCustomers(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(ctx, `SELECT u.id::text,COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username),COALESCE(to_jsonb(u)->>'email',''),
  COALESCE((SELECT array_agg(o.name ORDER BY o.name) FROM work_org_members x JOIN work_orgs o ON o.id=x.org_id AND o.tenant_id=x.tenant_id WHERE x.tenant_id=$1 AND x.user_id=u.id::text),'{}')
  FROM users u WHERE to_jsonb(u)->>'kind'='customer' AND u.status='active' AND `+memberOf+` AND ($2='' OR u.username ILIKE '%'||$2||'%' OR to_jsonb(u)->>'display_name' ILIKE '%'||$2||'%')
- ORDER BY u.username LIMIT 200`, tenantOf(ctx), q)
+ AND ($3 OR `+onDesks("user", 4)+`)
+ ORDER BY u.username LIMIT 200`, tenantOf(ctx), q, v.Admin, desks)
 	if err != nil {
 		fail(w, err, "Customers")
 		return
@@ -729,7 +814,7 @@ func (m *Module) createCustomer(w http.ResponseWriter, r *http.Request) {
 			fail(w, err, "Customer")
 			return
 		}
-		platform.Error(w, 409, "The customer was not created: the username or address may be taken")
+		platform.Error(w, 409, "The customer was not created: the username or address may be taken, or a member of staff goes by that name")
 		return
 	}
 	if in.OrgID != "" {
@@ -741,4 +826,25 @@ func (m *Module) createCustomer(w http.ResponseWriter, r *http.Request) {
 		sent = m.Customers.SendSetup(ctx, id, platform.ClientIP(r), "Support") == nil
 	}
 	platform.JSON(w, 201, map[string]any{"id": id, "setupSent": sent})
+}
+
+// resendSetup sends a local customer a new set-up link (instance
+// administrators); earlier links stop working.
+func (m *Module) resendSetup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !m.viewer(r).Admin {
+		platform.Error(w, 403, "Only instance administrators send set-up links")
+		return
+	}
+	id := r.PathValue("id")
+	if m.Customers == nil || !uuidPattern.MatchString(id) || !m.isCustomer(ctx, id) {
+		platform.Error(w, 404, "Customer not found")
+		return
+	}
+	if err := m.Customers.SendSetup(ctx, id, platform.ClientIP(r), "Support"); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "work.customer.setup", id, "success")
+	w.WriteHeader(204)
 }

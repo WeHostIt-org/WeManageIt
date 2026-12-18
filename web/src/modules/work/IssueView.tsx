@@ -320,7 +320,13 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 ],
                 ["Priority", priorityLabels[issue.priority] ?? issue.priority],
                 ["Assignee", issue.assigneeName || "Unassigned"],
-                ["Reporter", issue.reporterName],
+                [
+                  "Reporter",
+                  <>
+                    {issue.reporterName}
+                    {issue.reporterCustomer && <Badge>Customer</Badge>}
+                  </>,
+                ],
                 ["Labels", issue.labels.join(", ")],
                 ["Due", issue.dueDate ?? ""],
                 [
@@ -819,6 +825,7 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
           <article key={c.id} className="work-comment">
             <div className="work-comment-head">
               <strong>{c.authorName}</strong>
+              {c.customer && <Badge>Customer</Badge>}
               <Ago at={c.createdAt} />
               {c.editedAt && <span className="work-muted">(edited)</span>}
               {c.visibility === "public" && <Badge>Public</Badge>}

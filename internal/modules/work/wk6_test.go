@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,10 @@ func (fakeKnowledge) Article(_ context.Context, space, id string) (Article, erro
 		return Article{}, errNotFound
 	}
 	return Article{ID: id, Title: "Reset Your Password", Body: "Open the sign-in page."}, nil
+}
+
+func (fakeKnowledge) Draft(context.Context, *http.Request, string, string, string) (string, error) {
+	return "", errNotFound
 }
 
 // TestServiceDesk covers WK6: desk settings, request types, the portal's
@@ -345,9 +350,10 @@ func TestServiceDesk(t *testing.T) {
 	}
 	h.call(cara, "GET", "/api/work/canned", nil, 403)
 
-	// Customers: service desk administrators see them, masked unless they
-	// are instance administrators; only those create them.
-	if list := decode[[]Customer](t, h.call(lead, "GET", "/api/work/customers", nil, 200)); len(list) != 3 || !list[0].Masked {
+	// Customers: service desk administrators see those on their desks'
+	// access lists, masked unless they are instance administrators; only
+	// those create them.
+	if list := decode[[]Customer](t, h.call(lead, "GET", "/api/work/customers", nil, 200)); len(list) == 0 || !list[0].Masked || slices.ContainsFunc(list, func(c Customer) bool { return c.ID == mona.id }) {
 		t.Fatalf("the lead's customers: %+v", list)
 	}
 	h.call(agent, "GET", "/api/work/customers", nil, 403)

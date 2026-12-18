@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,4 +52,33 @@ func (k deskKnowledge) Search(ctx context.Context, spaceID, q string, limit int)
 func (k deskKnowledge) Article(ctx context.Context, spaceID, pageID string) (work.Article, error) {
 	a, err := k.d.KnowledgeArticle(ctx, spaceID, pageID)
 	return work.Article{ID: a.ID, Title: a.Title, Excerpt: a.Excerpt, Body: a.Body, UpdatedAt: a.UpdatedAt}, err
+}
+
+func (k deskKnowledge) Draft(ctx context.Context, r *http.Request, spaceID, title, body string) (string, error) {
+	id, err := k.d.KnowledgeDraft(ctx, r, spaceID, title, body)
+	if err != nil {
+		if msg, ok := docs.Refusal(err); ok {
+			return "", errors.New(msg)
+		}
+		return "", errors.New("Docs could not save the draft")
+	}
+	return id, nil
+}
+
+// portalSessionOnly lets only signed-in browser sessions reach the support
+// portal's API: API keys, access tokens and every other credential sent in
+// an Authorization header are refused, whoever they belong to, so the
+// portal's customer-facing actions (requests, replies as the reporter,
+// ratings) are never scripted with staff credentials outside the API's
+// own catalogued routes.
+func portalSessionOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":"The support portal takes a signed-in session, not an API key or token"}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

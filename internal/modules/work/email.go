@@ -368,6 +368,18 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
 		if text == "" {
 			return skip("the reply has no new text")
 		}
+		// A request's customer answering by email: a public reply as them,
+		// with no address shown.
+		if done, err := m.customerEmailReply(ctx, r, p, issue, addr, text); err != nil || done {
+			if err != nil {
+				return EmailResult{}, err
+			}
+			if messageID != "" {
+				_, _ = m.DB.Exec(ctx, `INSERT INTO work_email_threads(tenant_id,project_id,message_id,issue_id,sender) SELECT $1,$2,$3,i.id,$5 FROM work_issues i WHERE i.tenant_id=$1 AND i.key=$4 ON CONFLICT DO NOTHING`,
+					tenantOf(ctx), p.ID, messageID, issue, addr)
+			}
+			return EmailResult{Result: "commented", Issue: issue}, nil
+		}
 		code, b, err := m.callJSON(ctx, r, "POST", "/api/work/issues/"+url.PathEscape(issue)+"/comments", map[string]any{"body": text + note, "visibility": "internal"})
 		if err != nil || code >= 300 {
 			return EmailResult{}, refuse(409, "The comment was not added: "+apiMessage(b))
@@ -408,4 +420,45 @@ func (m *Module) mayReply(ctx context.Context, p projectRow, key, addr string) b
  OR EXISTS(SELECT 1 FROM work_watchers x JOIN users u ON u.id::text=x.user_id WHERE x.tenant_id=i.tenant_id AND x.issue_id=i.id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)))`,
 		tenantOf(ctx), p.ID, key, addr).Scan(&ok)
 	return ok
+}
+
+// customerEmailReply adds mail from a request's customer as their public
+// reply: the sender's address (which passed the desk's sender and DKIM or
+// DMARC checks) belongs to one active customer account, and that customer
+// raised the request or is in the organisation it is shared with. The
+// comment is authored as the customer and shows no address. It answers
+// false, and adds nothing, when the mail is not from such a customer.
+func (m *Module) customerEmailReply(ctx context.Context, r *http.Request, p projectRow, key, addr, text string) (bool, error) {
+	t := tenantOf(ctx)
+	var issueID, reporterID, userID, name string
+	err := m.DB.QueryRow(ctx, `SELECT i.id::text,i.reporter_id,u.id::text,COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username) FROM work_issues i
+ JOIN users u ON lower(to_jsonb(u)->>'email')=$4 AND to_jsonb(u)->>'kind'='customer' AND u.status='active'
+ WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=$3 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL
+  AND (u.id::text=i.reporter_id OR EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=i.tenant_id AND x.org_id=i.org_id AND x.user_id=u.id::text))
+  AND (SELECT count(*) FROM users c WHERE lower(to_jsonb(c)->>'email')=$4) = 1`, t, p.ID, key, addr).Scan(&issueID, &reporterID, &userID, &name)
+	if err != nil {
+		return false, nil
+	}
+	body, err := clean(text, 65536, "Comment")
+	if err != nil || strings.TrimSpace(body) == "" {
+		return false, nil
+	}
+	if err := m.allow(ctx, userID, "portal-comment", portalCommentsPerMinute); err != nil {
+		return true, err
+	}
+	id := platform.ID()
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name) VALUES($1,$2,$3,$4,'public',$5,$6)`, t, id, issueID, body, userID, name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, t, issueID); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.create", key, "success", nil, map[string]string{"comment": id, "visibility": "public", "via": "email", "author": userID})
+	})
+	if err != nil {
+		return true, err
+	}
+	m.activity(ctx, p, issueID, "commented", userID, name)
+	return true, nil
 }

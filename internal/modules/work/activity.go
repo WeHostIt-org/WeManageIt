@@ -38,6 +38,8 @@ type Comment struct {
 	EditedAt   *time.Time `json:"editedAt"`
 	Reactions  []Reaction `json:"reactions"`
 	CanEdit    bool       `json:"canEdit"`
+	// Customer marks a comment a customer wrote (portal or email).
+	Customer bool `json:"customer"`
 }
 
 // Reaction counts one emoji on a comment.
@@ -192,9 +194,31 @@ func noticesOf(list []mention) []Notice {
 	return out
 }
 
+// staffReply says whether a public reply on a request comes from its staff:
+// not from the reporter, and not from a customer (or other limited account).
+func staffReply(reporterID string, v Viewer) bool {
+	return !v.Limited && v.UserID != reporterID
+}
+
+// stampResponse is part of every public reply, whichever route adds it
+// (the issue view, the portal, email): a staff reply on a request is its
+// first response when it has none. The caller tells the customer after
+// the change commits.
+func stampResponse(ctx context.Context, tx pgx.Tx, issueID, reporterID string, v Viewer) error {
+	if !staffReply(reporterID, v) {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE work_issues SET first_response_at=now() WHERE tenant_id=$1 AND id::text=$2 AND request_type_id IS NOT NULL AND first_response_at IS NULL`, tenantOf(ctx), issueID)
+	return err
+}
+
 // mentions finds people named with @username in text, other than the
 // author. Whether each may see the issue is decided when the notice is sent.
+// Customers and other limited accounts never mention anyone.
 func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summary string) []mention {
+	if v.Limited {
+		return nil
+	}
 	var out []mention
 	seen := map[string]bool{}
 	for _, x := range mentionPattern.FindAllStringSubmatch(text, 50) {
@@ -265,14 +289,15 @@ func (m *Module) notify(ctx context.Context, n Notice) error {
 
 func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Comment, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at FROM work_comments
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at,
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=work_comments.author_id AND to_jsonb(u)->>'kind'='customer') FROM work_comments
  WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND ($3='' OR id::text=$3) ORDER BY created_at,id LIMIT 2000`, t, issueID, only)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Comment, error) {
 		var c Comment
-		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt)
+		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer)
 		c.Reactions = []Reaction{}
 		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
 		return c, err
@@ -369,9 +394,8 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
 			return err
 		}
-		// An agent's first public reply to a request is its first response.
-		if in.Visibility == "public" && !v.Limited && v.UserID != x.reporterID {
-			if _, err := tx.Exec(ctx, `UPDATE work_issues SET first_response_at=now() WHERE tenant_id=$1 AND id::text=$2 AND request_type_id IS NOT NULL AND first_response_at IS NULL`, tenantOf(ctx), x.id); err != nil {
+		if in.Visibility == "public" {
+			if err := stampResponse(ctx, tx, x.id, x.reporterID, v); err != nil {
 				return err
 			}
 		}
@@ -383,7 +407,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 	}
 	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
 	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
-	if in.Visibility == "public" {
+	if in.Visibility == "public" && staffReply(x.reporterID, v) {
 		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
 	}
 	list, err := m.comments(ctx, v, can, x.id, id)
@@ -432,6 +456,18 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		// What customers have not seen never becomes visible to them by an
+		// edit: a public answer on a request is a new reply, which stamps
+		// the first response and tells the customer.
+		var was string
+		var request bool
+		if err := tx.QueryRow(ctx, `SELECT c.visibility,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
+			tenantOf(ctx), c.ID).Scan(&was, &request); err != nil {
+			return err
+		}
+		if request && was != "public" && in.Visibility == "public" {
+			return refuse(409, "An internal note stays internal; post a new public reply to the customer instead")
+		}
 		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility); err != nil {
 			return err
 		}
@@ -790,6 +826,11 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		}
 		if n >= 100 {
 			return refuse(409, "An issue holds at most 100 files")
+		}
+		if portal {
+			if err := m.portalQuota(ctx, tx, x.projectID, v.UserID, size); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal); err != nil {

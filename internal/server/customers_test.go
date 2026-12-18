@@ -43,6 +43,26 @@ func TestCustomerAccounts(t *testing.T) {
 	if !home.Customer || len(home.Desks) != 0 {
 		t.Fatalf("a customer's portal: %+v", home)
 	}
+	// The portal takes signed-in sessions only: an API key is refused,
+	// whoever holds it.
+	var key struct{ Key string }
+	f.decode(f.call(f.admin, "POST", "/api/me/api-keys", map[string]any{"name": "portal", "role": "admin", "days": 1}, 201), &key)
+	preq, _ := http.NewRequest("GET", f.srv.URL+"/portal-api/me", nil)
+	preq.Header.Set("Authorization", "Bearer "+key.Key)
+	pres, err := http.DefaultClient.Do(preq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pres.Body.Close()
+	if pres.StatusCode != http.StatusForbidden {
+		t.Fatalf("an API key on the portal: %d", pres.StatusCode)
+	}
+	// A customer never goes by a member of staff's name.
+	var staff struct{ Username string }
+	f.decode(f.call(f.admin, "GET", "/api/me", nil, 200), &staff)
+	f.call(cara, "PUT", "/api/me/profile", map[string]string{"displayName": strings.ToUpper(staff.Username)}, 409)
+	f.call(cara, "PUT", "/api/me/profile", map[string]string{"displayName": "Cara Example"}, 200)
+	f.call(f.admin, "POST", "/api/work/customers", map[string]any{"username": "cara2", "displayName": staff.Username}, 409)
 	allowed := regexp.MustCompile(`^(GET /api/me|GET /api/me/(account|security|assurance|sessions|notification-preferences)|PUT /api/me/notification-preferences|POST /api/me/password|PUT /api/me/profile|POST /api/me/(totp/begin|totp/finish|passkeys/begin|passkeys/finish|recovery|step-up|step-up/finish)|DELETE /api/me/(totp|sessions/\{id\}|passkeys/\{id\}))$`)
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	checked := 0

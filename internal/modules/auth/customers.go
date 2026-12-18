@@ -16,10 +16,12 @@ import (
 // one; it never counts. A customer session passes customerAllowed or is
 // refused, whatever its role, rights or groups.
 //
-// They come from three places: a project administrator creates a local one
-// (with a password or a set-up link); an invitation of kind customer is
-// accepted through a single sign-on provider; or a provider marked Customers
-// (policy customers) turns its new sign-ins into customers.
+// They come from two places: an instance administrator creates a local one
+// (with a password or a set-up link, which they may send again), or a
+// provider marked Customers (policy customers) turns its new sign-ins into
+// customers, as far as the instance's sign-up mode and the provider's
+// provisioning allow; those wait for approval unless the provider turned
+// approval off.
 
 // customerExact are the main-API routes a customer session may use besides
 // /portal-api/: their own account, sessions, password and second factors.
@@ -58,6 +60,9 @@ func limitedKind(kind string) bool {
 // ID. The caller checks the right to do so and writes the audit entry.
 func (m *Module) CreateCustomerAccount(ctx context.Context, tx pgx.Tx, a ShareAccount) (string, error) {
 	a.Directory = nil
+	if staffNameTaken(ctx, tx, a.DisplayName) || staffNameTaken(ctx, tx, a.Username) {
+		return "", errors.New("Choose another name: a member of staff goes by this one")
+	}
 	id, err := m.CreateShareAccount(ctx, tx, a)
 	if err != nil {
 		return "", err
@@ -114,45 +119,57 @@ func (m *Module) SendCustomerSetup(ctx context.Context, userID, ip, portalName s
 	return m.send(ctx, mailer, email, "Your support account", body)
 }
 
-// CustomerInvitation creates an invitation of kind customer bound to a
-// single sign-on provider: the account is created, as a customer, when the
-// person first signs in with it. It returns the invitation's ID and link.
-func (m *Module) CustomerInvitation(ctx context.Context, providerID, email, actor string, days int) (string, string, error) {
-	id, link, err := m.ShareInvitation(ctx, providerID, email, actor, days)
-	if err != nil {
-		return "", "", err
-	}
-	_, err = m.DB.Exec(ctx, `UPDATE auth_invitations SET kind='customer',note='Customer' WHERE id::text=$1`, id)
-	return id, link, err
-}
-
 // customerAccount creates the customer for a new subject of a provider with
-// the customers policy, named from its claims.
-func customerAccount(ctx context.Context, tx pgx.Tx, p Provider, claims map[string]any) (string, error) {
+// the customers policy, named from its claims; pending says they wait for
+// an administrator's approval before they may sign in.
+func customerAccount(ctx context.Context, tx pgx.Tx, p Provider, claims map[string]any, pending bool) (string, error) {
+	status := "active"
+	if pending {
+		status = "pending"
+	}
 	id := platform.ID()
 	prof := profileFromClaims(p, claims)
 	name, err := newAccountName(ctx, tx, p, prof, id)
 	if err != nil {
 		return "", err
 	}
+	// A customer never looks like a member of staff: a name staff go by is
+	// dropped (staff then see their username, marked Customer).
+	if staffNameTaken(ctx, tx, prof.DisplayName) {
+		prof.DisplayName = ""
+	}
 	email, err := freeEmail(ctx, tx, prof.Email, id)
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,kind,display_name,email,provisioned_by,status_reason) VALUES($1,$2,'','viewer','active','default','customer',$3,$4,$5,$6)`,
-		id, name, prof.DisplayName, email, p.ID, "Customer from "+p.Name); err == nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,kind,display_name,email,provisioned_by,status_reason) VALUES($1,$2,'','viewer',$7,'default','customer',$3,$4,$5,$6)`,
+		id, name, prof.DisplayName, email, p.ID, "Customer from "+p.Name, status); err == nil {
 		err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "customer", Action: "user.customer.create", Resource: id, Outcome: "Customer from " + p.Name, Category: "identity"})
 	}
 	return id, err
 }
 
-// IsCustomer reports whether an account is a customer.
-func (m *Module) IsCustomer(ctx context.Context, userID string) bool {
-	return m.isKind(ctx, userID, "customer")
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (m *Module) isKind(ctx context.Context, userID, kind string) bool {
+// staffNameTaken says whether a member of staff (any account that is not a
+// customer, guest or Share User) goes by this display name or username,
+// ignoring case, so a customer cannot pass for them.
+func staffNameTaken(ctx context.Context, q rowQuerier, name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	taken := true
+	_ = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE kind NOT IN ('customer','guest','share') AND (lower(username)=lower($1) OR lower(display_name)=lower($1)))`, name).Scan(&taken)
+	return taken
+}
+
+// isCustomer reports whether an account is a customer.
+func (m *Module) isCustomer(ctx context.Context, userID string) bool {
 	var yes bool
-	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND kind=$2)`, userID, kind).Scan(&yes)
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND kind='customer')`, userID).Scan(&yes)
 	return yes
 }
