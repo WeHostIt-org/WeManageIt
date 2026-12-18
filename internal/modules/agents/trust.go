@@ -107,6 +107,9 @@ func (m *Module) trustProblem(w http.ResponseWriter, r *http.Request, id string,
 	if issuer == "" {
 		issuer = "an unknown authority"
 	}
+	// The next request it makes is written in full, which clears the
+	// problem once it is over.
+	m.seenWrites.Delete(id)
 	_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET trust_problem=$2,trust_problem_at=now() WHERE id=$1 AND NOT revoked AND (trust_problem_at IS NULL OR trust_problem_at<now()-interval '1 minute')`, id, issuer)
 	w.WriteHeader(204)
 }

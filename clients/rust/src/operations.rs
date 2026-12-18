@@ -20012,6 +20012,35 @@ impl Client {
         self.call("POST", "/api/opentelemetry/test", &[], None).await
     }
 
+    /// Read performance settings.
+    ///
+    /// The performance layer on Valkey (docs/PERFORMANCE.md): whether it is on, how long answers from other systems are kept for pages per kind (proxmox, registry, versions, cloud, dns; seconds, 0 reads live), how often agents' last-seen times and usage samples are written to PostgreSQL in batches (0 writes each at once), whether live Server state is served from Valkey, and the cache's share of Valkey's memory.
+    ///
+    /// `GET /api/performance/settings` · requires administrator.
+    pub async fn read_performance_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/performance/settings", query, None).await
+    }
+
+    /// Change performance settings.
+    ///
+    /// Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90. Current version required (409 otherwise). Audited.
+    ///
+    /// `PUT /api/performance/settings` · requires administrator.
+    ///
+    /// Body schema: `PerformanceSettingsInput` in the OpenAPI contract.
+    pub async fn change_performance_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/performance/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read performance status.
+    ///
+    /// How Core reaches Valkey (password and TLS, whether the cache has its own instance; never the address or password), the cache Valkey's memory and policy, and this Core's counters since it started: cache hits and live reads per kind, refreshes, Valkey errors and refusals, values rejected for not opening under their key, last-seen times and samples batched or written at once, and the last batched write.
+    ///
+    /// `GET /api/performance/status` · requires administrator.
+    pub async fn read_performance_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/performance/status", query, None).await
+    }
+
     /// Read Prometheus metrics settings.
     ///
     /// Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.

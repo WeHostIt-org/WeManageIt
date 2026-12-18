@@ -9,15 +9,20 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/hoststats"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Module struct {
@@ -25,7 +30,11 @@ type Module struct {
 	Environments *environments.Module
 	// OnAlert is told about each threshold alert that opens, changes level
 	// or resolves, after it is stored.
-	OnAlert     func(context.Context, Transition)
+	OnAlert func(context.Context, Transition)
+	// Perf, when set, batches history samples and keeps each Server's
+	// latest usage and the active usage alerts in Valkey
+	// (docs/PERFORMANCE.md).
+	Perf        *perfcache.Layer
 	mu          sync.Mutex
 	lastCollect time.Time
 	lastPrune   time.Time
@@ -152,12 +161,15 @@ func (m *Module) Run(ctx context.Context) {
 	}
 }
 
-type target struct{ env, agent string }
+type target struct {
+	env, agent string
+	tenant     tenant.ID
+}
 
 // targets are the servers Core polls for metrics. Asynchronous servers
 // report at check-in (see Checkin); clusters have no host metrics.
 func (m *Module) targets(ctx context.Context) ([]target, error) {
-	rows, err := m.DB.Query(ctx, `SELECT e.id,e.endpoint FROM environments e LEFT JOIN agents a ON a.id=e.id WHERE e.endpoint LIKE 'agent://%' AND e.kind='docker' AND COALESCE(a.mode,'standard')<>'async' ORDER BY e.name`)
+	rows, err := m.DB.Query(ctx, `SELECT e.id,e.endpoint,e.tenant_id FROM environments e LEFT JOIN agents a ON a.id=e.id WHERE e.endpoint LIKE 'agent://%' AND e.kind='docker' AND COALESCE(a.mode,'standard')<>'async' ORDER BY e.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +177,11 @@ func (m *Module) targets(ctx context.Context) ([]target, error) {
 	targets := []target{}
 	for rows.Next() {
 		var id, endpoint string
-		if err = rows.Scan(&id, &endpoint); err != nil {
+		var t int64
+		if err = rows.Scan(&id, &endpoint, &t); err != nil {
 			return nil, err
 		}
-		targets = append(targets, target{id, strings.TrimPrefix(endpoint, "agent://")})
+		targets = append(targets, target{id, strings.TrimPrefix(endpoint, "agent://"), tenant.ID(t)})
 	}
 	return targets, rows.Err()
 }
@@ -185,6 +198,9 @@ func (m *Module) SampleLive(ctx context.Context) error {
 	}
 	slots := make(chan struct{}, 8)
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	taken := map[string]*hoststats.Sample{}
+	at := time.Now().UTC()
 	for _, t := range targets {
 		wg.Add(1)
 		slots <- struct{}{}
@@ -195,14 +211,104 @@ func (m *Module) SampleLive(ctx context.Context) error {
 			if err != nil {
 				return
 			}
-			disks, _ := json.Marshal(s.Disks)
-			_, _ = m.DB.Exec(ctx, `INSERT INTO host_metrics_live VALUES($1,now(),$2,$3,$4,$5,$6,$7)
-ON CONFLICT(environment_id) DO UPDATE SET at=EXCLUDED.at,cpu=EXCLUDED.cpu,memory_used=EXCLUDED.memory_used,memory_total=EXCLUDED.memory_total,disk_used=EXCLUDED.disk_used,disk_total=EXCLUDED.disk_total,disks=EXCLUDED.disks`,
-				t.env, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks)
+			m.keepLatest(ctx, t.tenant, t.env, at, s)
+			mu.Lock()
+			taken[t.env] = s
+			mu.Unlock()
 		}()
 	}
 	wg.Wait()
-	return nil
+	return m.writeLive(ctx, at, taken)
+}
+
+// writeLive stores the latest samples in one statement, rather than one
+// per Server: pages read them from Valkey first when live state is on, and
+// from here otherwise.
+func (m *Module) writeLive(ctx context.Context, at time.Time, taken map[string]*hoststats.Sample) error {
+	if len(taken) == 0 {
+		return nil
+	}
+	const upsert = `INSERT INTO host_metrics_live VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT(environment_id) DO UPDATE SET at=EXCLUDED.at,cpu=EXCLUDED.cpu,memory_used=EXCLUDED.memory_used,memory_total=EXCLUDED.memory_total,disk_used=EXCLUDED.disk_used,disk_total=EXCLUDED.disk_total,disks=EXCLUDED.disks
+ WHERE host_metrics_live.at<=EXCLUDED.at`
+	b := &pgx.Batch{}
+	for env, s := range taken {
+		disks, _ := json.Marshal(s.Disks)
+		b.Queue(upsert, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks)
+	}
+	err := m.DB.SendBatch(ctx, b).Close()
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	// One Server's value the database refuses must not hold back the
+	// others: each is written on its own, and one that still fails is
+	// left out (it keeps its last value).
+	var first error
+	for env, s := range taken {
+		disks, _ := json.Marshal(s.Disks)
+		if _, err := m.DB.Exec(ctx, upsert, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// liveUsage is the name of a Server's latest usage in Valkey.
+const liveUsage = "usage"
+
+// liveAlerts is the name of the active usage alerts in Valkey.
+const liveAlerts = "usage-alerts"
+
+// How long live values are served: a value taken longer ago is read from
+// PostgreSQL, even when Valkey still holds it.
+const (
+	liveUsageFor  = 3 * time.Minute
+	liveAlertsFor = 15 * time.Second
+)
+
+// keepLatest keeps a Server's latest usage in Valkey for pages to read.
+func (m *Module) keepLatest(ctx context.Context, t tenant.ID, env string, at time.Time, s *hoststats.Sample) {
+	if !m.Perf.LiveEnabled() {
+		return
+	}
+	raw, err := json.Marshal(Latest{At: at, CPU: s.CPUPercent, MemoryUsed: s.MemoryUsed, MemoryTotal: s.MemoryTotal, DiskUsed: s.DiskUsed, DiskTotal: s.DiskTotal, Disks: s.Disks})
+	if err == nil {
+		m.Perf.PutLive(ctx, t, liveUsage, env, at, raw, liveUsageFor)
+	}
+}
+
+// dropAlerts ends the active usage alerts kept in Valkey, after they
+// changed, by replacing their generation: for the Server's tenant and for
+// the platform, whose people may see every tenant's Servers.
+func (m *Module) dropAlerts(ctx context.Context, t tenant.ID) {
+	m.Perf.NewLiveGeneration(ctx, t, liveAlerts)
+	if t != tenant.Platform {
+		m.Perf.NewLiveGeneration(ctx, tenant.Platform, liveAlerts)
+	}
+}
+
+// errInvalidSample is a kept sample that is not a valid one.
+var errInvalidSample = errors.New("monitoring: invalid sample")
+
+// WriteSamples inserts a batch of history samples kept in Valkey
+// (perfcache.Layer.FlushSamples); a sample already stored is left as it is.
+// A batch holding a sample that is not valid fails as a whole, so the
+// layer writes its samples one by one and drops that one.
+func (m *Module) WriteSamples(ctx context.Context, p perfcache.Pending) error {
+	b := &pgx.Batch{}
+	for i, env := range p.IDs {
+		var s hoststats.Sample
+		if json.Unmarshal(p.Values[i], &s) != nil || validSample(&s) != nil {
+			return errInvalidSample
+		}
+		disks, _ := json.Marshal(s.Disks)
+		b.Queue(`INSERT INTO host_metrics SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM environments WHERE id=$1 AND tenant_id=$9 ON CONFLICT DO NOTHING`,
+			env, p.At[i].UTC(), s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks, int64(p.Tenant))
+	}
+	if b.Len() == 0 {
+		return nil
+	}
+	return m.DB.SendBatch(ctx, b).Close()
 }
 
 // Collect samples every agent-managed environment once, eight at a time.
@@ -225,7 +331,10 @@ func (m *Module) Collect(ctx context.Context) error {
 			defer cancel()
 			sample, err := m.sample(sampleCtx, t.agent)
 			if err == nil {
-				err = m.record(ctx, t.env, time.Now().UTC(), sample)
+				at := time.Now().UTC()
+				if err = m.record(ctx, t.env, t.tenant, at, sample); err == nil {
+					m.keepLatest(ctx, t.tenant, t.env, at, sample)
+				}
 			}
 			message := ""
 			if err != nil {
@@ -256,10 +365,35 @@ func (m *Module) sample(ctx context.Context, agent string) (*hoststats.Sample, e
 		return nil, err
 	}
 	var s hoststats.Sample
-	if res.StatusCode != 200 || json.Unmarshal(b, &s) != nil || s.MemoryTotal <= 0 || s.CPUPercent < 0 || s.CPUPercent > 100 {
+	if res.StatusCode != 200 || json.Unmarshal(b, &s) != nil || validSample(&s) != nil {
 		return nil, errors.New("Invalid agent metrics")
 	}
 	return &s, nil
+}
+
+// maxDisks bounds the disks one sample may list.
+const maxDisks = 64
+
+// validSample checks a sample before it is stored or kept for a batched
+// insert, so no batch holds a value the database would refuse: numbers in
+// range, at most maxDisks disks, and names without NUL bytes or control
+// characters, of a sane length.
+func validSample(s *hoststats.Sample) error {
+	if math.IsNaN(s.CPUPercent) || s.CPUPercent < 0 || s.CPUPercent > 100 || s.MemoryTotal <= 0 || s.MemoryUsed < 0 ||
+		s.DiskTotal < 0 || s.DiskUsed < 0 || len(s.Disks) > maxDisks {
+		return errInvalidSample
+	}
+	for _, d := range s.Disks {
+		if d.Total < 0 || d.Used < 0 {
+			return errInvalidSample
+		}
+		for _, text := range []string{d.Mount, d.Device, d.FSType} {
+			if len(text) > 512 || !utf8.ValidString(text) || strings.IndexFunc(text, unicode.IsControl) >= 0 {
+				return errInvalidSample
+			}
+		}
+	}
+	return nil
 }
 
 func percent(used, total int64) float64 {
@@ -288,22 +422,28 @@ type Transition struct {
 	Threshold     float64
 }
 
-// record stores a sample and opens, changes or resolves alerts in one transaction.
-func (m *Module) record(ctx context.Context, env string, at time.Time, s *hoststats.Sample) error {
+// record stores a sample and opens, changes or resolves alerts in one
+// transaction. With batching on, the sample itself waits in Valkey for the
+// next batched insert (WriteSamples); its alerts are still decided here, at
+// once, so batching never delays or loses an alert.
+func (m *Module) record(ctx context.Context, env string, tid tenant.ID, at time.Time, s *hoststats.Sample) error {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 	disks, _ := json.Marshal(s.Disks)
-	if _, err = tx.Exec(ctx, `INSERT INTO host_metrics VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks); err != nil {
-		return err
+	if raw, merr := json.Marshal(s); merr != nil || !m.Perf.Sample(ctx, tid, env, at, raw) {
+		if _, err = tx.Exec(ctx, `INSERT INTO host_metrics VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks); err != nil {
+			return err
+		}
 	}
 	t, err := thresholds(ctx, tx, env)
 	if err != nil {
 		return err
 	}
 	changes := []Transition{}
+	touched := false
 	values := []struct {
 		resource              string
 		value, warn, critical float64
@@ -326,9 +466,11 @@ func (m *Module) record(ctx context.Context, env string, at time.Time, s *hostst
 		}
 		if current == want {
 			if want != "" {
+				touched = true
 				_, err = tx.Exec(ctx, `UPDATE monitoring_alerts SET value=GREATEST(value,$2) WHERE id=$1`, id, v.value)
 			}
 		} else {
+			touched = true
 			if current != "" {
 				_, err = tx.Exec(ctx, `UPDATE monitoring_alerts SET resolved_at=$2 WHERE id=$1`, id, at)
 			}
@@ -343,6 +485,9 @@ func (m *Module) record(ctx context.Context, env string, at time.Time, s *hostst
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
+	}
+	if touched {
+		m.dropAlerts(ctx, tid)
 	}
 	if m.OnAlert != nil {
 		for _, c := range changes {
@@ -387,8 +532,13 @@ func (m *Module) Checkin(ctx context.Context, env string, at time.Time, raw []by
 		return
 	}
 	message := ""
-	if err := m.record(ctx, env, at, &s); err != nil {
+	var t int64
+	if err := m.DB.QueryRow(ctx, `SELECT tenant_id FROM environments WHERE id::text=$1`, env).Scan(&t); err != nil {
+		message = "The server was not found"
+	} else if err := m.record(ctx, env, tenant.ID(t), at, &s); err != nil {
 		message = err.Error()
+	} else {
+		m.keepLatest(ctx, tenant.ID(t), env, at, &s)
 	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO monitoring_targets(environment_id,last_attempt,last_success,last_error) VALUES($1,now(),CASE WHEN $2='' THEN now() END,$2)
 ON CONFLICT(environment_id) DO UPDATE SET last_attempt=now(),last_success=CASE WHEN $2='' THEN now() ELSE monitoring_targets.last_success END,last_error=$2`, env, message)

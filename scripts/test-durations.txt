@@ -328,3 +328,4 @@ TestInfrastructureResources 150
 TestProxmoxGuestManagement 200
 TestProxmoxInfrastructure 200
 TestProxmoxProvisioning 200
+TestPerformanceSettings 30

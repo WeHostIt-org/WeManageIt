@@ -614,7 +614,7 @@ func (m *Module) removeMarked(ctx context.Context, c *Client, node, typ string, 
 		return errors.New("it no longer carries this drill's mark, so it was left in place")
 	}
 	var upid string
-	err := c.do(ctx, "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", url.PathEscape(node), typ, vmid), nil, &upid)
+	err := c.change(ctx, "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", url.PathEscape(node), typ, vmid), nil, &upid)
 	if err == nil && upid != "" {
 		err = c.task(ctx, node, upid, 30*time.Minute, poll)
 	}

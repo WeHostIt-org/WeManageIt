@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -384,6 +385,8 @@ func (m *Module) Run(ctx context.Context) {
 				}
 				break
 			}
+			// The batch is committed: searches kept before it may miss it.
+			perfcache.Changed(ctx, tenant.Platform, perfcache.SearchArea)
 		}
 	}
 }

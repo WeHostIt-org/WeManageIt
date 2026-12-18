@@ -121759,6 +121759,247 @@
         ],
         "type": "object"
       },
+      "PerformanceSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "cacheMemoryPercent": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lifetimes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveState": {
+            "type": "boolean"
+          },
+          "sampleBatchSeconds": {
+            "type": "integer"
+          },
+          "seenBatchSeconds": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PerformanceSettingsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cacheMemoryPercent": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lifetimes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveState": {
+            "type": "boolean"
+          },
+          "sampleBatchSeconds": {
+            "type": "integer"
+          },
+          "seenBatchSeconds": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lifetimes",
+          "version"
+        ],
+        "type": "object"
+      },
+      "PerformanceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "cachePassword": {
+                "type": "boolean"
+              },
+              "cacheTLS": {
+                "type": "boolean"
+              },
+              "configured": {
+                "type": "boolean"
+              },
+              "password": {
+                "type": "boolean"
+              },
+              "separate": {
+                "type": "boolean"
+              },
+              "tls": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "lastFlush": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveState": {
+            "type": "boolean"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "over": {
+                    "type": "boolean"
+                  },
+                  "policy": {
+                    "type": "string"
+                  },
+                  "used": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sampleBatching": {
+            "type": "boolean"
+          },
+          "seenBatching": {
+            "type": "boolean"
+          },
+          "stats": {
+            "additionalProperties": false,
+            "properties": {
+              "budgetSkips": {
+                "type": "integer"
+              },
+              "bumps": {
+                "type": "integer"
+              },
+              "bypasses": {
+                "type": "integer"
+              },
+              "down": {
+                "type": "boolean"
+              },
+              "errors": {
+                "type": "integer"
+              },
+              "kinds": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hits": {
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "misses": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastError": {
+                "type": "string"
+              },
+              "liveHits": {
+                "type": "integer"
+              },
+              "liveMisses": {
+                "type": "integer"
+              },
+              "pendingBumps": {
+                "type": "boolean"
+              },
+              "refused": {
+                "type": "integer"
+              },
+              "rejected": {
+                "type": "integer"
+              },
+              "sampleBuffered": {
+                "type": "integer"
+              },
+              "sampleDirect": {
+                "type": "integer"
+              },
+              "sampleDropped": {
+                "type": "integer"
+              },
+              "sampleFlushed": {
+                "type": "integer"
+              },
+              "seenBuffered": {
+                "type": "integer"
+              },
+              "seenDirect": {
+                "type": "integer"
+              },
+              "seenFailed": {
+                "type": "integer"
+              },
+              "seenFlushed": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "Permission": {
         "additionalProperties": false,
         "properties": {
@@ -440376,6 +440617,391 @@
         "summary": "Send a test trace and log",
         "tags": [
           "opentelemetry"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/performance/settings": {
+      "get": {
+        "description": "The performance layer on Valkey (docs/PERFORMANCE.md): whether it is on, how long answers from other systems are kept for pages per kind (proxmox, registry, versions, cloud, dns; seconds, 0 reads live), how often agents' last-seen times and usage samples are written to PostgreSQL in batches (0 writes each at once), whether live Server state is served from Valkey, and the cache's share of Valkey's memory.",
+        "operationId": "get_api_performance_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read performance settings",
+        "tags": [
+          "performance"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90. Current version required (409 otherwise). Audited.",
+        "operationId": "put_api_performance_settings",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PerformanceSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change performance settings",
+        "tags": [
+          "performance"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/performance/status": {
+      "get": {
+        "description": "How Core reaches Valkey (password and TLS, whether the cache has its own instance; never the address or password), the cache Valkey's memory and policy, and this Core's counters since it started: cache hits and live reads per kind, refreshes, Valkey errors and refusals, values rejected for not opening under their key, last-seen times and samples batched or written at once, and the last batched write.",
+        "operationId": "get_api_performance_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceStatus"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read performance status",
+        "tags": [
+          "performance"
         ],
         "x-access": "admin"
       }

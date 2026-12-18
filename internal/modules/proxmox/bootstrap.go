@@ -1131,7 +1131,7 @@ func (m *Module) cleanupSnippet(ctx context.Context, provision string) {
 		_, _, _ = m.nodeRun(ctx, server, "rm -f -- "+shellQuote(snippet), 60)
 	}
 	if c, _, err := m.Connect(ctx, cluster); err == nil {
-		_ = c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), url.Values{"delete": {"cicustom"}}, nil)
+		_ = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), url.Values{"delete": {"cicustom"}}, nil)
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet='' WHERE id::text=$1`, provision)
 }

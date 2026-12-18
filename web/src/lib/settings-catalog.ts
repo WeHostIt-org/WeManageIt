@@ -517,7 +517,7 @@ export const settingsCategories: SettingsCategory[] = [
     slug: "platform",
     title: "Updates & Platform",
     intro:
-      "Core and agent versions, Core replicas, and platform settings on other pages.",
+      "Core and agent versions, Core replicas, the performance layer, and platform settings on other pages.",
     admin: true,
     cards: [
       card("versions", "Versions", [
@@ -529,6 +529,13 @@ export const settingsCategories: SettingsCategory[] = [
         "agent upgrades",
       ]),
       card("replicas", "Core Replicas", ["high availability", "ha", "cluster"]),
+      card("performance", "Performance", [
+        "valkey",
+        "cache",
+        "speed",
+        "batching",
+        "kept results",
+      ]),
     ],
     elsewhere: [
       away(

@@ -487,6 +487,7 @@ func (m *Module) getAccessSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) saveAccessSettings(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -693,6 +694,7 @@ func principalError(w http.ResponseWriter, err error) {
 }
 
 func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -754,6 +756,7 @@ func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) revokePermission(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -925,6 +928,7 @@ func grantsAdministration(rights []string) bool {
 }
 
 func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -1021,6 +1025,7 @@ func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) removeRole(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -1092,6 +1097,7 @@ func (m *Module) unassignRole(w http.ResponseWriter, r *http.Request) {
 // administration or the authentication policy are handed out only by
 // super administrators.
 func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, in AssignmentInput, add bool) {
+	defer m.accessChanged(r.Context())
 	ctx := r.Context()
 	actor := platform.CurrentUser(r)
 	tx, err := m.DB.Begin(ctx)

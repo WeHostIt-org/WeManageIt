@@ -8,7 +8,7 @@ import {
 } from "./ClusterManage";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, apiFresh, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import {
   Badge,
@@ -107,11 +107,13 @@ export default function Proxmox({
       setError(message(e));
     }
   }
-  async function loadCluster() {
+  // fresh reads past Core's cache of the cluster's answers, for Refresh.
+  async function loadCluster(fresh = false) {
     if (!selected) return;
+    const read = fresh ? apiFresh : api;
     const [inv, o] = await Promise.all([
-      api<Inventory>(`/proxmox/${selected}/inventory`).catch(() => null),
-      api<Overview>(`/proxmox/${selected}/status`).catch(() => null),
+      read<Inventory>(`/proxmox/${selected}/inventory`).catch(() => null),
+      read<Overview>(`/proxmox/${selected}/status`).catch(() => null),
     ]);
     setInventory(inv);
     setOverview(o);
@@ -144,7 +146,7 @@ export default function Proxmox({
     } finally {
       setBusy(false);
       void load();
-      void loadCluster();
+      void loadCluster(true);
     }
   }
   const ops = useGuestOperations(selected, () => void loadCluster());

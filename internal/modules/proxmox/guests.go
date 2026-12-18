@@ -251,9 +251,10 @@ func (m *Module) registerGuests(mux *http.ServeMux) {
 	}
 }
 
-// Put changes something through an API path with form values.
+// Put changes something through an API path with form values, and
+// forgets the integration's cached answers as every change does.
 func (c *Client) Put(ctx context.Context, p string, form url.Values, out any) error {
-	return c.do(ctx, "PUT", p, form, out)
+	return c.change(ctx, "PUT", p, form, out)
 }
 
 // ConfigEntry is one key of a guest's configuration: its value, the value

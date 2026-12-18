@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wemanageit/internal/platform/perfcache"
 
 	"wemanageit/internal/platform"
 )
@@ -526,9 +527,10 @@ func (m *Module) getFit(w http.ResponseWriter, r *http.Request) {
 	if moving > 0 {
 		// A migration is judged on a fresh read of the cluster, not the
 		// last poll: the guest and the target may have changed since. A read
-		// from the last 30 seconds is fresh enough.
+		// from the last 30 seconds is fresh enough; the read goes past the
+		// cache of the cluster's answers (docs/PERFORMANCE.md).
 		if m.now().Sub(inv.DiscoveredAt) > 30*time.Second {
-			if fresh, err := m.PollCluster(ctx, id, false); err == nil {
+			if fresh, err := m.PollCluster(perfcache.Fresh(ctx), id, false); err == nil {
 				inv = fresh
 			}
 		}

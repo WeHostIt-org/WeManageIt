@@ -643,7 +643,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		}
 		note("Configured %d cores, %d MiB, %s, %s.", in.Cores, in.MemoryMiB, netdev, ipconfig)
 		if in.DiskGiB > 0 {
-			if err = c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {"scsi0"}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
+			if err = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {"scsi0"}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
 				note("Could not grow the disk: %v (it keeps the template's size).", err)
 			} else {
 				note("Disk grown to %d GiB.", in.DiskGiB)

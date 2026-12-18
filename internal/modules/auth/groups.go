@@ -134,6 +134,7 @@ func (in *GroupInput) validate() error {
 }
 
 func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -237,6 +238,7 @@ func sourceLabel(source string) string {
 }
 
 func (m *Module) removeGroup(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -383,6 +385,7 @@ func (m *Module) removeMember(w http.ResponseWriter, r *http.Request) {
 // manual memberships of groups that do not grant administrator, and never
 // their own.
 func (m *Module) changeMember(w http.ResponseWriter, r *http.Request, add bool) {
+	defer m.accessChanged(r.Context())
 	if !m.recent(w, r) {
 		return
 	}

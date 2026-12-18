@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wemanageit/internal/platform/perfcache"
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -506,6 +507,10 @@ func (c *Client) upload(ctx context.Context, p string, fields map[string]string,
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Authorization", c.token)
 	client := &http.Client{Transport: c.http.Transport}
+	if c.cache != nil {
+		// An upload is a change: the next page reads the storage live.
+		defer c.cache.Forget(context.WithoutCancel(ctx), perfcache.Proxmox, Scope(c.id))
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		pr.Close()

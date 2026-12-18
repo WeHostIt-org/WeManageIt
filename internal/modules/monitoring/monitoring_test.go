@@ -25,7 +25,15 @@ func reply(body string) *http.Response {
 	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
-func TestMonitoring(t *testing.T) {
+func TestMonitoring(t *testing.T) { testMonitoring(t, false) }
+
+// TestMonitoringWithValkey runs the same checks with the performance
+// layer: samples wait in Valkey for a batched insert, the latest usage and
+// the active alerts are served from Valkey, and a changed alert replaces
+// the cached list at once.
+func TestMonitoringWithValkey(t *testing.T) { testMonitoring(t, true) }
+
+func testMonitoring(t *testing.T, withValkey bool) {
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
@@ -53,6 +61,10 @@ func TestMonitoring(t *testing.T) {
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{7}, 32))
 	if _, err = agents.New(ctx, db, vault); err != nil {
+		t.Fatal(err)
+	}
+	// The tenancy migration adds tenant_id in a whole Core.
+	if _, err = db.Exec(ctx, `ALTER TABLE environments ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;ALTER TABLE agents ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
 		t.Fatal(err)
 	}
 	alpha, beta, old, direct, edge := platform.ID(), platform.ID(), platform.ID(), platform.ID(), platform.ID()
@@ -93,6 +105,20 @@ func TestMonitoring(t *testing.T) {
 	if _, err = New(ctx, db, env); err != nil {
 		t.Fatal("migration must be repeatable", err)
 	}
+	if withValkey {
+		m.Perf = perfLayer(t)
+	}
+	// flush writes the samples kept in Valkey, as the flush loop would.
+	flush := func() {
+		t.Helper()
+		if m.Perf == nil {
+			return
+		}
+		if _, err := m.Perf.FlushSamples(ctx, m.WriteSamples); err != nil {
+			t.Fatal(err)
+		}
+	}
+	collect := func() error { defer flush(); return m.Collect(ctx) }
 	mux := http.NewServeMux()
 	m.Register(mux)
 	call := func(role, method, path, body string, want int) []byte {
@@ -141,7 +167,7 @@ func TestMonitoring(t *testing.T) {
 
 	// First collection: alpha is healthy, beta offline, old agent needs an upgrade.
 	samples[alpha] = sample(20, 500, 300)
-	if err = m.Collect(ctx); err != nil {
+	if err = collect(); err != nil {
 		t.Fatal(err)
 	}
 	if calls[direct] != 0 || calls[edge] != 0 {
@@ -150,6 +176,7 @@ func TestMonitoring(t *testing.T) {
 	// Dated outside the history ranges checked below.
 	m.Checkin(ctx, edge, time.Now().UTC().Add(-48*time.Hour), []byte(sample(55, 600, 100)))
 	m.Checkin(ctx, edge, time.Now().UTC(), []byte(`{"cpuPercent":200}`)) // invalid samples are ignored
+	flush()
 	if e := overview()["edge"]; e.Latest == nil || e.Latest.CPU != 55 || e.LastError != "" {
 		t.Fatalf("check-in sample: %+v", e)
 	}
@@ -169,6 +196,16 @@ func TestMonitoring(t *testing.T) {
 	if len(active()) != 0 {
 		t.Fatal("healthy samples opened alerts")
 	}
+	if withValkey {
+		if s := m.Perf.Stats(); s.LiveHits == 0 || s.SampleBuffered == 0 {
+			t.Fatalf("Valkey was not used: %+v", s)
+		}
+		var kept int
+		db.QueryRow(ctx, `SELECT count(*) FROM host_metrics WHERE environment_id=$1`, alpha).Scan(&kept)
+		if kept != 1 {
+			t.Fatalf("a batched sample was not written: %d", kept)
+		}
+	}
 
 	// Thresholds: role, validation and persistence.
 	thresholds := `{"cpuWarning":50,"cpuCritical":70,"memoryWarning":60,"memoryCritical":90,"diskWarning":40,"diskCritical":80}`
@@ -182,7 +219,7 @@ func TestMonitoring(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 	samples[alpha] = sample(55, 950, 500)
 	samples[beta] = sample(99, 100, 100)
-	if err = m.Collect(ctx); err != nil {
+	if err = collect(); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"alpha:cpu": "warning", "alpha:memory": "critical", "alpha:disk": "warning", "beta:cpu": "critical"}
@@ -191,7 +228,7 @@ func TestMonitoring(t *testing.T) {
 	}
 	time.Sleep(10 * time.Millisecond)
 	samples[alpha] = sample(75, 100, 500)
-	if err = m.Collect(ctx); err != nil {
+	if err = collect(); err != nil {
 		t.Fatal(err)
 	}
 	want = map[string]string{"alpha:cpu": "critical", "alpha:disk": "warning", "beta:cpu": "critical"}
@@ -248,7 +285,7 @@ func TestMonitoring(t *testing.T) {
 
 	// Invalid agent data is reported, not stored.
 	samples[alpha] = `{"cpuPercent":250,"memoryTotal":1000}`
-	if err = m.Collect(ctx); err != nil {
+	if err = collect(); err != nil {
 		t.Fatal(err)
 	}
 	if a := overview()["alpha"]; a.LastError != "Invalid agent metrics" || a.Latest.CPU != 75 {

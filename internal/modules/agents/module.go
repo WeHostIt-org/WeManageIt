@@ -23,10 +23,16 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 type Module struct {
 	DB *pgxpool.Pool
+	// Perf, when set, holds agents' last-seen times in Valkey for batched
+	// writes (docs/PERFORMANCE.md); seenWrites is what this Core last
+	// wrote to the agents table for each agent.
+	Perf       *perfcache.Layer
+	seenWrites sync.Map
 	// Live holds the terminal sockets agents serve, and terminals they
 	// carry, so revoking an agent closes them; nil uses platform.Live.
 	Live *platform.Registry

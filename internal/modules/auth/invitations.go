@@ -220,6 +220,7 @@ func (m *Module) invitationInfo(w http.ResponseWriter, r *http.Request) {
 // acceptInvitation creates a local account from an invitation that is not
 // bound to a provider.
 func (m *Module) acceptInvitation(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if m.limited("invite:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return

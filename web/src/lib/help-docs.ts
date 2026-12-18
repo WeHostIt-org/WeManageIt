@@ -109,6 +109,7 @@ export const helpTopics = {
   "settings.https": { file: "TLS.md", heading: "Serving HTTPS" },
   "settings.metrics": { file: "METRICS.md" },
   "settings.opentelemetry": { file: "TRACING.md", heading: "Settings" },
+  "settings.performance": { file: "PERFORMANCE.md" },
   "settings.replicas": { file: "HIGH-AVAILABILITY.md" },
   "settings.sections": { file: "SECTIONS.md" },
   "settings.telemetry": { file: "UPGRADES.md", heading: "Anonymous telemetry" },
