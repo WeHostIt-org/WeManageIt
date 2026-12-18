@@ -788,6 +788,9 @@ type Module struct {
 	FeedTokens FeedTokens
 	// Base is the configured public address of WeManageIt.
 	Base func(ctx context.Context) string
+	// IssuePanel runs a plugin's issue panel (plugin API 13) for the
+	// person of r and writes its answer; nil offers none.
+	IssuePanel func(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any)
 	// Knowledge reads public Docs spaces for the portal's knowledge base
 	// (docs). Nil has no knowledge base.
 	Knowledge Knowledge
@@ -1173,6 +1176,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
+	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
 	mux.HandleFunc("GET /api/work/ical-token", m.feedTokenStatus)
 	mux.HandleFunc("POST /api/work/ical-token", m.makeFeedToken)
 	mux.HandleFunc("POST /api/work/plans/{id}/risks", m.saveRisk)
@@ -1209,6 +1213,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/workflows/{id}/publish", m.publish)
 	mux.HandleFunc("POST /api/work/workflows/{id}/simulate", m.simulate)
 	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
+	mux.HandleFunc("GET /api/work/workflows/{id}/yaml", m.workflowYAML)
+	mux.HandleFunc("POST /api/work/workflows/import", m.importWorkflow)
+	mux.HandleFunc("GET /api/work/projects/{project}/config", m.projectYAML)
+	mux.HandleFunc("POST /api/work/projects/import", m.importProject)
 	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
 	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
 	mux.HandleFunc("GET /api/work/search", m.search)

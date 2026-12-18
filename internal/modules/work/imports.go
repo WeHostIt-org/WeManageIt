@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -409,7 +410,7 @@ func (m *Module) uploadImport(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := readExport(source, body)
 	if err != nil {
-		fail(w, err, "Import")
+		platform.Error(w, 400, importMessage(err))
 		return
 	}
 	id, err := m.newImportJob(ctx, r, v, q.Get("project"), source, cleanName(q.Get("name")), "", "", data)
@@ -1105,6 +1106,7 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			return err
 		})
 		if err != nil {
+			slog.Warn("work: import item failed", "job", j.ID, "ref", Cut(x.Ref, 80), "error", err)
 			problem(fmt.Sprintf("%s was not imported: %s", Cut(x.Ref, 80), importMessage(err)))
 			if pl.mapping.KeepNumbers {
 				finish("failed", "An issue could not be kept at its number; the import stopped. See the problems.")
@@ -1198,7 +1200,7 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 			labels = append(labels, l)
 		}
 	}
-	var versionIDs []string
+	versionIDs := []string{}
 	var sprintID *string
 	if ms := strings.TrimSpace(x.Milestone); ms != "" {
 		switch pl.mapping.Milestones {
@@ -1441,7 +1443,7 @@ func (m *Module) resolveImport(w http.ResponseWriter, r *http.Request) {
 	}
 	t := tenantOf(ctx)
 	var issueID string
-	err := m.DB.QueryRow(ctx, `SELECT issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND (url=$2 OR lower(ref)=lower($2)) ORDER BY id DESC LIMIT 1`, t, importURL(from)).Scan(&issueID)
+	err := m.DB.QueryRow(ctx, `SELECT issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND (($2<>'' AND url=$2) OR lower(ref)=lower($3)) ORDER BY id DESC LIMIT 1`, t, importURL(from), from).Scan(&issueID)
 	if err != nil {
 		fail(w, errNotFound, "Issue")
 		return
@@ -1457,3 +1459,50 @@ func (m *Module) resolveImport(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.JSON(w, 200, ImportResolved{Key: x.key})
 }
+
+// IssuePanelInput names the plugin connection an issue panel reads.
+type IssuePanelInput struct {
+	Connection string `json:"connection,omitempty"`
+}
+
+// issuePanel draws a plugin's panel for an issue the caller may browse.
+// The handler gets the issue's key, project, type, status, labels and
+// summary: never its description, comments or fields.
+func (m *Module) issuePanel(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	if m.IssuePanel == nil {
+		platform.Error(w, 404, "Plugins are not available")
+		return
+	}
+	var in IssuePanelInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if len(in.Connection) > 100 {
+		platform.Error(w, 400, "connection is not valid")
+		return
+	}
+	x, p, _, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := m.allow(ctx, v.UserID, "issue-panel", issuePanelsPerMinute); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var typeName, statusName, summary string
+	var labels []string
+	if err := m.DB.QueryRow(ctx, `SELECT t.name,s.name,i.summary,i.labels FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id
+ JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2`, tenantOf(ctx), x.id).Scan(&typeName, &statusName, &summary, &labels); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	m.IssuePanel(w, r, r.PathValue("plugin"), in.Connection, map[string]any{
+		"issueKey": x.key, "projectKey": p.Key, "type": typeName, "status": statusName, "labels": labels, "summary": summary,
+	})
+}
+
+// issuePanelsPerMinute bounds plugin panel runs a person starts.
+const issuePanelsPerMinute = 60

@@ -235,6 +235,14 @@
           ]
         },
         {
+          "file": "MIGRATING-FROM-JIRA.md",
+          "label": "Migrating From Jira"
+        },
+        {
+          "file": "MIGRATING-FROM-GITLAB.md",
+          "label": "Migrating From GitLab Issues"
+        },
+        {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
           "pages": [

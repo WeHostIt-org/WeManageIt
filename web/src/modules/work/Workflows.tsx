@@ -352,6 +352,18 @@ function WorkflowEditor({ id, onBack }: { id: string; onBack: () => void }) {
         >
           Download Markdown
         </a>
+        <a
+          className="button"
+          href={
+            "/api/work/workflows/" +
+            enc(id) +
+            "/yaml" +
+            (editing ? "?draft=true" : "")
+          }
+          download="workflow.yaml"
+        >
+          Download YAML
+        </a>
         <Button onClick={downloadImage}>Download Image</Button>
       </div>
       {editing && dirty && (

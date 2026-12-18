@@ -22,7 +22,7 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
 | Work Goals | Outcomes with a target date and the progress of the issues that deliver them |
 | Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
-| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses, teams, absences and the area's limits |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses, teams, absences, imports and the area's limits |
 
 ## Getting Started
 
@@ -440,6 +440,57 @@ A **goal** (**Work Goals**) names an outcome, a target date, a status (On Track,
 **Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
 
 Every date in Work is between 1970 and 2200, and an issue's start date is never after its due date, however it is changed: the Edit dialog, the API, the command line, bulk changes or Flows. A timeline reads at most two years at a time.
+
+## Imports
+
+Administrators bring issues from other trackers into a project on **Work Settings**, **Imports**. The guides [Migrating From Jira](MIGRATING-FROM-JIRA.md) and [Migrating From GitLab Issues](MIGRATING-FROM-GITLAB.md) walk through a whole move.
+
+| Source | What it reads |
+| --- | --- |
+| GitLab Issues | A project through GitLab's API: milestones, issues, comments, related merge requests and uploaded files |
+| Jira CSV, JSON or XML export | Issues with their types, statuses, priorities, people, labels and components, comments, fix versions, parents and custom fields |
+| Trello board (JSON) | Cards with their list as status, labels, members, comments and checklists |
+| Linear CSV export | Issues with their status, priority, people, labels, cycles and other columns |
+| GitHub issues (JSON) | Issues from the API or the command line, with labels, people, milestones and comments; pull requests are left out |
+
+An import goes in three steps:
+
+1. **New Import** reads the source: a file of at most 64 MB, or a GitLab address, project path and a token with read_api. The token is kept sealed while the import needs it and dropped when it is done or closed; it is never shown again.
+2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. People are suggested by username or email. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
+3. **Run Import** creates the issues in the background as you, one at a time. Running a stopped import again skips the issues already made.
+
+What an imported issue keeps:
+
+- its summary, description, type, status, priority, labels, due date and its created, updated and resolved times;
+- its reporter and assignee when they are matched to people here; otherwise their names are added to the description and the issue is unassigned;
+- its comments, always as **internal** comments, since the source's audience is not known; an unmatched author is named with "(imported)";
+- links to merge requests (GitLab), and the address it came from;
+- attachments: copied from GitLab when **Copy Attachments** is chosen and the file type is allowed in Work Settings, otherwise linked from the description.
+
+**Keep the Source's Numbers** gives issues the source's numbers (ABC-12 becomes KEY-12) when the project has no issues yet and the numbers do not repeat.
+
+Old addresses and keys lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or key opens the issue for people who may browse it. A reverse proxy in front of the old tracker's address can send its issue links there. **Close Import** drops the stored copy of the source; the issues stay.
+
+## Configuration as YAML
+
+A project's configuration can be kept in Git, or shared as a template:
+
+- **Export Configuration**, on a project's Settings, downloads its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows. People, rights, boards, issues and versions are not part of it.
+- **Download YAML**, on a workflow, downloads the workflow alone.
+
+Files name statuses, issue types and link types by name, so they move between organisations and instances. Webhook addresses and Flows are left out, because they may hold credentials or belong to one instance; set them again after importing.
+
+On **Work Settings**, **Imports**, **Projects and Workflows From YAML**:
+
+- **Check File** says what the file would make and writes nothing.
+- **Make Project** makes a new project from a project file, with the key and name you give or the file's. Published workflows with the same name are used as they are; the file's other workflows are made and published for it, which needs an administrator.
+- **Make Workflow** makes a workflow from a workflow file as a draft to review and publish. A workflow with the same name is refused; rename it in the file.
+
+Everything goes through the same checks, rights and audit as the screens.
+
+## Plugin Panels
+
+Plugins written for plugin API 13 may add a panel to every issue ([Plugins](PLUGINS.md#work-issue-panels-api-13)). It runs for the person looking, only when they may browse the issue, and is given the issue's key, project, type, status, labels and summary, never its description, comments or fields.
 
 ## Releases
 

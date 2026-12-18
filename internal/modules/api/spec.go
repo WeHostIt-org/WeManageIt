@@ -2009,6 +2009,11 @@ var catalog = []route{
 	{"POST", "/api/work/workflows/{id}/discard", "Discard a workflow's draft", "", "WorkWorkflow", "admin", 200, "Administrators. Only for a workflow already published."},
 	{"POST", "/api/work/workflows/{id}/publish", "Publish a workflow's draft", "WorkPublishInput", "WorkWorkflow", "admin", 200, "Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history."},
 	{"POST", "/api/work/workflows/{id}/simulate", "Simulate a path through a workflow", "WorkSimulateInput", "WorkSimulatedStep[]", "admin", 200, "Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft."},
+	{"GET", "/api/work/workflows/{id}/yaml", "Export a workflow as YAML", "", "WorkConfigYAML", "admin", 200, "Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft."},
+	{"POST", "/api/work/workflows/import", "Import a workflow from YAML", "WorkConfigYAML", "WorkConfigImport", "admin", 201, "Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow."},
+	{"GET", "/api/work/projects/{project}/config", "Export a project's configuration as YAML", "", "WorkConfigYAML", "user", 200, "Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it."},
+	{"POST", "/api/work/projects/import", "Make a project from YAML", "WorkConfigYAML", "WorkConfigImport", "user", 201, "People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200)."},
+	{"POST", "/api/work/issues/{issue}/plugin-panels/{plugin}", "Draw a plugin's issue panel", "WorkIssuePanelInput", "PluginResult", "user", 200, "Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none. Limited per person."},
 	{"GET", "/api/work/workflows/{id}/export", "Export a workflow as Markdown", "", "DocsMarkdown", "admin", 200, "Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only."},
 	{"GET", "/api/work/projects/{project}/workflows", "Read a project's workflows", "", "WorkProjectWorkflows", "user", 200, "Browse permission. default, and the issue types with their own workflow."},
 	{"PUT", "/api/work/projects/{project}/workflows", "Choose a project's workflows", "WorkProjectWorkflows", "WorkProjectWorkflows", "user", 200, "Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status."},
@@ -2101,6 +2106,14 @@ var catalog = []route{
 	{"DELETE", "/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", "Remove an issue's move from a scenario", "", "WorkScenarioChange", "user", 200, "As moving it. Audited."},
 	{"DELETE", "/api/work/plans/{id}/scenarios/{scenario}", "Archive a scenario", "", "OK", "user", 200, "Its owner or an instance administrator. The scenario is archived, not erased. Audited."},
 	{"POST", "/api/work/plans/{id}/scenarios/{scenario}/apply", "Apply a scenario's dates", "WorkApplyInput", "WorkApplyResult", "user", 200, "confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited."},
+	{"GET", "/api/work/imports", "List imports", "", "WorkImportJob[]", "user", 200, "Work administrators. The newest 100 imports of the organisation, without their mapping details."},
+	{"POST", "/api/work/imports/upload", "Upload an export to import", "WorkImportFile", "WorkImportJob", "user", 201, "Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The file is read at once into a ready job (400 when it cannot be read); nothing is imported yet. Limited per person. Audited as work.import.create."},
+	{"POST", "/api/work/imports/gitlab", "Import from GitLab", "WorkImportGitLabInput", "WorkImportJob", "user", 202, "Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed and cloud metadata addresses are refused. Audited."},
+	{"GET", "/api/work/imports/resolve", "Find where an imported issue went", "", "WorkImportResolved", "user", 200, "from is an old issue address or key. Returns the Work key only when the caller may browse the issue (404 otherwise). With go=1 it redirects the browser to the issue."},
+	{"GET", "/api/work/imports/{id}", "Read an import", "", "WorkImportJob", "user", 200, "Work administrators. The state, progress, mapping and the report of the last check or run."},
+	{"POST", "/api/work/imports/{id}/check", "Check an import (dry run)", "WorkImportMapping", "WorkImportJob", "user", 200, "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for what it leaves out, and reports counts, a sample of keys and problems. Creates nothing."},
+	{"POST", "/api/work/imports/{id}/run", "Run an import", "", "WorkImportJob", "user", 202, "Work administrators, after a check. Creates the issues in the background as the caller, one transaction each; running a stopped import again skips items already imported. Imported comments are internal. Audited as work.import.run and work.import.finish."},
+	{"POST", "/api/work/imports/{id}/close", "Close an import", "", "WorkImportJob", "user", 200, "Work administrators. Cancels an import that has not run, or drops a finished one's stored data and token; issues it made stay. Not while running (409). Audited."},
 	{"GET", "/api/work/ical-token", "Read whether you have a calendar address", "", "WorkFeedTokenStatus", "user", 200, "Staff. The address is the one the Change Calendar uses too."},
 	{"POST", "/api/work/ical-token", "Make your calendar address", "", "WorkFeedTokenCreated", "user", 201, "Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited."},
 	{"POST", "/api/work/plans/{id}/risks", "Add a risk to a plan", "WorkRiskInput", "WorkRisk", "user", 201, "Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited."},
@@ -3181,7 +3194,10 @@ func specification(routes []route) schema {
 			if r.input == "FlowFileUpload" || r.input == "CaseUpload" {
 				op["requestBody"] = schema{"required": true, "content": schema{"multipart/form-data": schema{"schema": ref(r.input)}}}
 			}
-			if r.input == "IntelFile" || r.input == "PluginBundle" {
+			if r.input == "WorkConfigYAML" {
+				op["requestBody"] = schema{"required": true, "content": schema{"application/yaml": schema{"schema": ref(r.input)}}}
+			}
+			if r.input == "IntelFile" || r.input == "PluginBundle" || r.input == "WorkImportFile" {
 				op["requestBody"] = schema{"required": true, "content": schema{"application/octet-stream": schema{"schema": ref(r.input)}}}
 			}
 		}
@@ -3207,6 +3223,9 @@ func specification(routes []route) schema {
 			}
 			if r.output == "PluginIcon" {
 				success["content"] = schema{"image/svg+xml": schema{"schema": ref(r.output)}}
+			}
+			if r.output == "WorkConfigYAML" {
+				success["content"] = schema{"application/yaml": schema{"schema": ref(r.output)}}
 			}
 			if r.output == "DocsMarkdown" {
 				success["content"] = schema{"text/markdown": schema{"schema": ref(r.output)}}
@@ -3473,7 +3492,7 @@ func schemas() schema {
 		"WorkTeam": typed(work.Team{}), "WorkTeamInput": required(typed(work.TeamInput{}), "name"), "WorkTeamCapacity": typed(work.TeamCapacity{}),
 		"WorkAbsence": typed(work.Absence{}), "WorkAbsenceInput": required(typed(work.AbsenceInput{}), "from", "to"),
 		"WorkPlan": typed(work.Plan{}), "WorkPlanInput": required(typed(work.PlanInput{}), "name"), "WorkPlanView": typed(work.PlanView{}),
-		"WorkScenario": typed(work.Scenario{}), "WorkScenarioInput": required(typed(work.ScenarioInput{}), "name"), "WorkApplyResult": typed(work.ApplyResult{}), "WorkApplyInput": required(typed(work.ApplyInput{}), "confirm"), "WorkScenarioMove": typed(work.ScenarioMove{}), "WorkScenarioChange": typed(work.ScenarioChange{}), "WorkFeedTokenStatus": typed(work.FeedTokenStatus{}), "WorkFeedTokenCreated": typed(work.FeedTokenCreated{}),
+		"WorkScenario": typed(work.Scenario{}), "WorkScenarioInput": required(typed(work.ScenarioInput{}), "name"), "WorkApplyResult": typed(work.ApplyResult{}), "WorkApplyInput": required(typed(work.ApplyInput{}), "confirm"), "WorkScenarioMove": typed(work.ScenarioMove{}), "WorkScenarioChange": typed(work.ScenarioChange{}), "WorkFeedTokenStatus": typed(work.FeedTokenStatus{}), "WorkImportJob": typed(work.ImportJob{}), "WorkImportGitLabInput": required(typed(work.ImportGitLabInput{}), "projectId", "baseUrl", "path", "token"), "WorkImportMapping": typed(work.ImportMapping{}), "WorkImportResolved": typed(work.ImportResolved{}), "WorkConfigImport": typed(work.ConfigImportResult{}), "WorkIssuePanelInput": typed(work.IssuePanelInput{}), "WorkFeedTokenCreated": typed(work.FeedTokenCreated{}),
 		"WorkRisk": typed(work.Risk{}), "WorkRiskInput": required(typed(work.RiskInput{}), "title"),
 		"WorkGoal": typed(work.Goal{}), "WorkGoalInput": required(typed(work.GoalInput{}), "name"), "WorkCalendar": typed(work.WorkCalendar{}), "WorkCustomerInput": required(typed(work.CustomerInput{}), "username"),
 		"WorkArticleDraft": typed(struct {
@@ -3510,7 +3529,7 @@ func schemas() schema {
 		"DocsMove": typed(docs.MoveInput{}), "DocsPageRestore": typed(docs.PageRestoreInput{}), "DocsVersion": typed(docs.PageVersion{}), "DocsRestore": required(typed(docs.RestoreInput{}), "baseRevision"),
 		"DocsDraft": typed(docs.Draft{}), "DocsDraftInput": required(typed(docs.DraftInput{}), "body", "baseRevision"), "DocsAttachment": typed(docs.Attachment{}),
 		"DocsImportJob": typed(docs.ImportJob{}), "DocsImportInput": required(typed(docs.ImportInput{}), "spaceId", "source"), "DocsGitSync": typed(docs.GitSync{}), "DocsGitSyncInput": required(typed(docs.GitSyncInput{}), "repositoryId", "direction", "winner"), "DocsGitReport": typed(docs.GitReport{}),
-		"DocsDeleted": fields("pageId pages:int"), "DocsMarkdown": schema{"type": "string", "contentMediaType": "text/markdown"},
+		"DocsDeleted": fields("pageId pages:int"), "DocsMarkdown": schema{"type": "string", "contentMediaType": "text/markdown"}, "WorkConfigYAML": schema{"type": "string", "contentMediaType": "application/yaml"}, "WorkImportFile": schema{"type": "string", "format": "binary"},
 		"Pipeline": typed(pipelines.Pipeline{}), "PipelineDetail": typed(pipelines.Detail{}), "PipelineInput": required(typed(pipelines.Input{}), "name", "folderId"),
 		"PipelineRunInput": typed(pipelines.RunInput{}), "PipelineRun": typed(pipelines.Run{}), "PipelineBackfill": required(typed(pipelines.BackfillInput{}), "model", "from", "to"),
 		"PipelineSnapshot": typed(pipelines.Snapshot{}), "PipelineRollback": required(typed(pipelines.RollbackInput{}), "model", "version"),

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -950,7 +951,7 @@ func newGitLabSource(base, path, token string) (*gitlabSource, error) {
 		return nil, refuse(400, "baseUrl must be a GitLab address such as https://gitlab.example.com")
 	}
 	path = strings.Trim(strings.TrimSpace(path), "/")
-	if !gitlabPath.MatchString(path) {
+	if !gitlabPath.MatchString(path) || slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return strings.Trim(s, ".") == "" }) {
 		return nil, refuse(400, "path must be the project's path, such as group/project")
 	}
 	token = strings.TrimSpace(token)

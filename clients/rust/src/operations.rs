@@ -15198,6 +15198,57 @@ impl Client {
         self.call("POST", &crate::path("/api/work/workflows/{id}/simulate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Export a workflow as YAML.
+    ///
+    /// Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+    ///
+    /// `GET /api/work/workflows/{id}/yaml` · requires administrator.
+    pub async fn export_workflow_as_y_a_m_l(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}/yaml", &[("id", id)]), query, None).await
+    }
+
+    /// Import a workflow from YAML.
+    ///
+    /// Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.
+    ///
+    /// `POST /api/work/workflows/import` · requires administrator.
+    ///
+    /// Body schema: `WorkConfigYAML` in the OpenAPI contract.
+    pub async fn import_workflow_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/workflows/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a project's configuration as YAML.
+    ///
+    /// Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.
+    ///
+    /// `GET /api/work/projects/{project}/config` · requires any role.
+    pub async fn export_project_s_configuration_as_y_a_m_l(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/config", &[("project", project)]), query, None).await
+    }
+
+    /// Make a project from YAML.
+    ///
+    /// People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).
+    ///
+    /// `POST /api/work/projects/import` · requires any role.
+    ///
+    /// Body schema: `WorkConfigYAML` in the OpenAPI contract.
+    pub async fn make_project_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/projects/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Draw a plugin's issue panel.
+    ///
+    /// Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none. Limited per person.
+    ///
+    /// `POST /api/work/issues/{issue}/plugin-panels/{plugin}` · requires any role.
+    ///
+    /// Body schema: `WorkIssuePanelInput` in the OpenAPI contract.
+    pub async fn draw_plugin_s_issue_panel<B: Serialize + ?Sized>(&self, issue: &str, plugin: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/plugin-panels/{plugin}", &[("issue", issue), ("plugin", plugin)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Export a workflow as Markdown.
     ///
     /// Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
@@ -16101,6 +16152,86 @@ impl Client {
     /// Body schema: `WorkApplyInput` in the OpenAPI contract.
     pub async fn apply_scenario_s_dates<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/apply", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List imports.
+    ///
+    /// Work administrators. The newest 100 imports of the organisation, without their mapping details.
+    ///
+    /// `GET /api/work/imports` · requires any role.
+    pub async fn list_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/imports", query, None).await
+    }
+
+    /// Upload an export to import.
+    ///
+    /// Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The file is read at once into a ready job (400 when it cannot be read); nothing is imported yet. Limited per person. Audited as work.import.create.
+    ///
+    /// `POST /api/work/imports/upload` · requires any role.
+    ///
+    /// Body schema: `WorkImportFile` in the OpenAPI contract.
+    pub async fn upload_export_to_import<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/imports/upload", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import from GitLab.
+    ///
+    /// Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed and cloud metadata addresses are refused. Audited.
+    ///
+    /// `POST /api/work/imports/gitlab` · requires any role.
+    ///
+    /// Body schema: `WorkImportGitLabInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_from_git_lab<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/imports/gitlab", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Find where an imported issue went.
+    ///
+    /// from is an old issue address or key. Returns the Work key only when the caller may browse the issue (404 otherwise). With go=1 it redirects the browser to the issue.
+    ///
+    /// `GET /api/work/imports/resolve` · requires any role.
+    pub async fn find_where_imported_issue_went(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/imports/resolve", query, None).await
+    }
+
+    /// Read an import.
+    ///
+    /// Work administrators. The state, progress, mapping and the report of the last check or run.
+    ///
+    /// `GET /api/work/imports/{id}` · requires any role.
+    pub async fn read_import(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/imports/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Check an import (dry run).
+    ///
+    /// Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for what it leaves out, and reports counts, a sample of keys and problems. Creates nothing.
+    ///
+    /// `POST /api/work/imports/{id}/check` · requires any role.
+    ///
+    /// Body schema: `WorkImportMapping` in the OpenAPI contract.
+    pub async fn check_import_dry_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/check", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run an import.
+    ///
+    /// Work administrators, after a check. Creates the issues in the background as the caller, one transaction each; running a stopped import again skips items already imported. Imported comments are internal. Audited as work.import.run and work.import.finish.
+    ///
+    /// `POST /api/work/imports/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Close an import.
+    ///
+    /// Work administrators. Cancels an import that has not run, or drops a finished one's stored data and token; issues it made stay. Not while running (409). Audited.
+    ///
+    /// `POST /api/work/imports/{id}/close` · requires any role.
+    pub async fn close_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/close", &[("id", id)]), &[], None).await
     }
 
     /// Read whether you have a calendar address.
@@ -19919,7 +20050,7 @@ impl Client {
     /// The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
     ///
     /// `GET /api/imports` · requires administrator.
-    pub async fn list_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn list_imports_2(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/imports", query, None).await
     }
 

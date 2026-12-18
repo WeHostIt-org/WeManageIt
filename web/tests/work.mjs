@@ -609,6 +609,45 @@ try {
   await page.getByLabel(/^Note/).fill("Conference");
   await page.getByRole("button", { name: "Add Absence" }).click();
   await expect(page.getByText(/Conference/).first()).toBeVisible();
+  // Imports: a Jira CSV into a new project, checked, then run.
+  // Reversed, so the project list filter on key still finds one project.
+  const impKey = ("I" + [...key].reverse().join("")).slice(0, 9);
+  await request("/work/projects", "POST", {
+    key: impKey,
+    name: "Imported " + impKey,
+    template: "kanban",
+  });
+  await page.getByRole("tab", { name: "Imports" }).click();
+  await page.getByRole("button", { name: "New Import" }).click();
+  const importDialog = page.getByRole("dialog");
+  await importDialog.getByLabel(/^From/).selectOption("jira_csv");
+  await importDialog.getByLabel(/^Into Project/).selectOption(impKey);
+  await importDialog.getByLabel(/^Export File/).setInputFiles({
+    name: "jira.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Summary,Issue key,Issue Type,Status,Status Category,Reporter,Comment\n" +
+        'Imported task,OLD-4,Task,Done,Done,someone,"2025-01-03 09:00;someone;Old note"\n',
+    ),
+  });
+  await importDialog.getByRole("button", { name: "Read the Source" }).click();
+  await page.getByRole("button", { name: "Check Import" }).click();
+  await expect(page.getByText(/Nothing was created/)).toBeVisible();
+  await shot("work-import-1440");
+  await page.getByRole("button", { name: "Run Import" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Run Import" })
+    .click();
+  await expect(page.getByText(/Old issue addresses/)).toBeVisible({
+    timeout: 20000,
+  });
+  const resolved = await request("/work/imports/resolve?from=OLD-4");
+  assert.equal(
+    resolved.key,
+    impKey + "-1",
+    "the old key leads to the new issue",
+  );
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -671,7 +710,7 @@ try {
       if (width === 390)
         await shot(`work-${tab.toLowerCase().replace(" ", "-")}-390`);
     }
-    for (const tab of ["Teams", "Absences"]) {
+    for (const tab of ["Teams", "Absences", "Imports"]) {
       await page.goto(base + "/#Work%20settings");
       await page.getByRole("tab", { name: tab }).click();
       await page.waitForLoadState("networkidle");

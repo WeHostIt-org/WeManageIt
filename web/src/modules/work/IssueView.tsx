@@ -20,6 +20,7 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { DocsMarkdown } from "../docs/render";
+import { IssuePanels } from "../marketplace/Contributions";
 import {
   can,
   deskApi,
@@ -353,6 +354,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />
+          <IssuePanels issueKey={issue.key} />
         </div>
       </div>
       {editing && (

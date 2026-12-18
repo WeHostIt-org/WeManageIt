@@ -1653,3 +1653,137 @@ export function daysBetween(a: string, b: string): number {
     (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000,
   );
 }
+
+/** Imports from other trackers (docs/WORK.md, Imports). */
+export type ImportSource =
+  | "gitlab"
+  | "jira_csv"
+  | "jira_json"
+  | "jira_xml"
+  | "trello"
+  | "linear_csv"
+  | "github_json";
+export const importSourceLabels: Record<ImportSource, string> = {
+  gitlab: "GitLab Issues",
+  jira_csv: "Jira CSV Export",
+  jira_json: "Jira JSON Export",
+  jira_xml: "Jira XML Export",
+  trello: "Trello Board (JSON)",
+  linear_csv: "Linear CSV Export",
+  github_json: "GitHub Issues (JSON)",
+};
+export type ImportCount = {
+  ref: string;
+  name: string;
+  email?: string;
+  count: number;
+  mappedTo: string;
+};
+export type ImportMapping = {
+  users: Record<string, string> | null;
+  statuses: Record<string, string> | null;
+  types: Record<string, string> | null;
+  fields: Record<string, string> | null;
+  milestones: "" | "version" | "sprint" | "label" | "ignore";
+  boardId: string;
+  keepNumbers: boolean;
+  attachments: boolean;
+};
+export type ImportReport = {
+  issues: number;
+  comments: number;
+  attachments: number;
+  links: number;
+  milestones: number;
+  users: ImportCount[] | null;
+  statuses: ImportCount[] | null;
+  types: ImportCount[] | null;
+  fields: ImportCount[] | null;
+  keepNumbers: boolean;
+  sample:
+    | {
+        ref: string;
+        summary: string;
+        key: string;
+        type: string;
+        status: string;
+      }[]
+    | null;
+  problems: string[] | null;
+  created: number;
+  skipped: number;
+  copied: number;
+};
+export type ImportJob = {
+  id: string;
+  projectId: string;
+  projectKey: string;
+  source: ImportSource;
+  name: string;
+  state: "fetching" | "ready" | "running" | "done" | "failed" | "cancelled";
+  total: number;
+  done: number;
+  message: string;
+  mapping: ImportMapping;
+  checked: boolean;
+  report: ImportReport;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+};
+export type ConfigImport = {
+  check: boolean;
+  project?: string;
+  workflows: string[];
+  reused: string[];
+  notes: string[];
+};
+
+export const importApi = {
+  list: () => api<ImportJob[]>("/work/imports"),
+  get: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}`),
+  upload: (source: ImportSource, project: string, file: File) =>
+    api<ImportJob>(
+      "/work/imports/upload" +
+        query({ source, project, name: file.name.slice(0, 300) }),
+      "POST",
+      file,
+    ),
+  gitlab: (projectId: string, baseUrl: string, path: string, token: string) =>
+    api<ImportJob>("/work/imports/gitlab", "POST", {
+      projectId,
+      baseUrl,
+      path,
+      token,
+    }),
+  check: (id: string, m: ImportMapping) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/check`, "POST", {
+      users: m.users ?? {},
+      statuses: m.statuses ?? {},
+      types: m.types ?? {},
+      fields: m.fields ?? {},
+      milestones: m.milestones || "version",
+      boardId: m.boardId,
+      keepNumbers: m.keepNumbers,
+      attachments: m.attachments,
+    }),
+  run: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/run`, "POST"),
+  close: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/close`, "POST"),
+  importWorkflow: (file: File, check: boolean) =>
+    api<ConfigImport>(
+      "/work/workflows/import" + (check ? "?check=true" : ""),
+      "POST",
+      file,
+    ),
+  importProject: (file: File, key: string, name: string, check: boolean) =>
+    api<ConfigImport>(
+      "/work/projects/import" +
+        query({ key, name, check: check ? "true" : "" }),
+      "POST",
+      file,
+    ),
+};

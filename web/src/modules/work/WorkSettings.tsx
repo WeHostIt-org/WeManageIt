@@ -28,6 +28,7 @@ import {
 } from "./model";
 import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
 import { AbsencesPanel, TeamsPanel } from "./Teams";
+import { ImportsPanel } from "./Imports";
 import { Workflows } from "./Workflows";
 import "./work.css";
 
@@ -74,6 +75,7 @@ export default function WorkSettings() {
             { id: "canned", label: "Canned Responses" },
             { id: "teams", label: "Teams" },
             { id: "absences", label: "Absences" },
+            { id: "imports", label: "Imports" },
           ]}
         >
           {!admin && (
@@ -95,6 +97,7 @@ export default function WorkSettings() {
           {tab === "canned" && <CannedResponses />}
           {tab === "teams" && <TeamsPanel admin={admin} />}
           {tab === "absences" && <AbsencesPanel admin={admin} />}
+          {tab === "imports" && <ImportsPanel admin={admin} />}
         </Tabs>
       )}
     </div>

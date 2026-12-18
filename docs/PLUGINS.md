@@ -1278,6 +1278,23 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
 
 A guarded action may also need more than its own right when its input decides what it changes, such as a game server schedule whose tasks may stop the server. `await ctx.rights.holds("power")` tells a guarded action's run (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation's handler) whether its person also holds another of the plugin's declared rights. It answers only those runs, only about the person Core checked, and only for rights the manifest declares; anything else is refused. The plugin then refuses what the person may not do. Core does not know what the input means, so this check is the plugin's own, as checking that a target belongs to the connection is.
 
+## Work issue panels (API 13)
+
+A plugin for API 13 may add a panel to every [Work](WORK.md) issue:
+
+```json
+{
+  "api": 13,
+  "contributes": {
+    "workIssuePanel": { "label": "Deployments", "source": "issuePanel" }
+  }
+}
+```
+
+`source` is a read handler. Core runs it for the person looking at the issue, after checking they may browse it, with these arguments: `issueKey`, `projectKey`, `type`, `status`, `labels` and `summary`. It never receives the issue's description, comments, fields or attachments. It answers blocks as a container panel does, and its actions are handler calls, which need an administrator. Panels are drawn below the issue's links and files, once per connection.
+
+Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
+
 ## API
 | Route | Does |
 | --- | --- |
@@ -1296,6 +1313,7 @@ A guarded action may also need more than its own right when its input decides wh
 | `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
+| `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |

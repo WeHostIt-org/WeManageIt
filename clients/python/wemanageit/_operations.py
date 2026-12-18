@@ -14571,6 +14571,54 @@ class Operations:
         """
         return self.call("POST", self._path("/api/work/workflows/{id}/simulate", {"id": id}), None, body)
 
+    def export_workflow_as_y_a_m_l(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as YAML.
+
+        Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+
+        ``GET /api/work/workflows/{id}/yaml`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/yaml", {"id": id}), query, None)
+
+    def import_workflow_from_y_a_m_l(self, body: Any) -> Any:
+        """Import a workflow from YAML.
+
+        Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.
+
+        ``POST /api/work/workflows/import`` · requires administrator.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows/import", None, body)
+
+    def export_project_s_configuration_as_y_a_m_l(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a project's configuration as YAML.
+
+        Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.
+
+        ``GET /api/work/projects/{project}/config`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/config", {"project": project}), query, None)
+
+    def make_project_from_y_a_m_l(self, body: Any) -> Any:
+        """Make a project from YAML.
+
+        People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).
+
+        ``POST /api/work/projects/import`` · requires any role.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/projects/import", None, body)
+
+    def draw_plugin_s_issue_panel(self, issue: str, plugin: str, body: Any) -> Any:
+        """Draw a plugin's issue panel.
+
+        Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none. Limited per person.
+
+        ``POST /api/work/issues/{issue}/plugin-panels/{plugin}`` · requires any role.
+        Body schema: ``WorkIssuePanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/plugin-panels/{plugin}", {"issue": issue, "plugin": plugin}), None, body)
+
     def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a workflow as Markdown.
 
@@ -15432,6 +15480,83 @@ class Operations:
         Body schema: ``WorkApplyInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/plans/{id}/scenarios/{scenario}/apply", {"id": id, "scenario": scenario}), None, body)
+
+    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List imports.
+
+        Work administrators. The newest 100 imports of the organisation, without their mapping details.
+
+        ``GET /api/work/imports`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports", query, None)
+
+    def upload_export_to_import(self, body: Any) -> Any:
+        """Upload an export to import.
+
+        Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The file is read at once into a ready job (400 when it cannot be read); nothing is imported yet. Limited per person. Audited as work.import.create.
+
+        ``POST /api/work/imports/upload`` · requires any role.
+        Body schema: ``WorkImportFile`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/imports/upload", None, body)
+
+    def import_from_git_lab(self, body: Any) -> Any:
+        """Import from GitLab.
+
+        Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed and cloud metadata addresses are refused. Audited.
+
+        ``POST /api/work/imports/gitlab`` · requires any role.
+        Body schema: ``WorkImportGitLabInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/work/imports/gitlab", None, body)
+
+    def find_where_imported_issue_went(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find where an imported issue went.
+
+        from is an old issue address or key. Returns the Work key only when the caller may browse the issue (404 otherwise). With go=1 it redirects the browser to the issue.
+
+        ``GET /api/work/imports/resolve`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports/resolve", query, None)
+
+    def read_import(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an import.
+
+        Work administrators. The state, progress, mapping and the report of the last check or run.
+
+        ``GET /api/work/imports/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/imports/{id}", {"id": id}), query, None)
+
+    def check_import_dry_run(self, id: str, body: Any) -> Any:
+        """Check an import (dry run).
+
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for what it leaves out, and reports counts, a sample of keys and problems. Creates nothing.
+
+        ``POST /api/work/imports/{id}/check`` · requires any role.
+        Body schema: ``WorkImportMapping`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/check", {"id": id}), None, body)
+
+    def run_import(self, id: str) -> Any:
+        """Run an import.
+
+        Work administrators, after a check. Creates the issues in the background as the caller, one transaction each; running a stopped import again skips items already imported. Imported comments are internal. Audited as work.import.run and work.import.finish.
+
+        ``POST /api/work/imports/{id}/run`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/run", {"id": id}), None, None)
+
+    def close_import(self, id: str) -> Any:
+        """Close an import.
+
+        Work administrators. Cancels an import that has not run, or drops a finished one's stored data and token; issues it made stay. Not while running (409). Audited.
+
+        ``POST /api/work/imports/{id}/close`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/close", {"id": id}), None, None)
 
     def read_whether_you_have_calendar_address(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read whether you have a calendar address.
@@ -19076,7 +19201,7 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-servers/{id}/run", {"id": id}), None, None)
 
-    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def list_imports_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List imports.
 
         The last 100 scans of Komodo or Portainer, newest first; items counts applied items.

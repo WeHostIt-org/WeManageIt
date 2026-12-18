@@ -476,6 +476,15 @@ function ProjectForm({
         ) : (
           <Button onClick={() => archive(false)}>Archive Project</Button>
         )}
+        <a
+          className="button"
+          href={
+            "/api/work/projects/" + encodeURIComponent(project.key) + "/config"
+          }
+          download={project.key.toLowerCase() + ".project.yaml"}
+        >
+          Export Configuration
+        </a>
         <Button className="primary" onClick={save}>
           Save Project
         </Button>

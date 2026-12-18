@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 139 | 74 |
+| Platform | 146 | 68 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1355** | **374** |
+| **Total** | **1362** | **368** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1962,6 +1962,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1884 — Components and teams, team capacity and vacations.
 - [x] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
 - [x] WMI-1886 — Optional goals layer linked to epics.
+- [x] WMI-1887 — GitLab issues and work items importer that keeps the key mapping, comments, attachments, labels, assignees and timestamps, maps milestones to versions or sprints, and links merge requests.
+- [x] WMI-1888 — Import dry run with a report, and redirects for old issue URLs where possible.
+- [x] WMI-1889 — Importer for Jira CSV and JSON or XML backups, with mapping screens for fields, users and workflows.
+- [x] WMI-1890 — Importers for Trello, Linear and GitHub issues.
+- [x] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
+- [x] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
+- [x] WMI-2705 — Plugin panels on Work issues (plugin API 13), run for the person looking with the issue's key, type, status, labels and summary only.
 
 ### Artificial intelligence
 
@@ -2729,13 +2736,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK8**
 
-- [ ] WMI-1887 — GitLab issues and work items importer that keeps the key mapping, comments, attachments, labels, assignees and timestamps, maps milestones to versions or sprints, and links merge requests.
-- [ ] WMI-1888 — Import dry run with a report, and redirects for old issue URLs where possible.
-- [ ] WMI-1889 — Importer for Jira CSV and JSON or XML backups, with mapping screens for fields, users and workflows.
-- [ ] WMI-1890 — Importers for Trello, Linear and GitHub issues.
 - [ ] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
-- [ ] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
-- [ ] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
 
 **Work management: WK9**
 
