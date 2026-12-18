@@ -1292,6 +1292,25 @@ A guarded action may also need more than its own right when its input decides wh
 - **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
 
 Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
+## Work issue panels (API 13)
+
+A plugin for API 13 may add a panel to [Work](WORK.md) issues:
+
+```json
+{
+  "api": 13,
+  "contributes": {
+    "workIssuePanel": { "label": "Deployments", "source": "issuePanel" }
+  }
+}
+```
+
+`source` is a read handler. Core runs it for the person looking at the issue, after checking they may browse it, with these arguments: `issueKey`, `projectKey`, `type`, `status`, `labels` and `summary`. It never receives the issue's description, comments, fields or attachments. It answers blocks as a container panel does, and its actions are handler calls, which need an administrator. Panels are drawn below the issue's links and files, once per connection.
+
+A panel shows only after an administrator adds the plugin to **Plugins With Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
+
+Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
+
 ## API
 | Route | Does |
 | --- | --- |
@@ -1310,6 +1329,7 @@ Core calls them only for records a published plan names, only in live runs (neve
 | `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
+| `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |

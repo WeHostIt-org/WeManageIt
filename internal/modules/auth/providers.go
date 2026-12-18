@@ -612,6 +612,19 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 			invite = &i
 		}
 	}
+	// A Customers provider makes every new subject a customer, as far as
+	// the instance's sign-up mode and the provider's provisioning allow,
+	// and new customers wait for approval unless the provider turned it off.
+	if invite == nil && p.Policy.Customers {
+		if !customerSignupOpen(mode, p) {
+			return "", "not-provisioned"
+		}
+		id, err := customerAccount(ctx, tx, p, claims, p.Policy.Approval != "none")
+		if err != nil {
+			return "", "failed"
+		}
+		return id, ""
+	}
 	// A Share Users provider makes every new subject a Share User.
 	if invite == nil && p.Policy.ShareUsers {
 		id, err := shareAccount(ctx, tx, p, claims)

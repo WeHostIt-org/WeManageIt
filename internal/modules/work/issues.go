@@ -56,10 +56,18 @@ type IssueRow struct {
 // Issue is one issue with every field the caller may see.
 type Issue struct {
 	IssueRow
-	ProjectKey         string                     `json:"projectKey"`
-	Description        string                     `json:"description"`
-	ReporterID         string                     `json:"reporterId"`
-	ReporterName       string                     `json:"reporterName"`
+	ProjectKey string `json:"projectKey"`
+	// RequestTypeID names the service desk request type of a request
+	// raised on the portal; empty for other issues.
+	RequestTypeID string `json:"requestTypeId"`
+	// StartDate is when work on the issue is planned to start (the
+	// timeline); empty when not planned.
+	StartDate    string `json:"startDate"`
+	Description  string `json:"description"`
+	ReporterID   string `json:"reporterId"`
+	ReporterName string `json:"reporterName"`
+	// ReporterCustomer marks a reporter who is a customer.
+	ReporterCustomer   bool                       `json:"reporterCustomer"`
 	ComponentIDs       []string                   `json:"componentIds"`
 	FixVersionIDs      []string                   `json:"fixVersionIds"`
 	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
@@ -114,6 +122,7 @@ type IssueUpdate struct {
 	FixVersionIDs      *[]string                  `json:"fixVersionIds"`
 	AffectedVersionIDs *[]string                  `json:"affectedVersionIds"`
 	DueDate            *string                    `json:"dueDate"`
+	StartDate          *string                    `json:"startDate"`
 	OriginalEstimate   *int                       `json:"originalEstimate"`
 	RemainingEstimate  *int                       `json:"remainingEstimate"`
 	ParentID           *string                    `json:"parentId"`
@@ -361,12 +370,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	var is Issue
 	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
- COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at`+
+ COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
 		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.ReporterCustomer)
 	if err != nil {
 		return is, err
 	}
@@ -444,6 +454,8 @@ type checked struct {
 	dueDate                                   *string
 	originalEstimate, remainingEstimate       *int
 	parentID                                  *string
+	// portal says the request came from the portal: its text mentions no one.
+	portal bool
 }
 
 func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (IssueType, error) {
@@ -515,12 +527,22 @@ func checkLabels(labels []string) ([]string, error) {
 	return labels, nil
 }
 
+// Dates in Work fall between these years.
+const (
+	minYear = 1970
+	maxYear = 2200
+)
+
 func checkDate(d *string) (*string, error) {
 	if d == nil || *d == "" {
 		return nil, nil
 	}
-	if _, err := time.Parse("2006-01-02", *d); err != nil {
+	t, err := time.Parse("2006-01-02", *d)
+	if err != nil {
 		return nil, refuse(400, "Dates are written 2006-01-02")
+	}
+	if t.Year() < minYear || t.Year() > maxYear {
+		return nil, refuse(400, "Dates are between 1970 and 2200")
 	}
 	return d, nil
 }
@@ -666,16 +688,35 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	// New issues start in their workflow's first status.
-	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
+	id, _, err := m.insertIssue(ctx, r, v, p, c, values, nil)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
+	x, p, can, err := m.issue(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	platform.JSON(w, 201, is)
+}
+
+// insertIssue creates a checked issue reported by v, in its workflow's
+// first status, then notifies and emits its events. extra, if set, runs in
+// the same transaction.
+func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p projectRow, c checked, values map[string]*stored, extra func(tx pgx.Tx, id string) error) (string, string, error) {
+	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
+	if err != nil {
+		return "", "", err
+	}
 	def, err := definition(ctx, m.DB, wf)
 	if err != nil || def.Initial == "" {
-		fail(w, errors.Join(err, refuse(409, "The workflow has no first status")), "Issue")
-		return
+		return "", "", errors.Join(err, refuse(409, "The workflow has no first status"))
 	}
 	start := def.Initial
 	id := platform.ID()
@@ -719,30 +760,26 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		if err := rankLastTx(ctx, tx, p.ID, id); err != nil {
 			return err
 		}
+		if extra != nil {
+			if err := extra(tx, id); err != nil {
+				return err
+			}
+		}
 		return platform.AuditTx(ctx, tx, r, "work.issue.create", key, "success", nil, map[string]any{"summary": c.summary, "type": c.typeName, "fields": len(values)})
 	})
 	if err != nil {
-		fail(w, err, "Issue")
-		return
+		return "", "", err
 	}
 	var notices []Notice
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
 		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
 	}
-	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	if !c.portal {
+		notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	}
 	m.send(ctx, p, notices)
 	m.activity(ctx, p, id, "created", v.UserID, v.Name)
-	x, p, can, err := m.issue(ctx, v, id)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	is, err := m.load(ctx, v, x, p, can)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	platform.JSON(w, 201, is)
+	return id, key, nil
 }
 
 func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in IssueInput) (checked, error) {
@@ -1000,12 +1037,33 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			changes = append(changes, change{list.what, strings.Join(list.cur, ", "), strings.Join(ids, ", ")})
 		}
 	}
+	newStart, newDue := cur.StartDate, deref(cur.DueDate)
+	if in.StartDate != nil {
+		s, err := checkDate(in.StartDate)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		newStart = deref(s)
+		if newStart != cur.StartDate {
+			set("start_date", s)
+			changes = append(changes, change{"startDate", cur.StartDate, newStart})
+		}
+	}
 	if in.DueDate != nil {
 		d, err := checkDate(in.DueDate)
 		if err != nil {
 			fail(w, err, "Issue")
 			return
 		}
+		newDue = deref(d)
+	}
+	if newStart != "" && newDue != "" && newStart > newDue {
+		platform.Error(w, 400, "The start date is after the due date")
+		return
+	}
+	if in.DueDate != nil {
+		d, _ := checkDate(in.DueDate)
 		if deref(d) != deref(cur.DueDate) {
 			set("due_date", d)
 			// A new due date may breach again.

@@ -233,9 +233,22 @@
             "Work reports",
             "Work filters",
             "Work dashboards",
+            "Work queues",
+            "Work timeline",
+            "Work plans",
+            "Work calendar",
+            "Work goals",
             "Work automation",
             "Work settings"
           ]
+        },
+        {
+          "file": "MIGRATING-FROM-JIRA.md",
+          "label": "Migrating From Jira"
+        },
+        {
+          "file": "MIGRATING-FROM-GITLAB.md",
+          "label": "Migrating From GitLab Issues"
         },
         {
           "file": "REMOTE-ACCESS.md",

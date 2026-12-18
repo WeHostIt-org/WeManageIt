@@ -47,7 +47,10 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
-	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen"}
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen",
+	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
+	"work_canned", "work_csat", "work_kb_feedback",
+	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -562,6 +565,137 @@ CREATE INDEX work_hooks_project ON work_hooks(tenant_id,project_id);
 CREATE UNIQUE INDEX work_email_threads_message ON work_email_threads(tenant_id,project_id,message_id);
 INSERT INTO module_migrations VALUES('work',7);`
 
+// schemaV9 adds the service desk (WK6): a project's desk settings,
+// request types, customers' organisations and who may use the desk,
+// queues, SLA calendars, goals and timers, canned responses, satisfaction
+// ratings and knowledge base feedback. Customers are accounts of kind
+// customer; an issue raised through the portal names its request type.
+const schemaV9 = `
+ALTER TABLE work_projects ADD COLUMN desk jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE work_projects DROP CONSTRAINT IF EXISTS work_projects_template_check;
+ALTER TABLE work_projects ADD CONSTRAINT work_projects_template_check CHECK(template IN ('software','kanban','tasks','incident','servicedesk'));
+ALTER TABLE work_issues ADD COLUMN request_type_id uuid;
+ALTER TABLE work_issues ADD COLUMN org_id uuid;
+ALTER TABLE work_issues ADD COLUMN first_response_at timestamptz;
+ALTER TABLE work_attachments ADD COLUMN portal boolean NOT NULL DEFAULT false;
+CREATE TABLE work_request_types(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ grp text NOT NULL DEFAULT '' CHECK(length(grp)<=60),
+ icon text NOT NULL DEFAULT 'help' CHECK(icon ~ '^[a-z-]{1,30}$'),
+ type_id uuid NOT NULL,
+ fields jsonb NOT NULL DEFAULT '[]',
+ position integer NOT NULL DEFAULT 0,
+ hidden boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_orgs(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_org_members(
+ id bigserial PRIMARY KEY,
+ org_id uuid NOT NULL REFERENCES work_orgs(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_desk_access(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('user','org')),
+ principal_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_queues(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ wql text NOT NULL DEFAULT '' CHECK(length(wql)<=4000),
+ columns text[] NOT NULL DEFAULT '{}',
+ position integer NOT NULL DEFAULT 0,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sla_calendars(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ time_zone text NOT NULL DEFAULT 'UTC',
+ hours jsonb NOT NULL DEFAULT '[]',
+ holidays date[] NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_slas(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ metric text NOT NULL CHECK(metric IN ('first_response','resolution')),
+ match jsonb NOT NULL DEFAULT '{}',
+ target_minutes integer NOT NULL CHECK(target_minutes BETWEEN 1 AND 525600),
+ warn_percent integer NOT NULL DEFAULT 75 CHECK(warn_percent BETWEEN 0 AND 99),
+ calendar_id uuid,
+ pause_status_ids uuid[] NOT NULL DEFAULT '{}',
+ position integer NOT NULL DEFAULT 0,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sla_timers(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ sla_id uuid NOT NULL REFERENCES work_slas(id) ON DELETE RESTRICT,
+ started_at timestamptz NOT NULL DEFAULT now(),
+ running_since timestamptz,
+ elapsed_seconds bigint NOT NULL DEFAULT 0,
+ stopped_at timestamptz,
+ warned_at timestamptz,
+ breached_at timestamptz);
+CREATE TABLE work_canned(
+ id uuid PRIMARY KEY,
+ project_id uuid REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 16384),
+ owner_id text NOT NULL,
+ shared boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_csat(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ rating smallint NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ comment text NOT NULL DEFAULT '' CHECK(length(comment)<=2000),
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_kb_feedback(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ page_id uuid NOT NULL,
+ user_id text NOT NULL,
+ helpful boolean NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV9 = `
+CREATE INDEX work_request_types_project ON work_request_types(tenant_id,project_id,position);
+CREATE UNIQUE INDEX work_org_members_one ON work_org_members(tenant_id,org_id,user_id);
+CREATE INDEX work_org_members_user ON work_org_members(tenant_id,user_id);
+CREATE UNIQUE INDEX work_desk_access_one ON work_desk_access(tenant_id,project_id,kind,principal_id);
+CREATE INDEX work_queues_project ON work_queues(tenant_id,project_id,position);
+CREATE INDEX work_slas_project ON work_slas(tenant_id,project_id,position);
+CREATE UNIQUE INDEX work_sla_timers_one ON work_sla_timers(tenant_id,issue_id,sla_id);
+CREATE INDEX work_sla_timers_open ON work_sla_timers(tenant_id,breached_at) WHERE stopped_at IS NULL;
+CREATE INDEX work_canned_project ON work_canned(tenant_id,project_id);
+CREATE UNIQUE INDEX work_csat_issue ON work_csat(tenant_id,issue_id);
+CREATE UNIQUE INDEX work_kb_feedback_one ON work_kb_feedback(tenant_id,project_id,page_id,user_id);
+CREATE INDEX work_issues_reporter ON work_issues(tenant_id,reporter_id) WHERE request_type_id IS NOT NULL;
+CREATE INDEX work_issues_org ON work_issues(tenant_id,org_id) WHERE org_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('work',9);`
+
+// schemaV10 hardens WK6 (review): each SLA timer keeps when it is next
+// due, so the sweep reads only those; running timers from before are due
+// at once and settle on their real moment.
+const schemaV10 = `
+ALTER TABLE work_sla_timers ADD COLUMN due_at timestamptz;
+UPDATE work_sla_timers SET due_at=now() WHERE stopped_at IS NULL AND breached_at IS NULL AND running_since IS NOT NULL;`
+
+const indexesV10 = `
+CREATE INDEX work_sla_timers_due ON work_sla_timers(due_at) WHERE due_at IS NOT NULL AND stopped_at IS NULL AND breached_at IS NULL;
+INSERT INTO module_migrations VALUES('work',10);`
+
 // schemaV8 hardens WK5 (review): an alert link is claimed before its
 // issue exists, so one Core opens it; email threads remember who wrote;
 // queued actions retry with back-off; signed webhook deliveries are
@@ -639,6 +773,27 @@ type Module struct {
 	Event func(ctx context.Context, typ, kind, id string, data map[string]any)
 	// Vault seals webhook secrets.
 	Vault *platform.Vault
+	// Customers makes customer accounts for the service desk (auth). Nil
+	// refuses to create them.
+	Customers CustomerAccounts
+	// FeedOwner and ICal serve the Work calendar feed with the Change
+	// Calendar's subscription tokens and iCalendar writer. Nil FeedOwner
+	// serves no feed.
+	FeedOwner FeedOwner
+	ICal      ICal
+	// FeedCan says whether a feed's owner may still read the Work
+	// calendar (the route right); nil serves no feed.
+	FeedCan func(ctx context.Context, userID string) bool
+	// FeedTokens make calendar addresses; nil offers none.
+	FeedTokens FeedTokens
+	// Base is the configured public address of WeManageIt.
+	Base func(ctx context.Context) string
+	// IssuePanel runs a plugin's issue panel (plugin API 13) for the
+	// person of r and writes its answer; nil offers none.
+	IssuePanel func(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any)
+	// Knowledge reads public Docs spaces for the portal's knowledge base
+	// (docs). Nil has no knowledge base.
+	Knowledge Knowledge
 	// OnCall answers who is on call on a schedule now (alert intake).
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
 	// CanReadAlert says whether a person may read an alert, scoped as the
@@ -769,6 +924,60 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV9 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=9)`).Scan(&appliedV9); err != nil {
+		return nil, err
+	}
+	if !appliedV9 {
+		if _, err = tx.Exec(ctx, schemaV9); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV10 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=10)`).Scan(&appliedV10); err != nil {
+		return nil, err
+	}
+	if !appliedV10 {
+		if _, err = tx.Exec(ctx, schemaV10); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV11 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=11)`).Scan(&appliedV11); err != nil {
+		return nil, err
+	}
+	if !appliedV11 {
+		if _, err = tx.Exec(ctx, schemaV11); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV12 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=12)`).Scan(&appliedV12); err != nil {
+		return nil, err
+	}
+	if !appliedV12 {
+		if _, err = tx.Exec(ctx, schemaV12); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV13 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=13)`).Scan(&appliedV13); err != nil {
+		return nil, err
+	}
+	if !appliedV13 {
+		if _, err = tx.Exec(ctx, schemaV13); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV14 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=14)`).Scan(&appliedV14); err != nil {
+		return nil, err
+	}
+	if !appliedV14 {
+		if _, err = tx.Exec(ctx, schemaV14); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -822,6 +1031,36 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV9 {
+		if _, err = tx.Exec(ctx, indexesV9); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV10 {
+		if _, err = tx.Exec(ctx, indexesV10); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV11 {
+		if _, err = tx.Exec(ctx, indexesV11); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV12 {
+		if _, err = tx.Exec(ctx, indexesV12); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV13 {
+		if _, err = tx.Exec(ctx, indexesV13); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV14 {
+		if _, err = tx.Exec(ctx, indexesV14); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -833,6 +1072,8 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // deliveries, whose secret is their only credential.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
+	// The Work calendar feed: the subscription token is the credential.
+	mux.HandleFunc("GET /api/work/calendar.ics", m.icsFeed)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -885,6 +1126,84 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/worklogs", m.addWorklog)
 	mux.HandleFunc("DELETE /api/work/worklogs/{id}", m.deleteWorklog)
 	mux.HandleFunc("GET /api/work/issues/{issue}/attachments", m.listAttachments)
+	mux.HandleFunc("PUT /api/work/attachments/{id}/portal", m.setPortalFile)
+	// The service desk (WK6).
+	mux.HandleFunc("GET /api/work/projects/{project}/desk", m.getDesk)
+	mux.HandleFunc("PUT /api/work/projects/{project}/desk", m.putDesk)
+	mux.HandleFunc("GET /api/work/projects/{project}/desk-access", m.getDeskAccess)
+	mux.HandleFunc("PUT /api/work/projects/{project}/desk-access", m.putDeskAccess)
+	mux.HandleFunc("GET /api/work/projects/{project}/request-types", m.listRequestTypes)
+	mux.HandleFunc("POST /api/work/projects/{project}/request-types", m.createRequestType)
+	mux.HandleFunc("PUT /api/work/projects/{project}/request-types/{id}", m.updateRequestType)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/request-types/{id}", m.deleteRequestType)
+	mux.HandleFunc("GET /api/work/projects/{project}/queues", m.listQueues)
+	mux.HandleFunc("POST /api/work/projects/{project}/queues", m.saveQueue)
+	mux.HandleFunc("PUT /api/work/projects/{project}/queues/{id}", m.saveQueue)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/queues/{id}", m.deleteQueue)
+	mux.HandleFunc("GET /api/work/projects/{project}/slas", m.listSLAs)
+	mux.HandleFunc("POST /api/work/projects/{project}/slas", m.saveSLA)
+	mux.HandleFunc("PUT /api/work/projects/{project}/slas/{id}", m.saveSLA)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/slas/{id}", m.deleteSLA)
+	mux.HandleFunc("GET /api/work/projects/{project}/sla-status", m.projectSLAStates)
+	mux.HandleFunc("GET /api/work/projects/{project}/sla-report", m.slaReport)
+	mux.HandleFunc("GET /api/work/projects/{project}/kb-feedback", m.kbFeedback)
+	mux.HandleFunc("GET /api/work/issues/{issue}/sla", m.issueSLA)
+	mux.HandleFunc("GET /api/work/issues/{issue}/customer", m.issueCustomer)
+	mux.HandleFunc("POST /api/work/issues/{issue}/article", m.issueArticle)
+	mux.HandleFunc("GET /api/work/sla-calendars", m.listCalendars)
+	mux.HandleFunc("POST /api/work/sla-calendars", m.saveCalendar)
+	mux.HandleFunc("PUT /api/work/sla-calendars/{id}", m.saveCalendar)
+	mux.HandleFunc("GET /api/work/canned", m.listCanned)
+	mux.HandleFunc("POST /api/work/canned", m.saveCanned)
+	mux.HandleFunc("PUT /api/work/canned/{id}", m.saveCanned)
+	mux.HandleFunc("DELETE /api/work/canned/{id}", m.deleteCanned)
+	mux.HandleFunc("GET /api/work/orgs", m.listOrgs)
+	mux.HandleFunc("POST /api/work/orgs", m.createOrg)
+	mux.HandleFunc("PUT /api/work/orgs/{id}/members/{user}", m.orgMember)
+	mux.HandleFunc("DELETE /api/work/orgs/{id}/members/{user}", m.orgMember)
+	mux.HandleFunc("GET /api/work/customers", m.listCustomers)
+	// Roadmaps and planning (WK7).
+	mux.HandleFunc("GET /api/work/timeline", m.getTimeline)
+	mux.HandleFunc("PUT /api/work/issues/{issue}/schedule", m.scheduleIssue)
+	mux.HandleFunc("GET /api/work/teams", m.listTeams)
+	mux.HandleFunc("POST /api/work/teams", m.saveTeam)
+	mux.HandleFunc("PUT /api/work/teams/{id}", m.saveTeam)
+	mux.HandleFunc("GET /api/work/teams/{id}/capacity", m.teamCapacity)
+	mux.HandleFunc("GET /api/work/absences", m.listAbsences)
+	mux.HandleFunc("POST /api/work/absences", m.createAbsence)
+	mux.HandleFunc("DELETE /api/work/absences/{id}", m.removeAbsence)
+	mux.HandleFunc("GET /api/work/imports", m.listImports)
+	mux.HandleFunc("POST /api/work/imports/upload", m.uploadImport)
+	mux.HandleFunc("POST /api/work/imports/gitlab", m.gitlabImport)
+	mux.HandleFunc("GET /api/work/imports/resolve", m.resolveImport)
+	mux.HandleFunc("GET /api/work/imports/{id}", m.getImport)
+	mux.HandleFunc("POST /api/work/imports/{id}/check", m.checkImport)
+	mux.HandleFunc("POST /api/work/imports/{id}/run", m.runImport)
+	mux.HandleFunc("POST /api/work/imports/{id}/close", m.cancelImport)
+	mux.HandleFunc("GET /api/work/plans", m.listPlans)
+	mux.HandleFunc("POST /api/work/plans", m.createPlan)
+	mux.HandleFunc("GET /api/work/plans/{id}", m.getPlan)
+	mux.HandleFunc("PUT /api/work/plans/{id}", m.updatePlan)
+	mux.HandleFunc("POST /api/work/plans/{id}/scenarios", m.saveScenario)
+	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}", m.saveScenario)
+	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}", m.archiveScenario)
+	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
+	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
+	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
+	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)
+	mux.HandleFunc("GET /api/work/issues/{issue}/plugin-panels", m.issuePanelList)
+	mux.HandleFunc("GET /api/work/projects/{project}/plugin-panels", m.getPluginPanels)
+	mux.HandleFunc("PUT /api/work/projects/{project}/plugin-panels", m.putPluginPanels)
+	mux.HandleFunc("GET /api/work/ical-token", m.feedTokenStatus)
+	mux.HandleFunc("POST /api/work/ical-token", m.makeFeedToken)
+	mux.HandleFunc("POST /api/work/plans/{id}/risks", m.saveRisk)
+	mux.HandleFunc("PUT /api/work/plans/{id}/risks/{risk}", m.saveRisk)
+	mux.HandleFunc("GET /api/work/goals", m.listGoals)
+	mux.HandleFunc("POST /api/work/goals", m.saveGoal)
+	mux.HandleFunc("PUT /api/work/goals/{id}", m.saveGoal)
+	mux.HandleFunc("GET /api/work/calendar", m.getCalendar)
+	mux.HandleFunc("POST /api/work/customers", m.createCustomer)
+	mux.HandleFunc("POST /api/work/customers/{id}/setup", m.resendSetup)
 	mux.HandleFunc("POST /api/work/issues/{issue}/attachments", m.upload)
 	mux.HandleFunc("GET /api/work/attachments/{id}", m.download)
 	mux.HandleFunc("DELETE /api/work/attachments/{id}", m.deleteAttachment)
@@ -911,6 +1230,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/workflows/{id}/publish", m.publish)
 	mux.HandleFunc("POST /api/work/workflows/{id}/simulate", m.simulate)
 	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
+	mux.HandleFunc("GET /api/work/workflows/{id}/yaml", m.workflowYAML)
+	mux.HandleFunc("POST /api/work/workflows/import", m.importWorkflow)
+	mux.HandleFunc("GET /api/work/projects/{project}/config", m.projectYAML)
+	mux.HandleFunc("POST /api/work/projects/import", m.importProject)
 	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
 	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
 	mux.HandleFunc("GET /api/work/search", m.search)

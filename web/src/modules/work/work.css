@@ -622,3 +622,267 @@
   padding-top: var(--space-8);
   font-weight: 600;
 }
+
+/* The service desk (WK6): SLA chips, the customer panel and the Work
+   Queues page. */
+.work-sla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.work-customer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.work-small-title {
+  font-size: 0.9375rem;
+  margin: var(--space-8) 0 var(--space-6);
+}
+.work-queue-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.work-queue-list button {
+  color: var(--foreground);
+  background: var(--panel);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-6) var(--space-12);
+}
+.work-queue-list button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.work-count {
+  margin-left: var(--space-6);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.work-queue-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-queue-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-12);
+  align-items: baseline;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--edge);
+  min-width: 0;
+}
+.work-queue-summary {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+/* Planning (WK7): the timeline, plans, goals and the calendar. */
+.work-tl {
+  --work-tl-label: 14rem;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+/* The chart scrolls inside its own region; the page never does. */
+.work-tl-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.work-tl-scroll:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.work-tl-grid {
+  display: grid;
+}
+.work-tl-head,
+.work-tl-row {
+  display: grid;
+  grid-template-columns: var(--work-tl-label) 1fr;
+  min-height: 2.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.work-tl-head {
+  position: sticky;
+  top: 0;
+  background: var(--panel-raised);
+  z-index: 2;
+}
+.work-tl-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-right: 1px solid var(--divider);
+  padding: var(--space-6) var(--space-8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-tl-head .work-tl-label {
+  background: var(--panel-raised);
+  font-weight: 600;
+}
+.work-tl-track {
+  position: relative;
+}
+.work-tl-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: var(--space-6) var(--space-4);
+  border-left: 1px solid var(--divider);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.work-tl-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--status-warn);
+}
+.work-tl-release {
+  position: absolute;
+  bottom: 0;
+  padding: 0 var(--space-4);
+  border-left: 2px dashed var(--secondary);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.work-tl-release-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--secondary);
+}
+.work-tl-bar {
+  position: absolute;
+  top: var(--space-6);
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--cyan);
+  border-radius: var(--radius-tag);
+  background: var(--selected);
+  color: var(--ink);
+  cursor: grab;
+  touch-action: none;
+}
+.work-tl-bar:active {
+  cursor: grabbing;
+}
+.work-tl-bar:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.work-tl-bar.late {
+  border-color: var(--status-bad);
+}
+.work-tl-bar.blocked {
+  border-style: dashed;
+}
+.work-tl-bar.changed {
+  border-width: 2px;
+  border-color: var(--status-warn);
+}
+.work-tl-bar.done {
+  opacity: 0.7;
+}
+.work-tl-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--cyan);
+  opacity: 0.35;
+}
+.work-tl-text {
+  position: relative;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .work-tl {
+    --work-tl-label: 8rem;
+  }
+}
+
+.work-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-8);
+  margin: 0;
+}
+.work-stats div {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8);
+  background: var(--panel);
+}
+.work-stats dt {
+  color: var(--muted);
+}
+.work-stats dd {
+  margin: 0;
+  font-weight: 600;
+}
+.work-plan-title {
+  margin: var(--space-8) 0 0;
+  overflow-wrap: anywhere;
+}
+.work-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--cyan);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+.work-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.work-progress {
+  height: 0.5rem;
+  border-radius: var(--radius-tag);
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+.work-progress span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.work-agenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-12);
+}
+.work-cal-kind {
+  color: var(--muted);
+  min-width: 6rem;
+}
+.work-month {
+  align-self: center;
+}

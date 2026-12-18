@@ -18,7 +18,7 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 12, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 13, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13." },
     "consoles": {
       "type": "array",
       "maxItems": 4,

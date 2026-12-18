@@ -73,10 +73,13 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	if me.Kind == "share" {
 		me.Home = "/files/"
 	}
+	if me.Kind == "customer" {
+		me.Home = "/support/"
+	}
 	if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
 		me.Sections = &e
 	}
-	if me.Kind != "share" {
+	if me.Kind != "share" && me.Kind != "customer" {
 		limit := quickaccess.InstanceLimit(r.Context(), m.DB)
 		// Default favourites the person has not received yet arrive first.
 		quickaccess.SeedQuietly(r.Context(), m.DB, u.ID, limit)
@@ -105,6 +108,10 @@ func (m *Module) setProfile(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	if _, managed := m.displayName(r, u.ID); managed {
 		platform.Error(w, 409, "Your directory sets your name; change it there")
+		return
+	}
+	if in.DisplayName != "" && m.isCustomer(r.Context(), u.ID) && staffNameTaken(r.Context(), m.DB, in.DisplayName) {
+		platform.Error(w, 409, "Choose another name: a member of staff goes by this one")
 		return
 	}
 	if _, err := m.DB.Exec(r.Context(), `UPDATE users SET display_name=$2 WHERE id::text=$1`, u.ID, in.DisplayName); err != nil {

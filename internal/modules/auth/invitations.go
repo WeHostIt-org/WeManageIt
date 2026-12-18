@@ -288,6 +288,10 @@ func (m *Module) consumeInvitation(ctx context.Context, tx pgx.Tx, i Invitation,
 	if _, err := tx.Exec(ctx, `UPDATE users SET kind='share',role='viewer',role_source='default',status_reason='Share User' WHERE id::text=$1 AND EXISTS(SELECT 1 FROM auth_invitations WHERE id::text=$2 AND kind='share')`, userID, i.ID); err != nil {
 		return err
 	}
+	// A customer invitation makes the account a customer (Work WK6).
+	if _, err := tx.Exec(ctx, `UPDATE users SET kind='customer',role='viewer',role_source='default',status_reason='Customer' WHERE id::text=$1 AND EXISTS(SELECT 1 FROM auth_invitations WHERE id::text=$2 AND kind='customer')`, userID, i.ID); err != nil {
+		return err
+	}
 	if i.AccountDays > 0 {
 		if _, err := tx.Exec(ctx, `UPDATE users SET expires_at=now()+make_interval(days=>$2) WHERE id=$1`, userID, i.AccountDays); err != nil {
 			return err

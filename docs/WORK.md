@@ -16,8 +16,13 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
 | Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
+| Work Queues | A service desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
+| Work Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases (see [Planning](#planning)) |
+| Work Plans | Projects and teams planned together, with scenarios, capacity and risks |
+| Work Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
+| Work Goals | Outcomes with a target date and the progress of the issues that deliver them |
 | Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
-| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses, teams, absences, imports and the area's limits |
 
 ## Getting Started
 
@@ -30,6 +35,7 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
    | Kanban | Epic, Task, Bug, Sub-task |
    | Tasks | Task, Sub-task |
    | Incidents | Incident, Task, Sub-task |
+   | Service Desk | Task, Incident, Sub-task, with the [service desk](#service-desk) turned on |
 
    You can enable other types later under **Manage**, **Details**.
 3. Under **Manage**, **Rights**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
@@ -308,6 +314,192 @@ The **Integrations** tab also takes email. Use an **Email** trigger in a Flow an
 - Automatic replies, mailing lists and mail marked as spam are skipped; each sender may send 10 a minute and each project takes 30 a minute. Handing mail to a project needs a project administrator, so the Flow must be saved by one.
 - Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
 
+## Service Desk
+
+A project can take requests from customers through the **support portal** at `/support/`. Agents work each request as an ordinary issue; customers see only what is meant for them.
+
+### Turning It On
+
+On the project's **Service Desk** tab, **Settings**, a project administrator:
+
+- turns on **Open the Desk on the Portal**, and may give it a **Portal Name** and an **Introduction**;
+- chooses who may use it: **Every Customer Account May Use It**, or organisations and customers added under **Who May Use It**. People who may browse the project may always use it;
+- may name a **Knowledge Base Space**: the key of a public Docs space whose pages the portal offers as help articles;
+- may turn on **Ask Customers to Rate Resolved Requests**;
+- may turn on **Show Staff Replies as From Support**: customers then see every staff reply as from Support. Otherwise they see the member of staff's display name (or Support when they have none), never a username;
+- sets the desk's limits: **Files per Customer (MB)** (200 by default), **Files for This Desk (MB)** (10240 by default) and **New Requests per Minute** for the whole desk (30 by default). Files staff show on the portal do not count.
+
+A project made from the **Service Desk** template starts with the desk turned on.
+
+### Customers and Organisations
+
+Customer accounts reach only the support portal and their own account; the rest of WeManageIt refuses them. Instance administrators add them on **Work Settings**, **Customers** (with an emailed link to choose a password; **Send Set-Up Link** sends a new one, and earlier links stop working), or let new single sign-on users become customers with **Customers** in an identity provider's sign-in policy (OIDC, Google, GitHub or SAML). Those customers come only as far as the instance's sign-up mode and the provider's provisioning allow, and wait for an administrator's approval unless the provider's approval is set to **Activate Immediately**, which the policy warns about.
+
+A customer cannot take the display name or username of a member of staff. Wherever staff see a customer (as reporter or as the author of a comment), they are marked **Customer**.
+
+Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations.
+
+Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full. On **Work Settings**, **Customers**, instance administrators see every customer and organisation; administrators of a desk see only those on their own desks' **Who May Use It** lists.
+
+### Request Types
+
+**Request Types** are what customers choose on the portal, grouped into a catalogue. Each names the issue type it opens, a group, an icon, and the form's fields, taken from the project's custom fields (text, long text, URL, number, date, select, multi-select and checkboxes). A field may be required, hidden (it takes its default) or shown only when an earlier field has a given value. A request type in use cannot be removed; hide it instead.
+
+### The Portal
+
+Customers sign in at `/support/` with their account or single sign-on. They:
+
+- pick a desk and a request type, and fill in its form. While they type the summary, matching knowledge base articles are suggested;
+- follow **My Requests**: their own, and those shared with their organisations;
+- read and add public comments, attach files and download the files agents show on the portal;
+- rate a resolved request from 1 to 5, when the desk asks for ratings;
+- read help articles as plain text and say whether each helped.
+
+The portal is limited per person: 10 new requests, 30 comments, 10 files and 120 reads a minute, and by each desk's own limits. Everything people wrote is shown as text, never as markup, and nothing customers write mentions anyone: an `@name` in a request or a customer's comment notifies nobody.
+
+The portal takes signed-in browser sessions only. API keys and access tokens are refused there, whoever holds them; staff work requests through the issue routes.
+
+The person who raised a request hears of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address.
+
+### Working Requests
+
+A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
+
+Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
+
+Once a request is resolved, **Draft Article** saves a draft in the knowledge base from its description and public replies, never internal notes. Drafts wait under the space's **Article Drafts From Requests** page, which Docs keeps from everyone but the space's administrators (a deny for everyone), so customers, public readers, public sites and exports never see them. A space administrator reviews a draft and moves it out of that page to publish it. You need the right to add pages to the space.
+
+**Canned responses** are kept on **Work Settings**, **Canned Responses**. Your own are only yours; one shared with a desk is offered to its agents.
+
+### Queues
+
+**Queues** (on the Service Desk tab) are named WQL filters within the project, with the columns to show. **Work Queues** lists a desk's queues with their counts, and the chosen queue's requests with their SLAs.
+
+### SLAs
+
+An **SLA** sets a goal for the time to the first public reply from an agent, or to resolution. It applies to the request types and priorities you choose (none means all), may pause while a request is in chosen statuses, and warns at a percentage of its target. The assignee, or the project lead when nobody is assigned, hears when a goal is at risk and when it is breached; a breach also starts Flows on the `work.issue.sla_breached` event, for escalation. Removing an SLA removes its timers.
+
+A goal starts counting when it starts to apply: when the request is raised, or, for a new SLA or a change of priority or request type that makes a goal match, at that moment. It is never backdated, so a new SLA never sends breach notices for time already past, and a goal whose moment has passed (a request already answered or resolved) is not timed. Each timer keeps when it is next due, and the check every minute reads only due timers, fairly across tenants.
+
+An SLA counts all hours unless it names an **SLA calendar** (**Work Settings**, **SLA Calendars**, for administrators): working hours for each day of the week, holidays, and a time zone such as America/Toronto, with daylight saving time handled.
+
+The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how many met and breached each goal, the average rating, and the feedback on each help article.
+
+### On Call
+
+Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
+
+## Planning
+
+### Dates
+
+An issue may have a **Start Date** as well as a **Due Date** (its **Edit** dialog). The start is never after the due date. Changes to either are kept in the issue's history.
+
+### Timeline
+
+**Work Timeline** shows the issues you may browse that have a start or due date, as bars over the days you choose, from initiatives and epics down to every issue (**Level**), for one project or all. Each bar shows:
+
+- its progress: the share of its children that are done, or its own status when it has none;
+- **late** (a red edge) when its due date has passed and it is not done;
+- **blocked** (a dashed edge) when another issue blocks it with a Blocks link;
+- the releases of its projects, as dashed lines, and today.
+
+To reschedule, drag a bar, or focus it and press the left or right arrow key to move it a day; Shift with an arrow moves only the due date. Enter, or a click, opens **Reschedule** to type both dates. Only issues you may edit move. On a narrow screen the chart scrolls sideways inside its own frame.
+
+### Teams and Absences
+
+Administrators add **Teams** on **Work Settings**: their members and each member's hours a week. A component may name the team that owns it (the project's **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
+
+Who sees the dates of an absence is set on **Work Settings**, **General**, **Who Sees Absence Dates**:
+
+- **Team And Administrators** (the default): the person, administrators, and people who share a team with them;
+- **Everyone**: everyone in Work.
+
+**Capacity** shows a team's hours over the next two weeks, less absences, against the remaining estimates of the open issues assigned to its members. Work you may not browse is left out of the numbers. A member whose absences you may not see is shown as **A Team Member**, with the numbers but without a name.
+
+### Plans
+
+A **plan** (**Work Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
+
+A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
+
+**Apply to the Issues** asks you to confirm, then writes the moved dates to the issues, as you:
+
+- only the date a move changed is written; a date the move left alone stays;
+- issues you may not edit are listed as skipped;
+- issues changed since they were moved, or whose start would come after the due date, are left and listed.
+
+An archived plan cannot be applied. A scenario is archived, not erased. The plan's owner changes it, and administrators do too once the plan is shared.
+
+### Goals
+
+A **goal** (**Work Goals**) names an outcome, a target date, a status (On Track, At Risk, Off Track or Done) and the issues that deliver it, usually epics. Its progress comes from those issues. Only issues you may browse are named or counted, and you may link only issues you may browse.
+
+### Calendar
+
+**Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
+
+Every date in Work is between 1970 and 2200, and an issue's start date is never after its due date, however it is changed: the Edit dialog, the API, the command line, bulk changes or Flows. A timeline reads at most two years at a time.
+
+## Imports
+
+Administrators bring issues from other trackers into a project on **Work Settings**, **Imports**. The guides [Migrating From Jira](MIGRATING-FROM-JIRA.md) and [Migrating From GitLab Issues](MIGRATING-FROM-GITLAB.md) walk through a whole move.
+
+| Source | What it reads |
+| --- | --- |
+| GitLab Issues | A project through GitLab's API: milestones, issues, comments, related merge requests and uploaded files |
+| Jira CSV, JSON or XML export | Issues with their types, statuses, priorities, people, labels and components, comments, fix versions, parents and custom fields |
+| Trello board (JSON) | Cards with their list as status, labels, members, comments and checklists |
+| Linear CSV export | Issues with their status, priority, people, labels, cycles and other columns |
+| GitHub issues (JSON) | Issues from the API or the command line, with labels, people, milestones and comments; pull requests are left out |
+
+An import goes in three steps:
+
+1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), or a GitLab address, project path and a token with read_api. Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. GitLab on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
+2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
+3. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
+
+What an imported issue keeps:
+
+- its summary, description, type, status, priority, labels, due date and its created, updated and resolved times;
+- its reporter and assignee when they are matched to people here; otherwise their names are added to the description and the issue is unassigned;
+- its comments, always as **internal** comments, since the source's audience is not known. They are written by you and named "<author> (imported by <you>)", whatever the mapping; the history says who imported the issue;
+- its parent, when the parent was imported too and is one level up in the same project; otherwise the problems list says why it was left out;
+- links to merge requests (GitLab), and the address it came from;
+- attachments: copied from GitLab, one at a time after the issue is made, when **Copy Attachments** is chosen and the file's type and size are allowed in Work Settings; otherwise linked from the description under "Attachments not copied".
+
+**Keep the Source's Numbers** gives issues the source's numbers (ABC-12 becomes KEY-12) when the project has no issues yet and the numbers do not repeat.
+
+Old addresses and keys lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or key opens the issue for people who may browse it; when several imports kept the same old key, the newest one you may browse wins. A reverse proxy in front of the old tracker's address can send its issue links there. **Close Import** drops the stored copy of the source; the issues stay. The stored copy is also dropped after **Keep Import Sources (Days)** in Work Settings (14 by default).
+
+## Configuration as YAML
+
+A project's configuration can be kept in Git, or shared as a template:
+
+- **Export Configuration**, on a project's Settings, downloads its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows. People, rights, boards, issues and versions are not part of it.
+- **Download YAML**, on a workflow, downloads the workflow alone.
+
+Files name statuses, issue types, link types and groups by name, so they move between organisations and instances. People are never part of a file: an action that assigns to a person becomes "assign to no one", with a note. A group the file names must exist here, or the file is refused. Webhook addresses and Flows are left out, because they may hold credentials or belong to one instance; set them again after importing.
+
+On **Work Settings**, **Imports**, **Projects and Workflows From YAML**:
+
+- **Check File** says what the file would make and writes nothing.
+- **Make Project** makes a new project from a project file, with the key and name you give or the file's. Published workflows with the same name are used as they are; the file's other workflows are made and published for it, which needs an administrator. A draft or archived workflow with the same name is refused before anything is made. If making the project fails part-way, everything it made is taken back.
+- **Make Workflow** makes a workflow from a workflow file as a draft to review and publish. A workflow with the same name, published, draft or archived, is refused; rename it in the file.
+
+Everything goes through the same checks, rights and audit as the screens.
+
+## Plugin Panels
+
+Plugins written for plugin API 13 may add a panel to issues ([Plugins](PLUGINS.md#work-issue-panels-api-13)). It runs for the person looking, only when they may browse the issue, and is given the issue's key, project, type, status, labels and summary, never its description, comments or fields.
+
+Two switches decide where panels show:
+
+- **Plugins With Issue Panels** (**Work Settings**, **General**) lists the plugins allowed a panel. None are allowed until an administrator adds them.
+- **Plugin Panels** (a project's **Integrations** tab, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
+
+Each person runs one plugin's panels at most 60 times a minute.
+
 ## Releases
 
 **Release Notes** on a version (a project's **Versions** tab) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
@@ -320,6 +512,8 @@ The **Integrations** tab also takes email. Use an **Email** trigger in a Flow an
 - **Largest File (MB)**, 1 to 100.
 - **File Types Issues May Hold**, as extensions.
 - **Highest Issue Level**, 1 (epics) to 5; 2 by default, for initiatives. It cannot go below a level an issue type uses.
+- **Keep Import Sources (Days)**, 1 to 365; 14 by default.
+- **Plugins With Issue Panels**, as plugin IDs.
 
 ## Command Line
 

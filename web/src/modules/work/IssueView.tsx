@@ -20,8 +20,10 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { DocsMarkdown } from "../docs/render";
+import { IssuePanels } from "../marketplace/Contributions";
 import {
   can,
+  deskApi,
   duration,
   emojiNames,
   emojis,
@@ -52,6 +54,7 @@ import {
   type Worklog,
 } from "./model";
 import { CreateIssue } from "./Issues";
+import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import {
   CustomInput,
   customText,
@@ -318,8 +321,15 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 ],
                 ["Priority", priorityLabels[issue.priority] ?? issue.priority],
                 ["Assignee", issue.assigneeName || "Unassigned"],
-                ["Reporter", issue.reporterName],
+                [
+                  "Reporter",
+                  <>
+                    {issue.reporterName}
+                    {issue.reporterCustomer && <Badge>Customer</Badge>}
+                  </>,
+                ],
                 ["Labels", issue.labels.join(", ")],
+                ["Start", issue.startDate ?? ""],
                 ["Due", issue.dueDate ?? ""],
                 [
                   "Parent",
@@ -340,9 +350,11 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
               ]}
             />
           </Panel>
+          <RequestPanel issue={issue} />
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />
+          <IssuePanels issueKey={issue.key} />
         </div>
       </div>
       {editing && (
@@ -572,6 +584,7 @@ function EditIssue({
     assigneeId: issue.assigneeId,
     labels: issue.labels.join(" "),
     dueDate: issue.dueDate ?? "",
+    startDate: issue.startDate ?? "",
     estimate: duration(issue.originalEstimate),
     remaining: duration(issue.remainingEstimate),
     parentId: issue.parent?.key ?? "",
@@ -599,6 +612,8 @@ function EditIssue({
     if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
     const labels = form.labels.split(/[\s,]+/).filter(Boolean);
     if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
+    if (form.startDate !== (issue.startDate ?? ""))
+      body.startDate = form.startDate;
     if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
     if (form.parentId !== (issue.parent?.key ?? ""))
       body.parentId = form.parentId;
@@ -635,7 +650,12 @@ function EditIssue({
         changed[f.id] = values[f.id] ?? null;
     if (Object.keys(changed).length) body.fields = changed;
     try {
-      onSaved(await api<Issue>(`/work/issues/${enc(issue.key)}`, "PUT", body));
+      const saved = await api<Issue>(
+        `/work/issues/${enc(issue.key)}`,
+        "PUT",
+        body,
+      );
+      onSaved(saved);
     } catch (e) {
       setError(message(e));
     }
@@ -689,10 +709,22 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, labels: e.target.value })}
           />
         </Field>
+        <Field
+          label="Start Date"
+          hint="When work is planned to start, for the timeline."
+        >
+          <input
+            type="date"
+            value={form.startDate}
+            max={form.dueDate || undefined}
+            onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+          />
+        </Field>
         <Field label="Due Date">
           <input
             type="date"
             value={form.dueDate}
+            min={form.startDate || undefined}
             onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
           />
         </Field>
@@ -782,6 +814,9 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
   const [body, setBody] = useState("");
   const [visibility, setVisibility] = useState("internal");
   const [editing, setEditing] = useState<Comment | null>(null);
+  // confirming asks before a public comment reaches a request's customer.
+  const [confirming, setConfirming] = useState(false);
+  const request = !!issue.requestTypeId;
   const [error, setError] = useState("");
   const path = `/work/issues/${enc(issue.key)}/comments`;
   const load = () =>
@@ -813,6 +848,7 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
           <article key={c.id} className="work-comment">
             <div className="work-comment-head">
               <strong>{c.authorName}</strong>
+              {c.customer && <Badge>Customer</Badge>}
               <Ago at={c.createdAt} />
               {c.editedAt && <span className="work-muted">(edited)</span>}
               {c.visibility === "public" && <Badge>Public</Badge>}
@@ -908,31 +944,80 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
               onChange={(e) => setBody(e.target.value)}
             />
           </Field>
+          {request && (
+            <CannedPicker
+              project={issue.projectKey}
+              onPick={(b) => setBody(body.trim() ? body + "\n\n" + b : b)}
+            />
+          )}
           <Field
             label="Visible To"
-            hint="Public comments will also show to customers once a service desk is set up."
+            hint={
+              request
+                ? "Public comments are sent to the customer on the support portal."
+                : "Public comments will also show to customers once a service desk is set up."
+            }
           >
             <select
               value={visibility}
               onChange={(e) => setVisibility(e.target.value)}
             >
               <option value="internal">Your Team (Internal)</option>
-              <option value="public">Everyone on the Issue (Public)</option>
+              <option value="public">
+                {request
+                  ? "The Customer Too (Public)"
+                  : "Everyone on the Issue (Public)"}
+              </option>
             </select>
           </Field>
+          {request && visibility === "public" && (
+            <p className="work-note">Customers will see this comment.</p>
+          )}
           <div>
             <Button
               className="primary"
               disabled={!body.trim()}
               onClick={async () => {
+                if (request && visibility === "public") {
+                  setConfirming(true);
+                  return;
+                }
                 if (await run(() => api(path, "POST", { body, visibility })))
                   setBody("");
               }}
             >
-              Add Comment
+              {request && visibility === "public"
+                ? "Reply to Customer"
+                : "Add Comment"}
             </Button>
           </div>
         </div>
+      )}
+      {confirming && (
+        <Modal
+          title="Reply to the Customer?"
+          onClose={() => setConfirming(false)}
+        >
+          <p>
+            Customers will see this comment on the support portal, and the
+            person who raised the request is told by email.
+          </p>
+          <div className="work-actions">
+            <button type="button" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <Button
+              className="primary"
+              onClick={async () => {
+                setConfirming(false);
+                if (await run(() => api(path, "POST", { body, visibility })))
+                  setBody("");
+              }}
+            >
+              Send Reply
+            </Button>
+          </div>
+        </Modal>
       )}
       <ErrorBox error={error} />
     </div>
@@ -953,6 +1038,7 @@ const fieldNames: Record<string, string> = {
   fixVersions: "Fix versions",
   affectedVersions: "Affected versions",
   dueDate: "Due date",
+  startDate: "Start date",
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
   parent: "Parent",
@@ -1287,6 +1373,27 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
               <span className="work-muted">
                 {bytes(a.size)} · {a.createdByName}
               </span>
+              {issue.requestTypeId && writable && can(issue, "edit") && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!a.portal}
+                    onChange={async (e) => {
+                      setError("");
+                      try {
+                        await deskApi.portalFile(a.id, e.target.checked);
+                        await load();
+                      } catch (err) {
+                        setError(message(err));
+                      }
+                    }}
+                  />
+                  Show On Portal
+                </label>
+              )}
+              {issue.requestTypeId && !writable && a.portal && (
+                <Badge>On Portal</Badge>
+              )}
               {writable && can(issue, "edit") && (
                 <Button
                   aria-label={`Remove ${a.name}`}

@@ -22410,7 +22410,7 @@
     "Method": "PUT",
     "Path": "/api/work/settings",
     "Title": "Change the Work settings",
-    "Note": "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.",
+    "Note": "Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50). Current version required. Audited.",
     "Access": "user",
     "Input": "WorkSettingsInput",
     "Output": "WorkSettings",
@@ -22950,7 +22950,7 @@
     "Method": "PUT",
     "Path": "/api/work/comments/{id}",
     "Title": "Edit a comment",
-    "Note": "The author with comment permission, or a project administrator. Audited.",
+    "Note": "The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.",
     "Access": "user",
     "Input": "WorkCommentInput",
     "Output": "WorkComment",
@@ -23386,6 +23386,115 @@
     "Output": "WorkSimulatedStep[]",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportWorkflowAsYAML",
+    "Method": "GET",
+    "Path": "/api/work/workflows/{id}/yaml",
+    "Title": "Export a workflow as YAML",
+    "Note": "Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WorkConfigYAML",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importWorkflowFromYAML",
+    "Method": "POST",
+    "Path": "/api/work/workflows/import",
+    "Title": "Import a workflow from YAML",
+    "Note": "Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.",
+    "Access": "admin",
+    "Input": "WorkConfigYAML",
+    "Output": "WorkConfigImport",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "exportProjectSConfigurationAsYAML",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/config",
+    "Title": "Export a project's configuration as YAML",
+    "Note": "Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkConfigYAML",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeProjectFromYAML",
+    "Method": "POST",
+    "Path": "/api/work/projects/import",
+    "Title": "Make a project from YAML",
+    "Note": "People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).",
+    "Access": "user",
+    "Input": "WorkConfigYAML",
+    "Output": "WorkConfigImport",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "drawPluginSIssuePanel",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/plugin-panels/{plugin}",
+    "Title": "Draw a plugin's issue panel",
+    "Note": "Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none; 403 unless an administrator granted the plugin a panel in Work Settings and the project shows plugin panels. Limited per person and plugin.",
+    "Access": "user",
+    "Input": "WorkIssuePanelInput",
+    "Output": "PluginResult",
+    "Params": [
+      "issue",
+      "plugin"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueSPluginPanels",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/plugin-panels",
+    "Title": "List an issue's plugin panels",
+    "Note": "Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssuePanels",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProjectSPluginPanelSwitch",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/plugin-panels",
+    "Title": "Read a project's plugin panel switch",
+    "Note": "Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPluginPanels",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setProjectSPluginPanelSwitch",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/plugin-panels",
+    "Title": "Set a project's plugin panel switch",
+    "Note": "Project administrators. mode is default, on or off. Audited.",
+    "Access": "user",
+    "Input": "WorkPluginPanels",
+    "Output": "WorkPluginPanels",
+    "Params": [
+      "project"
     ],
     "Status": 200
   },
@@ -23893,6 +24002,982 @@
       "project"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readProjectSServiceDesk",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/desk",
+    "Title": "Read a project's service desk",
+    "Note": "Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDesk",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSServiceDesk",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/desk",
+    "Title": "Change a project's service desk",
+    "Note": "Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.",
+    "Access": "user",
+    "Input": "WorkDesk",
+    "Output": "WorkDesk",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoMayUseDesk",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/desk-access",
+    "Title": "List who may use a desk",
+    "Note": "Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDeskAccess[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseDesk",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/desk-access",
+    "Title": "Set who may use a desk",
+    "Note": "Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.",
+    "Access": "user",
+    "Input": "WorkDeskAccessList",
+    "Output": "WorkDeskAccess[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeskSRequestTypes",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/request-types",
+    "Title": "List a desk's request types",
+    "Note": "Browse permission. Hidden ones too; the portal shows only the others.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkRequestType[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRequestType",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/request-types",
+    "Title": "Add a request type",
+    "Note": "Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.",
+    "Access": "user",
+    "Input": "WorkRequestType",
+    "Output": "WorkRequestType",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeRequestType",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/request-types/{id}",
+    "Title": "Change a request type",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkRequestType",
+    "Output": "WorkRequestType",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRequestType",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/request-types/{id}",
+    "Title": "Remove a request type",
+    "Note": "Project administrators. 409 while requests use it: hide it instead. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listDeskSQueues",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/queues",
+    "Title": "List a desk's queues",
+    "Note": "Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkQueue[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addQueue",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/queues",
+    "Title": "Add a queue",
+    "Note": "Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.",
+    "Access": "user",
+    "Input": "WorkQueue",
+    "Output": "WorkQueue",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeQueue",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/queues/{id}",
+    "Title": "Change a queue",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkQueue",
+    "Output": "WorkQueue",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeQueue",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/queues/{id}",
+    "Title": "Remove a queue",
+    "Note": "Project administrators. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listDeskSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/slas",
+    "Title": "List a desk's SLAs",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLA[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addSLA",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/slas",
+    "Title": "Add an SLA",
+    "Note": "Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.",
+    "Access": "user",
+    "Input": "WorkSLA",
+    "Output": "WorkSLA",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeSLA",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/slas/{id}",
+    "Title": "Change an SLA",
+    "Note": "Project administrators. Running timers keep the time they counted. Audited.",
+    "Access": "user",
+    "Input": "WorkSLA",
+    "Output": "WorkSLA",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSLA",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/slas/{id}",
+    "Title": "Remove an SLA",
+    "Note": "Project administrators. Its timers go with it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readSLAStatesOfIssues",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/sla-status",
+    "Title": "Read SLA states of issues",
+    "Note": "Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAStates",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportDeskSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/sla-report",
+    "Title": "Report a desk's SLAs",
+    "Note": "Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAReport",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKnowledgeBaseFeedback",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/kb-feedback",
+    "Title": "Read knowledge base feedback",
+    "Note": "Browse permission. How many customers found each article helpful or not, at most 50.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkKBFeedback[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIssueSSLAs",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/sla",
+    "Title": "Read an issue's SLAs",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLAState[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRequestSCustomer",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/customer",
+    "Title": "Read a request's customer",
+    "Note": "Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerContext",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "draftArticleFromRequest",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/article",
+    "Title": "Draft an article from a request",
+    "Note": "Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkArticleDraft",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "showFileOnPortal",
+    "Method": "PUT",
+    "Path": "/api/work/attachments/{id}/portal",
+    "Title": "Show a file on the portal",
+    "Note": "Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.",
+    "Access": "user",
+    "Input": "WorkPortalFileInput",
+    "Output": "WorkAttachment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSLACalendars",
+    "Method": "GET",
+    "Path": "/api/work/sla-calendars",
+    "Title": "List SLA calendars",
+    "Note": "Staff (not customers). Working hours per weekday in a time zone, and holidays.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSLACalendar[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSLACalendar",
+    "Method": "POST",
+    "Path": "/api/work/sla-calendars",
+    "Title": "Add an SLA calendar",
+    "Note": "Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.",
+    "Access": "user",
+    "Input": "WorkSLACalendar",
+    "Output": "WorkSLACalendar",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSLACalendar",
+    "Method": "PUT",
+    "Path": "/api/work/sla-calendars/{id}",
+    "Title": "Change an SLA calendar",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkSLACalendar",
+    "Output": "WorkSLACalendar",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCannedResponses",
+    "Method": "GET",
+    "Path": "/api/work/canned",
+    "Title": "List canned responses",
+    "Note": "Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCanned[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCannedResponse",
+    "Method": "POST",
+    "Path": "/api/work/canned",
+    "Title": "Add a canned response",
+    "Note": "Staff. Shared ones belong to a desk the caller administers. At most 200 each.",
+    "Access": "user",
+    "Input": "WorkCanned",
+    "Output": "WorkCanned",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCannedResponse",
+    "Method": "PUT",
+    "Path": "/api/work/canned/{id}",
+    "Title": "Change a canned response",
+    "Note": "The owner only.",
+    "Access": "user",
+    "Input": "WorkCanned",
+    "Output": "WorkCanned",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCannedResponse",
+    "Method": "DELETE",
+    "Path": "/api/work/canned/{id}",
+    "Title": "Remove a canned response",
+    "Note": "The owner only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listCustomersOrganisations",
+    "Method": "GET",
+    "Path": "/api/work/orgs",
+    "Title": "List customers' organisations",
+    "Note": "Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkOrg[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addOrganisation",
+    "Method": "POST",
+    "Path": "/api/work/orgs",
+    "Title": "Add an organisation",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "WorkOrg",
+    "Output": "WorkOrg",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "addPersonToOrganisation",
+    "Method": "PUT",
+    "Path": "/api/work/orgs/{id}/members/{user}",
+    "Title": "Add a person to an organisation",
+    "Note": "Instance administrators. Members see the requests shared with the organisation. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "removePersonFromOrganisation",
+    "Method": "DELETE",
+    "Path": "/api/work/orgs/{id}/members/{user}",
+    "Title": "Remove a person from an organisation",
+    "Note": "Instance administrators. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listCustomerAccounts",
+    "Method": "GET",
+    "Path": "/api/work/customers",
+    "Title": "List customer accounts",
+    "Note": "Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkTimeline",
+    "Method": "GET",
+    "Path": "/api/work/timeline",
+    "Title": "Read the work timeline",
+    "Note": "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTimeline",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rescheduleIssue",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}/schedule",
+    "Title": "Reschedule an issue",
+    "Note": "Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.",
+    "Access": "user",
+    "Input": "WorkScheduleInput",
+    "Output": "WorkScheduleResult",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTeams",
+    "Method": "GET",
+    "Path": "/api/work/teams",
+    "Title": "List teams",
+    "Note": "Staff. Teams with their members and weekly hours; archived=true includes archived teams.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTeam[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addTeam",
+    "Method": "POST",
+    "Path": "/api/work/teams",
+    "Title": "Add a team",
+    "Note": "Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.",
+    "Access": "user",
+    "Input": "WorkTeamInput",
+    "Output": "WorkTeam",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeTeam",
+    "Method": "PUT",
+    "Path": "/api/work/teams/{id}",
+    "Title": "Change a team",
+    "Note": "Instance administrators. Archive a team instead of removing it. Audited as work.team.update.",
+    "Access": "user",
+    "Input": "WorkTeamInput",
+    "Output": "WorkTeam",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTeamSCapacity",
+    "Method": "GET",
+    "Path": "/api/work/teams/{id}/capacity",
+    "Title": "Read a team's capacity",
+    "Note": "Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is left out. Members whose absences the caller may not see are shown without a name. Limited per person.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTeamCapacity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAbsences",
+    "Method": "GET",
+    "Path": "/api/work/absences",
+    "Title": "List absences",
+    "Note": "Staff. Absences between from and to; user narrows to one person. Only absences the caller may see by the absenceVisibility setting are listed; notes are shown to the person and administrators only. Limited per person.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAbsence[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAbsence",
+    "Method": "POST",
+    "Path": "/api/work/absences",
+    "Title": "Add an absence",
+    "Note": "The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.",
+    "Access": "user",
+    "Input": "WorkAbsenceInput",
+    "Output": "WorkAbsence",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeAbsence",
+    "Method": "DELETE",
+    "Path": "/api/work/absences/{id}",
+    "Title": "Remove an absence",
+    "Note": "The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPlans2",
+    "Method": "GET",
+    "Path": "/api/work/plans",
+    "Title": "List plans",
+    "Note": "Staff. Plans the caller owns, and shared plans that hold a project they may browse (administrators: every shared plan); a plan that is not shared is its owner's alone. archived=true includes archived ones. Limited per person.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPlan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addPlan",
+    "Method": "POST",
+    "Path": "/api/work/plans",
+    "Title": "Add a plan",
+    "Note": "Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. At most 200 a person. Audited as work.plan.create.",
+    "Access": "user",
+    "Input": "WorkPlanInput",
+    "Output": "WorkPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readPlan",
+    "Method": "GET",
+    "Path": "/api/work/plans/{id}",
+    "Title": "Read a plan",
+    "Note": "Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPlanView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changePlan2",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}",
+    "Title": "Change a plan",
+    "Note": "Its owner or an instance administrator. Audited as work.plan.update.",
+    "Access": "user",
+    "Input": "WorkPlanInput",
+    "Output": "WorkPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addScenario",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/scenarios",
+    "Title": "Add a scenario",
+    "Note": "Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.",
+    "Access": "user",
+    "Input": "WorkScenarioInput",
+    "Output": "WorkScenario",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "renameScenario",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}",
+    "Title": "Rename a scenario",
+    "Note": "Its owner, or an instance administrator when the plan is shared. Only the name changes; the moves stay. Audited.",
+    "Access": "user",
+    "Input": "WorkScenarioInput",
+    "Output": "WorkScenario",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveIssueInScenario",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}",
+    "Title": "Move an issue in a scenario",
+    "Note": "Sets one issue's dates in the scenario (YYYY-MM-DD, 1970 to 2200); an empty side is left as the issue has it, and both empty removes the move. The issue must be in the plan's projects and browsable by the caller. Keeps the issue's revision, so applying later skips it if it changed. Audited.",
+    "Access": "user",
+    "Input": "WorkScenarioMove",
+    "Output": "WorkScenarioChange",
+    "Params": [
+      "id",
+      "scenario",
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeIssueSMoveFromScenario",
+    "Method": "DELETE",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}",
+    "Title": "Remove an issue's move from a scenario",
+    "Note": "As moving it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkScenarioChange",
+    "Params": [
+      "id",
+      "scenario",
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveScenario",
+    "Method": "DELETE",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}",
+    "Title": "Archive a scenario",
+    "Note": "Its owner or an instance administrator. The scenario is archived, not erased. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyScenarioSDates",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}/apply",
+    "Title": "Apply a scenario's dates",
+    "Note": "confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited.",
+    "Access": "user",
+    "Input": "WorkApplyInput",
+    "Output": "WorkApplyResult",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listImports",
+    "Method": "GET",
+    "Path": "/api/work/imports",
+    "Title": "List imports",
+    "Note": "Work administrators. The newest 100 imports of the organisation, without their mapping details.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkImportJob[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "uploadExportToImport",
+    "Method": "POST",
+    "Path": "/api/work/imports/upload",
+    "Title": "Upload an export to import",
+    "Note": "Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.",
+    "Access": "user",
+    "Input": "WorkImportFile",
+    "Output": "WorkImportJob",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "importFromGitLab",
+    "Method": "POST",
+    "Path": "/api/work/imports/gitlab",
+    "Title": "Import from GitLab",
+    "Note": "Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed; loopback, link-local, cloud metadata and Core's own addresses are always refused, and private ranges unless allowPrivate is set (audited). The remote's replies are reported as classes, never echoed. Audited.",
+    "Access": "user",
+    "Input": "WorkImportGitLabInput",
+    "Output": "WorkImportJob",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "findWhereImportedIssueWent",
+    "Method": "GET",
+    "Path": "/api/work/imports/resolve",
+    "Title": "Find where an imported issue went",
+    "Note": "from is an old issue address or key. Returns the Work key of the newest import of it the caller may browse (404 otherwise). With go=1 it redirects the browser to the issue. Limited per person.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkImportResolved",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readImport",
+    "Method": "GET",
+    "Path": "/api/work/imports/{id}",
+    "Title": "Read an import",
+    "Note": "Work administrators. The state, progress, mapping and the report of the last check or run.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkImportJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkImportDryRun",
+    "Method": "POST",
+    "Path": "/api/work/imports/{id}/check",
+    "Title": "Check an import (dry run)",
+    "Note": "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.",
+    "Access": "user",
+    "Input": "WorkImportMapping",
+    "Output": "WorkImportJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runImport",
+    "Method": "POST",
+    "Path": "/api/work/imports/{id}/run",
+    "Title": "Run an import",
+    "Note": "Work administrators, after a check. Creates the issues in the background as the caller, one transaction each, holding a lease and a heartbeat per item; running a stopped import again skips items already imported. Parents follow the hierarchy rules; skipped ones are reported. Attachments are copied afterwards, one at a time, under the Work Settings size limit. Imported comments are internal and written by the caller, marked with the source author. Audited as work.import.run and work.import.finish.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkImportJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "closeImport",
+    "Method": "POST",
+    "Path": "/api/work/imports/{id}/close",
+    "Title": "Close an import",
+    "Note": "Work administrators. Cancels an import (a running one stops at its next item), or drops a finished one's stored data and token; issues it made stay. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkImportJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhetherYouHaveCalendarAddress",
+    "Method": "GET",
+    "Path": "/api/work/ical-token",
+    "Title": "Read whether you have a calendar address",
+    "Note": "Staff. The address is the one the Change Calendar uses too.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkFeedTokenStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeYourCalendarAddress",
+    "Method": "POST",
+    "Path": "/api/work/ical-token",
+    "Title": "Make your calendar address",
+    "Note": "Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkFeedTokenCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "addRiskToPlan",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/risks",
+    "Title": "Add a risk to a plan",
+    "Note": "Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.",
+    "Access": "user",
+    "Input": "WorkRiskInput",
+    "Output": "WorkRisk",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changePlanSRisk",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}/risks/{risk}",
+    "Title": "Change a plan's risk",
+    "Note": "Its owner or an instance administrator. Audited.",
+    "Access": "user",
+    "Input": "WorkRiskInput",
+    "Output": "WorkRisk",
+    "Params": [
+      "id",
+      "risk"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGoals",
+    "Method": "GET",
+    "Path": "/api/work/goals",
+    "Title": "List goals",
+    "Note": "Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkGoal[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addGoal",
+    "Method": "POST",
+    "Path": "/api/work/goals",
+    "Title": "Add a goal",
+    "Note": "Staff. Linked issues must be ones the caller may browse. At most 500 a person. Audited as work.goal.create.",
+    "Access": "user",
+    "Input": "WorkGoalInput",
+    "Output": "WorkGoal",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeGoal",
+    "Method": "PUT",
+    "Path": "/api/work/goals/{id}",
+    "Title": "Change a goal",
+    "Note": "Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.",
+    "Access": "user",
+    "Input": "WorkGoalInput",
+    "Output": "WorkGoal",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkCalendar",
+    "Method": "GET",
+    "Path": "/api/work/calendar",
+    "Title": "Read the work calendar",
+    "Note": "Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCalendar",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendCustomerNewSetUpLink",
+    "Method": "POST",
+    "Path": "/api/work/customers/{id}/setup",
+    "Title": "Send a customer a new set-up link",
+    "Note": "Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "createCustomerAccount",
+    "Method": "POST",
+    "Path": "/api/work/customers",
+    "Title": "Create a customer account",
+    "Note": "Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.",
+    "Access": "user",
+    "Input": "WorkCustomerInput",
+    "Output": "WorkCustomerCreated",
+    "Params": [],
+    "Status": 201
   },
   {
     "Name": "readVersionSReleaseNotes",
@@ -28968,7 +30053,7 @@
     "Status": 202
   },
   {
-    "Name": "listImports",
+    "Name": "listImports2",
     "Method": "GET",
     "Path": "/api/imports",
     "Title": "List imports",

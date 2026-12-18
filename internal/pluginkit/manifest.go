@@ -34,7 +34,8 @@ import (
 // (see api10.go); version 11 adds guarded actions: plugin rights, a switch
 // per action, the Change Calendar, audited inputs and capped lists (see
 // api11.go).
-const API = 12
+// API 13 adds a panel on Work issues (contributes.workIssuePanel).
+const API = 13
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -611,6 +612,9 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
 	m.api12Problems(conn, bad)
+	if m.Contributes != nil && m.Contributes.WorkIssuePanel != nil && m.API < 13 {
+		bad("contributes.workIssuePanel needs api 13")
+	}
 	sort.Strings(out)
 	return out
 }

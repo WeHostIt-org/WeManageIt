@@ -127,6 +127,63 @@ export function ContainerPanels({
   );
 }
 
+// IssuePanels draws every plugin's panel for a Work issue (plugin API 13),
+// once per connection. Core runs it for the person looking, who must be
+// able to browse the issue, and only for plugins an administrator granted
+// a panel in a project that shows them. Nothing shows otherwise.
+export function IssuePanels({ issueKey }: { issueKey: string }) {
+  const { list } = useContributions("workIssuePanel");
+  const [allowed, setAllowed] = useState<string[] | null>(null);
+  const any = !!list && list.length > 0;
+  useEffect(() => {
+    if (!any) return;
+    let live = true;
+    api<{ plugins: string[] }>(
+      `/work/issues/${encodeURIComponent(issueKey)}/plugin-panels`,
+    )
+      .then((r) => live && setAllowed(r.plugins ?? []))
+      .catch(() => live && setAllowed([]));
+    return () => {
+      live = false;
+    };
+  }, [issueKey, any]);
+  const shown = (list ?? []).filter((c) => allowed?.includes(c.plugin));
+  if (shown.length === 0) return null;
+  return (
+    <div className="plugin-contributed">
+      {shown.flatMap((c) =>
+        (c.connections.length ? c.connections : [{ id: "", name: c.name }]).map(
+          (conn) => (
+            <ViewBlocks
+              key={c.plugin + "/" + conn.id}
+              title={
+                c.connections.length > 1 ? `${c.label} · ${conn.name}` : c.label
+              }
+              load={() =>
+                api<{ result?: unknown; error?: string }>(
+                  `/work/issues/${encodeURIComponent(issueKey)}/plugin-panels/${encodeURIComponent(c.plugin)}`,
+                  "POST",
+                  { connection: conn.id },
+                ).then((r) => {
+                  if (r.error) throw new Error(r.error);
+                  return r.result;
+                })
+              }
+              run={(handler, args) => call(c.plugin, handler, args, conn.id)}
+              options={(handler, input) =>
+                call(c.plugin, handler, input, conn.id) as Promise<
+                  { value: string; label: string }[]
+                >
+              }
+              deps={[issueKey, c.plugin, conn.id]}
+            />
+          ),
+        ),
+      )}
+    </div>
+  );
+}
+
 // IdentityTab draws a plugin's Identity & access tab for one of its
 // connections.
 export function IdentityTab({

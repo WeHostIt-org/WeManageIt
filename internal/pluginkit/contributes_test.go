@@ -99,3 +99,24 @@ func TestExtensions(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkIssuePanel: an issue panel needs API 13 and a read handler.
+func TestWorkIssuePanel(t *testing.T) {
+	load := func(api int, source string) Manifest {
+		var m Manifest
+		_ = json.Unmarshal([]byte(extended), &m)
+		m.API = api
+		m.Contributes.ProcedureSteps, m.Contributes.SyncKinds = nil, nil
+		m.Contributes.WorkIssuePanel = &Panel{Label: "Deployments", Source: source}
+		return m
+	}
+	m := load(13, "overview")
+	if p := m.Problems(map[string]bool{"main.ts": true}); len(p) != 0 {
+		t.Fatalf("a valid issue panel: %v", p)
+	}
+	for name, m := range map[string]Manifest{"api 12": load(12, "overview"), "write handler": load(13, "release"), "no handler": load(13, "nope")} {
+		if p := m.Problems(map[string]bool{"main.ts": true}); len(p) == 0 {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+}

@@ -1,5 +1,6 @@
 // Work workspace (docs/WORK.md): the shapes Core's /api/work answers.
 import { api } from "../../lib/api";
+import { formatFields } from "../../lib/datetime";
 
 export type Permission =
   | "browse"
@@ -50,6 +51,9 @@ export type WorkSettings = {
   maxAttachmentMb: number;
   attachmentTypes: string[];
   maxLevel: number;
+  absenceVisibility: "team" | "everyone";
+  importKeepDays: number;
+  panelPlugins: string[] | null;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -127,6 +131,7 @@ export type Component = {
   description: string;
   leadId: string;
   leadName: string;
+  teamId?: string;
   archived: boolean;
 };
 
@@ -235,6 +240,7 @@ export type IssueRow = {
   assigneeName: string;
   labels: string[];
   dueDate: string | null;
+  startDate?: string;
   parentId: string;
   storyPoints?: number | null;
   size?: string;
@@ -247,9 +253,12 @@ export type IssueRow = {
 
 export type Issue = IssueRow & {
   projectKey: string;
+  /** requestTypeId is set on requests raised on the support portal. */
+  requestTypeId?: string;
   description: string;
   reporterId: string;
   reporterName: string;
+  reporterCustomer?: boolean;
   componentIds: string[] | null;
   fixVersionIds: string[] | null;
   affectedVersionIds: string[] | null;
@@ -298,6 +307,7 @@ export type Comment = {
   visibility: "internal" | "public";
   authorId: string;
   authorName: string;
+  customer?: boolean;
   createdAt: string;
   editedAt: string | null;
   reactions: Reaction[];
@@ -342,6 +352,8 @@ export type Attachment = {
   createdBy: string;
   createdByName: string;
   createdAt: string;
+  /** portal files are shown to the request's customers. */
+  portal?: boolean;
 };
 
 export type Link = {
@@ -431,6 +443,10 @@ export const templates: Record<string, { label: string; hint: string }> = {
     label: "Incidents",
     hint: "Incidents, tasks and sub-tasks.",
   },
+  servicedesk: {
+    label: "Service Desk",
+    hint: "Customer requests through the support portal: tasks, incidents and sub-tasks.",
+  },
 };
 
 export const statusTone = (c: Status["category"]) =>
@@ -493,6 +509,12 @@ export function issueFromHash(hash = location.hash) {
 }
 
 export const workApi = {
+  schedule: (key: string, startDate: string, dueDate: string) =>
+    api<{ key: string; startDate: string; dueDate: string }>(
+      `/work/issues/${encodeURIComponent(key)}/schedule`,
+      "PUT",
+      { startDate, dueDate },
+    ),
   settings: () => api<WorkSettings>("/work/settings"),
   types: () => api<IssueType[]>("/work/issue-types"),
   statuses: () => api<Status[]>("/work/statuses"),
@@ -636,6 +658,7 @@ export const systemFieldLabels: Record<string, string> = {
   components: "Components",
   fixVersions: "Fix Versions",
   dueDate: "Due Date",
+  startDate: "Start Date",
   description: "Description",
   resolution: "Resolution",
   originalEstimate: "Original Estimate",
@@ -1058,5 +1081,738 @@ export const searchApi = {
   gadget: (dashboard: string, gadget: string) =>
     api<GadgetData>(
       `/work/dashboards/${encodeURIComponent(dashboard)}/gadgets/${encodeURIComponent(gadget)}`,
+    ),
+};
+
+// The service desk (WK6): desks, request types, queues, SLAs, canned
+// responses, organisations and customers.
+export type Desk = {
+  enabled: boolean;
+  name: string;
+  intro: string;
+  allCustomers: boolean;
+  knowledgeSpace: string;
+  csat: boolean;
+  customerQuotaMb: number;
+  deskQuotaMb: number;
+  requestsPerMinute: number;
+  hideAgentNames: boolean;
+  inCalendarFeed: boolean;
+};
+export type ShowWhen = { fieldId: string; equals: string };
+export type RequestField = {
+  fieldId: string;
+  label: string;
+  help: string;
+  required: boolean;
+  hidden: boolean;
+  default?: unknown;
+  showWhen?: ShowWhen | null;
+};
+export type RequestType = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  group: string;
+  icon: string;
+  typeId: string;
+  fields: RequestField[];
+  position: number;
+  hidden: boolean;
+};
+export type DeskAccess = {
+  kind: "user" | "org";
+  principalId: string;
+  name: string;
+};
+export type Queue = {
+  id: string;
+  projectId: string;
+  name: string;
+  wql: string;
+  columns: string[];
+  position: number;
+};
+export type SLA = {
+  id: string;
+  projectId: string;
+  name: string;
+  metric: "first_response" | "resolution";
+  match: { requestTypeIds: string[]; priorities: string[] };
+  targetMinutes: number;
+  warnPercent: number;
+  calendarId: string;
+  pauseStatusIds: string[];
+  position: number;
+};
+export type SLAState = {
+  slaId: string;
+  name: string;
+  metric: string;
+  targetMinutes: number;
+  elapsedMinutes: number;
+  remainingMinutes: number;
+  state: "running" | "paused" | "met" | "breached";
+  breachedAt: string | null;
+};
+export type SLACalendar = {
+  id: string;
+  name: string;
+  timeZone: string;
+  hours: { day: number; start: string; end: string }[];
+  holidays: string[];
+};
+export type SLAReport = {
+  days: number;
+  goals: {
+    slaId: string;
+    name: string;
+    metric: string;
+    total: number;
+    met: number;
+    breached: number;
+    open: number;
+    metPercent: number;
+  }[];
+  csat: { count: number; average: number };
+};
+export type Canned = {
+  id: string;
+  projectId: string;
+  name: string;
+  body: string;
+  shared: boolean;
+  mine: boolean;
+};
+export type Org = {
+  id: string;
+  name: string;
+  members: { userId: string; name: string }[];
+};
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  masked: boolean;
+  orgs: string[];
+};
+export type CustomerContext = {
+  id: string;
+  name: string;
+  customer: boolean;
+  email: string;
+  masked: boolean;
+  org: string;
+  requests: { key: string; summary: string; status: string }[];
+};
+export type KBFeedback = {
+  pageId: string;
+  title: string;
+  helpful: number;
+  notHelpful: number;
+};
+
+/** minutes reads a number of minutes as hours and minutes. */
+export function minutesText(n: number) {
+  const sign = n < 0 ? "-" : "";
+  const a = Math.abs(n);
+  const h = Math.floor(a / 60);
+  const m = a % 60;
+  return sign + (h ? `${h}h ${m}m` : `${m}m`);
+}
+
+export const slaStateLabels: Record<SLAState["state"], string> = {
+  running: "Running",
+  paused: "Paused",
+  met: "Met",
+  breached: "Breached",
+};
+
+export const deskApi = {
+  desk: (p: string) =>
+    api<Desk>(`/work/projects/${encodeURIComponent(p)}/desk`),
+  saveDesk: (p: string, d: Desk) =>
+    api<Desk>(`/work/projects/${encodeURIComponent(p)}/desk`, "PUT", d),
+  access: (p: string) =>
+    api<DeskAccess[]>(`/work/projects/${encodeURIComponent(p)}/desk-access`),
+  saveAccess: (p: string, list: DeskAccess[]) =>
+    api<DeskAccess[]>(
+      `/work/projects/${encodeURIComponent(p)}/desk-access`,
+      "PUT",
+      list,
+    ),
+  requestTypes: (p: string) =>
+    api<RequestType[]>(`/work/projects/${encodeURIComponent(p)}/request-types`),
+  saveRequestType: (p: string, t: Partial<RequestType>) =>
+    t.id
+      ? api<RequestType>(
+          `/work/projects/${encodeURIComponent(p)}/request-types/${t.id}`,
+          "PUT",
+          t,
+        )
+      : api<RequestType>(
+          `/work/projects/${encodeURIComponent(p)}/request-types`,
+          "POST",
+          t,
+        ),
+  removeRequestType: (p: string, id: string) =>
+    api(
+      `/work/projects/${encodeURIComponent(p)}/request-types/${id}`,
+      "DELETE",
+    ),
+  queues: (p: string) =>
+    api<Queue[]>(`/work/projects/${encodeURIComponent(p)}/queues`),
+  saveQueue: (p: string, q: Partial<Queue>) =>
+    q.id
+      ? api<Queue>(
+          `/work/projects/${encodeURIComponent(p)}/queues/${q.id}`,
+          "PUT",
+          q,
+        )
+      : api<Queue>(`/work/projects/${encodeURIComponent(p)}/queues`, "POST", q),
+  removeQueue: (p: string, id: string) =>
+    api(`/work/projects/${encodeURIComponent(p)}/queues/${id}`, "DELETE"),
+  slas: (p: string) =>
+    api<SLA[]>(`/work/projects/${encodeURIComponent(p)}/slas`),
+  saveSLA: (p: string, s: Partial<SLA>) =>
+    s.id
+      ? api<SLA>(
+          `/work/projects/${encodeURIComponent(p)}/slas/${s.id}`,
+          "PUT",
+          s,
+        )
+      : api<SLA>(`/work/projects/${encodeURIComponent(p)}/slas`, "POST", s),
+  removeSLA: (p: string, id: string) =>
+    api(`/work/projects/${encodeURIComponent(p)}/slas/${id}`, "DELETE"),
+  slaStatus: (p: string, keys: string[]) =>
+    api<Record<string, SLAState[]>>(
+      `/work/projects/${encodeURIComponent(p)}/sla-status?issues=${encodeURIComponent(keys.join(","))}`,
+    ),
+  report: (p: string, days = 30) =>
+    api<SLAReport>(
+      `/work/projects/${encodeURIComponent(p)}/sla-report?days=${days}`,
+    ),
+  kbFeedback: (p: string) =>
+    api<KBFeedback[]>(`/work/projects/${encodeURIComponent(p)}/kb-feedback`),
+  issueSLA: (key: string) =>
+    api<SLAState[]>(`/work/issues/${encodeURIComponent(key)}/sla`),
+  customer: (key: string) =>
+    api<CustomerContext>(`/work/issues/${encodeURIComponent(key)}/customer`),
+  article: (key: string) =>
+    api<{ id: string; draft: boolean }>(
+      `/work/issues/${encodeURIComponent(key)}/article`,
+      "POST",
+    ),
+  portalFile: (id: string, portal: boolean) =>
+    api<Attachment>(`/work/attachments/${id}/portal`, "PUT", { portal }),
+  calendars: () => api<SLACalendar[]>("/work/sla-calendars"),
+  saveCalendar: (c: Partial<SLACalendar>) =>
+    c.id
+      ? api<SLACalendar>(`/work/sla-calendars/${c.id}`, "PUT", c)
+      : api<SLACalendar>("/work/sla-calendars", "POST", c),
+  canned: (project = "") =>
+    api<Canned[]>(
+      "/work/canned" +
+        (project ? "?project=" + encodeURIComponent(project) : ""),
+    ),
+  saveCanned: (c: Partial<Canned>) =>
+    c.id
+      ? api<Canned>(`/work/canned/${c.id}`, "PUT", c)
+      : api<Canned>("/work/canned", "POST", c),
+  removeCanned: (id: string) => api(`/work/canned/${id}`, "DELETE"),
+  orgs: () => api<Org[]>("/work/orgs"),
+  createOrg: (name: string) => api<Org>("/work/orgs", "POST", { name }),
+  member: (org: string, user: string, add: boolean) =>
+    api(`/work/orgs/${org}/members/${user}`, add ? "PUT" : "DELETE"),
+  customers: (q = "") =>
+    api<Customer[]>(
+      "/work/customers" + (q ? "?q=" + encodeURIComponent(q) : ""),
+    ),
+  createCustomer: (c: {
+    username: string;
+    displayName: string;
+    email: string;
+    orgId: string;
+    sendSetup: boolean;
+  }) => api<{ id: string; setupSent: boolean }>("/work/customers", "POST", c),
+  resendSetup: (id: string) => api(`/work/customers/${id}/setup`, "POST"),
+};
+
+// Planning (WK7): the timeline, teams and capacity, plans, goals and the
+// calendar.
+export type TimelineItem = {
+  id: string;
+  key: string;
+  projectId: string;
+  projectKey: string;
+  summary: string;
+  typeName: string;
+  typeIcon: string;
+  level: number;
+  statusName: string;
+  statusCategory: Status["category"];
+  parentId: string;
+  assigneeName: string;
+  startDate: string;
+  dueDate: string;
+  children: number;
+  childrenDone: number;
+  points: number;
+  estimateMinutes: number;
+  progress: number;
+  blockedBy: string[];
+  late: boolean;
+  canEdit: boolean;
+  changed?: boolean;
+};
+export type TimelineRelease = {
+  id: string;
+  projectKey: string;
+  name: string;
+  date: string;
+  released: boolean;
+};
+export type Timeline = {
+  items: TimelineItem[];
+  releases: TimelineRelease[];
+  note: string;
+};
+export type TeamMember = { userId: string; name: string; hoursPerWeek: number };
+export type Team = {
+  id: string;
+  name: string;
+  description: string;
+  archived: boolean;
+  members: TeamMember[];
+};
+export type Absence = {
+  id: string;
+  userId: string;
+  userName: string;
+  from: string;
+  to: string;
+  note: string;
+  mine: boolean;
+};
+export type MemberCapacity = {
+  userId: string;
+  name: string;
+  hoursPerWeek: number;
+  workingDays: number;
+  absentDays: number;
+  capacityHours: number;
+  assignedHours: number;
+  assignedPoints: number;
+  assignedIssues: number;
+  overCapacity: boolean;
+  unestimatedOpen: number;
+};
+export type TeamCapacity = {
+  teamId: string;
+  name: string;
+  from: string;
+  to: string;
+  members: MemberCapacity[];
+  capacityHours: number;
+  assignedHours: number;
+};
+export type Plan = {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  projectIds: string[];
+  teamIds: string[];
+  shared: boolean;
+  archived: boolean;
+  canEdit: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+export type PlanInput = {
+  name: string;
+  description: string;
+  projectIds: string[];
+  teamIds: string[];
+  shared: boolean;
+  archived: boolean;
+};
+export type ScenarioChange = {
+  issueId: string;
+  startDate: string;
+  dueDate: string;
+};
+export type Scenario = { id: string; name: string; changes: ScenarioChange[] };
+export type Risk = {
+  id: string;
+  title: string;
+  description: string;
+  likelihood: number;
+  impact: number;
+  score: number;
+  status: "open" | "mitigated" | "closed";
+  issueKey: string;
+  createdBy: string;
+  updatedAt: string;
+};
+export type PlanView = {
+  plan: Plan;
+  scenarios: Scenario[];
+  scenario: string;
+  timeline: Timeline;
+  rollup: {
+    start: string;
+    end: string;
+    issues: number;
+    done: number;
+    points: number;
+    estimateMinutes: number;
+    unscheduled: number;
+    late: number;
+  };
+  capacity: TeamCapacity[];
+  risks: Risk[];
+  projects: { id: string; key: string; name: string }[];
+};
+export type GoalStatus = "on_track" | "at_risk" | "off_track" | "done";
+export const goalStatusLabels: Record<GoalStatus, string> = {
+  on_track: "On Track",
+  at_risk: "At Risk",
+  off_track: "Off Track",
+  done: "Done",
+};
+export type Goal = {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  targetDate: string;
+  status: GoalStatus;
+  archived: boolean;
+  canEdit: boolean;
+  progress: number;
+  issues: {
+    id: string;
+    key: string;
+    summary: string;
+    statusName: string;
+    statusCategory: Status["category"];
+    progress: number;
+  }[];
+};
+export type CalendarEntry = {
+  kind: "due" | "start" | "sprint" | "release";
+  id: string;
+  title: string;
+  key: string;
+  projectKey: string;
+  start: string;
+  end: string;
+  done: boolean;
+};
+export type WorkCalendar = {
+  from: string;
+  to: string;
+  entries: CalendarEntry[];
+  note: string;
+};
+
+const query = (q: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? "?" + s : "";
+};
+
+// The API refuses fields it does not know: send only the input's fields.
+const teamBody = (t: Partial<Team>) => ({
+  name: t.name ?? "",
+  description: t.description ?? "",
+  archived: !!t.archived,
+  members: (t.members ?? []).map((m) => ({
+    userId: m.userId,
+    name: m.name,
+    hoursPerWeek: m.hoursPerWeek,
+  })),
+});
+const riskBody = (r: Partial<Risk>) => ({
+  title: r.title ?? "",
+  description: r.description ?? "",
+  likelihood: r.likelihood ?? 3,
+  impact: r.impact ?? 3,
+  status: r.status ?? "open",
+  issueKey: r.issueKey ?? "",
+});
+
+export const planApi = {
+  timeline: (q: {
+    from: string;
+    to: string;
+    projects?: string;
+    level?: string;
+  }) => api<Timeline>("/work/timeline" + query(q)),
+  teams: (archived = false) =>
+    api<Team[]>("/work/teams" + (archived ? "?archived=true" : "")),
+  saveTeam: (t: Partial<Team>) =>
+    t.id
+      ? api<Team>(`/work/teams/${t.id}`, "PUT", teamBody(t))
+      : api<Team>("/work/teams", "POST", teamBody(t)),
+  capacity: (id: string, from: string, to: string) =>
+    api<TeamCapacity>(`/work/teams/${id}/capacity` + query({ from, to })),
+  absences: (from: string, to: string, user = "") =>
+    api<Absence[]>("/work/absences" + query({ from, to, user })),
+  addAbsence: (a: { userId: string; from: string; to: string; note: string }) =>
+    api<Absence>("/work/absences", "POST", a),
+  removeAbsence: (id: string) => api(`/work/absences/${id}`, "DELETE"),
+  plans: (archived = false) =>
+    api<Plan[]>("/work/plans" + (archived ? "?archived=true" : "")),
+  plan: (id: string, scenario = "") =>
+    api<PlanView>(`/work/plans/${id}` + query({ scenario })),
+  savePlan: (id: string, p: PlanInput) =>
+    id
+      ? api<Plan>(`/work/plans/${id}`, "PUT", p)
+      : api<Plan>("/work/plans", "POST", p),
+  saveScenario: (plan: string, s: { id?: string; name: string }) =>
+    s.id
+      ? api<Scenario>(`/work/plans/${plan}/scenarios/${s.id}`, "PUT", {
+          name: s.name,
+        })
+      : api<Scenario>(`/work/plans/${plan}/scenarios`, "POST", {
+          name: s.name,
+        }),
+  /** moveInScenario sets one issue's dates in a scenario; empty dates
+   * leave that side as the issue has it. */
+  moveInScenario: (
+    plan: string,
+    scenario: string,
+    key: string,
+    startDate: string,
+    dueDate: string,
+  ) =>
+    api<ScenarioChange>(
+      `/work/plans/${plan}/scenarios/${scenario}/moves/${encodeURIComponent(key)}`,
+      "PUT",
+      { startDate, dueDate },
+    ),
+  archiveScenario: (plan: string, id: string) =>
+    api(`/work/plans/${plan}/scenarios/${id}`, "DELETE"),
+  applyScenario: (plan: string, id: string) =>
+    api<{ applied: string[]; skipped: string[]; conflicted: string[] }>(
+      `/work/plans/${plan}/scenarios/${id}/apply`,
+      "POST",
+      { confirm: true },
+    ),
+  saveRisk: (plan: string, r: Partial<Risk>) =>
+    r.id
+      ? api<Risk>(`/work/plans/${plan}/risks/${r.id}`, "PUT", riskBody(r))
+      : api<Risk>(`/work/plans/${plan}/risks`, "POST", riskBody(r)),
+  goals: (archived = false) =>
+    api<Goal[]>("/work/goals" + (archived ? "?archived=true" : "")),
+  saveGoal: (
+    id: string,
+    g: {
+      name: string;
+      description: string;
+      targetDate: string;
+      status: GoalStatus;
+      archived: boolean;
+      issueKeys: string[];
+    },
+  ) =>
+    id
+      ? api<Goal>(`/work/goals/${id}`, "PUT", g)
+      : api<Goal>("/work/goals", "POST", g),
+  calendar: (from: string, to: string, projects = "") =>
+    api<WorkCalendar>("/work/calendar" + query({ from, to, projects })),
+};
+
+/** isoDate formats a date as YYYY-MM-DD in local time. */
+/** dayLabel names a calendar day (YYYY-MM-DD) with the chosen fields; the
+ * day is not a moment, so no time zone moves it. */
+export function dayLabel(day: string, fields: Intl.DateTimeFormatOptions) {
+  return formatFields(day + "T12:00:00Z", { ...fields, timeZone: "UTC" });
+}
+
+export function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** addDays moves a YYYY-MM-DD date by n days. */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return isoDate(new Date(y, m - 1, d + n));
+}
+
+/** daysBetween counts the days from a to b (YYYY-MM-DD). */
+export function daysBetween(a: string, b: string): number {
+  const [y1, m1, d1] = a.split("-").map(Number);
+  const [y2, m2, d2] = b.split("-").map(Number);
+  return Math.round(
+    (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000,
+  );
+}
+
+/** Imports from other trackers (docs/WORK.md, Imports). */
+export type ImportSource =
+  | "gitlab"
+  | "jira_csv"
+  | "jira_json"
+  | "jira_xml"
+  | "trello"
+  | "linear_csv"
+  | "github_json";
+export const importSourceLabels: Record<ImportSource, string> = {
+  gitlab: "GitLab Issues",
+  jira_csv: "Jira CSV Export",
+  jira_json: "Jira JSON Export",
+  jira_xml: "Jira XML Export",
+  trello: "Trello Board (JSON)",
+  linear_csv: "Linear CSV Export",
+  github_json: "GitHub Issues (JSON)",
+};
+export type ImportCount = {
+  ref: string;
+  name: string;
+  email?: string;
+  count: number;
+  mappedTo: string;
+  suggested?: string;
+  suggestedName?: string;
+};
+export type PluginPanelsSetting = {
+  mode: "default" | "on" | "off";
+  effective: boolean;
+};
+export type ImportMapping = {
+  users: Record<string, string> | null;
+  statuses: Record<string, string> | null;
+  types: Record<string, string> | null;
+  fields: Record<string, string> | null;
+  milestones: "" | "version" | "sprint" | "label" | "ignore";
+  boardId: string;
+  keepNumbers: boolean;
+  attachments: boolean;
+};
+export type ImportReport = {
+  issues: number;
+  comments: number;
+  attachments: number;
+  links: number;
+  milestones: number;
+  users: ImportCount[] | null;
+  statuses: ImportCount[] | null;
+  types: ImportCount[] | null;
+  fields: ImportCount[] | null;
+  keepNumbers: boolean;
+  sample:
+    | {
+        ref: string;
+        summary: string;
+        key: string;
+        type: string;
+        status: string;
+      }[]
+    | null;
+  problems: string[] | null;
+  created: number;
+  skipped: number;
+  copied: number;
+};
+export type ImportJob = {
+  id: string;
+  projectId: string;
+  projectKey: string;
+  source: ImportSource;
+  name: string;
+  state: "fetching" | "ready" | "running" | "done" | "failed" | "cancelled";
+  total: number;
+  done: number;
+  message: string;
+  mapping: ImportMapping;
+  checked: boolean;
+  report: ImportReport;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+};
+export type ConfigImport = {
+  check: boolean;
+  project?: string;
+  workflows: string[];
+  reused: string[];
+  notes: string[];
+};
+
+export const importApi = {
+  list: () => api<ImportJob[]>("/work/imports"),
+  get: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}`),
+  upload: (source: ImportSource, project: string, file: File) =>
+    api<ImportJob>(
+      "/work/imports/upload" +
+        query({ source, project, name: file.name.slice(0, 300) }),
+      "POST",
+      file,
+    ),
+  gitlab: (
+    projectId: string,
+    baseUrl: string,
+    path: string,
+    token: string,
+    allowPrivate: boolean,
+  ) =>
+    api<ImportJob>("/work/imports/gitlab", "POST", {
+      projectId,
+      baseUrl,
+      path,
+      token,
+      allowPrivate,
+    }),
+  pluginPanels: (project: string) =>
+    api<PluginPanelsSetting>(
+      `/work/projects/${encodeURIComponent(project)}/plugin-panels`,
+    ),
+  setPluginPanels: (project: string, mode: PluginPanelsSetting["mode"]) =>
+    api<PluginPanelsSetting>(
+      `/work/projects/${encodeURIComponent(project)}/plugin-panels`,
+      "PUT",
+      { mode },
+    ),
+  issuePanels: (issue: string) =>
+    api<{ plugins: string[] }>(
+      `/work/issues/${encodeURIComponent(issue)}/plugin-panels`,
+    ),
+  check: (id: string, m: ImportMapping) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/check`, "POST", {
+      users: m.users ?? {},
+      statuses: m.statuses ?? {},
+      types: m.types ?? {},
+      fields: m.fields ?? {},
+      milestones: m.milestones || "version",
+      boardId: m.boardId,
+      keepNumbers: m.keepNumbers,
+      attachments: m.attachments,
+    }),
+  run: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/run`, "POST"),
+  close: (id: string) =>
+    api<ImportJob>(`/work/imports/${encodeURIComponent(id)}/close`, "POST"),
+  importWorkflow: (file: File, check: boolean) =>
+    api<ConfigImport>(
+      "/work/workflows/import" + (check ? "?check=true" : ""),
+      "POST",
+      file,
+    ),
+  importProject: (file: File, key: string, name: string, check: boolean) =>
+    api<ConfigImport>(
+      "/work/projects/import" +
+        query({ key, name, check: check ? "true" : "" }),
+      "POST",
+      file,
     ),
 };

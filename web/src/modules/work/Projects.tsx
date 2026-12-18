@@ -18,7 +18,11 @@ import {
   presets,
   templates,
   workApi,
+  planApi,
+  importApi,
   type Component,
+  type PluginPanelsSetting,
+  type Team,
   type IssueType,
   type Permission,
   type Principals,
@@ -37,6 +41,7 @@ import {
   ProjectNotificationsPanel,
   ReleaseNotesButton,
 } from "./ProjectIntegrations";
+import { ServiceDeskPanel } from "./ServiceDesk";
 import "./work.css";
 
 /** WorkProjects lists the projects the person may browse, creates projects
@@ -309,6 +314,7 @@ function ProjectDetail({
           { id: "versions", label: "Versions" },
           { id: "workflows", label: "Workflows" },
           { id: "notifications", label: "Notifications" },
+          { id: "desk", label: "Service Desk" },
           ...(can(project, "administer")
             ? [
                 { id: "automation", label: "Alert Intake" },
@@ -329,6 +335,7 @@ function ProjectDetail({
         {tab === "notifications" && (
           <ProjectNotificationsPanel project={project} />
         )}
+        {tab === "desk" && <ServiceDeskPanel project={project} types={types} />}
         {tab === "automation" && (
           <AlertIntakePanel project={project} types={types} />
         )}
@@ -336,6 +343,7 @@ function ProjectDetail({
           <>
             <HooksPanel project={project} />
             <EmailInPanel project={project} types={types} />
+            <PluginPanelsSwitch project={project} />
           </>
         )}
       </Tabs>
@@ -471,6 +479,15 @@ function ProjectForm({
         ) : (
           <Button onClick={() => archive(false)}>Archive Project</Button>
         )}
+        <a
+          className="button"
+          href={
+            "/api/work/projects/" + encodeURIComponent(project.key) + "/config"
+          }
+          download={project.key.toLowerCase() + ".project.yaml"}
+        >
+          Export Configuration
+        </a>
         <Button className="primary" onClick={save}>
           Save Project
         </Button>
@@ -718,6 +735,29 @@ function Components({ project }: { project: Project }) {
       setError(message(e));
     }
   }
+  const [teams, setTeams] = useState<Team[]>([]);
+  useEffect(() => {
+    planApi
+      .teams()
+      .then(setTeams)
+      .catch(() => {});
+  }, []);
+  async function update(c: Component, change: Partial<Component>) {
+    setError("");
+    try {
+      await api("/work/components/" + c.id, "PUT", {
+        name: c.name,
+        description: c.description,
+        leadId: c.leadId,
+        teamId: c.teamId ?? "",
+        archived: c.archived,
+        ...change,
+      });
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function toggle(c: Component) {
     setError("");
     try {
@@ -725,6 +765,7 @@ function Components({ project }: { project: Project }) {
         name: c.name,
         description: c.description,
         leadId: c.leadId,
+        teamId: c.teamId ?? "",
         archived: !c.archived,
       });
       await load();
@@ -744,6 +785,20 @@ function Components({ project }: { project: Project }) {
             <li key={c.id}>
               <strong>{c.name}</strong>
               {c.archived && <Badge>Archived</Badge>}
+              {teams.length > 0 && (
+                <select
+                  aria-label={`Team for ${c.name}`}
+                  value={c.teamId ?? ""}
+                  onChange={(e) => update(c, { teamId: e.target.value })}
+                >
+                  <option value="">No Team</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" onClick={() => toggle(c)}>
                 {c.archived ? "Restore" : "Archive"}
               </button>
@@ -979,6 +1034,57 @@ function Versions({ project }: { project: Project }) {
         </div>
       </div>
       <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+/** PluginPanelsSwitch says whether the project's issues show the panels
+ * of plugins an administrator granted in Work Settings. */
+function PluginPanelsSwitch({ project }: { project: Project }) {
+  const [state, setState] = useState<PluginPanelsSetting | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    importApi
+      .pluginPanels(project.key)
+      .then(setState)
+      .catch((e) => setError(message(e)));
+  }, [project.key]);
+  return (
+    <Panel
+      title="Plugin Panels"
+      meta={state ? (state.effective ? "Shown" : "Hidden") : undefined}
+    >
+      <p className="help-text">
+        Plugins granted an issue panel in Work Settings read issue keys,
+        summaries, types, statuses and labels. By default they are shown when
+        everyone signed in may browse the project, and hidden in restricted
+        projects.
+      </p>
+      <ErrorBox error={error} />
+      {state && (
+        <Field label="Show Plugin Panels">
+          <select
+            value={state.mode}
+            onChange={async (e) => {
+              setError("");
+              try {
+                setState(
+                  await importApi.setPluginPanels(
+                    project.key,
+                    e.target.value as PluginPanelsSetting["mode"],
+                  ),
+                );
+              } catch (err) {
+                setError(message(err));
+              }
+            }}
+          >
+            <option value="default">Default (Only In Open Projects)</option>
+            <option value="on">Always</option>
+            <option value="off">Never</option>
+          </select>
+        </Field>
+      )}
     </Panel>
   );
 }

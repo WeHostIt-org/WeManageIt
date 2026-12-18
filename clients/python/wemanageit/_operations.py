@@ -15698,7 +15698,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50). Current version required. Audited.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -16088,7 +16088,7 @@ class Operations:
     def edit_comment_2(self, id: str, body: Any) -> Any:
         """Edit a comment.
 
-        The author with comment permission, or a project administrator. Audited.
+        The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.
 
         ``PUT /api/work/comments/{id}`` · requires any role.
         Body schema: ``WorkCommentInput`` in the OpenAPI contract.
@@ -16384,6 +16384,82 @@ class Operations:
         Body schema: ``WorkSimulateInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/workflows/{id}/simulate", {"id": id}), None, body)
+
+    def export_workflow_as_y_a_m_l(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as YAML.
+
+        Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+
+        ``GET /api/work/workflows/{id}/yaml`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/yaml", {"id": id}), query, None)
+
+    def import_workflow_from_y_a_m_l(self, body: Any) -> Any:
+        """Import a workflow from YAML.
+
+        Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.
+
+        ``POST /api/work/workflows/import`` · requires administrator.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows/import", None, body)
+
+    def export_project_s_configuration_as_y_a_m_l(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a project's configuration as YAML.
+
+        Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.
+
+        ``GET /api/work/projects/{project}/config`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/config", {"project": project}), query, None)
+
+    def make_project_from_y_a_m_l(self, body: Any) -> Any:
+        """Make a project from YAML.
+
+        People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).
+
+        ``POST /api/work/projects/import`` · requires any role.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/projects/import", None, body)
+
+    def draw_plugin_s_issue_panel(self, issue: str, plugin: str, body: Any) -> Any:
+        """Draw a plugin's issue panel.
+
+        Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none; 403 unless an administrator granted the plugin a panel in Work Settings and the project shows plugin panels. Limited per person and plugin.
+
+        ``POST /api/work/issues/{issue}/plugin-panels/{plugin}`` · requires any role.
+        Body schema: ``WorkIssuePanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/plugin-panels/{plugin}", {"issue": issue, "plugin": plugin}), None, body)
+
+    def list_issue_s_plugin_panels(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's plugin panels.
+
+        Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.
+
+        ``GET /api/work/issues/{issue}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/plugin-panels", {"issue": issue}), query, None)
+
+    def read_project_s_plugin_panel_switch(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's plugin panel switch.
+
+        Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.
+
+        ``GET /api/work/projects/{project}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), query, None)
+
+    def set_project_s_plugin_panel_switch(self, project: str, body: Any) -> Any:
+        """Set a project's plugin panel switch.
+
+        Project administrators. mode is default, on or off. Audited.
+
+        ``PUT /api/work/projects/{project}/plugin-panels`` · requires any role.
+        Body schema: ``WorkPluginPanels`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), None, body)
 
     def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a workflow as Markdown.
@@ -16736,6 +16812,689 @@ class Operations:
         Body schema: ``WorkEmailMessage`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/work/projects/{project}/email", {"project": project}), None, body)
+
+    def read_project_s_service_desk(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's service desk.
+
+        Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.
+
+        ``GET /api/work/projects/{project}/desk`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/desk", {"project": project}), query, None)
+
+    def change_project_s_service_desk(self, project: str, body: Any) -> Any:
+        """Change a project's service desk.
+
+        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
+
+        ``PUT /api/work/projects/{project}/desk`` · requires any role.
+        Body schema: ``WorkDesk`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk", {"project": project}), None, body)
+
+    def list_who_may_use_desk(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who may use a desk.
+
+        Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.
+
+        ``GET /api/work/projects/{project}/desk-access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/desk-access", {"project": project}), query, None)
+
+    def set_who_may_use_desk(self, project: str, body: Any) -> Any:
+        """Set who may use a desk.
+
+        Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.
+
+        ``PUT /api/work/projects/{project}/desk-access`` · requires any role.
+        Body schema: ``WorkDeskAccessList`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk-access", {"project": project}), None, body)
+
+    def list_desk_s_request_types(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's request types.
+
+        Browse permission. Hidden ones too; the portal shows only the others.
+
+        ``GET /api/work/projects/{project}/request-types`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/request-types", {"project": project}), query, None)
+
+    def add_request_type(self, project: str, body: Any) -> Any:
+        """Add a request type.
+
+        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+
+        ``POST /api/work/projects/{project}/request-types`` · requires any role.
+        Body schema: ``WorkRequestType`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/request-types", {"project": project}), None, body)
+
+    def change_request_type(self, project: str, id: str, body: Any) -> Any:
+        """Change a request type.
+
+        Project administrators. Audited.
+
+        ``PUT /api/work/projects/{project}/request-types/{id}`` · requires any role.
+        Body schema: ``WorkRequestType`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/request-types/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_request_type(self, project: str, id: str) -> Any:
+        """Remove a request type.
+
+        Project administrators. 409 while requests use it: hide it instead. Audited.
+
+        ``DELETE /api/work/projects/{project}/request-types/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/request-types/{id}", {"project": project, "id": id}), None, None)
+
+    def list_desk_s_queues(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's queues.
+
+        Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.
+
+        ``GET /api/work/projects/{project}/queues`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/queues", {"project": project}), query, None)
+
+    def add_queue(self, project: str, body: Any) -> Any:
+        """Add a queue.
+
+        Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.
+
+        ``POST /api/work/projects/{project}/queues`` · requires any role.
+        Body schema: ``WorkQueue`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/queues", {"project": project}), None, body)
+
+    def change_queue(self, project: str, id: str, body: Any) -> Any:
+        """Change a queue.
+
+        Project administrators. Audited.
+
+        ``PUT /api/work/projects/{project}/queues/{id}`` · requires any role.
+        Body schema: ``WorkQueue`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/queues/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_queue(self, project: str, id: str) -> Any:
+        """Remove a queue.
+
+        Project administrators. Audited.
+
+        ``DELETE /api/work/projects/{project}/queues/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/queues/{id}", {"project": project, "id": id}), None, None)
+
+    def list_desk_s_s_l_as(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's SLAs.
+
+        Browse permission.
+
+        ``GET /api/work/projects/{project}/slas`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/slas", {"project": project}), query, None)
+
+    def add_s_l_a(self, project: str, body: Any) -> Any:
+        """Add an SLA.
+
+        Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.
+
+        ``POST /api/work/projects/{project}/slas`` · requires any role.
+        Body schema: ``WorkSLA`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/slas", {"project": project}), None, body)
+
+    def change_s_l_a(self, project: str, id: str, body: Any) -> Any:
+        """Change an SLA.
+
+        Project administrators. Running timers keep the time they counted. Audited.
+
+        ``PUT /api/work/projects/{project}/slas/{id}`` · requires any role.
+        Body schema: ``WorkSLA`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/slas/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_s_l_a(self, project: str, id: str) -> Any:
+        """Remove an SLA.
+
+        Project administrators. Its timers go with it. Audited.
+
+        ``DELETE /api/work/projects/{project}/slas/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/slas/{id}", {"project": project, "id": id}), None, None)
+
+    def read_s_l_a_states_of_issues(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read SLA states of issues.
+
+        Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.
+
+        ``GET /api/work/projects/{project}/sla-status`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/sla-status", {"project": project}), query, None)
+
+    def report_desk_s_s_l_as(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report a desk's SLAs.
+
+        Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.
+
+        ``GET /api/work/projects/{project}/sla-report`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/sla-report", {"project": project}), query, None)
+
+    def read_knowledge_base_feedback(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read knowledge base feedback.
+
+        Browse permission. How many customers found each article helpful or not, at most 50.
+
+        ``GET /api/work/projects/{project}/kb-feedback`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/kb-feedback", {"project": project}), query, None)
+
+    def read_issue_s_s_l_as(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue's SLAs.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/sla`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/sla", {"issue": issue}), query, None)
+
+    def read_request_s_customer(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a request's customer.
+
+        Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.
+
+        ``GET /api/work/issues/{issue}/customer`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/customer", {"issue": issue}), query, None)
+
+    def draft_article_from_request(self, issue: str) -> Any:
+        """Draft an article from a request.
+
+        Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.
+
+        ``POST /api/work/issues/{issue}/article`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/article", {"issue": issue}), None, None)
+
+    def show_file_on_portal(self, id: str, body: Any) -> Any:
+        """Show a file on the portal.
+
+        Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+
+        ``PUT /api/work/attachments/{id}/portal`` · requires any role.
+        Body schema: ``WorkPortalFileInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/attachments/{id}/portal", {"id": id}), None, body)
+
+    def list_s_l_a_calendars(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SLA calendars.
+
+        Staff (not customers). Working hours per weekday in a time zone, and holidays.
+
+        ``GET /api/work/sla-calendars`` · requires any role.
+        """
+        return self.call("GET", "/api/work/sla-calendars", query, None)
+
+    def add_s_l_a_calendar(self, body: Any) -> Any:
+        """Add an SLA calendar.
+
+        Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.
+
+        ``POST /api/work/sla-calendars`` · requires any role.
+        Body schema: ``WorkSLACalendar`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/sla-calendars", None, body)
+
+    def change_s_l_a_calendar(self, id: str, body: Any) -> Any:
+        """Change an SLA calendar.
+
+        Instance administrators. Audited.
+
+        ``PUT /api/work/sla-calendars/{id}`` · requires any role.
+        Body schema: ``WorkSLACalendar`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sla-calendars/{id}", {"id": id}), None, body)
+
+    def list_canned_responses(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List canned responses.
+
+        Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.
+
+        ``GET /api/work/canned`` · requires any role.
+        """
+        return self.call("GET", "/api/work/canned", query, None)
+
+    def add_canned_response(self, body: Any) -> Any:
+        """Add a canned response.
+
+        Staff. Shared ones belong to a desk the caller administers. At most 200 each.
+
+        ``POST /api/work/canned`` · requires any role.
+        Body schema: ``WorkCanned`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/canned", None, body)
+
+    def change_canned_response(self, id: str, body: Any) -> Any:
+        """Change a canned response.
+
+        The owner only.
+
+        ``PUT /api/work/canned/{id}`` · requires any role.
+        Body schema: ``WorkCanned`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/canned/{id}", {"id": id}), None, body)
+
+    def remove_canned_response(self, id: str) -> Any:
+        """Remove a canned response.
+
+        The owner only.
+
+        ``DELETE /api/work/canned/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/canned/{id}", {"id": id}), None, None)
+
+    def list_customers_organisations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List customers' organisations.
+
+        Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.
+
+        ``GET /api/work/orgs`` · requires any role.
+        """
+        return self.call("GET", "/api/work/orgs", query, None)
+
+    def add_organisation(self, body: Any) -> Any:
+        """Add an organisation.
+
+        Instance administrators. Audited.
+
+        ``POST /api/work/orgs`` · requires any role.
+        Body schema: ``WorkOrg`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/orgs", None, body)
+
+    def add_person_to_organisation(self, id: str, user: str) -> Any:
+        """Add a person to an organisation.
+
+        Instance administrators. Members see the requests shared with the organisation. Audited.
+
+        ``PUT /api/work/orgs/{id}/members/{user}`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/work/orgs/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def remove_person_from_organisation(self, id: str, user: str) -> Any:
+        """Remove a person from an organisation.
+
+        Instance administrators. Audited.
+
+        ``DELETE /api/work/orgs/{id}/members/{user}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/orgs/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def list_customer_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List customer accounts.
+
+        Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.
+
+        ``GET /api/work/customers`` · requires any role.
+        """
+        return self.call("GET", "/api/work/customers", query, None)
+
+    def read_work_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work timeline.
+
+        Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+
+        ``GET /api/work/timeline`` · requires any role.
+        """
+        return self.call("GET", "/api/work/timeline", query, None)
+
+    def reschedule_issue(self, issue: str, body: Any) -> Any:
+        """Reschedule an issue.
+
+        Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+
+        ``PUT /api/work/issues/{issue}/schedule`` · requires any role.
+        Body schema: ``WorkScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}/schedule", {"issue": issue}), None, body)
+
+    def list_teams(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List teams.
+
+        Staff. Teams with their members and weekly hours; archived=true includes archived teams.
+
+        ``GET /api/work/teams`` · requires any role.
+        """
+        return self.call("GET", "/api/work/teams", query, None)
+
+    def add_team(self, body: Any) -> Any:
+        """Add a team.
+
+        Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.
+
+        ``POST /api/work/teams`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/teams", None, body)
+
+    def change_team(self, id: str, body: Any) -> Any:
+        """Change a team.
+
+        Instance administrators. Archive a team instead of removing it. Audited as work.team.update.
+
+        ``PUT /api/work/teams/{id}`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/teams/{id}", {"id": id}), None, body)
+
+    def read_team_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a team's capacity.
+
+        Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is left out. Members whose absences the caller may not see are shown without a name. Limited per person.
+
+        ``GET /api/work/teams/{id}/capacity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/teams/{id}/capacity", {"id": id}), query, None)
+
+    def list_absences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List absences.
+
+        Staff. Absences between from and to; user narrows to one person. Only absences the caller may see by the absenceVisibility setting are listed; notes are shown to the person and administrators only. Limited per person.
+
+        ``GET /api/work/absences`` · requires any role.
+        """
+        return self.call("GET", "/api/work/absences", query, None)
+
+    def add_absence(self, body: Any) -> Any:
+        """Add an absence.
+
+        The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.
+
+        ``POST /api/work/absences`` · requires any role.
+        Body schema: ``WorkAbsenceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/absences", None, body)
+
+    def remove_absence(self, id: str) -> Any:
+        """Remove an absence.
+
+        The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.
+
+        ``DELETE /api/work/absences/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/absences/{id}", {"id": id}), None, None)
+
+    def list_plans_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plans.
+
+        Staff. Plans the caller owns, and shared plans that hold a project they may browse (administrators: every shared plan); a plan that is not shared is its owner's alone. archived=true includes archived ones. Limited per person.
+
+        ``GET /api/work/plans`` · requires any role.
+        """
+        return self.call("GET", "/api/work/plans", query, None)
+
+    def add_plan(self, body: Any) -> Any:
+        """Add a plan.
+
+        Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. At most 200 a person. Audited as work.plan.create.
+
+        ``POST /api/work/plans`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/plans", None, body)
+
+    def read_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plan.
+
+        Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+
+        ``GET /api/work/plans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/plans/{id}", {"id": id}), query, None)
+
+    def change_plan_2(self, id: str, body: Any) -> Any:
+        """Change a plan.
+
+        Its owner or an instance administrator. Audited as work.plan.update.
+
+        ``PUT /api/work/plans/{id}`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}", {"id": id}), None, body)
+
+    def add_scenario(self, id: str, body: Any) -> Any:
+        """Add a scenario.
+
+        Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.
+
+        ``POST /api/work/plans/{id}/scenarios`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios", {"id": id}), None, body)
+
+    def rename_scenario(self, id: str, scenario: str, body: Any) -> Any:
+        """Rename a scenario.
+
+        Its owner, or an instance administrator when the plan is shared. Only the name changes; the moves stay. Audited.
+
+        ``PUT /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, body)
+
+    def move_issue_in_scenario(self, id: str, scenario: str, issue: str, body: Any) -> Any:
+        """Move an issue in a scenario.
+
+        Sets one issue's dates in the scenario (YYYY-MM-DD, 1970 to 2200); an empty side is left as the issue has it, and both empty removes the move. The issue must be in the plan's projects and browsable by the caller. Keeps the issue's revision, so applying later skips it if it changed. Audited.
+
+        ``PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}`` · requires any role.
+        Body schema: ``WorkScenarioMove`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", {"id": id, "scenario": scenario, "issue": issue}), None, body)
+
+    def remove_issue_s_move_from_scenario(self, id: str, scenario: str, issue: str) -> Any:
+        """Remove an issue's move from a scenario.
+
+        As moving it. Audited.
+
+        ``DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", {"id": id, "scenario": scenario, "issue": issue}), None, None)
+
+    def archive_scenario(self, id: str, scenario: str) -> Any:
+        """Archive a scenario.
+
+        Its owner or an instance administrator. The scenario is archived, not erased. Audited.
+
+        ``DELETE /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, None)
+
+    def apply_scenario_s_dates(self, id: str, scenario: str, body: Any) -> Any:
+        """Apply a scenario's dates.
+
+        confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited.
+
+        ``POST /api/work/plans/{id}/scenarios/{scenario}/apply`` · requires any role.
+        Body schema: ``WorkApplyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios/{scenario}/apply", {"id": id, "scenario": scenario}), None, body)
+
+    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List imports.
+
+        Work administrators. The newest 100 imports of the organisation, without their mapping details.
+
+        ``GET /api/work/imports`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports", query, None)
+
+    def upload_export_to_import(self, body: Any) -> Any:
+        """Upload an export to import.
+
+        Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.
+
+        ``POST /api/work/imports/upload`` · requires any role.
+        Body schema: ``WorkImportFile`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/work/imports/upload", None, body)
+
+    def import_from_git_lab(self, body: Any) -> Any:
+        """Import from GitLab.
+
+        Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed; loopback, link-local, cloud metadata and Core's own addresses are always refused, and private ranges unless allowPrivate is set (audited). The remote's replies are reported as classes, never echoed. Audited.
+
+        ``POST /api/work/imports/gitlab`` · requires any role.
+        Body schema: ``WorkImportGitLabInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/work/imports/gitlab", None, body)
+
+    def find_where_imported_issue_went(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find where an imported issue went.
+
+        from is an old issue address or key. Returns the Work key of the newest import of it the caller may browse (404 otherwise). With go=1 it redirects the browser to the issue. Limited per person.
+
+        ``GET /api/work/imports/resolve`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports/resolve", query, None)
+
+    def read_import(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an import.
+
+        Work administrators. The state, progress, mapping and the report of the last check or run.
+
+        ``GET /api/work/imports/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/imports/{id}", {"id": id}), query, None)
+
+    def check_import_dry_run(self, id: str, body: Any) -> Any:
+        """Check an import (dry run).
+
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+
+        ``POST /api/work/imports/{id}/check`` · requires any role.
+        Body schema: ``WorkImportMapping`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/check", {"id": id}), None, body)
+
+    def run_import(self, id: str) -> Any:
+        """Run an import.
+
+        Work administrators, after a check. Creates the issues in the background as the caller, one transaction each, holding a lease and a heartbeat per item; running a stopped import again skips items already imported. Parents follow the hierarchy rules; skipped ones are reported. Attachments are copied afterwards, one at a time, under the Work Settings size limit. Imported comments are internal and written by the caller, marked with the source author. Audited as work.import.run and work.import.finish.
+
+        ``POST /api/work/imports/{id}/run`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/run", {"id": id}), None, None)
+
+    def close_import(self, id: str) -> Any:
+        """Close an import.
+
+        Work administrators. Cancels an import (a running one stops at its next item), or drops a finished one's stored data and token; issues it made stay. Audited.
+
+        ``POST /api/work/imports/{id}/close`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/close", {"id": id}), None, None)
+
+    def read_whether_you_have_calendar_address(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read whether you have a calendar address.
+
+        Staff. The address is the one the Change Calendar uses too.
+
+        ``GET /api/work/ical-token`` · requires any role.
+        """
+        return self.call("GET", "/api/work/ical-token", query, None)
+
+    def make_your_calendar_address(self) -> Any:
+        """Make your calendar address.
+
+        Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited.
+
+        ``POST /api/work/ical-token`` · requires any role.
+        """
+        return self.call("POST", "/api/work/ical-token", None, None)
+
+    def add_risk_to_plan(self, id: str, body: Any) -> Any:
+        """Add a risk to a plan.
+
+        Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.
+
+        ``POST /api/work/plans/{id}/risks`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/risks", {"id": id}), None, body)
+
+    def change_plan_s_risk(self, id: str, risk: str, body: Any) -> Any:
+        """Change a plan's risk.
+
+        Its owner or an instance administrator. Audited.
+
+        ``PUT /api/work/plans/{id}/risks/{risk}`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/risks/{risk}", {"id": id, "risk": risk}), None, body)
+
+    def list_goals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List goals.
+
+        Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.
+
+        ``GET /api/work/goals`` · requires any role.
+        """
+        return self.call("GET", "/api/work/goals", query, None)
+
+    def add_goal(self, body: Any) -> Any:
+        """Add a goal.
+
+        Staff. Linked issues must be ones the caller may browse. At most 500 a person. Audited as work.goal.create.
+
+        ``POST /api/work/goals`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/goals", None, body)
+
+    def change_goal(self, id: str, body: Any) -> Any:
+        """Change a goal.
+
+        Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.
+
+        ``PUT /api/work/goals/{id}`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/goals/{id}", {"id": id}), None, body)
+
+    def read_work_calendar(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work calendar.
+
+        Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).
+
+        ``GET /api/work/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/work/calendar", query, None)
+
+    def send_customer_new_set_up_link(self, id: str) -> Any:
+        """Send a customer a new set-up link.
+
+        Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.
+
+        ``POST /api/work/customers/{id}/setup`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/customers/{id}/setup", {"id": id}), None, None)
+
+    def create_customer_account(self, body: Any) -> Any:
+        """Create a customer account.
+
+        Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.
+
+        ``POST /api/work/customers`` · requires any role.
+        Body schema: ``WorkCustomerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/customers", None, body)
 
     def read_version_s_release_notes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a version's release notes.
@@ -20341,7 +21100,7 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-servers/{id}/run", {"id": id}), None, None)
 
-    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def list_imports_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List imports.
 
         The last 100 scans of Komodo or Portainer, newest first; items counts applied items.

@@ -337,6 +337,7 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.SweepSubscriptions(ctx)
 			m.SweepDue(ctx)
+			m.SweepSLA(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -378,6 +379,7 @@ func (m *Module) Sweep(ctx context.Context) {
 	if _, err := m.DB.Exec(ctx, `UPDATE work_actions SET state='failed',message='It stopped before it finished' WHERE state='running' AND done_at<now()-interval '10 minutes'`); err != nil {
 		slog.Warn("work: failing stuck actions failed", "error", err)
 	}
+	m.sweepImports(ctx)
 	m.RunActions(ctx)
 }
 

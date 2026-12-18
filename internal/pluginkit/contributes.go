@@ -63,6 +63,10 @@ type Contributes struct {
 	// under Identity & access; both are drawn from a view handler.
 	ContainerPanel *Panel `json:"containerPanel,omitempty"`
 	IdentityTab    *Panel `json:"identityTab,omitempty"`
+	// WorkIssuePanel is a panel on every Work issue (API 13): its read
+	// handler runs for the person looking, with the issue's key, project,
+	// type, status, labels and summary, never its description or comments.
+	WorkIssuePanel *Panel `json:"workIssuePanel,omitempty"`
 	// ProcedureSteps are step types Procedures can run.
 	ProcedureSteps []ProcedureStep `json:"procedureSteps,omitempty"`
 	// SyncKinds are tables a Resource Sync can declare, such as
@@ -346,7 +350,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 	if len(c.Alerts) > 0 && !m.HostAllowed("alerts") {
 		bad("contributes.alerts: add \"alerts\" to host")
 	}
-	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab} {
+	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab, "workIssuePanel": c.WorkIssuePanel} {
 		if p == nil {
 			continue
 		}

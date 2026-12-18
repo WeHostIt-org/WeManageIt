@@ -415,6 +415,239 @@ try {
     page.getByRole("heading", { name: "Work Automation" }),
   ).toBeVisible();
   await shot("work-automation-1440");
+
+  // The service desk (WK6): a desk with a request type, a queue and an
+  // SLA, a request raised on the portal with hostile text, and the agent's
+  // side of it.
+  await request(`/work/projects/${key}/desk`, "PUT", {
+    enabled: true,
+    name: "Help Desk",
+    intro: "Ask us anything.",
+    allCustomers: false,
+    knowledgeSpace: "",
+    csat: true,
+  });
+  const reqType = await request(`/work/projects/${key}/request-types`, "POST", {
+    name: "Get Help",
+    description: "Something is not working.",
+    group: "General",
+    icon: "help",
+    typeId: typeId("Task"),
+    fields: [],
+  });
+  await request(`/work/projects/${key}/queues`, "POST", {
+    name: "All Requests",
+    wql: "",
+    columns: ["key", "summary", "status", "assignee", "sla"],
+  });
+  await request(`/work/projects/${key}/slas`, "POST", {
+    name: "First Reply",
+    metric: "first_response",
+    targetMinutes: 60,
+    warnPercent: 75,
+    calendarId: "",
+    pauseStatusIds: [],
+    match: { requestTypeIds: [], priorities: [] },
+  });
+  const portal = await context.request.fetch(
+    `${base}/portal-api/desks/${key}/requests`,
+    {
+      method: "POST",
+      headers: { "X-WMI-Request": "1" },
+      data: {
+        requestTypeId: reqType.id,
+        summary: "<img src=x onerror=alert(1)> printer down",
+        description: "<script>alert(2)</script>",
+        fields: {},
+        orgId: "",
+      },
+    },
+  );
+  assert.ok(
+    portal.ok(),
+    `portal request: ${portal.status()} ${await portal.text()}`,
+  );
+  const raised = await portal.json();
+  await manage();
+  await page.getByRole("tab", { name: "Service Desk" }).click();
+  await expect(page.getByLabel("Open the Desk on the Portal")).toBeChecked();
+  await shot("work-service-desk-1440");
+  await page.getByRole("tab", { name: "Request Types" }).click();
+  await expect(page.getByText("Get Help")).toBeVisible();
+  await page.getByRole("tab", { name: "SLAs" }).click();
+  await expect(
+    page.getByText("First Reply", { exact: true }).first(),
+  ).toBeVisible();
+  await page.goto(base + "/#Work%20queues?project=" + key);
+  await expect(page.getByRole("heading", { name: "Queues" })).toBeVisible();
+  await expect(page.getByText("printer down")).toBeVisible();
+  await shot("work-queues-1440");
+  await page.goto(base + "/#work/" + raised.key);
+  await expect(page.getByText("Customer Request")).toBeVisible();
+  await page.getByLabel(/^Add a Comment/).fill("We are on it.");
+  await page.getByLabel(/^Visible To/).selectOption("public");
+  await expect(
+    page.getByText("Customers will see this comment."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reply to Customer" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Reply to the Customer?" }),
+  ).toBeVisible();
+  await shot("work-reply-guard-1440");
+  await page.getByRole("button", { name: "Send Reply" }).click();
+  await expect(page.getByText("We are on it.")).toBeVisible();
+  await page.goto(base + "/support/");
+  await expect(
+    page.getByRole("heading", { name: "How Can We Help?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Help Desk" }).first(),
+  ).toBeVisible();
+  await shot("support-home-1440");
+  await page.goto(base + "/support/#/desks/" + key);
+  await expect(page.getByRole("link", { name: /Get Help/ })).toBeVisible();
+  await shot("support-desk-1440");
+  await page.goto(base + "/support/#/requests/" + raised.key);
+  await expect(
+    page.getByRole("heading", {
+      name: /<img src=x onerror=alert\(1\)> printer down/,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("We are on it.")).toBeVisible();
+  await shot("support-request-1440");
+  assert.equal(dialogs, 0, "hostile request text must not run");
+
+  // Planning: the timeline, a plan with a scenario, a goal, the calendar
+  // and teams.
+  const day = (n) =>
+    new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  await request(`/work/issues/${key}-1/schedule`, "PUT", {
+    startDate: day(1),
+    dueDate: day(6),
+  });
+  const project = (await request("/work/projects")).find((p) => p.key === key);
+  await page.goto(base + "/#Work%20timeline");
+  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  await page.getByLabel(/^Level/).selectOption("-1");
+  const bar = page.getByRole("button", {
+    name: new RegExp("^" + key + "-1\\b"),
+  });
+  await expect(bar).toBeVisible();
+  await bar.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByText(`Moved ${key}-1 to ${day(2)} to ${day(7)}.`),
+  ).toBeVisible();
+  await shot("work-timeline-1440");
+  const plan = await request("/work/plans", "POST", {
+    name: "Spring Plan",
+    description: "Operations work for the spring.",
+    projectIds: [project.id],
+    teamIds: [],
+    shared: true,
+    archived: false,
+  });
+  await request(`/work/plans/${plan.id}/risks`, "POST", {
+    title: "Vendor delay",
+    likelihood: 4,
+    impact: 3,
+    status: "open",
+  });
+  await page.goto(base + "/#Work%20plans?plan=" + plan.id);
+  await expect(
+    page.getByRole("heading", { name: "Spring Plan" }),
+  ).toBeVisible();
+  await expect(page.getByText("Vendor delay")).toBeVisible();
+  await page.getByRole("button", { name: "New Scenario" }).click();
+  await page.getByRole("dialog").getByLabel(/^Name/).fill("Later Start");
+  await page.getByRole("button", { name: "Add Scenario" }).click();
+  await expect(page.getByText(/Scenario Later Start/)).toBeVisible();
+  const planBar = page.getByRole("button", {
+    name: new RegExp("^" + key + "-1\\b"),
+  });
+  await planBar.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/the issue is unchanged/)).toBeVisible();
+  const kept = await request(`/work/issues/${key}-1`);
+  assert.equal(kept.dueDate, day(7), "a scenario must not move the issue");
+  await shot("work-plan-1440");
+  await page.getByRole("button", { name: "Apply to the Issues" }).click();
+  await page.getByRole("button", { name: "Apply Dates" }).click();
+  await expect(page.getByText(/Applied 1 dates/)).toBeVisible();
+  const applied = await request(`/work/issues/${key}-1`);
+  assert.equal(applied.dueDate, day(8), "applying writes the moved date");
+  await request("/work/goals", "POST", {
+    name: "Quieter Pager " + key,
+    description: "Fewer alerts at night.",
+    targetDate: day(30),
+    status: "on_track",
+    archived: false,
+    issueKeys: [key + "-1"],
+  });
+  await page.goto(base + "/#Work%20goals");
+  await expect(page.getByText("Quieter Pager " + key)).toBeVisible();
+  await shot("work-goals-1440");
+  await page.goto(base + "/#Work%20calendar");
+  await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+  await page.getByRole("button", { name: "Subscribe" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Subscribe to the Work Calendar" }),
+  ).toBeVisible();
+  await shot("work-calendar-1440");
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#Work%20settings");
+  await page.getByRole("tab", { name: "Teams" }).click();
+  await page.getByRole("button", { name: "Add Team" }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^Name/)
+    .fill("Platform Team " + key);
+  await page.getByRole("button", { name: "Save Team" }).click();
+  await expect(page.getByText("Platform Team " + key)).toBeVisible();
+  await shot("work-teams-1440");
+  await page.getByRole("tab", { name: "Absences" }).click();
+  await page.getByLabel(/^Note/).fill("Conference");
+  await page.getByRole("button", { name: "Add Absence" }).click();
+  await expect(page.getByText(/Conference/).first()).toBeVisible();
+  // Imports: a Jira CSV into a new project, checked, then run.
+  // Reversed, so the project list filter on key still finds one project.
+  const impKey = ("I" + [...key].reverse().join("")).slice(0, 9);
+  await request("/work/projects", "POST", {
+    key: impKey,
+    name: "Imported " + impKey,
+    template: "kanban",
+  });
+  await page.getByRole("tab", { name: "Imports" }).click();
+  await page.getByRole("button", { name: "New Import" }).click();
+  const importDialog = page.getByRole("dialog");
+  await importDialog.getByLabel(/^From/).selectOption("jira_csv");
+  await importDialog.getByLabel(/^Into Project/).selectOption(impKey);
+  await importDialog.getByLabel(/^Export File/).setInputFiles({
+    name: "jira.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Summary,Issue key,Issue Type,Status,Status Category,Reporter,Comment\n" +
+        'Imported task,OLD-4,Task,Done,Done,someone,"2025-01-03 09:00;someone;Old note"\n',
+    ),
+  });
+  await importDialog.getByRole("button", { name: "Read the Source" }).click();
+  await page.getByRole("button", { name: "Check Import" }).click();
+  await expect(page.getByText(/Nothing was created/)).toBeVisible();
+  await shot("work-import-1440");
+  await page.getByRole("button", { name: "Run Import" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Run Import" })
+    .click();
+  await expect(page.getByText(/Old issue addresses/)).toBeVisible({
+    timeout: 20000,
+  });
+  const resolved = await request("/work/imports/resolve?from=OLD-4");
+  assert.equal(
+    resolved.key,
+    impKey + "-1",
+    "the old key leads to the new issue",
+  );
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -432,6 +665,16 @@ try {
         "filters",
       ],
       ["#Work%20dashboards", "dashboards"],
+      ["#Work%20queues?project=" + key, "queues"],
+      ["#Work%20timeline", "timeline"],
+      ["#Work%20plans?plan=" + plan.id, "plan"],
+      ["#Work%20goals", "goals"],
+      ["#Work%20calendar", "calendar"],
+      ["support/", "support-home"],
+      ["support/#/desks/" + key, "support-desk"],
+      ["support/#/desks/" + key + "/new/" + reqType.id, "support-form"],
+      ["support/#/requests", "support-requests"],
+      ["support/#/requests/" + raised.key, "support-request"],
     ]) {
       await page.goto(base + "/" + hash);
       await page.waitForLoadState("networkidle");
@@ -454,13 +697,25 @@ try {
     await page.waitForLoadState("networkidle");
     await noSidewaysScroll(`automation at ${width}px`);
     if (width === 390) await shot("work-automation-390");
-    for (const tab of ["Notifications", "Alert Intake", "Integrations"]) {
+    for (const tab of [
+      "Notifications",
+      "Alert Intake",
+      "Integrations",
+      "Service Desk",
+    ]) {
       await manage();
       await page.getByRole("tab", { name: tab }).click();
       await page.waitForLoadState("networkidle");
       await noSidewaysScroll(`${tab} at ${width}px`);
       if (width === 390)
         await shot(`work-${tab.toLowerCase().replace(" ", "-")}-390`);
+    }
+    for (const tab of ["Teams", "Absences", "Imports"]) {
+      await page.goto(base + "/#Work%20settings");
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForLoadState("networkidle");
+      await noSidewaysScroll(`${tab} at ${width}px`);
+      if (width === 390) await shot(`work-${tab.toLowerCase()}-390`);
     }
   }
   assert.deepEqual(errors, []);

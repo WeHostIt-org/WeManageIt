@@ -387,8 +387,8 @@ func checkDay(d *string, what string) (*string, error) {
 	if d == nil || *d == "" {
 		return nil, nil
 	}
-	if _, err := time.Parse("2006-01-02", *d); err != nil {
-		return nil, refuse(400, what+" is a date such as 2026-01-31")
+	if _, ok := parseDay(*d); !ok {
+		return nil, refuse(400, what+" is a date such as 2026-01-31, between 1970 and 2200")
 	}
 	return d, nil
 }

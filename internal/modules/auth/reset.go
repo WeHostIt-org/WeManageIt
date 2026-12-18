@@ -315,7 +315,7 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var id string
 	err = tx.QueryRow(ctx, `UPDATE auth_password_resets p SET used_at=now() FROM users u WHERE p.digest=$1 AND p.used_at IS NULL AND p.expires_at>now()
- AND u.id=p.user_id AND u.status='active' AND (u.password_hash<>'' OR (p.purpose='setup' AND u.kind='share')) RETURNING u.id::text`, digest(in.Token)).Scan(&id)
+ AND u.id=p.user_id AND u.status='active' AND (u.password_hash<>'' OR (p.purpose='setup' AND u.kind IN ('share','customer'))) RETURNING u.id::text`, digest(in.Token)).Scan(&id)
 	if err == nil && scimManaged(ctx, tx, id) {
 		err = pgx.ErrNoRows
 	}
