@@ -20918,6 +20918,115 @@ pub struct DocsBrokenLink {
     pub title: ::std::string::String,
 }
 
+/// `DocsComment` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsComment {
+    #[serde(rename = "authorId")]
+    pub author_id: ::std::string::String,
+    #[serde(rename = "authorName")]
+    pub author_name: ::std::string::String,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "canDelete")]
+    pub can_delete: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "deleted")]
+    pub deleted: bool,
+    #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deleted_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "deletedBy")]
+    pub deleted_by: ::std::string::String,
+    #[serde(rename = "earlier", skip_serializing_if = "::std::option::Option::is_none")]
+    pub earlier: ::std::option::Option<::std::vec::Vec<DocsCommentEarlierItem>>,
+    #[serde(rename = "editedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub edited_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "parentId")]
+    pub parent_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsCommentEarlierItem {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "editedAt")]
+    pub edited_at: ::std::string::String,
+    #[serde(rename = "editedBy")]
+    pub edited_by: ::std::string::String,
+}
+
+/// `DocsCommentInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsCommentInput {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "parentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parent_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsComments` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsComments {
+    #[serde(rename = "comments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub comments: ::std::option::Option<::std::vec::Vec<DocsCommentsCommentsItem>>,
+    #[serde(rename = "watching")]
+    pub watching: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsCommentsCommentsItem {
+    #[serde(rename = "authorId")]
+    pub author_id: ::std::string::String,
+    #[serde(rename = "authorName")]
+    pub author_name: ::std::string::String,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "canDelete")]
+    pub can_delete: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "deleted")]
+    pub deleted: bool,
+    #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deleted_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "deletedBy")]
+    pub deleted_by: ::std::string::String,
+    #[serde(rename = "earlier", skip_serializing_if = "::std::option::Option::is_none")]
+    pub earlier: ::std::option::Option<::std::vec::Vec<DocsCommentsCommentsItemEarlierItem>>,
+    #[serde(rename = "editedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub edited_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "parentId")]
+    pub parent_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsCommentsCommentsItemEarlierItem {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "editedAt")]
+    pub edited_at: ::std::string::String,
+    #[serde(rename = "editedBy")]
+    pub edited_by: ::std::string::String,
+}
+
 /// `DocsDeleted` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -21083,6 +21192,144 @@ pub struct DocsGitSyncReportConflictsItem {
     pub path: ::std::string::String,
     #[serde(rename = "winner")]
     pub winner: ::std::string::String,
+}
+
+/// `DocsHealthReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReport {
+    #[serde(rename = "deadRunbooks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dead_runbooks: ::std::option::Option<::std::vec::Vec<DocsHealthReportDeadRunbooksItem>>,
+    #[serde(rename = "decommissioned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub decommissioned: ::std::option::Option<::std::vec::Vec<DocsHealthReportDecommissionedItem>>,
+    #[serde(rename = "dueSoon", skip_serializing_if = "::std::option::Option::is_none")]
+    pub due_soon: ::std::option::Option<::std::vec::Vec<DocsHealthReportDueSoonItem>>,
+    #[serde(rename = "inventory")]
+    pub inventory: bool,
+    #[serde(rename = "orphaned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub orphaned: ::std::option::Option<::std::vec::Vec<DocsHealthReportOrphanedItem>>,
+    #[serde(rename = "overdue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overdue: ::std::option::Option<::std::vec::Vec<DocsHealthReportOverdueItem>>,
+    #[serde(rename = "ownerless", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ownerless: ::std::option::Option<::std::vec::Vec<DocsHealthReportOwnerlessItem>>,
+    #[serde(rename = "pages")]
+    pub pages: i64,
+    #[serde(rename = "unchecked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unchecked: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportDeadRunbooksItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportDecommissionedItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportDueSoonItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportOrphanedItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportOverdueItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsHealthReportOwnerlessItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
 }
 
 /// `DocsImportInput` in the OpenAPI contract.

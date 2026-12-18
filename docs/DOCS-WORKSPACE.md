@@ -211,6 +211,8 @@ Archives are treated as hostile:
 - These are skipped and named in the preview: names that leave the folder, links, special files, encrypted entries, and entries that unpack more than 100 times their packed size.
 - Archives inside the archive are kept as files and never opened.
 - The total, each file and the number of files are capped as the archive unpacks, whatever its headers claim.
+- An archive that unpacks to more than 100 times its own size is refused as a whole, even when every entry looks harmless on its own. Names deeper than 32 folders, or with a part longer than 255 characters, are skipped too.
+- The upload is stored as it arrives and read one file at a time, so neither the upload nor the import holds the whole archive or everything it unpacks to in memory. Docs takes four archive uploads at once; more are asked to try again shortly. The stored copy is removed once the import has read it, or when the import is cancelled or fails.
 
 ### Git Sync
 
@@ -277,6 +279,35 @@ Pages are rendered once per revision and kept until anything is published, unpub
 
 The site's pages run no scripts: they load styles of their own and images from the site only, and may not be framed.
 
+## Comments and Watching
+
+Below every page, under **Comments**, anyone who may read the page can comment, and answer a comment (one level of answers). Answers go only to comments that were not deleted. Authors edit their own comments; the earlier text is kept, and the page's administrators see it under **Earlier Versions** (a comment can be edited 50 times). Authors and the page's administrators delete comments. A deleted comment keeps its place in the thread and says who deleted it; its text is no longer shown. A comment is at most 4,000 characters, a page holds at most 1,000 comments, and a person may post 30 a minute (counted in the database, so the limit holds however many Core nodes run).
+
+- **Mentions**: write `@username` to tell someone of your organisation (or tenant). They get a notification in their inbox only if they may read the page; otherwise nothing is sent, and the author is not told either way. A person is told of at most 20 mentions an hour.
+- **Watch Page** sends a notification of new comments (comments that arrive together come as one notification, such as **3 new comments on Backups**) and, at most every 15 minutes, of changes to the page. Every watcher who may read the page is told, however many there are. Commenting on a page watches it. **Stop Watching** always works, even for a page you can no longer open.
+
+Notifications are sent by Docs' background work just after the comment or change is saved. Each is decided when it is sent, with the person's rights as they would have them signing in at that moment: inside a tenant nobody counts as an instance administrator, and only active people of the organisation or tenant are told. A person who may not read the page at that moment is never told about it.
+
+Comments stay with the page in WeManageIt: they are not part of exports, Git sync, search, Knowledge or public sites.
+
+## Page Health
+
+**Page Health** in a space's tools lists the pages of the space that need care. Only pages you may read are checked and listed:
+
+- **Review Overdue** and **Review Due Soon** (within 14 days), from each page's review-by date, with the longest overdue first;
+- **No Owner**: pages without an owner;
+- **Orphaned**: top-level pages with no subpages that no page you can read links to (the space's home page never is);
+- **Mention Decommissioned Hosts**: pages that name a host [Inventory](INVENTORY.md) lists as removed, retired or disposed. Inventory is read as you, so only hosts you may see count;
+- **Dead Runbook Links**: pages with a Runbook block that leads to no runbook you can open, whether it was deleted or is hidden from you.
+
+The report checks at most 2,000 pages, 500 decommissioned host names and 50 runbooks; when Inventory does not answer, or a limit is reached, the report says what was not checked. A person can ask for it 10 times a minute.
+
+### Weekly Digest
+
+Once a week, every page owner whose pages are past their review-by date, or reach it within seven days, gets one notification listing them (up to 15, then how many more). Only pages the owner may still read are listed, and an owner who may read none of them gets nothing.
+
+Comments, watching, Page Health and the digest are in the full WeManageIt edition, with the rest of Docs.
+
 ## AI Clients
 
 An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text, which also decides Docs passages from the Knowledge store, Search By Meaning and AI helpers that read Docs). Secrets in pages are masked. AI clients cannot write, move or delete pages. Restricted spaces stay away from cloud models: an AI client (whose model WeManageIt cannot see) and the assistant on a cloud provider never see them in lists or search results, and their pages are refused; only the assistant on a local provider reads them, as the person. AI clients and the assistant cannot use live blocks or page actions (running a block, making a Runbook from a page).
@@ -287,4 +318,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports, public sites, page health, comments, watching and the trash.

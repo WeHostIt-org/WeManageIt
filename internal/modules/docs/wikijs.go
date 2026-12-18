@@ -52,51 +52,77 @@ var pageExt = map[string]string{".md": "markdown", ".markdown": "markdown", ".ht
 // locale, when set, is the language folder to read (other language
 // folders are left and named in a note).
 func wikiFiles(files []srcFile, root, locale string) (pages []sourcePage, assets []srcFile, notes []string) {
-	root = strings.Trim(root, "/")
-	hidden := 0
-	otherLocales := map[string]int{}
+	s := newWikiSorter(root, locale)
 	for _, f := range files {
-		p := f.Path
-		if root != "" {
-			if !strings.HasPrefix(p, root+"/") {
-				continue
-			}
-			p = strings.TrimPrefix(p, root+"/")
+		page, asset := s.sort(f)
+		if page != nil {
+			pages = append(pages, *page)
 		}
-		if hiddenPath(p) {
-			hidden++
-			continue
+		if asset != nil {
+			assets = append(assets, *asset)
 		}
-		if locale != "" {
-			first, rest, ok := strings.Cut(p, "/")
-			switch {
-			case ok && first == locale:
-				p = rest
-			case ok && localeFolder.MatchString(first):
-				otherLocales[first]++
-				continue
-			}
-		}
-		ext := strings.ToLower(path.Ext(p))
-		format, isPage := pageExt[ext]
-		if !isPage {
-			assets = append(assets, srcFile{Path: p, Data: f.Data})
-			continue
-		}
-		pages = append(pages, parseWikiPage(strings.TrimSuffix(p, path.Ext(p)), format, string(f.Data)))
 	}
-	if hidden > 0 {
-		notes = append(notes, fmt.Sprintf("Left %d hidden files and folders (names starting with a dot, such as .git), which are not pages or uploads", hidden))
+	return pages, assets, s.notes()
+}
+
+// wikiSorter sorts a source's files one at a time, as they are read.
+type wikiSorter struct {
+	root, locale string
+	hidden       int
+	otherLocales map[string]int
+}
+
+func newWikiSorter(root, locale string) *wikiSorter {
+	return &wikiSorter{root: strings.Trim(root, "/"), locale: locale, otherLocales: map[string]int{}}
+}
+
+// sort makes f a page or an upload; both are nil when f is left.
+func (s *wikiSorter) sort(f srcFile) (*sourcePage, *srcFile) {
+	p := f.Path
+	if s.root != "" {
+		if !strings.HasPrefix(p, s.root+"/") {
+			return nil, nil
+		}
+		p = strings.TrimPrefix(p, s.root+"/")
+	}
+	if hiddenPath(p) {
+		s.hidden++
+		return nil, nil
+	}
+	if s.locale != "" {
+		first, rest, ok := strings.Cut(p, "/")
+		switch {
+		case ok && first == s.locale:
+			p = rest
+		case ok && localeFolder.MatchString(first):
+			s.otherLocales[first]++
+			return nil, nil
+		}
+	}
+	ext := strings.ToLower(path.Ext(p))
+	format, isPage := pageExt[ext]
+	if !isPage {
+		return nil, &srcFile{Path: p, Data: f.Data}
+	}
+	page := parseWikiPage(strings.TrimSuffix(p, path.Ext(p)), format, string(f.Data))
+	return &page, nil
+}
+
+// notes say what was left.
+func (s *wikiSorter) notes() []string {
+	var notes []string
+	if s.hidden > 0 {
+		notes = append(notes, fmt.Sprintf("Left %d hidden files and folders (names starting with a dot, such as .git), which are not pages or uploads", s.hidden))
 	}
 	var langs []string
-	for l, n := range otherLocales {
+	for l, n := range s.otherLocales {
 		langs = append(langs, fmt.Sprintf("%s (%s)", l, plural(n, "file", "files")))
 	}
 	sort.Strings(langs)
 	if len(langs) > 0 {
 		notes = append(notes, "Left other languages, which import separately (one language per import): "+strings.Join(langs, ", "))
 	}
-	return pages, assets, notes
+	return notes
 }
 
 var localeFolder = regexp.MustCompile(`^[a-z]{2}(-[a-z]{2,4})?$`)

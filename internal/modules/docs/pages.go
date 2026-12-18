@@ -558,6 +558,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Page")
 		return
 	}
+	m.pageEdited(ctx, p.ID, v.UserID, platform.CurrentUser(r).Username)
 	platform.JSON(w, 200, p)
 }
 

@@ -14499,7 +14499,7 @@ impl Client {
 
     /// Import an uploaded archive.
     ///
-    /// Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+    /// Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. The upload is stored as it arrives (415 as soon as it is not an archive; 503 when four archive uploads are already arriving) and read one file at a time. Unsafe names, links, special files and entries packed too far are skipped and named; an archive that unpacks past its limits, or to more than 100 times its size, fails the import. Audited.
     ///
     /// `POST /api/docs/imports/upload` · requires any role.
     /// Returns the queued execution; see [`Client::wait_for_job`].
@@ -14628,6 +14628,73 @@ impl Client {
     /// `POST /api/docs/pages/{id}/unpublish` · requires any role.
     pub async fn take_page_off_its_space_s_public_site(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/docs/pages/{id}/unpublish", &[("id", id)]), &[], None).await
+    }
+
+    /// Report a space's page health.
+    ///
+    /// Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. At most 2000 pages, 500 host names (Inventory read page by page) and 50 runbooks are checked; unchecked says what was not, and inventory is true only when every Inventory query answered. Each list holds at most 100 pages. 10 a minute per person (429).
+    ///
+    /// `GET /api/docs/spaces/{space}/health` · requires any role.
+    pub async fn report_space_s_page_health(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/health", &[("space", space)]), query, None).await
+    }
+
+    /// List a page's comments.
+    ///
+    /// Page readers. Oldest first, at most 1000; deleted comments keep their place without text, with deletedBy and deletedAt. earlier holds a comment's earlier texts, for the page's administrators only. watching says the caller watches the page.
+    ///
+    /// `GET /api/docs/pages/{id}/comments` · requires any role.
+    pub async fn list_page_s_comments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), query, None).await
+    }
+
+    /// Comment on a page.
+    ///
+    /// Page readers. body 1 to 4000 characters; parentId answers a top-level comment that was not deleted. @username (people of the organisation or tenant) tells that person, at most 20 mentions an hour each, and watchers hear of it; notifications are sent by background work after the comment is saved, each only to people who may read the page then. Commenting watches the page. 30 comments a minute per person, counted across Core nodes. Audited with the comment named.
+    ///
+    /// `POST /api/docs/pages/{id}/comments` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn comment_on_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a comment.
+    ///
+    /// Its author only; the earlier text is kept for the page's administrators; at most 50 edits (409). Audited with the comment named.
+    ///
+    /// `PUT /api/docs/comments/{id}` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn edit_comment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a comment.
+    ///
+    /// Its author or the page's administrators. The text is no longer shown; the row is kept with who deleted it. Audited with the comment named.
+    ///
+    /// `DELETE /api/docs/comments/{id}` · requires any role.
+    pub async fn delete_comment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Watch a page.
+    ///
+    /// Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn watch_page(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
+    /// Stop watching a page.
+    ///
+    /// Always allowed for one's own watch. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn stop_watching_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
     }
 
     /// Start a Runbook run.

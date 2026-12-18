@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 93 | 126 |
+| Platform | 102 | 123 |
 | Artificial intelligence | 61 | 8 |
-| **Total** | **1358** | **407** |
+| **Total** | **1367** | **404** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2647,10 +2647,16 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**
 
-- [ ] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.
-- [ ] WMI-1772 — Weekly digest to page owners.
+- [x] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.
+- [x] WMI-1772 — Weekly digest to page owners.
 - [ ] WMI-1773 — AI hooks within the AI permission engine: summarise a page, suggest a page from an incident, answer questions over docs and draft docs from a Flow or runbook, keeping restricted spaces from cloud models.
-- [ ] WMI-1774 — Comments, mentions and page watching through notifications.
+- [x] WMI-1774 — Comments, mentions and page watching through notifications.
+- [x] WMI-2460 — Comments on pages with one level of answers, edited by their author and deleted by their author or the page's administrators, keeping the row.
+- [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
+- [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
+- [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-2464 — Docs notifications sent by background work after commit, each recipient decided as the request gate would (tenant role, membership, groups), watchers paged through whole and comments to a watcher batched.
+- [x] WMI-2465 — Comment edits keep their earlier text for page administrators, deletions show who deleted, and comment, mention and Page Health limits are kept in the database across Core nodes.
 
 #### Work management
 

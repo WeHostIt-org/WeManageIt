@@ -466,12 +466,16 @@ export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name
 export type DocsAlias = { clash?: { pageId?: string; path?: string; spaceKey?: string; spaceName?: string; title?: string; } | null; of?: { pageId?: string; path?: string; spaceKey?: string; spaceName?: string; title?: string; } | null; path: string; };
 export type DocsAttachment = { contentType: string; createdAt: string; createdByName: string; downloadable: boolean; height: number; id: string; kind: string; name: string; optimised: boolean; scan: string; size: number; url: string; width: number; };
 export type DocsBrokenLink = { href: string; pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
+export type DocsComment = { authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; deletedAt: string | null; deletedBy: string; earlier: ({ body: string; editedAt: string; editedBy: string; })[] | null; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; };
+export type DocsCommentInput = { body: string; parentId?: string; };
+export type DocsComments = { comments: ({ authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; deletedAt: string | null; deletedBy: string; earlier: ({ body: string; editedAt: string; editedBy: string; })[] | null; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; })[] | null; watching: boolean; };
 export type DocsDeleted = { pageId: string; pages: number; };
 export type DocsDraft = { baseRevision: number; body: string; savedAt: string; title: string; };
 export type DocsDraftInput = { baseRevision: number; body: string; title?: string; };
 export type DocsGitReport = { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; secrets: string[] | null; };
 export type DocsGitSync = { available: boolean; commit: string; configured: boolean; direction: string; enabled: boolean; error: string; includeRestricted: boolean; intervalMinutes: number; ownerName: string; path: string; report: { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; secrets: string[] | null; }; repositoryId: string; restrictedAt: string | null; restrictedBy: string; status: string; syncedAt: string | null; version: number; winner: string; };
 export type DocsGitSyncInput = { confirmRestricted?: string; direction: string; enabled?: boolean; includeRestricted?: boolean; intervalMinutes?: number; path?: string; repositoryId: string; version?: number; winner: string; };
+export type DocsHealthReport = { deadRunbooks: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; decommissioned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; dueSoon: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; inventory: boolean; orphaned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; overdue: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; ownerless: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; pages: number; unchecked: string[] | null; };
 export type DocsImportInput = { credentialId?: string; locale?: string; repositoryId?: string; root?: string; source: string; spaceId: string; url?: string; workspaceId?: string; };
 export type DocsImportJob = { counts: { assets: number; conflict: number; converted: number; create: number; created: number; failed: number; folders: number; inTrash: number; issues: number; kept: number; pages: number; private: number; secrets: number; unchanged: number; undone: number; update: number; updated: number; }; createdAt: string; createdByName: string; done: number; error: string; finishedAt: string | null; id: string; items: ({ author: string; docsPath: string; kind: string; notes: string[] | null; pageId: string; plan: string; private: boolean; result: string; resultNote: string; secrets: string[] | null; size: number; sourcePath: string; title: string; })[] | null; label: string; locale: string; more: number; notes: string[] | null; phase: string; root: string; source: string; spaceId: string; spaceKey: string; spaceName: string; startedAt: string | null; state: string; total: number; };
 export type DocsJobProgress = { files: number; links: number; search: number; unscanned: number; };
@@ -10704,7 +10708,7 @@ export interface Operations {
   importFromGitRepositoryOrWikiJsAPI(body: DocsImportInput): Promise<Job>;
   /**
    * Import an uploaded archive.
-   * Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+   * Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. The upload is stored as it arrives (415 as soon as it is not an archive; 503 when four archive uploads are already arriving) and read one file at a time. Unsafe names, links, special files and entries packed too far are skipped and named; an archive that unpacks past its limits, or to more than 100 times its size, fails the import. Audited.
    * `POST /api/docs/imports/upload` · requires any role.
    */
   importUploadedArchive(): Promise<Job>;
@@ -10786,6 +10790,48 @@ export interface Operations {
    * `POST /api/docs/pages/{id}/unpublish` · requires any role.
    */
   takePageOffItsSpaceSPublicSite(id: string): Promise<unknown>;
+  /**
+   * Report a space's page health.
+   * Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. At most 2000 pages, 500 host names (Inventory read page by page) and 50 runbooks are checked; unchecked says what was not, and inventory is true only when every Inventory query answered. Each list holds at most 100 pages. 10 a minute per person (429).
+   * `GET /api/docs/spaces/{space}/health` · requires any role.
+   */
+  reportSpaceSPageHealth(space: string, query?: Query): Promise<DocsHealthReport>;
+  /**
+   * List a page's comments.
+   * Page readers. Oldest first, at most 1000; deleted comments keep their place without text, with deletedBy and deletedAt. earlier holds a comment's earlier texts, for the page's administrators only. watching says the caller watches the page.
+   * `GET /api/docs/pages/{id}/comments` · requires any role.
+   */
+  listPageSComments(id: string, query?: Query): Promise<DocsComments>;
+  /**
+   * Comment on a page.
+   * Page readers. body 1 to 4000 characters; parentId answers a top-level comment that was not deleted. @username (people of the organisation or tenant) tells that person, at most 20 mentions an hour each, and watchers hear of it; notifications are sent by background work after the comment is saved, each only to people who may read the page then. Commenting watches the page. 30 comments a minute per person, counted across Core nodes. Audited with the comment named.
+   * `POST /api/docs/pages/{id}/comments` · requires any role.
+   */
+  commentOnPage(id: string, body: DocsCommentInput): Promise<DocsComment>;
+  /**
+   * Edit a comment.
+   * Its author only; the earlier text is kept for the page's administrators; at most 50 edits (409). Audited with the comment named.
+   * `PUT /api/docs/comments/{id}` · requires any role.
+   */
+  editComment(id: string, body: DocsCommentInput): Promise<DocsComment>;
+  /**
+   * Delete a comment.
+   * Its author or the page's administrators. The text is no longer shown; the row is kept with who deleted it. Audited with the comment named.
+   * `DELETE /api/docs/comments/{id}` · requires any role.
+   */
+  deleteComment(id: string): Promise<unknown>;
+  /**
+   * Watch a page.
+   * Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.
+   * `PUT /api/docs/pages/{id}/watch` · requires any role.
+   */
+  watchPage(id: string): Promise<unknown>;
+  /**
+   * Stop watching a page.
+   * Always allowed for one's own watch. Audited.
+   * `DELETE /api/docs/pages/{id}/watch` · requires any role.
+   */
+  stopWatchingPage(id: string): Promise<unknown>;
   /**
    * Start a Runbook run.
    * Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
@@ -15811,6 +15857,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
+  commentOnPage: ["POST","/api/docs/pages/{id}/comments",["id"],true],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
@@ -15975,6 +16022,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteBuilder: ["DELETE","/api/builders/{id}",["id"],false],
   deleteCatalog: ["DELETE","/api/templates/catalogs/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
+  deleteComment: ["DELETE","/api/docs/comments/{id}",["id"],false],
   deleteConnectionResource: ["DELETE","/api/connection-resources/{id}",["id"],false],
   deleteContainerGroup: ["DELETE","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
@@ -16105,6 +16153,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRecoveryPlan: ["POST","/api/recovery/plans/{id}/validate",["id"],true],
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
+  editComment: ["PUT","/api/docs/comments/{id}",["id"],true],
   editNote: ["PATCH","/api/incidents/{id}/notes/{event}",["id","event"],true],
   editTenant: ["PUT","/api/tenants/{id}",["id"],true],
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
@@ -16452,6 +16501,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPageSAliases: ["GET","/api/docs/pages/{id}/aliases",["id"],false],
   listPageSAttachments: ["GET","/api/docs/pages/{id}/attachments",["id"],false],
+  listPageSComments: ["GET","/api/docs/pages/{id}/comments",["id"],false],
   listPageSVersions: ["GET","/api/docs/pages/{id}/versions",["id"],false],
   listPagesThatLinkToPage: ["GET","/api/docs/pages/{id}/backlinks",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
@@ -17303,6 +17353,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
+  reportSpaceSPageHealth: ["GET","/api/docs/spaces/{space}/health",["space"],false],
   requestApprovalForPlan: ["POST","/api/compliance/plans/{id}/approval",["id"],false],
   requestApprovalOfRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/approval",["id"],false],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
@@ -17600,6 +17651,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
+  stopWatchingPage: ["DELETE","/api/docs/pages/{id}/watch",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   streamLivePanels: ["POST","/api/observe/stream",[],true],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
@@ -17792,6 +17844,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   verifyPublicSiteSHostName: ["POST","/api/docs/spaces/{space}/site/verify",["space"],false],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
+  watchPage: ["PUT","/api/docs/pages/{id}/watch",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],

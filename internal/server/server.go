@@ -2111,6 +2111,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	// Comments, mentions, watched pages and the owners' digest reach the
+	// people's inboxes (docs/DOCS-WORKSPACE.md).
+	docsModule.Inbox = func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error {
+		return alertModule.AddInbox(ctx, tx, alerts.InboxEntry{UserID: userID, Title: title, Body: body, Link: link, Severity: "info", Context: "Docs"})
+	}
 	// Public Docs sites neither claim nor answer on a tenant's domain, a
 	// status page's, the File Share page's or a website preview's; those
 	// in turn never take a name a Docs site proved.
