@@ -81,7 +81,7 @@ CREATE INDEX ai_requests_turn ON ai_requests(turn_id) WHERE turn_id<>'';
 INSERT INTO module_migrations VALUES('ai',5);`
 
 // AssistantTables are AI3's and AI4's tables, all tenant-owned.
-var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations", "ai_help_shares", "ai_log_reads", "ai_digests", "ai_knowledge", "ai_knowledge_state"}
+var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations", "ai_help_shares", "ai_log_reads", "ai_digests", "ai_knowledge", "ai_knowledge_state", "ai_knowledge_searches"}
 
 // registerAssistant adds the assistant's routes.
 func (m *Module) registerAssistant(mux *http.ServeMux) {
