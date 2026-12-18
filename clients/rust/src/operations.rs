@@ -16153,7 +16153,7 @@ impl Client {
 
     /// Change an issue's status.
     ///
-    /// Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+    /// Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
     ///
     /// `POST /api/work/issues/{issue}/transition` · requires any role.
     ///
@@ -16419,6 +16419,622 @@ impl Client {
     /// `GET /api/work/issues/{issue}/infrastructure` · requires any role.
     pub async fn read_issue_s_infrastructure_panel(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/issues/{issue}/infrastructure", &[("issue", issue)]), query, None).await
+    }
+
+    /// List an issue's transitions.
+    ///
+    /// Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:<id>, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.
+    ///
+    /// `GET /api/work/issues/{issue}/transitions` · requires any role.
+    pub async fn list_issue_s_transitions(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/transitions", &[("issue", issue)]), query, None).await
+    }
+
+    /// Withdraw a waiting status change.
+    ///
+    /// The person who asked or a project administrator. Closes its approval.
+    ///
+    /// `POST /api/work/pending/{id}/cancel` · requires any role.
+    pub async fn withdraw_waiting_status_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/pending/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// List workflows.
+    ///
+    /// Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+    ///
+    /// `GET /api/work/workflows` · requires any role.
+    pub async fn list_workflows(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/workflows", query, None).await
+    }
+
+    /// Create a workflow.
+    ///
+    /// Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+    ///
+    /// `POST /api/work/workflows` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn create_workflow<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/workflows", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a workflow.
+    ///
+    /// Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+    ///
+    /// `GET /api/work/workflows/{id}` · requires administrator.
+    pub async fn read_workflow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a workflow's name or archive it.
+    ///
+    /// Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+    ///
+    /// `PUT /api/work/workflows/{id}` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn change_workflow_s_name_or_archive_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save a workflow's draft.
+    ///
+    /// Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+    ///
+    /// `PUT /api/work/workflows/{id}/draft` · requires administrator.
+    ///
+    /// Body schema: `WorkDraftInput` in the OpenAPI contract.
+    pub async fn save_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a workflow's draft.
+    ///
+    /// Administrators. Only for a workflow already published.
+    ///
+    /// `POST /api/work/workflows/{id}/discard` · requires administrator.
+    pub async fn discard_workflow_s_draft(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/discard", &[("id", id)]), &[], None).await
+    }
+
+    /// Publish a workflow's draft.
+    ///
+    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+    ///
+    /// `POST /api/work/workflows/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `WorkPublishInput` in the OpenAPI contract.
+    pub async fn publish_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Simulate a path through a workflow.
+    ///
+    /// Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+    ///
+    /// `POST /api/work/workflows/{id}/simulate` · requires administrator.
+    ///
+    /// Body schema: `WorkSimulateInput` in the OpenAPI contract.
+    pub async fn simulate_path_through_workflow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/simulate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a workflow as Markdown.
+    ///
+    /// Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+    ///
+    /// `GET /api/work/workflows/{id}/export` · requires administrator.
+    pub async fn export_workflow_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Read a project's workflows.
+    ///
+    /// Browse permission. default, and the issue types with their own workflow.
+    ///
+    /// `GET /api/work/projects/{project}/workflows` · requires any role.
+    pub async fn read_project_s_workflows(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), query, None).await
+    }
+
+    /// Choose a project's workflows.
+    ///
+    /// Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+    ///
+    /// `PUT /api/work/projects/{project}/workflows` · requires any role.
+    ///
+    /// Body schema: `WorkProjectWorkflows` in the OpenAPI contract.
+    pub async fn choose_project_s_workflows<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List boards.
+    ///
+    /// The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+    ///
+    /// `GET /api/work/boards` · requires any role.
+    pub async fn list_boards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/boards", query, None).await
+    }
+
+    /// Create a board.
+    ///
+    /// Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+    ///
+    /// `POST /api/work/boards` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn create_board<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/boards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board.
+    ///
+    /// Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+    ///
+    /// `GET /api/work/boards/{id}` · requires any role.
+    pub async fn read_board(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a board.
+    ///
+    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/boards/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn change_board<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/boards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's cards.
+    ///
+    /// Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+    ///
+    /// `GET /api/work/boards/{id}/cards` · requires any role.
+    pub async fn read_board_s_cards(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/cards", &[("id", id)]), query, None).await
+    }
+
+    /// Move a card.
+    ///
+    /// Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+    ///
+    /// `POST /api/work/boards/{id}/move` · requires any role.
+    ///
+    /// Body schema: `WorkMoveInput` in the OpenAPI contract.
+    pub async fn move_card<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a board's sprints.
+    ///
+    /// Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+    ///
+    /// `GET /api/work/boards/{id}/sprints` · requires any role.
+    pub async fn list_board_s_sprints(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), query, None).await
+    }
+
+    /// Create a sprint.
+    ///
+    /// Manage Sprints permission (or project administrators), scrum boards only.
+    ///
+    /// `POST /api/work/boards/{id}/sprints` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn create_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's backlog.
+    ///
+    /// Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+    ///
+    /// `GET /api/work/boards/{id}/backlog` · requires any role.
+    pub async fn read_board_s_backlog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/backlog", &[("id", id)]), query, None).await
+    }
+
+    /// Read a board report.
+    ///
+    /// Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+    ///
+    /// `GET /api/work/boards/{id}/reports/{kind}` · requires any role.
+    pub async fn read_board_report(&self, id: &str, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/reports/{kind}", &[("id", id), ("kind", kind)]), query, None).await
+    }
+
+    /// Read a sprint.
+    ///
+    /// Browse permission. An active sprint comes with its report so far.
+    ///
+    /// `GET /api/work/sprints/{id}` · requires any role.
+    pub async fn read_sprint(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/sprints/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a sprint.
+    ///
+    /// Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/sprints/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn change_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start a sprint.
+    ///
+    /// Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+    ///
+    /// `POST /api/work/sprints/{id}/start` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn start_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/start", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Complete a sprint.
+    ///
+    /// Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+    ///
+    /// `POST /api/work/sprints/{id}/complete` · requires any role.
+    ///
+    /// Body schema: `WorkSprintComplete` in the OpenAPI contract.
+    pub async fn complete_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/complete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add issues to a sprint or take them out.
+    ///
+    /// Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
+    ///
+    /// `POST /api/work/sprints/{id}/issues` · requires any role.
+    ///
+    /// Body schema: `WorkSprintIssues` in the OpenAPI contract.
+    pub async fn add_issues_to_sprint_or_take_them_out<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/issues", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Write a sprint retrospective.
+    ///
+    /// Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+    ///
+    /// `PUT /api/work/sprints/{id}/retro` · requires any role.
+    ///
+    /// Body schema: `WorkRetroInput` in the OpenAPI contract.
+    pub async fn write_sprint_retrospective<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}/retro", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rank an issue.
+    ///
+    /// Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
+    ///
+    /// `POST /api/work/issues/{issue}/rank` · requires any role.
+    ///
+    /// Body schema: `WorkRankInput` in the OpenAPI contract.
+    pub async fn rank_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/rank", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search issues with WQL.
+    ///
+    /// wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+    ///
+    /// `GET /api/work/search` · requires any role.
+    pub async fn search_issues_with_w_q_l(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/search", query, None).await
+    }
+
+    /// Search issues with WQL (body).
+    ///
+    /// As GET, for long queries.
+    ///
+    /// `POST /api/work/search` · requires any role.
+    ///
+    /// Body schema: `WorkSearchInput` in the OpenAPI contract.
+    pub async fn search_issues_with_w_q_l_body<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/search", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a search.
+    ///
+    /// format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+    ///
+    /// `GET /api/work/search/export` · requires any role.
+    pub async fn export_search(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/search/export", query, None).await
+    }
+
+    /// Suggest what comes next in a query.
+    ///
+    /// q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+    ///
+    /// `GET /api/work/wql/suggest` · requires any role.
+    pub async fn suggest_what_comes_next_in_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/wql/suggest", query, None).await
+    }
+
+    /// Find issues for Ctrl+K.
+    ///
+    /// q (a key or words, two characters or more). At most 8 issues the caller may browse.
+    ///
+    /// `GET /api/work/quick` · requires any role.
+    pub async fn find_issues_for_ctrl_k(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/quick", query, None).await
+    }
+
+    /// Change issues in bulk.
+    ///
+    /// keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+    ///
+    /// `POST /api/work/bulk` · requires any role.
+    ///
+    /// Body schema: `WorkBulkInput` in the OpenAPI contract.
+    pub async fn change_issues_in_bulk<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/bulk", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's notification rules.
+    ///
+    /// Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+    ///
+    /// `GET /api/work/projects/{project}/notifications` · requires any role.
+    pub async fn read_project_s_notification_rules(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/notifications", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's notification rules.
+    ///
+    /// Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+    ///
+    /// `PUT /api/work/projects/{project}/notifications` · requires any role.
+    ///
+    /// Body schema: `WorkNotifyRulesInput` in the OpenAPI contract.
+    pub async fn change_project_s_notification_rules<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/notifications", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's alert intake.
+    ///
+    /// Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+    ///
+    /// `GET /api/work/projects/{project}/alert-intake` · requires any role.
+    pub async fn read_project_s_alert_intake(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/alert-intake", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's alert intake.
+    ///
+    /// Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+    ///
+    /// `PUT /api/work/projects/{project}/alert-intake` · requires any role.
+    ///
+    /// Body schema: `WorkAlertIntake` in the OpenAPI contract.
+    pub async fn change_project_s_alert_intake<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/alert-intake", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a project's webhooks.
+    ///
+    /// Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+    ///
+    /// `GET /api/work/projects/{project}/hooks` · requires any role.
+    pub async fn list_project_s_webhooks(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/hooks", &[("project", project)]), query, None).await
+    }
+
+    /// Add a webhook.
+    ///
+    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+    ///
+    /// `POST /api/work/projects/{project}/hooks` · requires any role.
+    ///
+    /// Body schema: `WorkHookInput` in the OpenAPI contract.
+    pub async fn add_webhook<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/hooks", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a webhook.
+    ///
+    /// Project administrators. rotate makes a new secret, answered once. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/hooks/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkHookInput` in the OpenAPI contract.
+    pub async fn change_webhook<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/hooks/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a webhook.
+    ///
+    /// Project administrators. Audited as work.hook.delete.
+    ///
+    /// `DELETE /api/work/projects/{project}/hooks/{id}` · requires any role.
+    pub async fn remove_webhook(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/hooks/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// Read a project's email in.
+    ///
+    /// Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
+    ///
+    /// `GET /api/work/projects/{project}/email-in` · requires any role.
+    pub async fn read_project_s_email_in(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/email-in", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's email in.
+    ///
+    /// Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
+    ///
+    /// `PUT /api/work/projects/{project}/email-in` · requires any role.
+    ///
+    /// Body schema: `WorkEmailIn` in the OpenAPI contract.
+    pub async fn change_project_s_email_in<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/email-in", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take an email into a project.
+    ///
+    /// Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
+    ///
+    /// `POST /api/work/projects/{project}/email` · requires any role.
+    ///
+    /// Body schema: `WorkEmailMessage` in the OpenAPI contract.
+    pub async fn take_email_into_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/email", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a version's release notes.
+    ///
+    /// Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+    ///
+    /// `GET /api/work/versions/{id}/notes` · requires any role.
+    pub async fn read_version_s_release_notes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/versions/{id}/notes", &[("id", id)]), query, None).await
+    }
+
+    /// Mute or unmute a project.
+    ///
+    /// Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/mute` · requires any role.
+    ///
+    /// Body schema: `WorkMuteInput` in the OpenAPI contract.
+    pub async fn mute_or_unmute_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/mute", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List saved filters.
+    ///
+    /// The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+    ///
+    /// `GET /api/work/filters` · requires any role.
+    pub async fn list_saved_filters(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/filters", query, None).await
+    }
+
+    /// Save a filter.
+    ///
+    /// name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+    ///
+    /// `POST /api/work/filters` · requires any role.
+    ///
+    /// Body schema: `WorkFilterInput` in the OpenAPI contract.
+    pub async fn save_filter<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/filters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a saved filter.
+    ///
+    /// The owner and those it is shared with; 404 for others.
+    ///
+    /// `GET /api/work/filters/{id}` · requires any role.
+    pub async fn read_saved_filter(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/filters/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a saved filter.
+    ///
+    /// The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+    ///
+    /// `PUT /api/work/filters/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkFilterInput` in the OpenAPI contract.
+    pub async fn change_saved_filter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/filters/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved filter.
+    ///
+    /// The owner only. Its subscriptions end.
+    ///
+    /// `DELETE /api/work/filters/{id}` · requires any role.
+    pub async fn remove_saved_filter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/filters/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Subscribe to a saved filter.
+    ///
+    /// every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+    ///
+    /// `PUT /api/work/filters/{id}/subscription` · requires any role.
+    ///
+    /// Body schema: `WorkSubscriptionInput` in the OpenAPI contract.
+    pub async fn subscribe_to_saved_filter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/filters/{id}/subscription", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Unsubscribe from a saved filter.
+    ///
+    /// `DELETE /api/work/filters/{id}/subscription` · requires any role.
+    pub async fn unsubscribe_from_saved_filter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/filters/{id}/subscription", &[("id", id)]), &[], None).await
+    }
+
+    /// List dashboards.
+    ///
+    /// The caller's own dashboards and those shared with them.
+    ///
+    /// `GET /api/work/dashboards` · requires any role.
+    pub async fn list_dashboards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/dashboards", query, None).await
+    }
+
+    /// Create a dashboard.
+    ///
+    /// name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+    ///
+    /// `POST /api/work/dashboards` · requires any role.
+    ///
+    /// Body schema: `WorkDashboardInput` in the OpenAPI contract.
+    pub async fn create_dashboard_2<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/dashboards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dashboard.
+    ///
+    /// The owner and those it is shared with; 404 for others.
+    ///
+    /// `GET /api/work/dashboards/{id}` · requires any role.
+    pub async fn read_dashboard_2(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a dashboard.
+    ///
+    /// The owner only. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/dashboards/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkDashboardInput` in the OpenAPI contract.
+    pub async fn change_dashboard<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a dashboard.
+    ///
+    /// The owner only.
+    ///
+    /// `DELETE /api/work/dashboards/{id}` · requires any role.
+    pub async fn remove_dashboard(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a gadget's data.
+    ///
+    /// Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+    ///
+    /// `GET /api/work/dashboards/{id}/gadgets/{gadget}` · requires any role.
+    pub async fn read_gadget_s_data(&self, id: &str, gadget: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/dashboards/{id}/gadgets/{gadget}", &[("id", id), ("gadget", gadget)]), query, None).await
     }
 
     /// List Runbook runs.
@@ -16716,6 +17332,15 @@ impl Client {
     /// `GET /api/flows/languages` · requires administrator.
     pub async fn list_flow_step_languages(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/flows/languages", query, None).await
+    }
+
+    /// List Work automation rules.
+    ///
+    /// Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+    ///
+    /// `GET /api/flows/work-rules` · requires administrator.
+    pub async fn list_work_automation_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/work-rules", query, None).await
     }
 
     /// Summarize Flow insights.

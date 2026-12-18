@@ -15478,7 +15478,7 @@ class Operations:
     def change_issue_s_status(self, issue: str, body: Any) -> Any:
         """Change an issue's status.
 
-        Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+        Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
 
         ``POST /api/work/issues/{issue}/transition`` · requires any role.
         Body schema: ``WorkTransitionInput`` in the OpenAPI contract.
@@ -15735,6 +15735,592 @@ class Operations:
         ``GET /api/work/issues/{issue}/infrastructure`` · requires any role.
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/infrastructure", {"issue": issue}), query, None)
+
+    def list_issue_s_transitions(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's transitions.
+
+        Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:<id>, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.
+
+        ``GET /api/work/issues/{issue}/transitions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/transitions", {"issue": issue}), query, None)
+
+    def withdraw_waiting_status_change(self, id: str) -> Any:
+        """Withdraw a waiting status change.
+
+        The person who asked or a project administrator. Closes its approval.
+
+        ``POST /api/work/pending/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/pending/{id}/cancel", {"id": id}), None, None)
+
+    def list_workflows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List workflows.
+
+        Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+
+        ``GET /api/work/workflows`` · requires any role.
+        """
+        return self.call("GET", "/api/work/workflows", query, None)
+
+    def create_workflow(self, body: Any) -> Any:
+        """Create a workflow.
+
+        Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+
+        ``POST /api/work/workflows`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows", None, body)
+
+    def read_workflow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workflow.
+
+        Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+
+        ``GET /api/work/workflows/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}", {"id": id}), query, None)
+
+    def change_workflow_s_name_or_archive_it(self, id: str, body: Any) -> Any:
+        """Change a workflow's name or archive it.
+
+        Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+
+        ``PUT /api/work/workflows/{id}`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}", {"id": id}), None, body)
+
+    def save_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Save a workflow's draft.
+
+        Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+
+        ``PUT /api/work/workflows/{id}/draft`` · requires administrator.
+        Body schema: ``WorkDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}/draft", {"id": id}), None, body)
+
+    def discard_workflow_s_draft(self, id: str) -> Any:
+        """Discard a workflow's draft.
+
+        Administrators. Only for a workflow already published.
+
+        ``POST /api/work/workflows/{id}/discard`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/discard", {"id": id}), None, None)
+
+    def publish_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Publish a workflow's draft.
+
+        Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+
+        ``POST /api/work/workflows/{id}/publish`` · requires administrator.
+        Body schema: ``WorkPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/publish", {"id": id}), None, body)
+
+    def simulate_path_through_workflow(self, id: str, body: Any) -> Any:
+        """Simulate a path through a workflow.
+
+        Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+
+        ``POST /api/work/workflows/{id}/simulate`` · requires administrator.
+        Body schema: ``WorkSimulateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/simulate", {"id": id}), None, body)
+
+    def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as Markdown.
+
+        Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+
+        ``GET /api/work/workflows/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/export", {"id": id}), query, None)
+
+    def read_project_s_workflows(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's workflows.
+
+        Browse permission. default, and the issue types with their own workflow.
+
+        ``GET /api/work/projects/{project}/workflows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/workflows", {"project": project}), query, None)
+
+    def choose_project_s_workflows(self, project: str, body: Any) -> Any:
+        """Choose a project's workflows.
+
+        Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+
+        ``PUT /api/work/projects/{project}/workflows`` · requires any role.
+        Body schema: ``WorkProjectWorkflows`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
+
+    def list_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List boards.
+
+        The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+
+        ``GET /api/work/boards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/boards", query, None)
+
+    def create_board(self, body: Any) -> Any:
+        """Create a board.
+
+        Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+
+        ``POST /api/work/boards`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/boards", None, body)
+
+    def read_board(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board.
+
+        Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+
+        ``GET /api/work/boards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}", {"id": id}), query, None)
+
+    def change_board(self, id: str, body: Any) -> Any:
+        """Change a board.
+
+        Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+
+        ``PUT /api/work/boards/{id}`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/boards/{id}", {"id": id}), None, body)
+
+    def read_board_s_cards(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's cards.
+
+        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+
+        ``GET /api/work/boards/{id}/cards`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/cards", {"id": id}), query, None)
+
+    def move_card(self, id: str, body: Any) -> Any:
+        """Move a card.
+
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+
+        ``POST /api/work/boards/{id}/move`` · requires any role.
+        Body schema: ``WorkMoveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/move", {"id": id}), None, body)
+
+    def list_board_s_sprints(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a board's sprints.
+
+        Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+
+        ``GET /api/work/boards/{id}/sprints`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/sprints", {"id": id}), query, None)
+
+    def create_sprint(self, id: str, body: Any) -> Any:
+        """Create a sprint.
+
+        Manage Sprints permission (or project administrators), scrum boards only.
+
+        ``POST /api/work/boards/{id}/sprints`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/sprints", {"id": id}), None, body)
+
+    def read_board_s_backlog(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's backlog.
+
+        Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+
+        ``GET /api/work/boards/{id}/backlog`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/backlog", {"id": id}), query, None)
+
+    def read_board_report(self, id: str, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board report.
+
+        Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+
+        ``GET /api/work/boards/{id}/reports/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/reports/{kind}", {"id": id, "kind": kind}), query, None)
+
+    def read_sprint(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a sprint.
+
+        Browse permission. An active sprint comes with its report so far.
+
+        ``GET /api/work/sprints/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/sprints/{id}", {"id": id}), query, None)
+
+    def change_sprint(self, id: str, body: Any) -> Any:
+        """Change a sprint.
+
+        Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+
+        ``PUT /api/work/sprints/{id}`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}", {"id": id}), None, body)
+
+    def start_sprint(self, id: str, body: Any) -> Any:
+        """Start a sprint.
+
+        Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+
+        ``POST /api/work/sprints/{id}/start`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/start", {"id": id}), None, body)
+
+    def complete_sprint(self, id: str, body: Any) -> Any:
+        """Complete a sprint.
+
+        Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+
+        ``POST /api/work/sprints/{id}/complete`` · requires any role.
+        Body schema: ``WorkSprintComplete`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/complete", {"id": id}), None, body)
+
+    def add_issues_to_sprint_or_take_them_out(self, id: str, body: Any) -> Any:
+        """Add issues to a sprint or take them out.
+
+        Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
+
+        ``POST /api/work/sprints/{id}/issues`` · requires any role.
+        Body schema: ``WorkSprintIssues`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/issues", {"id": id}), None, body)
+
+    def write_sprint_retrospective(self, id: str, body: Any) -> Any:
+        """Write a sprint retrospective.
+
+        Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+
+        ``PUT /api/work/sprints/{id}/retro`` · requires any role.
+        Body schema: ``WorkRetroInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}/retro", {"id": id}), None, body)
+
+    def rank_issue(self, issue: str, body: Any) -> Any:
+        """Rank an issue.
+
+        Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
+
+        ``POST /api/work/issues/{issue}/rank`` · requires any role.
+        Body schema: ``WorkRankInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/rank", {"issue": issue}), None, body)
+
+    def search_issues_with_w_q_l(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search issues with WQL.
+
+        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+
+        ``GET /api/work/search`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search", query, None)
+
+    def search_issues_with_w_q_l_body(self, body: Any) -> Any:
+        """Search issues with WQL (body).
+
+        As GET, for long queries.
+
+        ``POST /api/work/search`` · requires any role.
+        Body schema: ``WorkSearchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/search", None, body)
+
+    def export_search(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a search.
+
+        format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+
+        ``GET /api/work/search/export`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search/export", query, None)
+
+    def suggest_what_comes_next_in_query(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest what comes next in a query.
+
+        q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+
+        ``GET /api/work/wql/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/work/wql/suggest", query, None)
+
+    def find_issues_for_ctrl_k(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find issues for Ctrl+K.
+
+        q (a key or words, two characters or more). At most 8 issues the caller may browse.
+
+        ``GET /api/work/quick`` · requires any role.
+        """
+        return self.call("GET", "/api/work/quick", query, None)
+
+    def change_issues_in_bulk(self, body: Any) -> Any:
+        """Change issues in bulk.
+
+        keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+
+        ``POST /api/work/bulk`` · requires any role.
+        Body schema: ``WorkBulkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/bulk", None, body)
+
+    def read_project_s_notification_rules(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's notification rules.
+
+        Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+
+        ``GET /api/work/projects/{project}/notifications`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/notifications", {"project": project}), query, None)
+
+    def change_project_s_notification_rules(self, project: str, body: Any) -> Any:
+        """Change a project's notification rules.
+
+        Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+
+        ``PUT /api/work/projects/{project}/notifications`` · requires any role.
+        Body schema: ``WorkNotifyRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/notifications", {"project": project}), None, body)
+
+    def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's alert intake.
+
+        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+
+        ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), query, None)
+
+    def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
+        """Change a project's alert intake.
+
+        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+
+        ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
+        Body schema: ``WorkAlertIntake`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), None, body)
+
+    def list_project_s_webhooks(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's webhooks.
+
+        Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+
+        ``GET /api/work/projects/{project}/hooks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/hooks", {"project": project}), query, None)
+
+    def add_webhook(self, project: str, body: Any) -> Any:
+        """Add a webhook.
+
+        Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+
+        ``POST /api/work/projects/{project}/hooks`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/hooks", {"project": project}), None, body)
+
+    def change_webhook(self, project: str, id: str, body: Any) -> Any:
+        """Change a webhook.
+
+        Project administrators. rotate makes a new secret, answered once. Audited.
+
+        ``PUT /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_webhook(self, project: str, id: str) -> Any:
+        """Remove a webhook.
+
+        Project administrators. Audited as work.hook.delete.
+
+        ``DELETE /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, None)
+
+    def read_project_s_email_in(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's email in.
+
+        Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
+
+        ``GET /api/work/projects/{project}/email-in`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/email-in", {"project": project}), query, None)
+
+    def change_project_s_email_in(self, project: str, body: Any) -> Any:
+        """Change a project's email in.
+
+        Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
+
+        ``PUT /api/work/projects/{project}/email-in`` · requires any role.
+        Body schema: ``WorkEmailIn`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/email-in", {"project": project}), None, body)
+
+    def take_email_into_project(self, project: str, body: Any) -> Any:
+        """Take an email into a project.
+
+        Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
+
+        ``POST /api/work/projects/{project}/email`` · requires any role.
+        Body schema: ``WorkEmailMessage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/email", {"project": project}), None, body)
+
+    def read_version_s_release_notes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a version's release notes.
+
+        Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+
+        ``GET /api/work/versions/{id}/notes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/versions/{id}/notes", {"id": id}), query, None)
+
+    def mute_or_unmute_project(self, project: str, body: Any) -> Any:
+        """Mute or unmute a project.
+
+        Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+
+        ``PUT /api/work/projects/{project}/mute`` · requires any role.
+        Body schema: ``WorkMuteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/mute", {"project": project}), None, body)
+
+    def list_saved_filters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved filters.
+
+        The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+
+        ``GET /api/work/filters`` · requires any role.
+        """
+        return self.call("GET", "/api/work/filters", query, None)
+
+    def save_filter(self, body: Any) -> Any:
+        """Save a filter.
+
+        name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+
+        ``POST /api/work/filters`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/filters", None, body)
+
+    def read_saved_filter(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a saved filter.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/filters/{id}", {"id": id}), query, None)
+
+    def change_saved_filter(self, id: str, body: Any) -> Any:
+        """Change a saved filter.
+
+        The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+
+        ``PUT /api/work/filters/{id}`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}", {"id": id}), None, body)
+
+    def remove_saved_filter(self, id: str) -> Any:
+        """Remove a saved filter.
+
+        The owner only. Its subscriptions end.
+
+        ``DELETE /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}", {"id": id}), None, None)
+
+    def subscribe_to_saved_filter(self, id: str, body: Any) -> Any:
+        """Subscribe to a saved filter.
+
+        every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+
+        ``PUT /api/work/filters/{id}/subscription`` · requires any role.
+        Body schema: ``WorkSubscriptionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, body)
+
+    def unsubscribe_from_saved_filter(self, id: str) -> Any:
+        """Unsubscribe from a saved filter.
+
+        ``DELETE /api/work/filters/{id}/subscription`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, None)
+
+    def list_dashboards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List dashboards.
+
+        The caller's own dashboards and those shared with them.
+
+        ``GET /api/work/dashboards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/dashboards", query, None)
+
+    def create_dashboard_2(self, body: Any) -> Any:
+        """Create a dashboard.
+
+        name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+
+        ``POST /api/work/dashboards`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/dashboards", None, body)
+
+    def read_dashboard_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a dashboard.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}", {"id": id}), query, None)
+
+    def change_dashboard(self, id: str, body: Any) -> Any:
+        """Change a dashboard.
+
+        The owner only. version required, 409 when it changed.
+
+        ``PUT /api/work/dashboards/{id}`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/dashboards/{id}", {"id": id}), None, body)
+
+    def remove_dashboard(self, id: str) -> Any:
+        """Remove a dashboard.
+
+        The owner only.
+
+        ``DELETE /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/dashboards/{id}", {"id": id}), None, None)
+
+    def read_gadget_s_data(self, id: str, gadget: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a gadget's data.
+
+        Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+
+        ``GET /api/work/dashboards/{id}/gadgets/{gadget}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}/gadgets/{gadget}", {"id": id, "gadget": gadget}), query, None)
 
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.
@@ -16022,6 +16608,15 @@ class Operations:
         ``GET /api/flows/languages`` · requires administrator.
         """
         return self.call("GET", "/api/flows/languages", query, None)
+
+    def list_work_automation_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Work automation rules.
+
+        Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+
+        ``GET /api/flows/work-rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/work-rules", query, None)
 
     def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Summarize Flow insights.

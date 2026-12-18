@@ -35,6 +35,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
@@ -43,7 +44,10 @@ import (
 // Tables lists the module's tables, all tenant-owned.
 var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
-	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent"}
+	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
+	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
+	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -316,6 +320,301 @@ CREATE INDEX work_refs_ref ON work_refs(tenant_id,kind,ref);
 CREATE INDEX work_recent_user ON work_recent(tenant_id,user_id,viewed_at DESC);
 INSERT INTO module_migrations VALUES('work',1);`
 
+// schemaV2 adds workflows (WK2): a workflow is a draft and numbered
+// published versions; projects assign one per issue type; each issue
+// follows its workflow's published version (work_issues.workflow_id), and
+// a transition waiting for an approval is a pending transition.
+const schemaV2 = `
+CREATE TABLE work_workflows(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=1000),
+ builtin text NOT NULL DEFAULT '',
+ published integer NOT NULL DEFAULT 0,
+ definition jsonb NOT NULL DEFAULT '{}',
+ draft jsonb,
+ draft_by text NOT NULL DEFAULT '',
+ draft_at timestamptz,
+ version integer NOT NULL DEFAULT 1,
+ archived boolean NOT NULL DEFAULT false,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_workflow_versions(
+ id uuid PRIMARY KEY,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT,
+ number integer NOT NULL,
+ definition jsonb NOT NULL,
+ note text NOT NULL DEFAULT '' CHECK(length(note)<=500),
+ moved integer NOT NULL DEFAULT 0,
+ published_by text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_workflow_assignments(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ type_id uuid REFERENCES work_issue_types(id) ON DELETE RESTRICT,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT);
+CREATE TABLE work_pending_transitions(
+ id uuid PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ workflow_id uuid NOT NULL REFERENCES work_workflows(id) ON DELETE RESTRICT,
+ transition text NOT NULL,
+ transition_name text NOT NULL DEFAULT '',
+ from_status uuid NOT NULL,
+ to_status uuid NOT NULL,
+ input jsonb NOT NULL DEFAULT '{}',
+ approver_groups text[] NOT NULL DEFAULT '{}',
+ approval_id text NOT NULL DEFAULT '',
+ state text NOT NULL DEFAULT 'waiting' CHECK(state IN ('waiting','applied','rejected','expired','failed','cancelled')),
+ message text NOT NULL DEFAULT '',
+ requested_by text NOT NULL DEFAULT '',
+ requested_name text NOT NULL DEFAULT '',
+ decided_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ decided_at timestamptz);
+ALTER TABLE work_issues ADD COLUMN workflow_id uuid REFERENCES work_workflows(id) ON DELETE RESTRICT;`
+
+const indexesV2 = `
+CREATE UNIQUE INDEX work_workflows_name ON work_workflows(tenant_id,lower(name));
+CREATE UNIQUE INDEX work_workflow_versions_number ON work_workflow_versions(tenant_id,workflow_id,number);
+CREATE UNIQUE INDEX work_workflow_assignments_scope ON work_workflow_assignments(tenant_id,project_id,COALESCE(type_id,'00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX work_workflow_assignments_workflow ON work_workflow_assignments(tenant_id,workflow_id);
+CREATE INDEX work_issues_workflow ON work_issues(tenant_id,workflow_id,status_id);
+CREATE INDEX work_pending_issue ON work_pending_transitions(tenant_id,issue_id,state);
+CREATE INDEX work_pending_approval ON work_pending_transitions(approval_id);
+INSERT INTO module_migrations VALUES('work',2);`
+
+// schemaV4 adds boards, the backlog and sprints (WK3): issues get a rank
+// (fractional, compared byte by byte), estimates in story points and
+// T-shirt sizes, and a sprint. work_sprint_events records what happens to
+// a sprint's scope and work after it starts, for burndown and the sprint
+// report; work_status_log records every status an issue enters, for flow
+// reports.
+const schemaV4 = `
+CREATE TABLE work_boards(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ kind text NOT NULL CHECK(kind IN ('kanban','scrum')),
+ config jsonb NOT NULL DEFAULT '{}',
+ archived boolean NOT NULL DEFAULT false,
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sprints(
+ id uuid PRIMARY KEY,
+ board_id uuid NOT NULL REFERENCES work_boards(id) ON DELETE RESTRICT,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ goal text NOT NULL DEFAULT '' CHECK(length(goal)<=1000),
+ state text NOT NULL DEFAULT 'future' CHECK(state IN ('future','active','closed')),
+ starts_on date,
+ ends_on date,
+ capacity numeric(10,2) CHECK(capacity IS NULL OR capacity BETWEEN 0 AND 100000),
+ position integer NOT NULL DEFAULT 0,
+ started_at timestamptz,
+ completed_at timestamptz,
+ report jsonb,
+ retro jsonb NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sprint_events(
+ id bigserial PRIMARY KEY,
+ sprint_id uuid NOT NULL REFERENCES work_sprints(id) ON DELETE RESTRICT,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('commit','added','removed','done','reopened','estimate')),
+ points numeric(10,2) NOT NULL DEFAULT 0,
+ minutes integer NOT NULL DEFAULT 0,
+ tshirt numeric(10,2) NOT NULL DEFAULT 0,
+ at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_status_log(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ from_status uuid,
+ to_status uuid NOT NULL,
+ at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE work_issues ADD COLUMN rank text NOT NULL DEFAULT '' CHECK(length(rank)<=128),
+ ADD COLUMN story_points numeric(7,2) CHECK(story_points IS NULL OR story_points BETWEEN 0 AND 10000),
+ ADD COLUMN size text NOT NULL DEFAULT '' CHECK(size IN ('','xs','s','m','l','xl','xxl')),
+ ADD COLUMN sprint_id uuid REFERENCES work_sprints(id) ON DELETE RESTRICT;
+UPDATE work_issues SET rank='h'||lpad(number::text,12,'0');`
+
+const indexesV4 = `
+CREATE UNIQUE INDEX work_boards_name ON work_boards(tenant_id,project_id,lower(name));
+CREATE INDEX work_sprints_board ON work_sprints(tenant_id,board_id,state,position);
+CREATE UNIQUE INDEX work_sprints_active ON work_sprints(tenant_id,board_id) WHERE state='active';
+CREATE INDEX work_sprint_events_sprint ON work_sprint_events(tenant_id,sprint_id,at);
+CREATE INDEX work_status_log_project ON work_status_log(tenant_id,project_id,at);
+CREATE INDEX work_status_log_issue ON work_status_log(tenant_id,issue_id,at);
+CREATE INDEX work_issues_rank ON work_issues(tenant_id,project_id,rank COLLATE "C") WHERE deleted_at IS NULL;
+CREATE INDEX work_issues_sprint ON work_issues(tenant_id,sprint_id) WHERE sprint_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('work',4);`
+
+// schemaV5 keeps per-person rate limits (WK3 review): a count per person,
+// kind and minute.
+const schemaV5 = `
+CREATE TABLE work_rate(
+ id bigserial PRIMARY KEY,
+ user_id text NOT NULL,
+ kind text NOT NULL,
+ window_start timestamptz NOT NULL,
+ count integer NOT NULL DEFAULT 0);`
+
+const indexesV5 = `
+CREATE UNIQUE INDEX work_rate_one ON work_rate(tenant_id,user_id,kind);
+INSERT INTO module_migrations VALUES('work',5);`
+
+// schemaV6 adds saved filters with their subscriptions, and dashboards
+// (WK4). Sharing is a list of principals; results are always computed for
+// the person looking.
+const schemaV6 = `
+CREATE TABLE work_filters(
+ id uuid PRIMARY KEY,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ wql text NOT NULL CHECK(length(wql)<=2000),
+ shares jsonb NOT NULL DEFAULT '[]',
+ columns text[] NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_filter_subscriptions(
+ id bigserial PRIMARY KEY,
+ filter_id uuid NOT NULL REFERENCES work_filters(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ every text NOT NULL CHECK(every IN ('hour','day','week')),
+ only_changes boolean NOT NULL DEFAULT false,
+ last_count integer NOT NULL DEFAULT -1,
+ next_at timestamptz NOT NULL,
+ last_sent_at timestamptz,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_dashboards(
+ id uuid PRIMARY KEY,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ shares jsonb NOT NULL DEFAULT '[]',
+ gadgets jsonb NOT NULL DEFAULT '[]',
+ version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV6 = `
+CREATE UNIQUE INDEX work_filters_name ON work_filters(tenant_id,owner_id,lower(name));
+CREATE UNIQUE INDEX work_filter_subscriptions_one ON work_filter_subscriptions(tenant_id,filter_id,user_id);
+CREATE INDEX work_filter_subscriptions_due ON work_filter_subscriptions(next_at);
+CREATE UNIQUE INDEX work_dashboards_name ON work_dashboards(tenant_id,owner_id,lower(name));
+CREATE INDEX work_history_at ON work_history(tenant_id,at DESC);
+INSERT INTO module_migrations VALUES('work',6);`
+
+// schemaV7 adds each project's notification rules and the projects people
+// muted (WK5).
+const schemaV7 = `
+ALTER TABLE work_projects ADD COLUMN notify_rules jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE work_issues ADD COLUMN due_breached_at timestamptz;
+ALTER TABLE work_projects ADD COLUMN alert_intake jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE work_alert_links(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ fingerprint text NOT NULL,
+ source text NOT NULL,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ resolved_at timestamptz);
+CREATE TABLE work_hooks(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ kind text NOT NULL CHECK(kind IN ('gitlab','generic','outbound')),
+ url text NOT NULL DEFAULT '' CHECK(length(url)<=2000),
+ events text[] NOT NULL DEFAULT '{}',
+ actor_id text NOT NULL DEFAULT '',
+ enabled boolean NOT NULL DEFAULT true,
+ secret text NOT NULL,
+ last_delivery_at timestamptz,
+ last_status text NOT NULL DEFAULT '',
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE work_projects ADD COLUMN email_in jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE work_email_threads(
+ id bigserial PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ message_id text NOT NULL,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_notify_mutes(
+ id bigserial PRIMARY KEY,
+ user_id text NOT NULL,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV7 = `
+CREATE UNIQUE INDEX work_notify_mutes_one ON work_notify_mutes(tenant_id,user_id,project_id);
+CREATE UNIQUE INDEX work_alert_links_open ON work_alert_links(tenant_id,project_id,fingerprint) WHERE resolved_at IS NULL;
+CREATE INDEX work_hooks_project ON work_hooks(tenant_id,project_id);
+CREATE UNIQUE INDEX work_email_threads_message ON work_email_threads(tenant_id,project_id,message_id);
+INSERT INTO module_migrations VALUES('work',7);`
+
+// schemaV8 hardens WK5 (review): an alert link is claimed before its
+// issue exists, so one Core opens it; email threads remember who wrote;
+// queued actions retry with back-off; signed webhook deliveries are
+// remembered for their replay window.
+const schemaV8 = `
+ALTER TABLE work_alert_links ALTER COLUMN issue_id DROP NOT NULL;
+ALTER TABLE work_email_threads ADD COLUMN sender text NOT NULL DEFAULT '';
+ALTER TABLE work_actions ADD COLUMN attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE work_actions ADD COLUMN next_at timestamptz;
+ALTER TABLE work_actions ALTER COLUMN issue_id DROP NOT NULL;
+CREATE TABLE work_hook_seen(
+ id bigserial PRIMARY KEY,
+ hook_id uuid NOT NULL,
+ delivery text NOT NULL CHECK(length(delivery) BETWEEN 1 AND 200),
+ seen_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV8 = `
+CREATE UNIQUE INDEX work_hook_seen_one ON work_hook_seen(tenant_id,hook_id,delivery);
+CREATE INDEX work_hook_seen_at ON work_hook_seen(seen_at);
+INSERT INTO module_migrations VALUES('work',8);`
+
+// schemaV3 binds a waiting transition to what was asked for (workflow
+// version, transition, statuses and issue revision), allows one open
+// change per issue, and queues transition webhooks and Flows (WK2 review).
+const schemaV3 = `
+ALTER TABLE work_pending_transitions DROP CONSTRAINT IF EXISTS work_pending_transitions_state_check;
+UPDATE work_pending_transitions SET state='cancelled',message='Closed by an update: ask again',decided_at=now() WHERE state='waiting';
+ALTER TABLE work_pending_transitions ADD CONSTRAINT work_pending_transitions_state_check CHECK(state IN ('waiting','applying','applied','rejected','expired','failed','cancelled')),
+ ADD COLUMN workflow_version integer NOT NULL DEFAULT 0,
+ ADD COLUMN transition_hash text NOT NULL DEFAULT '',
+ ADD COLUMN issue_revision bigint NOT NULL DEFAULT 0,
+ ADD COLUMN chain text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN claimed_at timestamptz;
+CREATE TABLE work_actions(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ actor_id text NOT NULL,
+ actor_name text NOT NULL DEFAULT '',
+ kind text NOT NULL,
+ step jsonb NOT NULL,
+ event jsonb NOT NULL,
+ chain text[] NOT NULL DEFAULT '{}',
+ state text NOT NULL DEFAULT 'queued',
+ message text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ done_at timestamptz);`
+
+const indexesV3 = `
+CREATE UNIQUE INDEX work_pending_open ON work_pending_transitions(tenant_id,issue_id) WHERE state IN ('waiting','applying');
+CREATE INDEX work_actions_queued ON work_actions(created_at) WHERE state='queued';
+CREATE INDEX work_actions_done ON work_actions(tenant_id,done_at);
+INSERT INTO module_migrations VALUES('work',3);`
+
 // Module serves the Work workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -328,6 +627,48 @@ type Module struct {
 	// Inbox puts a notice in a person's notification inbox after the
 	// change that caused it has committed. Nil sends none.
 	Inbox func(ctx context.Context, n Notice) error
+	// Deliver, when set, sends a notice through the person's own
+	// Notifications preferences (inbox, email, chat, push; quiet hours,
+	// digests and mute) as event type work.issue.<kind>, in place of Inbox.
+	Deliver func(ctx context.Context, n Notice, level string) error
+	// Event, when set, hears issue and sprint events after they commit
+	// (Flows' WeManageIt Event triggers): typ is work.issue.<event> or
+	// work.sprint.<event>; kind and id name what the Flow owner must be
+	// able to browse: work_issue and the issue, or work_project and the
+	// sprint's project.
+	Event func(ctx context.Context, typ, kind, id string, data map[string]any)
+	// Vault seals webhook secrets.
+	Vault *platform.Vault
+	// OnCall answers who is on call on a schedule now (alert intake).
+	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
+	// CanReadAlert says whether a person may read an alert, scoped as the
+	// alert list scopes it. Nil refuses every alert to intake.
+	CanReadAlert func(ctx context.Context, userID string, a AlertRef) bool
+	// intakeMu keeps one alert intake at a time on this Core; the claimed
+	// link row keeps it to one across Cores.
+	intakeMu sync.Mutex
+	// intakeJobs is the bounded queue intake work waits in.
+	intakeJobs chan func()
+	intakeOnce sync.Once
+	// intakeCapped remembers, per project, the minute a cap note was sent.
+	intakeCapped sync.Map
+	// OpenApproval and CloseApproval are Approvals: transitions with an
+	// approval step wait in it. Nil refuses those transitions.
+	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	CloseApproval func(ctx context.Context, kind, run string)
+	// ApprovalByID reads an approval, to close a change whose approval
+	// expired or was cancelled. Nil leaves those to Resolved.
+	ApprovalByID func(ctx context.Context, id string) (approvals.Approval, error)
+	// ActiveUser is a person as they are now (auth.ActiveUser): active,
+	// not expired, with an active elevation. Nil reads the users table.
+	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
+	// FlowChain and WithFlowChain read and carry the Flows that led to a
+	// call (flows.ChainOf, flows.WithChain), so a transition's Flow never
+	// starts itself again. Nil knows only the calling Flow.
+	FlowChain     func(ctx context.Context) []string
+	WithFlowChain func(ctx context.Context, chain []string) context.Context
+	// wake starts the sweeper early when a transition queued actions.
+	wake chan struct{}
 	// transfers limits file uploads and downloads at once.
 	transfers transfers
 	// seeded remembers the tenants whose defaults exist.
@@ -337,6 +678,10 @@ type Module struct {
 // Notice is one inbox entry for one person.
 type Notice struct {
 	UserID, Title, Body, Link string
+	// Kind is what happened (assigned, mentioned, notified, commented,
+	// transitioned, resolved, updated, created or filter); ActorID who did
+	// it, who never hears of their own change.
+	Kind, ActorID string
 }
 
 // New prepares the module's tables.
@@ -361,6 +706,69 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV2 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=2)`).Scan(&appliedV2); err != nil {
+		return nil, err
+	}
+	if !appliedV2 {
+		if _, err = tx.Exec(ctx, schemaV2); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV3 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=3)`).Scan(&appliedV3); err != nil {
+		return nil, err
+	}
+	if !appliedV3 {
+		if _, err = tx.Exec(ctx, schemaV3); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV4 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=4)`).Scan(&appliedV4); err != nil {
+		return nil, err
+	}
+	if !appliedV4 {
+		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV5 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=5)`).Scan(&appliedV5); err != nil {
+		return nil, err
+	}
+	if !appliedV5 {
+		if _, err = tx.Exec(ctx, schemaV5); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV6 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=6)`).Scan(&appliedV6); err != nil {
+		return nil, err
+	}
+	if !appliedV6 {
+		if _, err = tx.Exec(ctx, schemaV6); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV7 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=7)`).Scan(&appliedV7); err != nil {
+		return nil, err
+	}
+	if !appliedV7 {
+		if _, err = tx.Exec(ctx, schemaV7); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV8 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=8)`).Scan(&appliedV8); err != nil {
+		return nil, err
+	}
+	if !appliedV8 {
+		if _, err = tx.Exec(ctx, schemaV8); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -379,13 +787,54 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if !appliedV2 {
+		if _, err = tx.Exec(ctx, indexesV2); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV3 {
+		if _, err = tx.Exec(ctx, indexesV3); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV4 {
+		if _, err = tx.Exec(ctx, indexesV4); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV5 {
+		if _, err = tx.Exec(ctx, indexesV5); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV6 {
+		if _, err = tx.Exec(ctx, indexesV6); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV7 {
+		if _, err = tx.Exec(ctx, indexesV7); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV8 {
+		if _, err = tx.Exec(ctx, indexesV8); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Now: time.Now}, nil
+	return &Module{DB: db, Now: time.Now, wake: make(chan struct{}, 1)}, nil
 }
 
 // Register adds the Work API to the private mux.
+// RegisterPublic adds the routes that take no session: inbound webhook
+// deliveries, whose secret is their only credential.
+func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/work/hooks/{id}", m.receiveHook)
+}
+
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
@@ -451,6 +900,68 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/refs", m.addRef)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}/refs", m.removeRef)
 	mux.HandleFunc("GET /api/work/issues/{issue}/infrastructure", m.infrastructure)
+	mux.HandleFunc("GET /api/work/issues/{issue}/transitions", m.listTransitions)
+	mux.HandleFunc("POST /api/work/pending/{id}/cancel", m.cancelPending)
+	mux.HandleFunc("GET /api/work/workflows", m.listWorkflows)
+	mux.HandleFunc("POST /api/work/workflows", m.createWorkflow)
+	mux.HandleFunc("GET /api/work/workflows/{id}", m.getWorkflow)
+	mux.HandleFunc("PUT /api/work/workflows/{id}", m.updateWorkflow)
+	mux.HandleFunc("PUT /api/work/workflows/{id}/draft", m.saveDraft)
+	mux.HandleFunc("POST /api/work/workflows/{id}/discard", m.discardDraft)
+	mux.HandleFunc("POST /api/work/workflows/{id}/publish", m.publish)
+	mux.HandleFunc("POST /api/work/workflows/{id}/simulate", m.simulate)
+	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
+	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
+	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
+	mux.HandleFunc("GET /api/work/search", m.search)
+	mux.HandleFunc("POST /api/work/search", m.search)
+	mux.HandleFunc("GET /api/work/search/export", m.export)
+	mux.HandleFunc("GET /api/work/wql/suggest", m.suggest)
+	mux.HandleFunc("GET /api/work/quick", m.quick)
+	mux.HandleFunc("POST /api/work/bulk", m.bulk)
+	mux.HandleFunc("GET /api/work/projects/{project}/notifications", m.getProjectNotifications)
+	mux.HandleFunc("PUT /api/work/projects/{project}/notifications", m.putProjectNotifications)
+	mux.HandleFunc("PUT /api/work/projects/{project}/mute", m.muteProject)
+	mux.HandleFunc("GET /api/work/projects/{project}/hooks", m.listHooks)
+	mux.HandleFunc("POST /api/work/projects/{project}/hooks", m.createHook)
+	mux.HandleFunc("PUT /api/work/projects/{project}/hooks/{id}", m.updateHook)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/hooks/{id}", m.deleteHook)
+	mux.HandleFunc("GET /api/work/projects/{project}/email-in", m.getEmailIn)
+	mux.HandleFunc("PUT /api/work/projects/{project}/email-in", m.putEmailIn)
+	mux.HandleFunc("POST /api/work/projects/{project}/email", m.receiveEmail)
+	mux.HandleFunc("GET /api/work/versions/{id}/notes", m.releaseNotes)
+	mux.HandleFunc("GET /api/work/projects/{project}/alert-intake", m.getIntake)
+	mux.HandleFunc("PUT /api/work/projects/{project}/alert-intake", m.putIntake)
+	mux.HandleFunc("GET /api/work/filters", m.listFilters)
+	mux.HandleFunc("POST /api/work/filters", m.createFilter)
+	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)
+	mux.HandleFunc("PUT /api/work/filters/{id}", m.updateFilter)
+	mux.HandleFunc("DELETE /api/work/filters/{id}", m.deleteFilter)
+	mux.HandleFunc("PUT /api/work/filters/{id}/subscription", m.subscribe)
+	mux.HandleFunc("DELETE /api/work/filters/{id}/subscription", m.unsubscribe)
+	mux.HandleFunc("GET /api/work/dashboards", m.listDashboards)
+	mux.HandleFunc("POST /api/work/dashboards", m.createDashboard)
+	mux.HandleFunc("GET /api/work/dashboards/{id}", m.getDashboard)
+	mux.HandleFunc("PUT /api/work/dashboards/{id}", m.updateDashboard)
+	mux.HandleFunc("DELETE /api/work/dashboards/{id}", m.deleteDashboard)
+	mux.HandleFunc("GET /api/work/dashboards/{id}/gadgets/{gadget}", m.gadget)
+	mux.HandleFunc("GET /api/work/boards", m.listBoards)
+	mux.HandleFunc("POST /api/work/boards", m.createBoard)
+	mux.HandleFunc("GET /api/work/boards/{id}", m.getBoard)
+	mux.HandleFunc("PUT /api/work/boards/{id}", m.updateBoard)
+	mux.HandleFunc("GET /api/work/boards/{id}/cards", m.cards)
+	mux.HandleFunc("POST /api/work/boards/{id}/move", m.moveCard)
+	mux.HandleFunc("GET /api/work/boards/{id}/sprints", m.listSprints)
+	mux.HandleFunc("POST /api/work/boards/{id}/sprints", m.createSprint)
+	mux.HandleFunc("GET /api/work/boards/{id}/backlog", m.backlog)
+	mux.HandleFunc("GET /api/work/boards/{id}/reports/{kind}", m.report)
+	mux.HandleFunc("GET /api/work/sprints/{id}", m.getSprint)
+	mux.HandleFunc("PUT /api/work/sprints/{id}", m.updateSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/start", m.startSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/complete", m.completeSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/issues", m.sprintIssues)
+	mux.HandleFunc("PUT /api/work/sprints/{id}/retro", m.putRetro)
+	mux.HandleFunc("POST /api/work/issues/{issue}/rank", m.rankIssue)
 }
 
 // tenantOf is the caller's tenant, which every query names.
@@ -485,6 +996,24 @@ type httpError struct {
 func (e httpError) Error() string { return e.message }
 
 func refuse(status int, message string) error { return httpError{status, message} }
+
+// reportsPerMinute is how many reports a person may ask for a minute.
+const reportsPerMinute = 30
+
+// allow counts a person's request of a kind in the database (so every
+// Core shares the count) and refuses past perMinute in a minute.
+func (m *Module) allow(ctx context.Context, userID, kind string, perMinute int) error {
+	var n int
+	if err := m.DB.QueryRow(ctx, `INSERT INTO work_rate(tenant_id,user_id,kind,window_start,count) VALUES($1,$2,$3,date_trunc('minute',now()),1)
+ ON CONFLICT(tenant_id,user_id,kind) DO UPDATE SET count=CASE WHEN work_rate.window_start=date_trunc('minute',now()) THEN work_rate.count+1 ELSE 1 END,window_start=date_trunc('minute',now())
+ RETURNING count`, tenantOf(ctx), userID, kind).Scan(&n); err != nil {
+		return err
+	}
+	if n > perMinute {
+		return refuse(429, "Too many requests; wait a minute and try again")
+	}
+	return nil
+}
 
 // fail answers an error from the helpers.
 func fail(w http.ResponseWriter, err error, what string) {

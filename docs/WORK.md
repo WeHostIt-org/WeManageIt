@@ -11,7 +11,13 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Your Work | Open issues assigned to you, issues you watch and issues you opened lately |
 | Work Projects | Projects you may browse; project leads and administrators manage them here |
 | Issues | Every issue you may browse, with search and filters; an issue opens over it at `#work/<KEY>` |
-| Work Settings | Issue types, statuses, link types, custom fields, screens and the area's limits |
+| Work Boards | A project's issues in columns: kanban boards, and scrum boards' active sprints |
+| Backlog | A scrum board's ranked backlog, its sprints, epics and retrospectives |
+| Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
+| Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
+| Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
+| Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
 
 ## Getting Started
 
@@ -43,6 +49,7 @@ Projects are private by default. The project's lead and WeManageIt administrator
 | Comment | Comment and react to comments |
 | Delete Issues | Move issues to the trash and restore them |
 | Manage Watchers | Add and remove other people as watchers |
+| Manage Sprints | Create, start and complete sprints, change an active sprint's issues, and write retrospectives |
 | Administer | Everything above, plus the project's details, rights, components and versions |
 
 A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
@@ -73,7 +80,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 Comments are **internal** (your team) or **public** (also for customers, once a service desk exists). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
-Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them.
+Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
 You watch the issues you create. Anyone who may browse an issue can watch it or vote for it.
 
@@ -123,6 +130,188 @@ Each field applies to the projects and issue types you choose, or to all. It can
 
 A screen lists the fields a form shows, in order: the **Create**, **Edit**, **View** and **Status Change** forms. Under **Work Settings**, **Screens**, choose a form and, optionally, a project and an issue type, then add, order and remove fields. The most specific screen applies: a project and type's, then a project's, then a type's, then the one for all projects. Without any, a built-in screen lists every field. Project administrators may set their own project's screens through the API.
 
+## Workflows
+
+A workflow is the statuses an issue moves through and the transitions between them. Each project follows a default workflow and may choose another for some issue types: open the project under **Work Projects**, then **Workflows** (project administrators). Changing a project's workflow moves its issues onto it at once; an issue whose status the new workflow lacks goes to the workflow's first status, and its history says so. At most 10,000 issues move in one change. Changing an issue to a type that follows another workflow is for project administrators, and waits until no status change of the issue waits for an approval.
+
+Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**, **Incident**, **Change** (with an approval before work starts and a change freeze check) and **Service Request**. A new project follows the one its template suggests.
+
+**Using a workflow.** On an issue, **Change Status** lists the transitions you may use from its status now. A transition asks for what it needs first: a resolution when it ends in a done status, custom fields a validator requires, and an optional comment. A field you may not see is never named: the transition says only that a field is not available to you. A transition with an approval does not happen at once: linked and child issues are checked when you ask, then the issue shows **Waiting for Approval** until someone approves it under [Approvals](APPROVALS.md), and the person who asked may **Withdraw** it. One change waits per issue. When it is approved, the change is made as the person who asked, as they are now, and only if the issue, its workflow version and the transition are as they were when they asked; otherwise it closes with a note and nothing moves. An approval that expires or is withdrawn closes the change too.
+
+**Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
+
+- **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
+- **Validators**, checked when it is used: required fields, linked issues done, child issues done, and no change freeze in [Change Calendar](CHANGE-CALENDAR.md).
+- **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
+- **An approval**: who may approve, for how long, and whether the person asking may approve their own change.
+
+The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
+
+**Publishing.** Save the draft, then **Publish**. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
+
+## Boards
+
+**Work Boards** shows a project's issues in columns. Project administrators choose **Create Board** and pick a kind:
+
+- **Kanban**: a continuous flow. Cards resolved more than **Days Done Cards Stay** ago (14 by default) leave the board.
+- **Scrum**: the board shows its active sprint; plan sprints in **Backlog**.
+
+A new board has a column per status of the project's workflows. **Board Settings** (project administrators) changes:
+
+- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
+- **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
+- **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
+- **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
+- **Card Fields**: what each card shows besides its key and summary.
+- **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
+- **Issue Types**: the types the board shows; none chosen shows every type.
+
+**Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). Each card's **Move To** menu does the same. Moving to another column uses the workflow transition that leads there and needs **Change Status**; a transition that needs fields, a comment or an approval answers that the issue must be opened to use it. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
+
+Select cards with their check boxes to move them together or take them out of the sprint. **Create Issue** under the first column adds an issue there (and, for people with **Manage Sprints**, to the active sprint).
+
+A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
+
+## Backlog and Sprints
+
+**Backlog** belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
+
+People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
+
+Closed sprints list under **Closed Sprints**, with their **Sprint Report** and a **Retrospective**: what went well, what to improve and actions.
+
+The **Epics** panel lists the project's open epics with how many of their issues are done; choose one to show only its issues.
+
+## Estimation
+
+Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or XXL) and the **Estimate** in time, all under **Edit**. A board counts the one its **Estimation** names. T-shirt sizes count as 1, 2, 3, 5, 8 and 13 in totals; issue count counts each issue as 1.
+
+## Reports
+
+**Work Reports** charts a board's work. Each counts only issues you may browse.
+
+| Report | What it shows |
+|---|---|
+| Sprint Burndown | Work left in a sprint, day by day, against a guideline from what was committed to nothing |
+| Sprint Burnup | Work done in a sprint against its scope |
+| Velocity | Work committed and completed in the last seven closed sprints |
+| Sprint Report | What a sprint committed, added, removed and completed |
+| Cumulative Flow | Issues in each board column, day by day |
+| Control Chart | Cycle time: days each issue resolved in the period took from starting work (or being created) to resolved, with the average of the last 10 |
+| Created vs Resolved | Issues created and resolved, day by day |
+| Average Age | The average age of open issues, day by day |
+| Time in Status | Average days issues spent in each status |
+| Workload by Assignee | Open work by assignee |
+| Release Burndown | Work left in a release (a version), day by day |
+
+Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default) and read the newest 50,000 issues open in that period; a report cut short says so. Each person may ask for 30 reports a minute.
+
+## Search and WQL
+
+**Work Filters** finds issues across every project you may browse. **Basic** builds a query from a project, status, assignee, priority and words; **WQL** takes a query in the Work query language. Issues you may not browse never show up, by key, by words or in a count.
+
+### WQL
+
+A query is clauses joined with `AND`, `OR` and `NOT`, with parentheses, then an optional `ORDER BY`:
+
+```text
+project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY priority, updated DESC
+```
+
+| Part | What there is |
+|---|---|
+| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, and custom fields by their name in quotes |
+| Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
+| Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
+| Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h`, `-30m`, at most about ten years either way. Dates are in UTC; days and weeks are whole calendar days. |
+
+Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses, 100 values in a list, 500 values in all and three `assetsOf()` lookups. Each query runs read-only and stops after 5 seconds; a slower one asks you to narrow it down. Each person may search 120 times and ask for 600 suggestions a minute. Custom fields only administrators may read are offered, matched and hinted at only for people who administer a project.
+
+### Saved Filters
+
+**Save Filter** keeps the query with a name and description. A filter is yours until you share it with **Everyone** or chosen people and groups. Sharing shares the query, never issues: each person sees only the issues they may browse. Only the owner changes or removes a filter, and only the owner sees who it is shared with. Each person keeps at most 100 filters.
+
+**Subscribe** sends a filter's results to your notifications every hour, day or week, or only when the number of results changed. Each run is worked out with your rights in that organisation at that moment; when the filter is no longer shared with you, or you left the organisation, the subscription ends. Each person has at most 20 subscriptions.
+
+### Export and Bulk Changes
+
+**Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula, even after leading spaces, start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
+
+**Bulk Change** sets the priority, unassigns, or adds and removes labels on a search's issues, at most 200 at once. Each issue changes as if you had edited it, with its own rights check, history and audit entry; issues you may not edit are listed and left alone. AI clients may not change issues in bulk.
+
+**Ctrl+K** also finds issues by key or words, under **Work**.
+
+## Dashboards
+
+**Work Dashboards** holds dashboards of gadgets. **Create Dashboard** names one and shares it as filters are shared; only the owner changes it. Each gadget reads a saved filter or its own WQL query, and shows only what the person looking may browse; a gadget whose saved filter is not shared with them says so.
+
+| Gadget | What it shows |
+|---|---|
+| Statistics | Issues grouped by a field, as a bar chart, a share of total (what a pie chart shows, without needing colour) or a table. The total counts every matching issue once; grouped by labels, an issue counts under each of its labels, as the gadget notes. |
+| Filter Results | The first issues a query finds |
+| Two-Dimensional Table | Issue counts by two fields |
+| Created vs Resolved | Issues created and resolved, day by day |
+| Sprint Burndown | A scrum board's active sprint |
+| Assigned to Me | Your open issues |
+| Activity Stream | The latest changes to the issues a query finds |
+| Due Dates | Open issues overdue, due today, this week, later or without a date |
+| Asset Health | The assets open issues name, with their health, as you may read them |
+
+A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
+
+## Notifications
+
+Each project's **Notifications** tab says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
+
+- Nobody hears of their own change.
+- Assignment and mentions always reach the person named, even when other rules do not.
+- **Mute This Project for Me** stops a project's notices to you, except assignment and mentions. `wmi work mute <PROJECT>` does the same.
+- Each notice is checked when it is sent: people who may no longer browse the issue get nothing.
+- Notices go through your own [notification preferences](NOTIFICATIONS.md) (channels, quiet hours and digests), as `work.issue.<event>`. They never go to shared routes, and they carry the issue's key and summary, not comment text.
+
+## Automation
+
+Work rules are [Flows](FLOWS.md). The **WeManageIt Event** trigger starts a Flow on `work.issue.created`, `updated`, `transitioned`, `resolved`, `commented` and `sla_breached` (a due date passed while the issue is open, once per due date) and on `work.sprint.started` and `ended`. A Flow is started only if the person who saved it may browse the issue. Event data holds the key, summary, status, priority, assignee, labels and similar fields, never comment or description text.
+
+The **Work Issue** node creates, updates, moves, comments on, links, assigns, reads, searches and bulk-changes issues as the person who saved the Flow, with their rights (see [Work Issue](flow-nodes/work-issue.md)). Flows has five Work templates: assign by component, close stale issues, escalate overdue issues, create sub-tasks, and post status changes to chat.
+
+**Work Automation** lists the Flows that use Work events or the Work Issue node, with what starts them, what they do, and their last five audit entries. Open one to change it in the Flow editor. It is for administrators.
+
+## Alert Intake
+
+A project's **Alert Intake** tab opens an issue for each alert, and for each recovery run that needs someone:
+
+- **Alerts** and **Recovery Runs** choose the sources; **Lowest Alert Level** and **Alert Types** narrow the alerts. Security detections are alerts, so they can be chosen by type.
+- One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert.
+- **Act As** is the person whose rights are used; they must be able to create issues here. It is you, unless you are an instance administrator, who may choose someone else. Only alerts and recovery runs that person may read are taken (alerts about Servers, stacks, swarms and monitors they can reach; account security and quota alerts only for instance administrators), and only from the tenant the project is in.
+- Everyone who may browse the project sees what the acting person sees in these issues, so only instance administrators set up alert intake.
+- What intake does is recorded as the acting person "via work.intake:<project>" in the audit log and the issue history. At most 20 issues open a minute per project; past that the acting person gets one note a minute. An issue that went to the trash lets the next alert open a new one. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
+- When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
+
+## Webhooks
+
+The **Integrations** tab (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
+
+- **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are linked to that issue's Development panel.
+- **Incoming (Signed)**: other systems create issues or comment, posting JSON with three headers: `X-WMI-Timestamp` (Unix seconds), `X-WMI-Delivery` (a unique ID) and `X-WMI-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Deliveries older than 5 minutes are refused, and a delivery ID is taken once (a repeat answers 409).
+- **Outgoing (Signed)**: the project's issue events are posted to an `https` address with the same three headers, so the receiver can check them the same way. A failed delivery is tried again 5 times, waiting 2, 4, 8, 16 and 32 minutes.
+
+Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. GitLab hooks need a person who may edit issues, and one delivery links at most 20 issues; GitLab's `X-Gitlab-Event-UUID` is taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
+
+## Email In
+
+The **Integrations** tab also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.
+
+- Only **Allowed Senders** (addresses, or domains as `@example.com`) are taken.
+- DKIM or DMARC must pass for the sender's domain. Only `Authentication-Results` headers written by the servers in **Trusted Mail Servers** (their authserv-id, such as `mx.example.com`) count, since anyone can add such a header. **Take Mail Without DKIM or DMARC** turns this off; only instance administrators may, and forged senders are then taken too.
+- A reply joins an issue only when its sender first wrote it by email, reported it or watches it; otherwise it opens a new issue.
+- Automatic replies, mailing lists and mail marked as spam are skipped; each sender may send 10 a minute and each project takes 30 a minute. Handing mail to a project needs a project administrator, so the Flow must be saved by one.
+- Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
+
+## Releases
+
+**Release Notes** on a version (a project's **Versions** tab) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
+
 ## Settings
 
 **Work Settings**, **General**, for administrators:
@@ -140,14 +329,22 @@ wmi work issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--j
 wmi work issue <KEY> [--json]
 wmi work create --project KEY --type NAME --summary TEXT [--description TEXT] [--priority P]
 wmi work comment <KEY> --body TEXT [--public]
-wmi work move <KEY> --status NAME [--resolution R]
+wmi work move <KEY> --status NAME|--transition ID [--resolution R]
+wmi work transitions <KEY> [--json]
+wmi work boards [--project KEY] [--json]
+wmi work sprints <BOARD-ID> [--state future|active|closed] [--json]
+wmi work rank <KEY> --before KEY|--after KEY
+wmi work search <WQL> [--filter ID] [--limit N] [--json]
+wmi work filters [--json]
+wmi work notes <VERSION-ID> [--json]
+wmi work mute|unmute <PROJECT>
 ```
 
 The commands act with your rights, like the API.
 
 ## AI Clients
 
-AI clients connected over [MCP](MCP.md) may read Work with the rights of the person they act for: `wmi_work_search_issues`, `wmi_work_get_issue` and `wmi_work_my_work`. Issue text is masked for secrets and marked as data. AI clients cannot create, change, comment on or move issues.
+AI clients connected over [MCP](MCP.md) may read Work with the rights of the person they act for: `wmi_work_search_issues`, `wmi_work_get_issue` and `wmi_work_my_work`. Issue text is masked for secrets and marked as data. AI clients cannot create, change, comment on or move issues, and never approve a status change.
 
 ## API
 

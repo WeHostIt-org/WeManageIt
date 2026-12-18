@@ -41,6 +41,7 @@ import {
   Rocket,
   MonitorPlay,
   LayoutDashboard,
+  ListFilter,
   LayoutGrid,
   FolderTree,
   FolderOpen,
@@ -124,6 +125,8 @@ import {
   ListTodo,
   FolderKanban,
   CircleDot,
+  Columns3,
+  ChartLine,
 } from "lucide-react";
 import {
   api,
@@ -411,6 +414,12 @@ const Shares = lazy(() => import("./modules/fileshare/Shares"));
 const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
 const WorkProjects = lazy(() => import("./modules/work/Projects"));
 const WorkIssues = lazy(() => import("./modules/work/Issues"));
+const WorkBoards = lazy(() => import("./modules/work/Boards"));
+const WorkBacklog = lazy(() => import("./modules/work/Backlog"));
+const WorkReports = lazy(() => import("./modules/work/Reports"));
+const WorkFilters = lazy(() => import("./modules/work/Filters"));
+const WorkAutomation = lazy(() => import("./modules/work/Automation"));
+const WorkDashboards = lazy(() => import("./modules/work/Dashboards"));
 const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
@@ -2180,6 +2189,12 @@ export default function App() {
     ["Your work", ListTodo],
     ["Work projects", FolderKanban],
     ["Issues", CircleDot],
+    ["Work boards", Columns3],
+    ["Backlog", ListOrdered],
+    ["Work reports", ChartLine],
+    ["Work filters", ListFilter],
+    ["Work dashboards", LayoutDashboard],
+    ["Work automation", Workflow],
     ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
@@ -3352,6 +3367,12 @@ export default function App() {
                 {page === "Your work" && <WorkYourWork />}
                 {page === "Work projects" && <WorkProjects />}
                 {page === "Issues" && <WorkIssues />}
+                {page === "Work boards" && <WorkBoards />}
+                {page === "Backlog" && <WorkBacklog />}
+                {page === "Work reports" && <WorkReports />}
+                {page === "Work filters" && <WorkFilters />}
+                {page === "Work dashboards" && <WorkDashboards />}
+                {page === "Work automation" && <WorkAutomation />}
                 {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}

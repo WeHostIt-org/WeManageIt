@@ -205,7 +205,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 		if m.DB.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE lower(u.username)=lower($2) AND u.status='active' AND `+memberOf, tenantOf(ctx), name).Scan(&id) != nil || id == v.UserID {
 			continue
 		}
-		out = append(out, mention{Notice{UserID: id, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
+		out = append(out, mention{Notice{UserID: id, Kind: "mentioned", ActorID: v.UserID, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
 	}
 	return out
 }
@@ -213,7 +213,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 // send delivers notices after the change has committed, each only to a
 // person who may browse the project at the time it is sent.
 func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
-	if m.Inbox == nil || len(notices) == 0 {
+	if (m.Inbox == nil && m.Deliver == nil) || len(notices) == 0 {
 		return
 	}
 	rules, err := m.rules(ctx, m.DB, p.ID)
@@ -224,22 +224,39 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 	_ = m.DB.QueryRow(ctx, `SELECT lead_id FROM work_projects WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), p.ID).Scan(&lead)
 	done := map[string]bool{}
 	for _, n := range notices {
-		if done[n.UserID+n.Title] {
+		if done[n.UserID+n.Title] || (n.ActorID != "" && n.UserID == n.ActorID) {
 			continue
 		}
 		done[n.UserID+n.Title] = true
-		var role, name string
-		if m.DB.QueryRow(ctx, `SELECT role,username FROM users WHERE id::text=$1 AND status='active'`, n.UserID).Scan(&role, &name) != nil {
+		// A muted project still sends what names the person directly.
+		if n.Kind != "assigned" && n.Kind != "mentioned" && n.Kind != "notified" && m.muted(ctx, n.UserID, p.ID) {
 			continue
 		}
-		pv := m.viewerOf(ctx, platform.User{ID: n.UserID, Username: name, Role: role})
+		// The recipient as this tenant knows them: an active member with
+		// their tenant role.
+		pu, ok := m.principal(ctx, n.UserID)
+		if !ok {
+			continue
+		}
+		pv := m.viewerOf(ctx, pu)
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
-		if err := m.Inbox(ctx, n); err != nil {
+		if err := m.notify(ctx, n); err != nil {
 			slog.Warn("work: notice not sent", "error", err)
 		}
 	}
+}
+
+// notify hands one notice, already decided, to Notifications.
+func (m *Module) notify(ctx context.Context, n Notice) error {
+	if m.Deliver != nil {
+		return m.Deliver(ctx, n, noticeLevel(n.Kind))
+	}
+	if m.Inbox != nil {
+		return m.Inbox(ctx, n)
+	}
+	return nil
 }
 
 // Comments.
@@ -357,6 +374,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
+	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {
 		fail(w, err, "Comment")
@@ -940,7 +958,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
  CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id::text=ANY($3) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
 	if err != nil {
 		fail(w, err, "Links")
 		return
@@ -950,7 +968,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
 		var is IssueRow
 		err := row.Scan(&l.ID, &l.TypeID, &l.Direction, &l.Label, &is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel,
 			&is.StatusID, &is.StatusName, &is.StatusCategory, &is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID,
-			&is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
+			&is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
 		if is.Labels == nil {
 			is.Labels = []string{}
 		}
@@ -1408,6 +1426,11 @@ var errCall = errors.New("the answer was too large")
 // call runs a request through Core's API as the person making r: their
 // rights decide what it answers, as if they had asked themselves.
 func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (int, []byte, error) {
+	return m.callJSON(ctx, r, method, p, nil)
+}
+
+// callJSON is call with a JSON body (nil for none).
+func (m *Module) callJSON(ctx context.Context, r *http.Request, method, p string, payload any) (int, []byte, error) {
 	if m.API == nil {
 		return 0, nil, errors.New("not wired")
 	}
@@ -1419,9 +1442,20 @@ func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (i
 	}
 	c, cancel := context.WithTimeout(c, callTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(c, method, "http://core"+p, nil)
+	var body io.Reader
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return 0, nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(c, method, "http://core"+p, body)
 	if err != nil {
 		return 0, nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := &capped{header: http.Header{}, code: 200}
 	m.API.ServeHTTP(rec, req)

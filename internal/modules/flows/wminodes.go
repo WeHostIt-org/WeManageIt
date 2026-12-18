@@ -21,7 +21,7 @@ import (
 
 func init() {
 	for _, t := range []NodeType{eventTrigger{}, notifyTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, alertNode{},
-		runbookNode{}, changeCheckNode{}, observeNode{}, observeWriteNode{}, inventoryNode{}} {
+		runbookNode{}, changeCheckNode{}, observeNode{}, observeWriteNode{}, inventoryNode{}, workIssueNode{}} {
 		registerNode(t)
 	}
 }

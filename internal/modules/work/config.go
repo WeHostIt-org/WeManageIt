@@ -144,8 +144,11 @@ func (m *Module) ensure(ctx context.Context) error {
 			return err
 		}
 		var done bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_settings WHERE tenant_id=$1)`, t).Scan(&done); err != nil || done {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_settings WHERE tenant_id=$1)`, t).Scan(&done); err != nil {
 			return err
+		}
+		if done {
+			return seedWorkflows(ctx, tx, t)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_settings(tenant_id,id) VALUES($1,$2)`, t, platform.ID()); err != nil {
 			return err
@@ -175,7 +178,7 @@ func (m *Module) ensure(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return seedWorkflows(ctx, tx, t)
 	})
 	if err == nil {
 		m.seeded.Store(t, true)

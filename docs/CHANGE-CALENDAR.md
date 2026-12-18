@@ -73,7 +73,7 @@ Starting a Runbook run is refused only by blocking freezes. A step done by hand 
 The calendar has **Month**, **Week**, **Day** and **Agenda** views, filtered by class, and shows:
 
 - past changes from the ledger, with who made them and whether they were allowed, warned, approved, overridden, blocked, deferred or skipped, linked to their execution or Runbook run;
-- planned changes: Schedules, package and remediation runs waiting for a window, waiting GitOps automations and open Runbook runs, each with what a freeze will do to it;
+- planned changes: Schedules, package and remediation runs waiting for a window, waiting GitOps automations, open Runbook runs and [Work](WORK.md#releases) versions due for release (administrators only), each with what a freeze will do to it;
 - freeze occurrences, and the maintenance and allow windows of package updates, Proxmox updates, vulnerability remediation, GitOps automation and planned maintenance;
 - change requests and overrides.
 

@@ -71,6 +71,9 @@ func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state,
 // hidden reports an approval of a run whose item (a Flow, or a workflow's
 // Action) u may not read, such as one in a restricted folder (L-18).
 func (m *Module) hidden(ctx context.Context, a Approval, u platform.User) bool {
+	if k, ok := m.kinds[a.Kind]; ok && k.Hidden != nil {
+		return k.Hidden(ctx, a, u)
+	}
 	kind := map[string]string{"flow": "flow", "workflow": "action"}[a.Kind]
 	if u.Role == "admin" || kind == "" || a.SourceID == "" {
 		return false
@@ -102,6 +105,9 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 		if !member || m.hidden(r.Context(), a, u) {
 			err = pgx.ErrNoRows
 		}
+	} else if err == nil && m.kinds[a.Kind].Hidden != nil && m.hidden(r.Context(), a, u) {
+		// A kind's own check holds for administrators too.
+		err = pgx.ErrNoRows
 	}
 	if err != nil {
 		platform.Error(w, 404, "Approval not found")

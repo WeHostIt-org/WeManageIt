@@ -10,6 +10,7 @@ export type Permission =
   | "comment"
   | "delete"
   | "watchers"
+  | "sprints"
   | "administer";
 
 export const permissionLabels: Record<Permission, string> = {
@@ -21,6 +22,7 @@ export const permissionLabels: Record<Permission, string> = {
   comment: "Comment",
   delete: "Delete Issues",
   watchers: "Manage Watchers",
+  sprints: "Manage Sprints",
   administer: "Administer",
 };
 
@@ -38,6 +40,7 @@ export const presets: Record<string, Permission[]> = {
     "comment",
     "delete",
     "watchers",
+    "sprints",
     "administer",
   ],
 };
@@ -233,6 +236,10 @@ export type IssueRow = {
   labels: string[];
   dueDate: string | null;
   parentId: string;
+  storyPoints?: number | null;
+  size?: string;
+  sprintId?: string;
+  rank?: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -500,4 +507,556 @@ export const workApi = {
     const s = p.toString();
     return api<Principals>("/work/principals" + (s ? "?" + s : ""));
   },
+};
+
+/** A condition, validator or action of a transition (see docs/WORK.md). */
+export type Step = {
+  type: string;
+  roles?: string[];
+  groups?: string[];
+  permissions?: string[];
+  field?: string;
+  op?: string;
+  value?: string;
+  fields?: string[];
+  linkTypeId?: string;
+  direction?: string;
+  category?: string;
+  class?: string;
+  to?: string;
+  recipients?: string[];
+  text?: string;
+  visibility?: string;
+  typeId?: string;
+  url?: string;
+  flowId?: string;
+};
+
+export type TransitionApproval = {
+  roles: string[];
+  groups: string[];
+  allowSelf: boolean;
+  hours: number;
+};
+
+export type WorkflowTransition = {
+  id: string;
+  name: string;
+  from: string[];
+  global: boolean;
+  to: string;
+  conditions: Step[];
+  validators: Step[];
+  actions: Step[];
+  approval?: TransitionApproval | null;
+};
+
+export type Definition = {
+  initial: string;
+  statuses: string[];
+  transitions: WorkflowTransition[];
+};
+
+export type WorkflowVersion = {
+  number: number;
+  note: string;
+  moved: number;
+  publishedBy: string;
+  publishedAt: string;
+};
+
+export type Workflow = {
+  id: string;
+  name: string;
+  description: string;
+  builtin: string;
+  published: number;
+  definition: Definition;
+  draft: Definition | null;
+  draftBy: string;
+  draftAt: string | null;
+  version: number;
+  archived: boolean;
+  updatedAt: string;
+  projects: number;
+  issues: number;
+  versions?: WorkflowVersion[];
+  counts?: Record<string, number>;
+};
+
+export type AvailableTransition = {
+  id: string;
+  name: string;
+  toId: string;
+  toName: string;
+  toCategory: string;
+  approval: boolean;
+  missing: string[];
+};
+
+export type PendingTransition = {
+  id: string;
+  transition: string;
+  transitionName: string;
+  toId: string;
+  state: string;
+  message: string;
+  approvalId: string;
+  requestedBy: string;
+  requestedName: string;
+  decidedBy: string;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export type Transitions = {
+  transitions: AvailableTransition[];
+  pending: PendingTransition[];
+};
+
+export type ProjectWorkflows = {
+  default: string;
+  types: { typeId: string; workflowId: string }[];
+};
+
+export type SimulatedStep = {
+  from: string;
+  to: string;
+  ok: boolean;
+  transition: string;
+  notes: string[];
+};
+
+/** Names of system fields a validator may need. */
+export const systemFieldLabels: Record<string, string> = {
+  priority: "Priority",
+  assignee: "Assignee",
+  reporter: "Reporter",
+  labels: "Labels",
+  components: "Components",
+  fixVersions: "Fix Versions",
+  dueDate: "Due Date",
+  description: "Description",
+  resolution: "Resolution",
+  originalEstimate: "Original Estimate",
+  remainingEstimate: "Remaining Estimate",
+};
+
+/** T-shirt sizes, smallest first, and what they count for in totals. */
+export const sizeLabels: Record<string, string> = {
+  xs: "XS",
+  s: "S",
+  m: "M",
+  l: "L",
+  xl: "XL",
+  xxl: "XXL",
+};
+
+export type BoardColumn = {
+  name: string;
+  statusIds: string[];
+  min: number;
+  max: number;
+};
+
+export type QuickFilter = { name: string; field: string; value: string };
+
+export type BoardConfig = {
+  columns: BoardColumn[];
+  swimlane: "none" | "assignee" | "epic" | "priority" | "query";
+  quickFilters: QuickFilter[];
+  cardFields: string[];
+  estimation: "points" | "time" | "size" | "count";
+  doneDays: number;
+  typeIds: string[];
+  /** WQL the cards must also match, run for whoever looks. */
+  filter?: string;
+  /** Query swimlanes: a card goes in the first whose WQL it matches. */
+  lanes?: QueryLane[];
+};
+
+export type QueryLane = { name: string; wql: string };
+
+export type Board = {
+  id: string;
+  projectId: string;
+  projectKey: string;
+  name: string;
+  kind: "kanban" | "scrum";
+  config: BoardConfig;
+  archived: boolean;
+  version: number;
+  updatedAt: string;
+  canEdit: boolean;
+  canPlan: boolean;
+};
+
+export type Card = {
+  id: string;
+  /** The query swimlane it is in (lanes.length for Everything Else). */
+  lane?: number;
+  key: string;
+  summary: string;
+  typeId: string;
+  typeName: string;
+  typeIcon: string;
+  statusId: string;
+  statusCategory: Status["category"];
+  priority: Priority;
+  assigneeId: string;
+  assigneeName: string;
+  labels: string[];
+  componentIds: string[];
+  dueDate: string | null;
+  storyPoints: number | null;
+  size: string;
+  originalEstimate: number | null;
+  epicId: string;
+  epicKey: string;
+  epicSummary: string;
+  rank: string;
+  revision: number;
+  updatedAt: string;
+};
+
+export type ColumnView = BoardColumn & {
+  count: number;
+  over: boolean;
+  under: boolean;
+};
+
+export type BoardView = {
+  board: Board;
+  sprint: Sprint | null;
+  columns: ColumnView[];
+  cards: Card[];
+  truncated: boolean;
+  me: string;
+  /** A board filter or lane query that no longer works (administrators only). */
+  broken: string[];
+};
+
+export type SprintReportIssue = {
+  key: string;
+  summary: string;
+  estimate: number;
+  done: boolean;
+  added: boolean;
+  removed: boolean;
+};
+
+export type SprintReport = {
+  unit: string;
+  committed: number;
+  added: number;
+  removed: number;
+  completed: number;
+  notCompleted: number;
+  issues: SprintReportIssue[];
+  carriedTo?: string;
+};
+
+export type Retro = {
+  wentWell: string;
+  toImprove: string;
+  actions: string;
+  updatedBy: string;
+  updatedAt: string | null;
+};
+
+export type Sprint = {
+  id: string;
+  boardId: string;
+  projectId: string;
+  name: string;
+  goal: string;
+  state: "future" | "active" | "closed";
+  startsOn: string | null;
+  endsOn: string | null;
+  capacity: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  report: SprintReport | null;
+  retro: Retro;
+  version: number;
+  issues: number;
+  estimate: number;
+  done: number;
+};
+
+export type Epic = {
+  id: string;
+  key: string;
+  summary: string;
+  open: number;
+  done: number;
+  estimate: number;
+};
+
+export type Backlog = {
+  sprints: (Sprint & { items: IssueRow[] })[];
+  backlog: IssuePage;
+  epics: Epic[];
+  unit: string;
+};
+
+export type ReportSeries = {
+  label: string;
+  points: { at: string; value: number }[];
+};
+
+export type WorkReport = {
+  kind: string;
+  unit: string;
+  series: ReportSeries[];
+  categories: string[];
+  bars: { label: string; values: number[] }[];
+  sprint?: SprintReport;
+  sprintId?: string;
+  note?: string;
+};
+
+export const estimationLabels: Record<BoardConfig["estimation"], string> = {
+  points: "Story Points",
+  time: "Time (Hours)",
+  size: "T-Shirt Sizes",
+  count: "Issue Count",
+};
+
+export const reportLabels: Record<string, string> = {
+  burndown: "Sprint Burndown",
+  burnup: "Sprint Burnup",
+  velocity: "Velocity",
+  sprint: "Sprint Report",
+  "cumulative-flow": "Cumulative Flow",
+  control: "Control Chart",
+  "created-resolved": "Created vs Resolved",
+  age: "Average Age",
+  "time-in-status": "Time in Status",
+  workload: "Workload by Assignee",
+  "release-burndown": "Release Burndown",
+};
+
+/** A card's estimate in its board's unit, as text. */
+export function cardEstimate(c: Card, unit: BoardConfig["estimation"]) {
+  if (unit === "time") return duration(c.originalEstimate);
+  if (unit === "size") return c.size ? (sizeLabels[c.size] ?? c.size) : "";
+  if (unit === "count") return "";
+  return c.storyPoints == null ? "" : String(c.storyPoints);
+}
+
+const q = (o: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o))
+    if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? "?" + s : "";
+};
+
+export const boardApi = {
+  list: (project = "") => api<Board[]>("/work/boards" + q({ project })),
+  cards: (id: string) =>
+    api<BoardView>(`/work/boards/${encodeURIComponent(id)}/cards`),
+  move: (
+    id: string,
+    body: {
+      issue: string;
+      column: number;
+      before?: string;
+      after?: string;
+      revision: number;
+    },
+  ) => api<void>(`/work/boards/${encodeURIComponent(id)}/move`, "POST", body),
+  sprints: (id: string, state = "") =>
+    api<Sprint[]>(
+      `/work/boards/${encodeURIComponent(id)}/sprints` + q({ state }),
+    ),
+  backlog: (
+    id: string,
+    o: { offset?: number; limit?: number; epic?: string; q?: string } = {},
+  ) =>
+    api<Backlog>(
+      `/work/boards/${encodeURIComponent(id)}/backlog` +
+        q({ offset: o.offset, limit: o.limit, epic: o.epic, q: o.q }),
+    ),
+  report: (
+    id: string,
+    kind: string,
+    o: { sprint?: string; version?: string; days?: number } = {},
+  ) =>
+    api<WorkReport>(
+      `/work/boards/${encodeURIComponent(id)}/reports/${encodeURIComponent(kind)}` +
+        q({ sprint: o.sprint, version: o.version, days: o.days }),
+    ),
+  rank: (key: string, body: { before?: string; after?: string }) =>
+    api<void>(`/work/issues/${encodeURIComponent(key)}/rank`, "POST", body),
+  sprintIssues: (id: string, body: { add?: string[]; remove?: string[] }) =>
+    api<Sprint>(`/work/sprints/${encodeURIComponent(id)}/issues`, "POST", body),
+};
+
+// Search, saved filters and dashboards (WK4).
+
+export type WQLError = { message: string; pos: number; suggestions: string[] };
+export type WQLSuggestion = {
+  kind: "field" | "operator" | "value" | "keyword" | "order";
+  from: number;
+  to: number;
+  items: { value: string; label: string }[];
+};
+export type Share = { kind: "everyone" | "group" | "user"; id: string };
+export type Subscription = {
+  every: "hour" | "day" | "week";
+  onlyChanges: boolean;
+  nextAt: string;
+  lastSentAt: string | null;
+};
+export type SavedFilter = {
+  id: string;
+  name: string;
+  description: string;
+  wql: string;
+  shares: Share[];
+  ownerId: string;
+  ownerName: string;
+  mine: boolean;
+  subscription: Subscription | null;
+  version: number;
+  updatedAt: string;
+};
+export type BulkResult = {
+  changed: string[];
+  failed: { key: string; message: string }[];
+};
+export const gadgetLabels: Record<string, string> = {
+  stats: "Statistics",
+  results: "Filter Results",
+  table: "Two-Dimensional Table",
+  "created-resolved": "Created vs Resolved",
+  burndown: "Sprint Burndown",
+  assigned: "Assigned to Me",
+  activity: "Activity Stream",
+  sla: "Due Dates",
+  health: "Asset Health",
+};
+export const gadgetFieldLabels: Record<string, string> = {
+  status: "Status",
+  statusCategory: "Status Category",
+  priority: "Priority",
+  type: "Type",
+  resolution: "Resolution",
+  assignee: "Assignee",
+  size: "Size",
+  project: "Project",
+  labels: "Labels",
+};
+export type Gadget = {
+  id: string;
+  kind: string;
+  title: string;
+  filterId: string;
+  wql: string;
+  field: string;
+  yField: string;
+  chart: string;
+  days: number;
+  boardId: string;
+  limit: number;
+};
+export type Dashboard = {
+  id: string;
+  name: string;
+  description: string;
+  shares: Share[];
+  gadgets: Gadget[];
+  ownerId: string;
+  ownerName: string;
+  mine: boolean;
+  version: number;
+  updatedAt: string;
+};
+export type GadgetData = {
+  kind: string;
+  total: number;
+  categories: string[];
+  bars: { label: string; values: number[] }[];
+  series: ReportSeries[];
+  items: IssueRow[];
+  rows: string[];
+  cells: number[][];
+  activity: {
+    key: string;
+    summary: string;
+    field: string;
+    from: string;
+    to: string;
+    actorName: string;
+    at: string;
+  }[];
+  assets: {
+    id: string;
+    key: string;
+    name: string;
+    kind: string;
+    state: string;
+    health: string;
+    open: number;
+  }[];
+  report?: WorkReport;
+  note: string;
+  caveat?: string;
+};
+
+export const searchApi = {
+  search: (wql: string, offset = 0, limit = 50) =>
+    api<IssuePage>("/work/search", "POST", { wql, offset, limit }),
+  suggest: (text: string, pos: number) =>
+    api<WQLSuggestion>("/work/wql/suggest" + q({ q: text, pos: String(pos) })),
+  bulk: (body: {
+    keys?: string[];
+    wql?: string;
+    priority?: string;
+    assigneeId?: string;
+    addLabels?: string[];
+    removeLabels?: string[];
+  }) => api<BulkResult>("/work/bulk", "POST", body),
+  filters: () => api<SavedFilter[]>("/work/filters"),
+  saveFilter: (
+    body: Pick<SavedFilter, "name" | "description" | "wql" | "shares"> & {
+      version?: number;
+    },
+    id = "",
+  ) =>
+    id
+      ? api<SavedFilter>(`/work/filters/${encodeURIComponent(id)}`, "PUT", body)
+      : api<SavedFilter>("/work/filters", "POST", body),
+  removeFilter: (id: string) =>
+    api(`/work/filters/${encodeURIComponent(id)}`, "DELETE"),
+  subscribe: (id: string, every: string, onlyChanges: boolean) =>
+    api<SavedFilter>(
+      `/work/filters/${encodeURIComponent(id)}/subscription`,
+      "PUT",
+      { every, onlyChanges },
+    ),
+  unsubscribe: (id: string) =>
+    api(`/work/filters/${encodeURIComponent(id)}/subscription`, "DELETE"),
+  dashboards: () => api<Dashboard[]>("/work/dashboards"),
+  saveDashboard: (
+    body: Pick<Dashboard, "name" | "description" | "shares" | "gadgets"> & {
+      version?: number;
+    },
+    id = "",
+  ) =>
+    id
+      ? api<Dashboard>(
+          `/work/dashboards/${encodeURIComponent(id)}`,
+          "PUT",
+          body,
+        )
+      : api<Dashboard>("/work/dashboards", "POST", body),
+  removeDashboard: (id: string) =>
+    api(`/work/dashboards/${encodeURIComponent(id)}`, "DELETE"),
+  gadget: (dashboard: string, gadget: string) =>
+    api<GadgetData>(
+      `/work/dashboards/${encodeURIComponent(dashboard)}/gadgets/${encodeURIComponent(gadget)}`,
+    ),
 };

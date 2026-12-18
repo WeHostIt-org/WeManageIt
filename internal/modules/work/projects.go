@@ -125,7 +125,7 @@ func (m *Module) person(ctx context.Context, id string) (string, bool) {
 func (m *Module) counts(ctx context.Context, ids []string) (map[string][2]int, error) {
 	out := map[string][2]int{}
 	rows, err := m.DB.Query(ctx, `SELECT i.project_id::text,count(*) FILTER (WHERE s.category<>'done'),count(*) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +284,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO work_projects(tenant_id,id,key,name,description,template,category,icon,lead_id,lead_name,issue_type_ids,created_by)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
+			return err
+		}
+		// The template's built-in workflow, or the tenant's first one.
+		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
+ SELECT $1,$2,$3,id FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY archived,builtin<>$4,created_at LIMIT 1`, tenantOf(ctx), platform.ID(), id, TemplateWorkflows[in.Template]); err != nil {
 			return err
 		}
 		// The creator administers the project they made, also when they

@@ -144,10 +144,11 @@ try {
   await page.getByLabel(/^Time Spent/).fill("1h 30m");
   await page.getByRole("button", { name: "Log Work" }).click();
   await expect(page.getByText("1h 30m").first()).toBeVisible();
+  await page.getByLabel("Change Status").selectOption({ label: "Done" });
   await page
-    .getByLabel("Status", { exact: true })
-    .selectOption({ label: "Done" });
-  await page.getByRole("button", { name: "Move to Done" }).click();
+    .getByRole("dialog")
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
   await expect(
     page.locator(".work-issue-side .badge", { hasText: "Done" }),
   ).toBeVisible();
@@ -180,6 +181,240 @@ try {
   ).toBeVisible();
   await shot("work-settings-1440");
 
+  // A workflow of our own, copied from Simple, published and chosen for
+  // the project; then a transition that waits for an approval.
+  await page.getByRole("tab", { name: "Workflows" }).click();
+  await page.getByRole("button", { name: "Create Workflow" }).click();
+  await page.getByLabel(/^Name/).fill("Gate " + key);
+  await page
+    .getByLabel("Start From")
+    .selectOption({ label: "A copy of Simple" });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create Workflow" })
+    .click();
+  await expect(
+    page.getByRole("group", { name: "Workflow diagram" }),
+  ).toBeVisible();
+  const todo = page.getByRole("button", { name: /^To Do:/ });
+  await todo.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Transitions touching To Do" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: "Publish Version 1" }).click();
+  await expect(page.getByText("Version 1").first()).toBeVisible();
+  await shot("work-workflow-1440");
+  const gate = (await request("/work/workflows")).find(
+    (w) => w.name === "Gate " + key,
+  );
+  const def = gate.definition;
+  def.transitions.push({
+    id: "",
+    name: "Escalate",
+    from: [],
+    global: true,
+    to: def.statuses[def.statuses.length - 1],
+    conditions: [],
+    validators: [],
+    actions: [],
+    approval: { roles: ["admin"], groups: [], allowSelf: false, hours: 24 },
+  });
+  const drafted = await request(`/work/workflows/${gate.id}/draft`, "PUT", {
+    definition: def,
+    version: gate.version,
+  });
+  await request(`/work/workflows/${gate.id}/publish`, "POST", {
+    version: drafted.version,
+  });
+  await page.goto(base + "/#Work%20projects");
+  await page
+    .locator(".work-card")
+    .filter({ hasText: key })
+    .getByRole("button", { name: "Manage" })
+    .click();
+  await page.getByRole("tab", { name: "Workflows" }).click();
+  await page
+    .getByLabel("Default Workflow")
+    .selectOption({ label: "Gate " + key });
+  await page.getByRole("button", { name: "Save Workflows" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await shot("work-project-workflows-1440");
+  await page.goto(base + "/#work/" + key + "-3");
+  await page
+    .getByLabel("Change Status")
+    .selectOption({ label: "Escalate (Done)" });
+  await page.getByRole("button", { name: "Ask for Approval" }).click();
+  await expect(page.getByText("Waiting for Approval")).toBeVisible();
+  await shot("work-issue-approval-1440");
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await expect(page.getByLabel("Change Status")).toBeVisible();
+  // Boards: a kanban board made on Work Boards; cards move by the Move To
+  // menu and by keyboard.
+  await page.goto(base + "/#Work%20boards");
+  await page.getByRole("button", { name: "Create Board" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Project/).selectOption(key);
+  await dialog.getByLabel(/^Name/).fill("Flow " + key);
+  await dialog.getByRole("button", { name: "Create Board" }).click();
+  await expect(dialog).toBeHidden();
+  const kanban = (await request("/work/boards?project=" + key)).find(
+    (b) => b.name === "Flow " + key,
+  );
+  const columns = page.locator(".work-column");
+  await expect(
+    columns.first().getByRole("link", { name: key + "-4" }),
+  ).toBeVisible();
+  const second = kanban.config.columns[1].name;
+  await page.getByLabel(`Move ${key}-4 To`).selectOption({ label: second });
+  await expect(
+    columns.nth(1).getByRole("link", { name: key + "-4" }),
+  ).toBeVisible();
+  const card = page.locator(".work-board-card", { hasText: key + "-2" });
+  await card.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(
+    columns.nth(1).getByRole("link", { name: key + "-2" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Board Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Columns" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await shot("work-board-1440");
+
+  // Backlog: a scrum board's sprint, planned and started.
+  const scrum = await request("/work/boards", "POST", {
+    projectId: key,
+    name: "Sprints " + key,
+    kind: "scrum",
+  });
+  await page.goto(base + "/#Backlog?board=" + scrum.id);
+  await page.getByRole("button", { name: "Create Sprint" }).click();
+  await page.getByLabel(/^Name/).fill("Sprint 1");
+  await page.getByLabel(/^Capacity/).fill("10");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create Sprint" })
+    .click();
+  await page.getByLabel(`Move ${key}-2 To`).selectOption({ label: "Sprint 1" });
+  await expect(page.getByText(/1 issues/)).toBeVisible();
+  await page.getByRole("button", { name: "Start Sprint" }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await shot("work-backlog-1440");
+  await page.goto(base + "/#Work%20boards?board=" + scrum.id);
+  await expect(page.getByRole("link", { name: key + "-2" })).toBeVisible();
+
+  // Reports chart the board.
+  await page.goto(
+    base + "/#Work%20reports?board=" + scrum.id + "&kind=burndown",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Sprint Burndown" }),
+  ).toBeVisible();
+  await expect(page.locator(".work-page svg").first()).toBeVisible();
+  await shot("work-reports-1440");
+
+  // Filters: WQL with suggestions, a search, a saved filter.
+  await page.goto(base + "/#Work%20filters");
+  const wql = page.getByRole("combobox", { name: "Query (WQL)" });
+  await wql.click();
+  await wql.fill("proj");
+  await expect(page.getByRole("option", { name: /project/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(wql).toHaveValue("project ");
+  await wql.fill("statuss = Done");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.locator(".wql-problem")).toContainText("status");
+  await wql.fill("project = " + key + " ORDER BY created DESC");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByText(/^Issues 1 to \d+ of \d+\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Save Filter" }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^Name/)
+    .fill("All " + key);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save Filter" })
+    .click();
+  await expect(page.getByText("Saved All " + key + ".")).toBeVisible();
+  await page.getByRole("button", { name: "Subscribe" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Subscribe" })
+    .click();
+  await expect(page.getByText("Subscribed.")).toBeVisible();
+  await shot("work-filters-1440");
+
+  // Dashboards: a statistics gadget computed for the viewer.
+  await page.goto(base + "/#Work%20dashboards");
+  await page.getByRole("button", { name: "Create Dashboard" }).first().click();
+  const dash = page.getByRole("dialog");
+  await dash.getByLabel(/^Name/).fill("Team " + key);
+  await dash.getByLabel("New Gadget").selectOption("stats");
+  await dash.getByRole("button", { name: "Add Gadget" }).click();
+  await dash.getByLabel("Query (WQL)").fill("project = " + key);
+  await dash.getByLabel("New Gadget").selectOption("results");
+  await dash.getByRole("button", { name: "Add Gadget" }).click();
+  await dash.getByRole("button", { name: "Save Dashboard" }).click();
+  await expect(dash).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Statistics" })).toBeVisible();
+  await expect(page.locator(".work-gadgets svg").first()).toBeVisible();
+  await shot("work-dashboards-1440");
+
+  // WK5: notification rules, alert intake, webhooks with a secret shown
+  // once, release notes and the Automation page.
+  const manage = async () => {
+    // The same address keeps an open project open: leave it first.
+    await page.goto(base + "/#Your%20work");
+    await page.goto(base + "/#Work%20projects");
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: key })
+      .getByRole("button", { name: "Manage" })
+      .click();
+  };
+  await manage();
+  await page.getByRole("tab", { name: "Notifications" }).click();
+  await page.getByLabel("Created: Watchers").check();
+  await page.getByRole("button", { name: "Save Rules" }).click();
+  await expect(page.getByText("Saved the notification rules.")).toBeVisible();
+  await shot("work-notifications-1440");
+  await page.getByRole("tab", { name: "Alert Intake" }).click();
+  await expect(page.getByLabel("Lowest Alert Level")).toBeVisible();
+  await expect(
+    page.getByText("Only instance administrators set up alert intake."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Act As" }).first(),
+  ).toBeVisible();
+  await shot("work-alert-intake-1440");
+  await page.getByRole("tab", { name: "Integrations" }).click();
+  await expect(page.getByLabel(/^Trusted Mail Servers/)).toBeVisible();
+  await page.getByLabel(/^Name/).fill("GitLab " + key);
+  await page.getByRole("button", { name: "Add Webhook" }).click();
+  const secret = page.getByRole("dialog");
+  await expect(secret.getByLabel("Webhook secret")).not.toHaveValue("");
+  await shot("work-webhook-secret-1440");
+  await secret.getByRole("button", { name: /close/i }).click();
+  await expect(page.getByRole("cell", { name: "GitLab " + key })).toBeVisible();
+  await shot("work-integrations-1440");
+  await page.getByRole("tab", { name: "Versions" }).click();
+  await page.getByLabel("New Version").fill("1.0");
+  await page.getByRole("button", { name: "Add Version" }).click();
+  await page.getByRole("button", { name: "Release Notes" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Release notes" }),
+  ).toHaveValue(/# .*1\.0/);
+  await shot("work-release-notes-1440");
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#Work%20automation");
+  await expect(
+    page.getByRole("heading", { name: "Work Automation" }),
+  ).toBeVisible();
+  await shot("work-automation-1440");
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -189,11 +424,43 @@ try {
       ["#Issues", "issues"],
       ["#work/" + key + "-1", "issue"],
       ["#Work%20settings", "settings"],
+      ["#Work%20boards?board=" + kanban.id, "board"],
+      ["#Backlog?board=" + scrum.id, "backlog"],
+      ["#Work%20reports?board=" + scrum.id, "reports"],
+      [
+        "#Work%20filters?wql=" + encodeURIComponent("project = " + key),
+        "filters",
+      ],
+      ["#Work%20dashboards", "dashboards"],
     ]) {
       await page.goto(base + "/" + hash);
       await page.waitForLoadState("networkidle");
       await noSidewaysScroll(`${name} at ${width}px`);
       if (width === 390) await shot(`work-${name}-390`);
+    }
+    await page.goto(base + "/#Work%20settings");
+    await page.getByRole("tab", { name: "Workflows" }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Gate " + key })
+      .getByRole("button", { name: "Open" })
+      .click();
+    await expect(
+      page.getByRole("group", { name: "Workflow diagram" }),
+    ).toBeVisible();
+    await noSidewaysScroll(`workflow at ${width}px`);
+    if (width === 390) await shot("work-workflow-390");
+    await page.goto(base + "/#Work%20automation");
+    await page.waitForLoadState("networkidle");
+    await noSidewaysScroll(`automation at ${width}px`);
+    if (width === 390) await shot("work-automation-390");
+    for (const tab of ["Notifications", "Alert Intake", "Integrations"]) {
+      await manage();
+      await page.getByRole("tab", { name: tab }).click();
+      await page.waitForLoadState("networkidle");
+      await noSidewaysScroll(`${tab} at ${width}px`);
+      if (width === 390)
+        await shot(`work-${tab.toLowerCase().replace(" ", "-")}-390`);
     }
   }
   assert.deepEqual(errors, []);

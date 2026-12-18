@@ -190,5 +190,110 @@
       ],
       "settings": {}
     }
+  },
+  {
+    "id": "work-assign-by-component",
+    "name": "Assign New Issues by Component",
+    "description": "When a Work issue is created with a component, assigns it to the person who looks after that component.",
+    "category": "Work",
+    "fill": ["Only Storage Issues: the component", "Assign: the person's ID"],
+    "graph": {
+      "nodes": [
+        { "id": "created", "name": "Issue Created", "type": "trigger.wmi", "typeVersion": 1, "position": [0, 0], "settings": {}, "parameters": { "events": ["work.issue.created"] } },
+        { "id": "component", "name": "Only Storage Issues", "type": "core.if", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "mode": "expression", "condition": "{{ $json.components.includes('Storage') && $json.assignee == '' }}" } },
+        { "id": "assign", "name": "Assign", "type": "wmi.work", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "operation": "assign", "issue": "{{ $json.key }}", "assignee": "" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "created", "target": "component" },
+        { "id": "e2", "source": "component", "sourceHandle": "true", "target": "assign" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "work-close-stale",
+    "name": "Close Stale Issues",
+    "description": "Every day, closes open Work issues that nobody changed for 90 days, with a comment saying why.",
+    "category": "Work",
+    "fill": ["Find Stale Issues: the projects", "Close: the transition that closes an issue"],
+    "graph": {
+      "nodes": [
+        { "id": "daily", "name": "Every Day", "type": "trigger.schedule", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "repeat": "interval", "interval": "days", "every": 1, "time": "03:00", "timezone": "UTC" } },
+        { "id": "find", "name": "Find Stale Issues", "type": "wmi.work", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "operation": "search", "wql": "project = OPS AND statusCategory != Done AND updated < -90d", "limit": 100 } },
+        { "id": "close", "name": "Close", "type": "wmi.work", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "operation": "transition", "issue": "{{ $json.key }}", "transition": "Done", "comment": "Closed after 90 days without changes. Reopen it if it still matters." } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "daily", "target": "find" },
+        { "id": "e2", "source": "find", "target": "close" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "work-escalate-overdue",
+    "name": "Escalate Overdue Issues",
+    "description": "When an open Work issue passes its due date, raises its priority to highest and sends an alert.",
+    "category": "Work",
+    "fill": ["Alert: the alerters, or leave empty for the routing rules"],
+    "graph": {
+      "nodes": [
+        { "id": "overdue", "name": "Issue Overdue", "type": "trigger.wmi", "typeVersion": 1, "position": [0, 0], "settings": {}, "parameters": { "events": ["work.issue.sla_breached"] } },
+        { "id": "raise", "name": "Raise Priority", "type": "wmi.work", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "operation": "update", "issue": "{{ $json.key }}", "priority": "highest" } },
+        { "id": "alert", "name": "Alert", "type": "wmi.alert", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "mode": "notify", "level": "warning", "title": "{{ $('Issue Overdue').item.json.key }} is overdue", "message": "{{ $('Issue Overdue').item.json.summary }} was due {{ $('Issue Overdue').item.json.dueDate }}." } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "overdue", "target": "raise" },
+        { "id": "e2", "source": "raise", "target": "alert" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "work-create-subtasks",
+    "name": "Create Sub-tasks for New Stories",
+    "description": "When a Story is created in Work, adds the sub-tasks every story needs: review and documentation.",
+    "category": "Work",
+    "fill": ["Review and Docs: the sub-task summaries"],
+    "graph": {
+      "nodes": [
+        { "id": "created", "name": "Issue Created", "type": "trigger.wmi", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "events": ["work.issue.created"], "match": { "type": "Story" } } },
+        { "id": "review", "name": "Review", "type": "wmi.work", "typeVersion": 1, "position": [260, -80], "settings": {},
+          "parameters": { "operation": "create", "project": "{{ $json.project }}", "type": "Sub-task", "parent": "{{ $json.key }}", "summary": "Review {{ $json.key }}" } },
+        { "id": "docs", "name": "Docs", "type": "wmi.work", "typeVersion": 1, "position": [260, 80], "settings": {},
+          "parameters": { "operation": "create", "project": "{{ $json.project }}", "type": "Sub-task", "parent": "{{ $json.key }}", "summary": "Document {{ $json.key }}" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "created", "target": "review" },
+        { "id": "e2", "source": "created", "target": "docs" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "work-status-to-chat",
+    "name": "Post Status Changes to Chat",
+    "description": "When a Work issue changes status, sends a short notice through the alerters you choose, such as a chat channel.",
+    "category": "Work",
+    "fill": ["Notify: the chat alerters"],
+    "graph": {
+      "nodes": [
+        { "id": "moved", "name": "Status Changed", "type": "trigger.wmi", "typeVersion": 1, "position": [0, 0], "settings": {},
+          "parameters": { "events": ["work.issue.transitioned", "work.issue.resolved"] } },
+        { "id": "notify", "name": "Notify", "type": "wmi.alert", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "mode": "notify", "level": "info", "title": "{{ $json.key }} is now {{ $json.status }}", "message": "{{ $json.summary }} (changed by {{ $json.actor }})" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "moved", "target": "notify" }
+      ],
+      "settings": {}
+    }
   }
 ]

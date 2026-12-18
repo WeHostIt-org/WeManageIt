@@ -1994,13 +1994,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	workModule.Inbox = workInbox(db)
+	// Transitions with an approval step wait in Approvals.
+	// The approval lists only for people who may browse the issue; an
+	// approved change happens as its requester, as they are now.
+	workModule.OpenApproval, workModule.CloseApproval, workModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
+	workModule.ActiveUser = a.ActiveUser
+	// A transition's Flow carries the chain of Flows that led to it.
+	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
+	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})
 	workModule.Register(route("work", private))
+	workModule.RegisterPublic(route("work", public))
+	workModule.Vault = vault
+	// Waiting changes whose approval ended, and transition webhooks and
+	// Flows, from a bounded queue.
+	lead("work", func(ctx context.Context) error { workModule.Start(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
 	notifyModule, err := notify.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
+	}
+	// Notices go through each person's own Notifications preferences
+	// (work.issue.<kind>): activity always lands in the inbox, and their
+	// formats, quiet hours, digests and mute decide the rest.
+	workModule.Deliver = func(ctx context.Context, n work.Notice, level string) error {
+		return notifyModule.Personal(ctx, n.UserID, notify.PersonalNote{Type: "work.issue." + n.Kind, Severity: level, Title: n.Title, Body: n.Body,
+			Link: n.Link, Context: "Work", InboxAlways: true})
 	}
 	notifyModule.Vault = vault
 	notifyModule.Alerts = alertModule
@@ -2237,6 +2257,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	// Work issues and sprints start Flows; a Flow's owner must be able to
+	// browse the issue an event is about.
+	if read := flowModule.WMI.CanRead; read != nil {
+		flowModule.WMI.CanRead = func(ctx context.Context, userID, kind, id string) bool {
+			switch kind {
+			case "work_issue":
+				return workModule.CanBrowse(ctx, userID, id)
+			case "work_project":
+				return workModule.CanBrowseProject(ctx, userID, id)
+			}
+			return read(ctx, userID, kind, id)
+		}
+	}
+	workModule.Event = func(ctx context.Context, typ, kind, id string, data map[string]any) {
+		flowModule.Fire(ctx, flows.Event{Type: typ, Kind: kind, ID: id, Data: data})
+	}
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
@@ -2349,6 +2385,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	// Work versions with a release date are planned releases.
+	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
+		list, err := workModule.PlannedReleases(ctx, from, to)
+		out := []changes.Planned{}
+		for _, x := range list {
+			out = append(out, changes.Planned{ID: "work-release:" + x.ID, Source: "release", Class: changes.Deploys, Kind: "work.release",
+				Label: "Release " + x.Project + " " + x.Name, At: x.At, Link: "#work-project/" + x.Project + "/versions"})
+		}
+		return out, err
+	})
 	if !has("changes") {
 		// Freeze windows kept from the full edition do not hold up
 		// executions in an edition that cannot show or change them.
@@ -2978,6 +3024,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	} else {
 		wireRecoveryCutover(recoveryModule, nil)
 	}
+	// Work projects may open issues for alerts and recovery runs.
+	workModule.OnCall = incidentModule.OnCallNow
+	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)

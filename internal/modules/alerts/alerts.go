@@ -840,6 +840,17 @@ func asPlatform(ctx context.Context) context.Context {
 	return context.WithValue(tenant.With(ctx, tenant.Platform), originKey{}, origin)
 }
 
+// Origin is the tenant an alert change was raised in, for OnChange
+// hooks that act inside that tenant only.
+func Origin(ctx context.Context) tenant.ID { return originOf(ctx) }
+
+// Reachable says whether reach allows an alert, as the alert list scopes
+// it: the Server it names and the stack, swarm or monitor it is about.
+func Reachable(reach platform.Reach, environmentID, resourceKind, resourceID string) bool {
+	list := scoped([]Alert{{EnvironmentID: environmentID, ResourceKind: resourceKind, ResourceID: resourceID}}, reach)
+	return len(list) == 1
+}
+
 // originOf is the tenant a notice was raised in.
 func originOf(ctx context.Context) tenant.ID {
 	if id, ok := ctx.Value(originKey{}).(tenant.ID); ok {
