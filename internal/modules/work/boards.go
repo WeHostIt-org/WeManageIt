@@ -41,6 +41,17 @@ type BoardConfig struct {
 	Estimation   string        `json:"estimation"`
 	DoneDays     int           `json:"doneDays"`
 	TypeIDs      []string      `json:"typeIds"`
+	// Filter is a WQL query the board's cards must also match.
+	Filter string `json:"filter"`
+	// Lanes are the swimlanes when swimlane is query: each card goes in
+	// the first lane whose WQL it matches, the rest in Everything Else.
+	Lanes []QueryLane `json:"lanes"`
+}
+
+// QueryLane is a swimlane holding the cards a WQL query matches.
+type QueryLane struct {
+	Name string `json:"name"`
+	WQL  string `json:"wql"`
 }
 
 // BoardColumn is a column: the statuses it holds and its work in progress
@@ -96,6 +107,9 @@ type Card struct {
 	Rank             string    `json:"rank"`
 	Revision         int       `json:"revision"`
 	UpdatedAt        time.Time `json:"updatedAt"`
+	// Lane is the query swimlane the card is in (len(lanes) for
+	// Everything Else); 0 on other swimlanes.
+	Lane int `json:"lane" db:"-"`
 }
 
 // BoardView is a board with its cards in rank order. Columns count the
@@ -134,7 +148,7 @@ const maxCards = 5000
 
 var (
 	boardKinds    = []string{"kanban", "scrum"}
-	swimlanes     = []string{"none", "assignee", "epic", "priority"}
+	swimlanes     = []string{"none", "assignee", "epic", "priority", "query"}
 	cardFields    = []string{"type", "priority", "assignee", "labels", "dueDate", "estimate", "epic", "components"}
 	estimations   = []string{"points", "time", "size", "count"}
 	filterFields  = []string{"assignee", "label", "priority", "type", "component", "epic", "updated"}
@@ -176,6 +190,9 @@ func filled(c BoardConfig, kind string) BoardConfig {
 	}
 	if c.TypeIDs == nil {
 		c.TypeIDs = []string{}
+	}
+	if c.Lanes == nil {
+		c.Lanes = []QueryLane{}
 	}
 	if c.DoneDays == 0 {
 		c.DoneDays = 14
@@ -342,6 +359,29 @@ func (m *Module) checkConfig(ctx context.Context, c BoardConfig, kind string) (B
 		if q.Value, err = line(q.Value, 100, "Quick filter value"); err != nil {
 			return c, err
 		}
+	}
+	if c.Filter = strings.TrimSpace(c.Filter); c.Filter != "" {
+		if _, err := ParseWQL(c.Filter); err != nil {
+			return c, refuse(400, "The board filter does not parse: "+err.Error())
+		}
+	}
+	if len(c.Lanes) > 10 {
+		return c, refuse(400, "A board has at most 10 query swimlanes")
+	}
+	for i := range c.Lanes {
+		l := &c.Lanes[i]
+		if l.Name, err = line(l.Name, 40, "Swimlane name"); err != nil || l.Name == "" {
+			return c, refuse(400, "Every query swimlane has a name of at most 40 characters")
+		}
+		if _, err := ParseWQL(l.WQL); err != nil || strings.TrimSpace(l.WQL) == "" {
+			return c, refuse(400, "Swimlane "+l.Name+"'s query does not parse")
+		}
+	}
+	if c.Swimlane == "query" && len(c.Lanes) == 0 {
+		return c, refuse(400, "Query swimlanes need at least one swimlane")
+	}
+	if c.Lanes == nil {
+		c.Lanes = []QueryLane{}
 	}
 	if c.DoneDays < 1 || c.DoneDays > 365 {
 		return c, refuse(400, "doneDays is 1 to 365")
@@ -551,6 +591,10 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
+	if cards, err = m.queryCards(ctx, r, b.Config, cards); err != nil {
+		failWQL(w, err)
+		return
+	}
 	if len(cards) > maxCards {
 		cards, out.Truncated = cards[:maxCards], true
 	}
@@ -564,6 +608,64 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Columns = columnViews(b.Config.Columns, out.Cards)
 	platform.JSON(w, 200, out)
+}
+
+// queryCards applies a board's WQL filter and query swimlanes, each run
+// for the person looking, over the cards already read.
+func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig, cards []Card) ([]Card, error) {
+	lanes := c.Swimlane == "query" && len(c.Lanes) > 0
+	if (c.Filter == "" && !lanes) || len(cards) == 0 {
+		return cards, nil
+	}
+	s, err := m.scopeOf(ctx, r, m.viewer(r))
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(cards))
+	for i, x := range cards {
+		ids[i] = x.ID
+	}
+	matching := func(wql string) (map[string]bool, error) {
+		q, err := m.run(ctx, s, wql)
+		if err != nil {
+			return nil, err
+		}
+		args := append(append([]any{}, q.args...), ids)
+		rows, err := m.DB.Query(ctx, `SELECT i.id::text`+rowJoins+` WHERE `+q.where+` AND i.id=ANY($`+itoa(len(args))+`::uuid[])`, args...)
+		if err != nil {
+			return nil, err
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		set := make(map[string]bool, len(got))
+		for _, id := range got {
+			set[id] = true
+		}
+		return set, err
+	}
+	if c.Filter != "" {
+		keep, err := matching(c.Filter)
+		if err != nil {
+			return nil, err
+		}
+		cards = slices.DeleteFunc(cards, func(x Card) bool { return !keep[x.ID] })
+	}
+	if lanes {
+		for i := range cards {
+			cards[i].Lane = len(c.Lanes)
+		}
+		for li := len(c.Lanes) - 1; li >= 0; li-- {
+			in, err := matching(c.Lanes[li].WQL)
+			if err != nil {
+				return nil, err
+			}
+			for i := range cards {
+				if in[cards[i].ID] {
+					cards[i].Lane = li
+				}
+			}
+		}
+	}
+	return cards, nil
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

@@ -321,6 +321,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer tick.Stop()
 		for {
 			m.Sweep(ctx)
+			m.SweepSubscriptions(ctx)
 			select {
 			case <-ctx.Done():
 				return

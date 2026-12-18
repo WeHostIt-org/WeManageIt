@@ -46,7 +46,8 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
-	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate"}
+	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
+	"work_filters", "work_filter_subscriptions", "work_dashboards"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -466,6 +467,52 @@ const indexesV5 = `
 CREATE UNIQUE INDEX work_rate_one ON work_rate(tenant_id,user_id,kind);
 INSERT INTO module_migrations VALUES('work',5);`
 
+// schemaV6 adds saved filters with their subscriptions, and dashboards
+// (WK4). Sharing is a list of principals; results are always computed for
+// the person looking.
+const schemaV6 = `
+CREATE TABLE work_filters(
+ id uuid PRIMARY KEY,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ wql text NOT NULL CHECK(length(wql)<=2000),
+ shares jsonb NOT NULL DEFAULT '[]',
+ columns text[] NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_filter_subscriptions(
+ id bigserial PRIMARY KEY,
+ filter_id uuid NOT NULL REFERENCES work_filters(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ every text NOT NULL CHECK(every IN ('hour','day','week')),
+ only_changes boolean NOT NULL DEFAULT false,
+ last_count integer NOT NULL DEFAULT -1,
+ next_at timestamptz NOT NULL,
+ last_sent_at timestamptz,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_dashboards(
+ id uuid PRIMARY KEY,
+ owner_id text NOT NULL,
+ owner_name text NOT NULL DEFAULT '',
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ shares jsonb NOT NULL DEFAULT '[]',
+ gadgets jsonb NOT NULL DEFAULT '[]',
+ version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV6 = `
+CREATE UNIQUE INDEX work_filters_name ON work_filters(tenant_id,owner_id,lower(name));
+CREATE UNIQUE INDEX work_filter_subscriptions_one ON work_filter_subscriptions(tenant_id,filter_id,user_id);
+CREATE INDEX work_filter_subscriptions_due ON work_filter_subscriptions(next_at);
+CREATE UNIQUE INDEX work_dashboards_name ON work_dashboards(tenant_id,owner_id,lower(name));
+CREATE INDEX work_history_at ON work_history(tenant_id,at DESC);
+INSERT INTO module_migrations VALUES('work',6);`
+
 // schemaV3 binds a waiting transition to what was asked for (workflow
 // version, transition, statuses and issue revision), allows one open
 // change per issue, and queues transition webhooks and Flows (WK2 review).
@@ -596,6 +643,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV6 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=6)`).Scan(&appliedV6); err != nil {
+		return nil, err
+	}
+	if !appliedV6 {
+		if _, err = tx.Exec(ctx, schemaV6); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -631,6 +687,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV5 {
 		if _, err = tx.Exec(ctx, indexesV5); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV6 {
+		if _, err = tx.Exec(ctx, indexesV6); err != nil {
 			return nil, err
 		}
 	}
@@ -719,6 +780,25 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
 	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
 	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
+	mux.HandleFunc("GET /api/work/search", m.search)
+	mux.HandleFunc("POST /api/work/search", m.search)
+	mux.HandleFunc("GET /api/work/search/export", m.export)
+	mux.HandleFunc("GET /api/work/wql/suggest", m.suggest)
+	mux.HandleFunc("GET /api/work/quick", m.quick)
+	mux.HandleFunc("POST /api/work/bulk", m.bulk)
+	mux.HandleFunc("GET /api/work/filters", m.listFilters)
+	mux.HandleFunc("POST /api/work/filters", m.createFilter)
+	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)
+	mux.HandleFunc("PUT /api/work/filters/{id}", m.updateFilter)
+	mux.HandleFunc("DELETE /api/work/filters/{id}", m.deleteFilter)
+	mux.HandleFunc("PUT /api/work/filters/{id}/subscription", m.subscribe)
+	mux.HandleFunc("DELETE /api/work/filters/{id}/subscription", m.unsubscribe)
+	mux.HandleFunc("GET /api/work/dashboards", m.listDashboards)
+	mux.HandleFunc("POST /api/work/dashboards", m.createDashboard)
+	mux.HandleFunc("GET /api/work/dashboards/{id}", m.getDashboard)
+	mux.HandleFunc("PUT /api/work/dashboards/{id}", m.updateDashboard)
+	mux.HandleFunc("DELETE /api/work/dashboards/{id}", m.deleteDashboard)
+	mux.HandleFunc("GET /api/work/dashboards/{id}/gadgets/{gadget}", m.gadget)
 	mux.HandleFunc("GET /api/work/boards", m.listBoards)
 	mux.HandleFunc("POST /api/work/boards", m.createBoard)
 	mux.HandleFunc("GET /api/work/boards/{id}", m.getBoard)

@@ -1,0 +1,489 @@
+package work
+
+// Search with WQL, its suggestions, export, quick lookup for Ctrl+K and
+// bulk edits of results (WK4).
+
+import (
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"wemanageit/internal/platform"
+)
+
+// Limits of search.
+const (
+	maxExport = 10000
+	maxBulk   = 200
+	// Per-person limits a minute, kept in work_rate.
+	exportsPerMinute = 10
+	bulksPerMinute   = 10
+)
+
+// SearchInput is a WQL search; GET takes the same as query parameters.
+type SearchInput struct {
+	WQL    string `json:"wql"`
+	Offset int    `json:"offset"`
+	Limit  int    `json:"limit"`
+}
+
+// scopeOf is who a request's query runs for.
+func (m *Module) scopeOf(ctx context.Context, r *http.Request, v Viewer) (wqlScope, error) {
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		return wqlScope{}, err
+	}
+	s := wqlScope{tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now()}
+	for id, c := range cans {
+		if c["browse"] {
+			s.projects = append(s.projects, id)
+		}
+		if c["administer"] {
+			s.admin = append(s.admin, id)
+		}
+	}
+	if r != nil && m.API != nil {
+		s.assets = func(ctx context.Context, q string) []string {
+			var page struct {
+				Items []struct {
+					ID string `json:"id"`
+				} `json:"items"`
+			}
+			ids := []string{}
+			if m.read(ctx, r, "/api/inventory/assets?limit=200&q="+url.QueryEscape(Cut(q, 200)), &page) == nil {
+				for _, a := range page.Items {
+					ids = append(ids, a.ID)
+				}
+			}
+			return ids
+		}
+	}
+	return s, nil
+}
+
+// run parses and compiles a query for a scope.
+func (m *Module) run(ctx context.Context, s wqlScope, wql string) (compiled, error) {
+	q, err := ParseWQL(wql)
+	if err != nil {
+		return compiled{}, err
+	}
+	return m.compileWQL(ctx, q, s)
+}
+
+// failWQL answers a query error with where it went wrong.
+func failWQL(w http.ResponseWriter, err error) {
+	var we *WQLError
+	if errors.As(err, &we) {
+		platform.JSON(w, 400, map[string]any{"error": we.Message, "wql": we})
+		return
+	}
+	fail(w, err, "Search")
+}
+
+func (m *Module) searchPage(ctx context.Context, c compiled, offset, limit int) (IssuePage, error) {
+	var total int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+rowJoins+` WHERE `+c.where, c.args...).Scan(&total); err != nil {
+		return IssuePage{}, err
+	}
+	args := append(append([]any{}, c.args...), limit, offset)
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE `+c.where+` ORDER BY `+c.order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...))
+	if err != nil {
+		return IssuePage{}, err
+	}
+	return IssuePage{Items: items, Total: total, Offset: offset, Limit: limit}, nil
+}
+
+func (m *Module) search(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	var in SearchInput
+	if r.Method == http.MethodPost {
+		if !platform.Decode(w, r, &in) {
+			return
+		}
+	} else {
+		q := r.URL.Query()
+		in.WQL = q.Get("wql")
+		in.Offset, _ = strconv.Atoi(q.Get("offset"))
+		in.Limit, _ = strconv.Atoi(q.Get("limit"))
+	}
+	if in.Limit <= 0 || in.Limit > 200 {
+		in.Limit = 50
+	}
+	if in.Offset < 0 || in.Offset > 100000 {
+		in.Offset = 0
+	}
+	s, err := m.scopeOf(ctx, r, m.viewer(r))
+	if err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	c, err := m.run(ctx, s, in.WQL)
+	if err != nil {
+		failWQL(w, err)
+		return
+	}
+	page, err := m.searchPage(ctx, c, in.Offset, in.Limit)
+	if err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	platform.JSON(w, 200, page)
+}
+
+// csvCell keeps a spreadsheet from reading a cell as a formula.
+func csvCell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+// export answers a search's issues as CSV or JSON, at most 10,000.
+func (m *Module) export(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	q := r.URL.Query()
+	format := q.Get("format")
+	if format != "csv" && format != "json" {
+		platform.Error(w, 400, "format is csv or json")
+		return
+	}
+	v := m.viewer(r)
+	if err := m.allow(ctx, v.UserID, "export", exportsPerMinute); err != nil {
+		fail(w, err, "Export")
+		return
+	}
+	s, err := m.scopeOf(ctx, r, v)
+	if err != nil {
+		fail(w, err, "Export")
+		return
+	}
+	c, err := m.run(ctx, s, q.Get("wql"))
+	if err != nil {
+		failWQL(w, err)
+		return
+	}
+	page, err := m.searchPage(ctx, c, 0, maxExport)
+	if err != nil {
+		fail(w, err, "Export")
+		return
+	}
+	platform.Audit(m.DB, r, "work.export", fmt.Sprintf("%d issues as %s", len(page.Items), format), "success")
+	name := "work-issues-" + m.now().UTC().Format("2006-01-02")
+	if format == "json" {
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
+		platform.JSON(w, 200, page.Items)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
+	out := csv.NewWriter(w)
+	_ = out.Write([]string{"Key", "Summary", "Type", "Status", "Priority", "Assignee", "Labels", "Story Points", "Size", "Due", "Created", "Updated"})
+	for _, x := range page.Items {
+		_ = out.Write([]string{csvCell(x.Key), csvCell(x.Summary), csvCell(x.TypeName), csvCell(x.StatusName), x.Priority, csvCell(x.AssigneeName),
+			csvCell(strings.Join(x.Labels, " ")), floatString(x.StoryPoints), x.Size, deref(x.DueDate), x.CreatedAt.UTC().Format(time.RFC3339), x.UpdatedAt.UTC().Format(time.RFC3339)})
+	}
+	out.Flush()
+}
+
+// quick finds issues by key or words for Ctrl+K: at most 8.
+func (m *Module) quick(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	text := strings.TrimSpace(Cut(r.URL.Query().Get("q"), 200))
+	out := []IssueRow{}
+	if len([]rune(text)) < 2 {
+		platform.JSON(w, 200, out)
+		return
+	}
+	s, err := m.scopeOf(ctx, nil, m.viewer(r))
+	if err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	cond := "(i.key=upper($3) OR i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)"
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND `+cond+`
+ ORDER BY (i.key=upper($3)) DESC,i.updated_at DESC LIMIT 8`, s.tenant, s.projects, text, "%"+likeEscape(text)+"%"))
+	if err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	if items != nil {
+		out = items
+	}
+	platform.JSON(w, 200, out)
+}
+
+// suggest answers what may come at a point of a query: fields, operators,
+// values (only those the caller may see) and keywords.
+func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	q := r.URL.Query()
+	text := Cut(q.Get("q"), maxWQL)
+	pos, err := strconv.Atoi(q.Get("pos"))
+	if err != nil || pos > len(text) {
+		pos = len(text)
+	}
+	kind, field, prefix, from := suggestAt(text, pos)
+	out := WQLSuggestion{Kind: kind, From: from, To: pos, Items: []WQLSuggestItem{}}
+	add := func(value, label string) {
+		if len(out.Items) >= 20 {
+			return
+		}
+		lp := strings.ToLower(strings.Trim(prefix, `"'`))
+		if lp != "" && !strings.Contains(strings.ToLower(value), lp) && !strings.Contains(strings.ToLower(label), lp) {
+			return
+		}
+		out.Items = append(out.Items, WQLSuggestItem{value, label})
+	}
+	v := m.viewer(r)
+	switch kind {
+	case "field":
+		for _, f := range fieldNames() {
+			add(f, wqlFields[f].label)
+		}
+		rows, err := m.DB.Query(ctx, `SELECT name,view_access FROM work_field_defs WHERE tenant_id=$1 AND NOT archived ORDER BY position,name LIMIT 200`, tenantOf(ctx))
+		if err == nil {
+			for rows.Next() {
+				var name, access string
+				if rows.Scan(&name, &access) == nil {
+					add(strconv.Quote(name), name+" (custom field)")
+				}
+			}
+			rows.Close()
+		}
+		add("NOT", "Not")
+	case "operator":
+		for _, o := range []string{"=", "!=", "~", "!~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY", ">", ">=", "<", "<="} {
+			add(o, o)
+		}
+	case "keyword":
+		for _, k := range []string{"AND", "OR", "ORDER BY", "EMPTY", "NOT EMPTY"} {
+			add(k, k)
+		}
+	case "order":
+		for _, f := range orderFields {
+			add(f, titleish(f))
+		}
+	case "value":
+		if err := m.values(ctx, r, v, field, add); err != nil {
+			fail(w, err, "Suggestions")
+			return
+		}
+	}
+	platform.JSON(w, 200, out)
+}
+
+// values suggests a field's values from what the caller may see.
+func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field string, add func(value, label string)) error {
+	t := tenantOf(ctx)
+	fromRows := func(sql string, args ...any) error {
+		rows, err := m.DB.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var value, label string
+			if err := rows.Scan(&value, &label); err != nil {
+				return err
+			}
+			add(quoteWQL(value), label)
+		}
+		return rows.Err()
+	}
+	s, err := m.scopeOf(ctx, nil, v)
+	if err != nil {
+		return err
+	}
+	switch field {
+	case "project":
+		return fromRows(`SELECT key,key||' · '||name FROM work_projects WHERE tenant_id=$1 AND id::text=ANY($2) AND archived_at IS NULL ORDER BY key`, t, s.projects)
+	case "type":
+		return fromRows(`SELECT name,name FROM work_issue_types WHERE tenant_id=$1 AND NOT archived ORDER BY position`, t)
+	case "status":
+		return fromRows(`SELECT name,name FROM work_statuses WHERE tenant_id=$1 AND NOT archived ORDER BY position`, t)
+	case "statusCategory":
+		for _, c := range []string{"To Do", "In Progress", "Done"} {
+			add(strconv.Quote(c), c)
+		}
+	case "priority":
+		for _, p := range []string{"highest", "high", "medium", "low", "lowest"} {
+			add(p, titleish(p))
+		}
+	case "resolution":
+		for _, p := range []string{"done", "wont_do", "duplicate", "cannot_reproduce", "EMPTY"} {
+			add(p, titleish(strings.ReplaceAll(p, "_", " ")))
+		}
+	case "size":
+		for _, p := range Sizes {
+			add(p, strings.ToUpper(p))
+		}
+	case "assignee", "reporter", "watcher":
+		add("currentUser()", "You")
+		if field != "watcher" {
+			add("EMPTY", "Nobody")
+		}
+		return fromRows(`SELECT u.username,u.username FROM users u WHERE u.status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(u.username) LIMIT 200`, t)
+	case "sprint":
+		add("openSprints()", "Open Sprints")
+		add("closedSprints()", "Closed Sprints")
+		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id::text=ANY($2) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
+	case "labels":
+		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(labels) l FROM work_issues WHERE tenant_id=$1 AND project_id::text=ANY($2) AND deleted_at IS NULL) x ORDER BY l LIMIT 200`, t, s.projects)
+	case "component":
+		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id::text=ANY($2) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+	case "fixVersion":
+		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id::text=ANY($2) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+	case "created", "updated", "resolved", "due":
+		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "now()"} {
+			add(d, d)
+		}
+	case "asset":
+		add(`assetsOf("")`, "Assets Matching a Search")
+	}
+	return nil
+}
+
+// BulkInput changes many issues at once: keys, or a query's results.
+type BulkInput struct {
+	Keys         []string `json:"keys"`
+	WQL          string   `json:"wql"`
+	Priority     string   `json:"priority"`
+	AssigneeID   *string  `json:"assigneeId"`
+	AddLabels    []string `json:"addLabels"`
+	RemoveLabels []string `json:"removeLabels"`
+}
+
+// BulkResult says what changed and what did not, issue by issue.
+type BulkResult struct {
+	Changed []string      `json:"changed"`
+	Failed  []BulkFailure `json:"failed"`
+}
+
+// BulkFailure is one issue that did not change.
+type BulkFailure struct {
+	Key     string `json:"key"`
+	Message string `json:"message"`
+}
+
+// bulk changes each issue through the issue API as the caller, so every
+// change has its own rights check, history, notices and audit entry.
+func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var in BulkInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if m.API == nil {
+		platform.Error(w, 503, "Bulk changes are not available")
+		return
+	}
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients may not change issues in bulk")
+		return
+	}
+	if in.Priority == "" && in.AssigneeID == nil && len(in.AddLabels) == 0 && len(in.RemoveLabels) == 0 {
+		platform.Error(w, 400, "Choose a change: priority, assignee or labels")
+		return
+	}
+	v := m.viewer(r)
+	if err := m.allow(ctx, v.UserID, "bulk", bulksPerMinute); err != nil {
+		fail(w, err, "Bulk")
+		return
+	}
+	keys := in.Keys
+	if in.WQL != "" {
+		s, err := m.scopeOf(ctx, r, v)
+		if err != nil {
+			fail(w, err, "Bulk")
+			return
+		}
+		c, err := m.run(ctx, s, in.WQL)
+		if err != nil {
+			failWQL(w, err)
+			return
+		}
+		page, err := m.searchPage(ctx, c, 0, maxBulk+1)
+		if err != nil {
+			fail(w, err, "Bulk")
+			return
+		}
+		keys = nil
+		for _, x := range page.Items {
+			keys = append(keys, x.Key)
+		}
+	}
+	if len(keys) == 0 {
+		platform.Error(w, 400, "Name the issues to change")
+		return
+	}
+	if len(keys) > maxBulk {
+		platform.Error(w, 400, fmt.Sprintf("Change at most %d issues at once", maxBulk))
+		return
+	}
+	out := BulkResult{Changed: []string{}, Failed: []BulkFailure{}}
+	for _, key := range keys {
+		x, _, _, err := m.issue(ctx, v, key)
+		if err != nil {
+			out.Failed = append(out.Failed, BulkFailure{Cut(key, 30), "Not found"})
+			continue
+		}
+		body := map[string]any{"revision": x.revision}
+		if in.Priority != "" {
+			body["priority"] = in.Priority
+		}
+		if in.AssigneeID != nil {
+			body["assigneeId"] = *in.AssigneeID
+		}
+		if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
+			var labels []string
+			_ = m.DB.QueryRow(ctx, `SELECT labels FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&labels)
+			next := []string{}
+			for _, l := range labels {
+				if !containsFold(in.RemoveLabels, l) {
+					next = append(next, l)
+				}
+			}
+			for _, l := range in.AddLabels {
+				if !containsFold(next, l) {
+					next = append(next, l)
+				}
+			}
+			body["labels"] = next
+		}
+		status, raw, err := m.callJSON(ctx, r, "PUT", "/api/work/issues/"+url.PathEscape(x.key), body)
+		if err != nil || status >= 300 {
+			var e struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(raw, &e)
+			if e.Error == "" {
+				e.Error = "Not changed"
+			}
+			out.Failed = append(out.Failed, BulkFailure{x.key, Cut(e.Error, 200)})
+			continue
+		}
+		out.Changed = append(out.Changed, x.key)
+	}
+	platform.Audit(m.DB, r, "work.bulk", fmt.Sprintf("%d changed, %d not", len(out.Changed), len(out.Failed)), "success")
+	platform.JSON(w, 200, out)
+}
+
+func containsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
+}
