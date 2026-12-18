@@ -1813,6 +1813,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	docsModule.Register(route("docs", private))
+	docsModule.RegisterPublic(route("docs", public))
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
 	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
@@ -2017,6 +2018,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.TLS = certificateModule.TLSConfig
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreNames = certificateModule.CoreNames
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2757,11 +2759,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("websites") {
 		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
+	// Public Docs sites answer on their own host names (docs/DOCS-WORKSPACE.md).
+	if has("docs") {
+		outer = hostRouter(docsModule.SiteHosts, outer)
+	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.
 	var indexable func(*http.Request) bool
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
+	}
+	if has("docs") {
+		status := indexable
+		indexable = func(r *http.Request) bool {
+			return (status != nil && status(r)) || docsModule.SiteSurface(r)
+		}
 	}
 	// Tenancy (docs/TENANCY.md): every module's tables exist now, so
 	// tenant-owned ones get tenant_id and their row-level security policies
