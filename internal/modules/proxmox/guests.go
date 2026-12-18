@@ -99,6 +99,9 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.KeepNames = slices.DeleteFunc(in.KeepNames, func(s string) bool { return strings.TrimSpace(s) == "" })
+	if in.KeepNames == nil {
+		in.KeepNames = []string{}
+	}
 	for i := range in.KeepNames {
 		in.KeepNames[i] = strings.TrimSpace(in.KeepNames[i])
 		if !keepNamePattern.MatchString(in.KeepNames[i]) {
