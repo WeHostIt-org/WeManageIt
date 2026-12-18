@@ -309,6 +309,8 @@ pub struct AIAssistantState {
     pub groups: ::std::option::Option<::std::vec::Vec<AIAssistantStateGroupsItem>>,
     #[serde(rename = "killSwitch")]
     pub kill_switch: bool,
+    #[serde(rename = "knowledge")]
+    pub knowledge: bool,
     #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
     pub limits: ::std::option::Option<::std::vec::Vec<AIAssistantStateLimitsItem>>,
     #[serde(rename = "model")]

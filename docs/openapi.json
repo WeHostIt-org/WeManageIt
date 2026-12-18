@@ -603,6 +603,9 @@
           "killSwitch": {
             "type": "boolean"
           },
+          "knowledge": {
+            "type": "boolean"
+          },
           "limits": {
             "anyOf": [
               {

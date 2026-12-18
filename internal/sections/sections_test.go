@@ -110,7 +110,9 @@ func TestEventSectionsNamed(t *testing.T) {
 			t.Errorf("%s maps to %q", k, s)
 		}
 	}
-	none := map[string]bool{alerts.Identity: true, alerts.InstanceHealth: true, alerts.SecretBackend: true}
+	// An ops digest goes only to the Alerters its person chose, whatever
+	// sections they hide.
+	none := map[string]bool{alerts.Identity: true, alerts.InstanceHealth: true, alerts.SecretBackend: true, alerts.AIDigest: true}
 	for _, a := range alerts.Types {
 		if (ForEvent("alert."+a) == "") != none[a] {
 			t.Errorf("alert type %s: section %q", a, ForEvent("alert."+a))

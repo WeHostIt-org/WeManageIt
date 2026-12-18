@@ -930,3 +930,11 @@ a.docs-tag-link:hover {
 .docs-jobs {
   margin-top: var(--space-12);
 }
+
+.docs-meaning {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  align-self: end;
+}

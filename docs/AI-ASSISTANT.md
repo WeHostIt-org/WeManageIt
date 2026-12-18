@@ -169,7 +169,7 @@ Helpers are one-click questions for common work. Each is off until an administra
 | Search | Answer In Search, Ask The Docs | Search results and Docs pages you may open, and the Knowledge store |
 | Search | Explain This Page | What the page shows |
 
-Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page is masked for secrets and fenced as data. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
+Helpers are offered on their pages (an incident's header, the Alerts list, the Backups overview, **Ask AI** in the search box) and, for the page you are on, at the top of the assistant's panel; **Explain This Page** is offered on every page. Every helper works like Error Help: it reads only what you could open, shows **What Will Be Shared** with the sources it read (and any it left out because you cannot open them), and sends nothing until you send it. Text from the page is masked for secrets and fenced as data. The reply is labelled **AI Generated** and lists its **Sources**. Helpers never change anything: a change the reply suggests goes through the assistant's tools and so through an approval. Helpers are bounded by the same usage limits as the assistant.
 
 ## Ops Digests
 

@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { TimePicker, useLoad, Viz } from "./common";
 import { HelpTip } from "../../../components/HelpTip";
+import { AIHelpButton } from "../../ai/assistant/AIHelp";
 
 const quote = (s: string) =>
   '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
@@ -128,6 +129,20 @@ export default function LogsBrowser(_props: { user: User }) {
         actions={
           <>
             <TimePicker value={range} onChange={setRange} />
+            {pick && (
+              <AIHelpButton
+                kind="logs"
+                node="observe/logs-browser"
+                title={pick}
+                label="Explain With AI"
+                logs={{
+                  kind: "observe",
+                  server: "",
+                  datasource: uid,
+                  query: selector,
+                }}
+              />
+            )}
             <button
               type="button"
               onClick={() =>

@@ -238,6 +238,8 @@ type AssistantState struct {
 	RetentionDays int  `json:"retentionDays"`
 	// Digests says people may schedule ops digests (the AI policy).
 	Digests bool `json:"digests"`
+	// Knowledge says the Knowledge store is on, for search by meaning.
+	Knowledge bool `json:"knowledge"`
 	Admin   bool `json:"admin"`
 	// Limits and Groups are for administrators.
 	Limits []GroupLimit `json:"limits,omitempty"`
@@ -342,7 +344,7 @@ func (m *Module) assistantState(w http.ResponseWriter, r *http.Request) {
 	}
 	prefs := m.prefs(ctx, u.ID)
 	hasUse := m.HasRight != nil && m.HasRight(ctx, u.ID, RightUse)
-	out := AssistantState{KillSwitch: p.KillSwitch, Settings: s, Prefs: prefs, ActEnabled: p.ActEnabled, RetentionDays: p.RetentionDays, Digests: p.Digests,
+	out := AssistantState{KillSwitch: p.KillSwitch, Settings: s, Prefs: prefs, ActEnabled: p.ActEnabled, RetentionDays: p.RetentionDays, Digests: p.Digests, Knowledge: p.Knowledge,
 		Admin: u.Role == "admin", Providers: []AssistantProvider{}}
 	out.CanAct = p.ActEnabled && m.HasRight != nil && m.HasRight(ctx, u.ID, RightAct)
 	switch {

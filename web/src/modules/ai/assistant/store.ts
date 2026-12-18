@@ -109,6 +109,7 @@ export type AssistantState = {
   canAct: boolean;
   retentionDays: number;
   digests?: boolean;
+  knowledge?: boolean;
   admin: boolean;
   limits?: GroupLimit[];
   groups?: { id: string; name: string }[];

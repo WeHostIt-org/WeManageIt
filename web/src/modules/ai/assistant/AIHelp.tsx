@@ -4,7 +4,7 @@
 // shows what would be shared, after masking, and the person chooses the
 // parts and sends them to the assistant, which answers in a new
 // conversation on the AI Assistant page.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Bot } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { pageHash } from "../../../lib/workspaces";
@@ -12,7 +12,9 @@ import { useSectionView, visible } from "../../../lib/sections";
 import { ErrorBox, Field, Modal } from "../../../components/ui";
 import {
   newConversation,
+  pageExtra,
   send,
+  subscribePageExtra,
   snapshot,
   type AssistantState,
   type HelpPreview,
@@ -366,7 +368,13 @@ export function AIHelperButton({
   };
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        onClick={() => {
+          if (query) setAsked(query);
+          setOpen(true);
+        }}
+      >
         <Bot size={15} aria-hidden="true" />
         {label ?? helper.title}
       </button>
@@ -417,5 +425,59 @@ export function AIHelperButton({
         />
       )}
     </>
+  );
+}
+
+/** helpersHere picks the helpers to offer on a page: those turned on for
+ * its node whose item, if they need one, is the one the page has open,
+ * and Explain This Page everywhere. The server decides each again. */
+export function helpersHere(
+  list: Helper[],
+  node: string,
+  item?: { kind: string },
+): Helper[] {
+  return list.filter((h) => {
+    if (!h.on) return false;
+    if (h.key === "explain_page") return true;
+    if (h.node !== node) return false;
+    if (h.itemKind && h.itemKind !== item?.kind && !h.needsQuery) return false;
+    return true;
+  });
+}
+
+/** PageHelpers offers the helpers that belong to the page the person is
+ * on, in the assistant's panel: each shown only where it is on and the
+ * rules allow it. A helper that reads what the page shows gets the page's
+ * visible text, shared only after the preview. */
+export function PageHelpers({ node }: { node: string }) {
+  const [list, setList] = useState<Helper[]>([]);
+  const extra = useSyncExternalStore(subscribePageExtra, () => pageExtra(node));
+  useEffect(() => {
+    let live = true;
+    void helpersList().then((l) => live && setList(l));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const item = extra?.item;
+  const here = helpersHere(list, node, item);
+  if (!here.length) return null;
+  const pageText = () =>
+    (document.querySelector("main")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 8000);
+  return (
+    <div className="ai-helpers" aria-label="AI Helpers For This Page">
+      {here.map((h) => (
+        <AIHelperButton
+          key={h.key}
+          helper={h.key}
+          node={node}
+          item={h.itemKind && item?.kind === h.itemKind ? item : undefined}
+          text={h.needsText ? pageText() : undefined}
+        />
+      ))}
+    </div>
   );
 }

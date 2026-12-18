@@ -7,6 +7,7 @@ import {
   cleanTag,
   docsHash,
   snippetParts,
+  type Page,
   type RecentSearch,
   type SearchResult,
   type Space,
@@ -51,6 +52,43 @@ export function ResultList({ results }: { results: SearchResult[] }) {
   );
 }
 
+type KnowledgeHit = {
+  source: string;
+  ref: string;
+  title: string;
+  text: string;
+};
+
+/** byMeaning finds Docs pages by meaning in the Knowledge store. Each hit
+ * was opened again as the person on the server; opening the page here
+ * gives its space and path, and a page that cannot be opened is left out. */
+async function byMeaning(term: string, space: string): Promise<SearchResult[]> {
+  const hits = await api<KnowledgeHit[]>(
+    "/ai/knowledge/search?" +
+      new URLSearchParams({ q: term, sources: "docs", limit: "20" }),
+  );
+  const pages = await Promise.all(
+    hits.map((h) =>
+      api<Page>("/docs/pages/" + encodeURIComponent(h.ref))
+        .then((p) => ({ h, p }))
+        .catch(() => null),
+    ),
+  );
+  return pages
+    .filter((x): x is { h: KnowledgeHit; p: Page } => !!x)
+    .filter(({ p }) => !space || p.spaceKey === space)
+    .map(({ h, p }) => ({
+      pageId: p.id,
+      spaceId: p.spaceId,
+      spaceKey: p.spaceKey,
+      spaceName: p.spaceName,
+      title: p.title,
+      path: p.path,
+      tags: null,
+      snippet: h.text,
+    }));
+}
+
 /** DocsSearchPage searches every space the person may read, by words,
  * space and tags, and keeps their recent searches. */
 export default function DocsSearchPage() {
@@ -64,12 +102,19 @@ export default function DocsSearchPage() {
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState("");
+  // Search by meaning uses the Knowledge store when an administrator has
+  // turned it on; it finds pages without their exact words (WMI-1960).
+  const [meaning, setMeaning] = useState(false);
+  const [meaningOn, setMeaningOn] = useState(false);
 
   useEffect(() => {
     api<Space[]>("/docs/spaces")
       .then(setSpaces)
       .catch((e) => setError(message(e)));
     void loadRecent();
+    api<{ knowledge?: boolean }>("/ai/assistant")
+      .then((x) => setMeaningOn(Boolean(x.knowledge)))
+      .catch(() => setMeaningOn(false));
   }, []);
 
   // A tag on a page links here as #Docs%20search?tags=<tag>&space=<id>.
@@ -125,6 +170,12 @@ export default function DocsSearchPage() {
     if (withTags.length) params.set("tags", withTags.join(","));
     if (record && term) params.set("record", "1");
     try {
+      if (meaning && meaningOn && term.length >= 2) {
+        setResults(await byMeaning(term, inSpace));
+        setSearched(term);
+        setError("");
+        return;
+      }
       setResults(await api<SearchResult[]>("/docs/search?" + params));
       setSearched(term);
       setError("");
@@ -139,7 +190,7 @@ export default function DocsSearchPage() {
     const t = setTimeout(() => void run(), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, space, tags]);
+  }, [q, space, tags, meaning]);
 
   function addTag(raw: string) {
     const t = cleanTag(raw);
@@ -219,6 +270,16 @@ export default function DocsSearchPage() {
             </datalist>
           </div>
         </Field>
+        {meaningOn && (
+          <label className="docs-meaning">
+            <input
+              type="checkbox"
+              checked={meaning}
+              onChange={(e) => setMeaning(e.target.checked)}
+            />
+            Search By Meaning
+          </label>
+        )}
         <button type="submit" className="primary">
           Search
         </button>

@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
-| Artificial intelligence | 38 | 17 |
-| **Total** | **1240** | **443** |
+| Artificial intelligence | 51 | 8 |
+| **Total** | **1253** | **434** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2697,15 +2697,19 @@ Lives in the plugins repository. Check first whether it already exists.
 **Artificial Intelligence: AI4**
 
 - [ ] WMI-1805 — Incident and alert helpers: summaries, correlation with logs, metrics and changes, a likely cause with evidence, noisy alert deduplication, and status-page and post-incident drafts.
-- [ ] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
-- [ ] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
-- [ ] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
-- [ ] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
-- [ ] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
-- [ ] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
-- [ ] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
-- [ ] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
-- [ ] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
+- [x] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
+- [x] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
+- [x] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
+- [x] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
+- [x] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
+- [x] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
+- [x] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
+- [x] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-2220 — Logs for AI decided by what is actually read: the container by name and its Server, whatever a request calls it, for Error Help, helpers and the AI log tool, which keeps to the policy's lines, window and hourly limit.
+- [x] WMI-2221 — What Will Be Shared bound to the provider, model and masking it was previewed for, used once only when the reply starts, capped per person and swept when expired.
+- [x] WMI-2222 — Secret scanning of error text and details for every provider, and masking of OAuth codes, tokens and request signatures in addresses.
+- [x] WMI-2223 — AI policy changes keep the fields they leave out, and raising a log limit or retention asks for a recent sign-in.
 
 **Artificial Intelligence: AI5**
 

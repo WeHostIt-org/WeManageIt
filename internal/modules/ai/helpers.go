@@ -237,7 +237,7 @@ var helpers = []helperDef{
 			return "Draft a Runbook for this: " + in.Query + "\nGive the trigger, the checks, each step with how to verify it, and how to roll back. " +
 				"Do not create it; I will review it first."
 		}},
-	{Key: "run_diagnosis", Title: "Diagnose This Run", Category: "Automation", Node: "automation/executions", ItemKind: "job",
+	{Key: "run_diagnosis", Title: "Diagnose This Run", Category: "Automation", Node: "automation/executions", ItemKind: "execution",
 		Description: "Why a run failed, from its output.",
 		Sources: func(in helperInput) []helperSource {
 			return []helperSource{{id: "run", title: "Run " + in.Item.ID, method: "GET", path: "/api/jobs/" + esc(in.Item.ID), required: true}}

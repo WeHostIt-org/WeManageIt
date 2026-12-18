@@ -112,6 +112,8 @@ Rights changes are recorded in **Activity** with the rules before and after.
 
 Pressing **Enter** or **Search** keeps the search in **Recent Searches**, your last 10, which only you see. **Clear Recent Searches** forgets them.
 
+When an administrator has turned on the [Knowledge store](AI-ASSISTANT.md#knowledge-store), **Search By Meaning** finds pages by what they are about rather than their exact words. It searches the same pages you may read: each match is opened again as you, and one you cannot open is left out. Embeddings are made inside Core or on a provider on your own network, never by a cloud provider.
+
 The search box beside a page searches its space. Either way, search lists only pages you may read, up to 50 of them.
 
 ## Settings

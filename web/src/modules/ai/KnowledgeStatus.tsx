@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { formatDateTime } from "../../lib/datetime";
 import { ErrorBox } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 
@@ -74,7 +75,7 @@ export function KnowledgeStatus({ canEdit }: { canEdit: boolean }) {
               <>
                 <dt>Last Indexed</dt>
                 <dd>
-                  {new Date(s.finishedAt).toLocaleString()}
+                  {formatDateTime(s.finishedAt)}
                   {s.by ? ` by ${s.by}` : ""}
                 </dd>
               </>

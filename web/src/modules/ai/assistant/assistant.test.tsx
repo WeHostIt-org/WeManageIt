@@ -18,6 +18,7 @@ import {
   snapshot,
 } from "./store";
 import { isShortcut } from "./AssistantButton";
+import { helpersHere, type Helper } from "./AIHelp";
 
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
 
@@ -272,4 +273,50 @@ test("help sends the preview's id and only the parts kept", async () => {
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("pages offer only their own helpers that are on, for their open item", () => {
+  const h = (key: string, more: Partial<Helper>): Helper => ({
+    key,
+    title: key,
+    category: "",
+    description: "",
+    needsQuery: false,
+    needsText: false,
+    on: true,
+    ...more,
+  });
+  const list = [
+    h("incident_summary", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+    }),
+    h("incident_review", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+      on: false,
+    }),
+    h("alert_dedupe", { node: "overview/alerts" }),
+    h("runbook_draft", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+      needsQuery: true,
+    }),
+    h("explain_page", { needsText: true }),
+  ];
+  const keys = (node: string, item?: { kind: string }) =>
+    helpersHere(list, node, item).map((x) => x.key);
+  assert.deepEqual(keys("incidents/incidents", { kind: "incident" }), [
+    "incident_summary",
+    "runbook_draft",
+    "explain_page",
+  ]);
+  assert.deepEqual(keys("incidents/incidents"), [
+    "runbook_draft",
+    "explain_page",
+  ]);
+  assert.deepEqual(keys("overview/alerts", { kind: "incident" }), [
+    "alert_dedupe",
+    "explain_page",
+  ]);
 });
