@@ -15252,6 +15252,225 @@ class Operations:
         """
         return self.call("GET", "/api/work/customers", query, None)
 
+    def read_work_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work timeline.
+
+        Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), between from and to (YYYY-MM-DD, at most 366 days), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+
+        ``GET /api/work/timeline`` · requires any role.
+        """
+        return self.call("GET", "/api/work/timeline", query, None)
+
+    def reschedule_issue(self, issue: str, body: Any) -> Any:
+        """Reschedule an issue.
+
+        Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+
+        ``PUT /api/work/issues/{issue}/schedule`` · requires any role.
+        Body schema: ``WorkScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}/schedule", {"issue": issue}), None, body)
+
+    def list_teams(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List teams.
+
+        Staff. Teams with their members and weekly hours; archived=true includes archived teams.
+
+        ``GET /api/work/teams`` · requires any role.
+        """
+        return self.call("GET", "/api/work/teams", query, None)
+
+    def add_team(self, body: Any) -> Any:
+        """Add a team.
+
+        Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.
+
+        ``POST /api/work/teams`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/teams", None, body)
+
+    def change_team(self, id: str, body: Any) -> Any:
+        """Change a team.
+
+        Instance administrators. Archive a team instead of removing it. Audited as work.team.update.
+
+        ``PUT /api/work/teams/{id}`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/teams/{id}", {"id": id}), None, body)
+
+    def read_team_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a team's capacity.
+
+        Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is counted, never named.
+
+        ``GET /api/work/teams/{id}/capacity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/teams/{id}/capacity", {"id": id}), query, None)
+
+    def list_absences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List absences.
+
+        Staff. Absences between from and to; user narrows to one person. Notes are shown to the person and administrators only.
+
+        ``GET /api/work/absences`` · requires any role.
+        """
+        return self.call("GET", "/api/work/absences", query, None)
+
+    def add_absence(self, body: Any) -> Any:
+        """Add an absence.
+
+        The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.
+
+        ``POST /api/work/absences`` · requires any role.
+        Body schema: ``WorkAbsenceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/absences", None, body)
+
+    def remove_absence(self, id: str) -> Any:
+        """Remove an absence.
+
+        The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.
+
+        ``DELETE /api/work/absences/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/absences/{id}", {"id": id}), None, None)
+
+    def list_plans_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plans.
+
+        Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.
+
+        ``GET /api/work/plans`` · requires any role.
+        """
+        return self.call("GET", "/api/work/plans", query, None)
+
+    def add_plan(self, body: Any) -> Any:
+        """Add a plan.
+
+        Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. Audited as work.plan.create.
+
+        ``POST /api/work/plans`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/plans", None, body)
+
+    def read_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plan.
+
+        Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+
+        ``GET /api/work/plans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/plans/{id}", {"id": id}), query, None)
+
+    def change_plan_2(self, id: str, body: Any) -> Any:
+        """Change a plan.
+
+        Its owner or an instance administrator. Audited as work.plan.update.
+
+        ``PUT /api/work/plans/{id}`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}", {"id": id}), None, body)
+
+    def add_scenario(self, id: str, body: Any) -> Any:
+        """Add a scenario.
+
+        Its owner or an instance administrator. A scenario holds date changes to try without touching the issues. Audited.
+
+        ``POST /api/work/plans/{id}/scenarios`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios", {"id": id}), None, body)
+
+    def change_scenario(self, id: str, scenario: str, body: Any) -> Any:
+        """Change a scenario.
+
+        Its owner or an instance administrator. Audited.
+
+        ``PUT /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, body)
+
+    def archive_scenario(self, id: str, scenario: str) -> Any:
+        """Archive a scenario.
+
+        Its owner or an instance administrator. The scenario is archived, not erased. Audited.
+
+        ``DELETE /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, None)
+
+    def apply_scenario_s_dates(self, id: str, scenario: str) -> Any:
+        """Apply a scenario's dates.
+
+        Its owner or an instance administrator. Each change is applied as the caller, only to issues they may edit; the others are listed as skipped. Audited per issue.
+
+        ``POST /api/work/plans/{id}/scenarios/{scenario}/apply`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios/{scenario}/apply", {"id": id, "scenario": scenario}), None, None)
+
+    def add_risk_to_plan(self, id: str, body: Any) -> Any:
+        """Add a risk to a plan.
+
+        Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.
+
+        ``POST /api/work/plans/{id}/risks`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/risks", {"id": id}), None, body)
+
+    def change_plan_s_risk(self, id: str, risk: str, body: Any) -> Any:
+        """Change a plan's risk.
+
+        Its owner or an instance administrator. Audited.
+
+        ``PUT /api/work/plans/{id}/risks/{risk}`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/risks/{risk}", {"id": id, "risk": risk}), None, body)
+
+    def list_goals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List goals.
+
+        Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.
+
+        ``GET /api/work/goals`` · requires any role.
+        """
+        return self.call("GET", "/api/work/goals", query, None)
+
+    def add_goal(self, body: Any) -> Any:
+        """Add a goal.
+
+        Staff. Linked issues must be ones the caller may browse. Audited as work.goal.create.
+
+        ``POST /api/work/goals`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/goals", None, body)
+
+    def change_goal(self, id: str, body: Any) -> Any:
+        """Change a goal.
+
+        Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.
+
+        ``PUT /api/work/goals/{id}`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/goals/{id}", {"id": id}), None, body)
+
+    def read_work_calendar(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work calendar.
+
+        Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).
+
+        ``GET /api/work/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/work/calendar", query, None)
+
     def send_customer_new_set_up_link(self, id: str) -> Any:
         """Send a customer a new set-up link.
 

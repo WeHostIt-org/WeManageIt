@@ -2082,6 +2082,30 @@ var catalog = []route{
 	{"PUT", "/api/work/orgs/{id}/members/{user}", "Add a person to an organisation", "", "", "user", 204, "Instance administrators. Members see the requests shared with the organisation. Audited."},
 	{"DELETE", "/api/work/orgs/{id}/members/{user}", "Remove a person from an organisation", "", "", "user", 204, "Instance administrators. Audited."},
 	{"GET", "/api/work/customers", "List customer accounts", "", "WorkCustomer[]", "user", 200, "Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200."},
+	{"GET", "/api/work/timeline", "Read the work timeline", "", "WorkTimeline", "user", 200, "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), between from and to (YYYY-MM-DD, at most 366 days), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues."},
+	{"PUT", "/api/work/issues/{issue}/schedule", "Reschedule an issue", "WorkScheduleInput", "WorkScheduleResult", "user", 200, "Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule."},
+	{"GET", "/api/work/teams", "List teams", "", "WorkTeam[]", "user", 200, "Staff. Teams with their members and weekly hours; archived=true includes archived teams."},
+	{"POST", "/api/work/teams", "Add a team", "WorkTeamInput", "WorkTeam", "user", 201, "Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create."},
+	{"PUT", "/api/work/teams/{id}", "Change a team", "WorkTeamInput", "WorkTeam", "user", 200, "Instance administrators. Archive a team instead of removing it. Audited as work.team.update."},
+	{"GET", "/api/work/teams/{id}/capacity", "Read a team's capacity", "", "WorkTeamCapacity", "user", 200, "Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is counted, never named."},
+	{"GET", "/api/work/absences", "List absences", "", "WorkAbsence[]", "user", 200, "Staff. Absences between from and to; user narrows to one person. Notes are shown to the person and administrators only."},
+	{"POST", "/api/work/absences", "Add an absence", "WorkAbsenceInput", "WorkAbsence", "user", 201, "The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create."},
+	{"DELETE", "/api/work/absences/{id}", "Remove an absence", "", "OK", "user", 200, "The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove."},
+	{"GET", "/api/work/plans", "List plans", "", "WorkPlan[]", "user", 200, "Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones."},
+	{"POST", "/api/work/plans", "Add a plan", "WorkPlanInput", "WorkPlan", "user", 201, "Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. Audited as work.plan.create."},
+	{"GET", "/api/work/plans/{id}", "Read a plan", "", "WorkPlanView", "user", 200, "Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues."},
+	{"PUT", "/api/work/plans/{id}", "Change a plan", "WorkPlanInput", "WorkPlan", "user", 200, "Its owner or an instance administrator. Audited as work.plan.update."},
+	{"POST", "/api/work/plans/{id}/scenarios", "Add a scenario", "WorkScenarioInput", "WorkScenario", "user", 201, "Its owner or an instance administrator. A scenario holds date changes to try without touching the issues. Audited."},
+	{"PUT", "/api/work/plans/{id}/scenarios/{scenario}", "Change a scenario", "WorkScenarioInput", "WorkScenario", "user", 200, "Its owner or an instance administrator. Audited."},
+	{"DELETE", "/api/work/plans/{id}/scenarios/{scenario}", "Archive a scenario", "", "OK", "user", 200, "Its owner or an instance administrator. The scenario is archived, not erased. Audited."},
+	{"POST", "/api/work/plans/{id}/scenarios/{scenario}/apply", "Apply a scenario's dates", "", "WorkApplyResult", "user", 200, "Its owner or an instance administrator. Each change is applied as the caller, only to issues they may edit; the others are listed as skipped. Audited per issue."},
+	{"POST", "/api/work/plans/{id}/risks", "Add a risk to a plan", "WorkRiskInput", "WorkRisk", "user", 201, "Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited."},
+	{"PUT", "/api/work/plans/{id}/risks/{risk}", "Change a plan's risk", "WorkRiskInput", "WorkRisk", "user", 200, "Its owner or an instance administrator. Audited."},
+	{"GET", "/api/work/goals", "List goals", "", "WorkGoal[]", "user", 200, "Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals."},
+	{"POST", "/api/work/goals", "Add a goal", "WorkGoalInput", "WorkGoal", "user", 201, "Staff. Linked issues must be ones the caller may browse. Audited as work.goal.create."},
+	{"PUT", "/api/work/goals/{id}", "Change a goal", "WorkGoalInput", "WorkGoal", "user", 200, "Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update."},
+	{"GET", "/api/work/calendar", "Read the work calendar", "", "WorkCalendar", "user", 200, "Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days)."},
+	{"GET", "/api/work/calendar.ics", "Read the work calendar as iCal", "", "ICalendar", "public", 200, "For calendar apps: token (from POST /api/changes/ical-token, the Change Calendar's subscription) is the credential, no session. Built as the token's owner on every read, with their rights now. projects narrows to keys. Limited per token."},
 	{"POST", "/api/work/customers/{id}/setup", "Send a customer a new set-up link", "", "", "user", 204, "Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup."},
 	{"POST", "/api/work/customers", "Create a customer account", "WorkCustomerInput", "WorkCustomerCreated", "user", 201, "Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create."}, {"GET", "/api/work/versions/{id}/notes", "Read a version's release notes", "", "WorkReleaseNotes", "user", 200, "Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text."},
 	{"PUT", "/api/work/projects/{project}/mute", "Mute or unmute a project", "WorkMuteInput", "WorkProjectNotifications", "user", 200, "Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited."},
@@ -3435,7 +3459,19 @@ func schemas() schema {
 		"WorkCustomerContext": typed(work.CustomerContext{}), "WorkPortalFileInput": typed(struct {
 			Portal bool `json:"portal"`
 		}{}), "WorkSLACalendar": required(typed(work.SLACalendar{}), "name"), "WorkCanned": required(typed(work.Canned{}), "name", "body"),
-		"WorkOrg": required(typed(work.Org{}), "name"), "WorkCustomer": typed(work.Customer{}), "WorkCustomerInput": required(typed(work.CustomerInput{}), "username"),
+		"WorkOrg": required(typed(work.Org{}), "name"), "WorkCustomer": typed(work.Customer{}),
+		"WorkTimeline": typed(work.Timeline{}), "WorkScheduleInput": typed(work.ScheduleInput{}),
+		"WorkScheduleResult": typed(struct {
+			Key       string `json:"key"`
+			StartDate string `json:"startDate"`
+			DueDate   string `json:"dueDate"`
+		}{}),
+		"WorkTeam": typed(work.Team{}), "WorkTeamInput": required(typed(work.TeamInput{}), "name"), "WorkTeamCapacity": typed(work.TeamCapacity{}),
+		"WorkAbsence": typed(work.Absence{}), "WorkAbsenceInput": required(typed(work.AbsenceInput{}), "from", "to"),
+		"WorkPlan": typed(work.Plan{}), "WorkPlanInput": required(typed(work.PlanInput{}), "name"), "WorkPlanView": typed(work.PlanView{}),
+		"WorkScenario": typed(work.Scenario{}), "WorkScenarioInput": required(typed(work.ScenarioInput{}), "name"), "WorkApplyResult": typed(work.ApplyResult{}),
+		"WorkRisk": typed(work.Risk{}), "WorkRiskInput": required(typed(work.RiskInput{}), "title"),
+		"WorkGoal": typed(work.Goal{}), "WorkGoalInput": required(typed(work.GoalInput{}), "name"), "WorkCalendar": typed(work.WorkCalendar{}), "WorkCustomerInput": required(typed(work.CustomerInput{}), "username"),
 		"WorkArticleDraft": typed(struct {
 			ID    string `json:"id"`
 			Draft bool   `json:"draft"`

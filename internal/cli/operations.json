@@ -21737,6 +21737,312 @@
     "Status": 200
   },
   {
+    "Name": "readWorkTimeline",
+    "Method": "GET",
+    "Path": "/api/work/timeline",
+    "Title": "Read the work timeline",
+    "Note": "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), between from and to (YYYY-MM-DD, at most 366 days), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTimeline",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rescheduleIssue",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}/schedule",
+    "Title": "Reschedule an issue",
+    "Note": "Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.",
+    "Access": "user",
+    "Input": "WorkScheduleInput",
+    "Output": "WorkScheduleResult",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTeams",
+    "Method": "GET",
+    "Path": "/api/work/teams",
+    "Title": "List teams",
+    "Note": "Staff. Teams with their members and weekly hours; archived=true includes archived teams.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTeam[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addTeam",
+    "Method": "POST",
+    "Path": "/api/work/teams",
+    "Title": "Add a team",
+    "Note": "Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.",
+    "Access": "user",
+    "Input": "WorkTeamInput",
+    "Output": "WorkTeam",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeTeam",
+    "Method": "PUT",
+    "Path": "/api/work/teams/{id}",
+    "Title": "Change a team",
+    "Note": "Instance administrators. Archive a team instead of removing it. Audited as work.team.update.",
+    "Access": "user",
+    "Input": "WorkTeamInput",
+    "Output": "WorkTeam",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTeamSCapacity",
+    "Method": "GET",
+    "Path": "/api/work/teams/{id}/capacity",
+    "Title": "Read a team's capacity",
+    "Note": "Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is counted, never named.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTeamCapacity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAbsences",
+    "Method": "GET",
+    "Path": "/api/work/absences",
+    "Title": "List absences",
+    "Note": "Staff. Absences between from and to; user narrows to one person. Notes are shown to the person and administrators only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAbsence[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAbsence",
+    "Method": "POST",
+    "Path": "/api/work/absences",
+    "Title": "Add an absence",
+    "Note": "The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.",
+    "Access": "user",
+    "Input": "WorkAbsenceInput",
+    "Output": "WorkAbsence",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeAbsence",
+    "Method": "DELETE",
+    "Path": "/api/work/absences/{id}",
+    "Title": "Remove an absence",
+    "Note": "The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPlans2",
+    "Method": "GET",
+    "Path": "/api/work/plans",
+    "Title": "List plans",
+    "Note": "Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPlan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addPlan",
+    "Method": "POST",
+    "Path": "/api/work/plans",
+    "Title": "Add a plan",
+    "Note": "Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. Audited as work.plan.create.",
+    "Access": "user",
+    "Input": "WorkPlanInput",
+    "Output": "WorkPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readPlan",
+    "Method": "GET",
+    "Path": "/api/work/plans/{id}",
+    "Title": "Read a plan",
+    "Note": "Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPlanView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changePlan2",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}",
+    "Title": "Change a plan",
+    "Note": "Its owner or an instance administrator. Audited as work.plan.update.",
+    "Access": "user",
+    "Input": "WorkPlanInput",
+    "Output": "WorkPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addScenario",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/scenarios",
+    "Title": "Add a scenario",
+    "Note": "Its owner or an instance administrator. A scenario holds date changes to try without touching the issues. Audited.",
+    "Access": "user",
+    "Input": "WorkScenarioInput",
+    "Output": "WorkScenario",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeScenario",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}",
+    "Title": "Change a scenario",
+    "Note": "Its owner or an instance administrator. Audited.",
+    "Access": "user",
+    "Input": "WorkScenarioInput",
+    "Output": "WorkScenario",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveScenario",
+    "Method": "DELETE",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}",
+    "Title": "Archive a scenario",
+    "Note": "Its owner or an instance administrator. The scenario is archived, not erased. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyScenarioSDates",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/scenarios/{scenario}/apply",
+    "Title": "Apply a scenario's dates",
+    "Note": "Its owner or an instance administrator. Each change is applied as the caller, only to issues they may edit; the others are listed as skipped. Audited per issue.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkApplyResult",
+    "Params": [
+      "id",
+      "scenario"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRiskToPlan",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/risks",
+    "Title": "Add a risk to a plan",
+    "Note": "Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.",
+    "Access": "user",
+    "Input": "WorkRiskInput",
+    "Output": "WorkRisk",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changePlanSRisk",
+    "Method": "PUT",
+    "Path": "/api/work/plans/{id}/risks/{risk}",
+    "Title": "Change a plan's risk",
+    "Note": "Its owner or an instance administrator. Audited.",
+    "Access": "user",
+    "Input": "WorkRiskInput",
+    "Output": "WorkRisk",
+    "Params": [
+      "id",
+      "risk"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGoals",
+    "Method": "GET",
+    "Path": "/api/work/goals",
+    "Title": "List goals",
+    "Note": "Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkGoal[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addGoal",
+    "Method": "POST",
+    "Path": "/api/work/goals",
+    "Title": "Add a goal",
+    "Note": "Staff. Linked issues must be ones the caller may browse. Audited as work.goal.create.",
+    "Access": "user",
+    "Input": "WorkGoalInput",
+    "Output": "WorkGoal",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeGoal",
+    "Method": "PUT",
+    "Path": "/api/work/goals/{id}",
+    "Title": "Change a goal",
+    "Note": "Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.",
+    "Access": "user",
+    "Input": "WorkGoalInput",
+    "Output": "WorkGoal",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkCalendar",
+    "Method": "GET",
+    "Path": "/api/work/calendar",
+    "Title": "Read the work calendar",
+    "Note": "Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCalendar",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "sendCustomerNewSetUpLink",
     "Method": "POST",
     "Path": "/api/work/customers/{id}/setup",

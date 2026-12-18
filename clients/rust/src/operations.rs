@@ -15912,6 +15912,237 @@ impl Client {
         self.call("GET", "/api/work/customers", query, None).await
     }
 
+    /// Read the work timeline.
+    ///
+    /// Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), between from and to (YYYY-MM-DD, at most 366 days), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+    ///
+    /// `GET /api/work/timeline` · requires any role.
+    pub async fn read_work_timeline(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/timeline", query, None).await
+    }
+
+    /// Reschedule an issue.
+    ///
+    /// Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+    ///
+    /// `PUT /api/work/issues/{issue}/schedule` · requires any role.
+    ///
+    /// Body schema: `WorkScheduleInput` in the OpenAPI contract.
+    pub async fn reschedule_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}/schedule", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List teams.
+    ///
+    /// Staff. Teams with their members and weekly hours; archived=true includes archived teams.
+    ///
+    /// `GET /api/work/teams` · requires any role.
+    pub async fn list_teams(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/teams", query, None).await
+    }
+
+    /// Add a team.
+    ///
+    /// Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.
+    ///
+    /// `POST /api/work/teams` · requires any role.
+    ///
+    /// Body schema: `WorkTeamInput` in the OpenAPI contract.
+    pub async fn add_team<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/teams", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a team.
+    ///
+    /// Instance administrators. Archive a team instead of removing it. Audited as work.team.update.
+    ///
+    /// `PUT /api/work/teams/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkTeamInput` in the OpenAPI contract.
+    pub async fn change_team<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/teams/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a team's capacity.
+    ///
+    /// Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is counted, never named.
+    ///
+    /// `GET /api/work/teams/{id}/capacity` · requires any role.
+    pub async fn read_team_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/teams/{id}/capacity", &[("id", id)]), query, None).await
+    }
+
+    /// List absences.
+    ///
+    /// Staff. Absences between from and to; user narrows to one person. Notes are shown to the person and administrators only.
+    ///
+    /// `GET /api/work/absences` · requires any role.
+    pub async fn list_absences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/absences", query, None).await
+    }
+
+    /// Add an absence.
+    ///
+    /// The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.
+    ///
+    /// `POST /api/work/absences` · requires any role.
+    ///
+    /// Body schema: `WorkAbsenceInput` in the OpenAPI contract.
+    pub async fn add_absence<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/absences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an absence.
+    ///
+    /// The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.
+    ///
+    /// `DELETE /api/work/absences/{id}` · requires any role.
+    pub async fn remove_absence(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/absences/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List plans.
+    ///
+    /// Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.
+    ///
+    /// `GET /api/work/plans` · requires any role.
+    pub async fn list_plans_2(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/plans", query, None).await
+    }
+
+    /// Add a plan.
+    ///
+    /// Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. Audited as work.plan.create.
+    ///
+    /// `POST /api/work/plans` · requires any role.
+    ///
+    /// Body schema: `WorkPlanInput` in the OpenAPI contract.
+    pub async fn add_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a plan.
+    ///
+    /// Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+    ///
+    /// `GET /api/work/plans/{id}` · requires any role.
+    pub async fn read_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a plan.
+    ///
+    /// Its owner or an instance administrator. Audited as work.plan.update.
+    ///
+    /// `PUT /api/work/plans/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkPlanInput` in the OpenAPI contract.
+    pub async fn change_plan_2<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a scenario.
+    ///
+    /// Its owner or an instance administrator. A scenario holds date changes to try without touching the issues. Audited.
+    ///
+    /// `POST /api/work/plans/{id}/scenarios` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioInput` in the OpenAPI contract.
+    pub async fn add_scenario<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a scenario.
+    ///
+    /// Its owner or an instance administrator. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/scenarios/{scenario}` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioInput` in the OpenAPI contract.
+    pub async fn change_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/scenarios/{scenario}", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a scenario.
+    ///
+    /// Its owner or an instance administrator. The scenario is archived, not erased. Audited.
+    ///
+    /// `DELETE /api/work/plans/{id}/scenarios/{scenario}` · requires any role.
+    pub async fn archive_scenario(&self, id: &str, scenario: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/plans/{id}/scenarios/{scenario}", &[("id", id), ("scenario", scenario)]), &[], None).await
+    }
+
+    /// Apply a scenario's dates.
+    ///
+    /// Its owner or an instance administrator. Each change is applied as the caller, only to issues they may edit; the others are listed as skipped. Audited per issue.
+    ///
+    /// `POST /api/work/plans/{id}/scenarios/{scenario}/apply` · requires any role.
+    pub async fn apply_scenario_s_dates(&self, id: &str, scenario: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/apply", &[("id", id), ("scenario", scenario)]), &[], None).await
+    }
+
+    /// Add a risk to a plan.
+    ///
+    /// Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.
+    ///
+    /// `POST /api/work/plans/{id}/risks` · requires any role.
+    ///
+    /// Body schema: `WorkRiskInput` in the OpenAPI contract.
+    pub async fn add_risk_to_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/risks", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a plan's risk.
+    ///
+    /// Its owner or an instance administrator. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/risks/{risk}` · requires any role.
+    ///
+    /// Body schema: `WorkRiskInput` in the OpenAPI contract.
+    pub async fn change_plan_s_risk<B: Serialize + ?Sized>(&self, id: &str, risk: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/risks/{risk}", &[("id", id), ("risk", risk)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List goals.
+    ///
+    /// Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.
+    ///
+    /// `GET /api/work/goals` · requires any role.
+    pub async fn list_goals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/goals", query, None).await
+    }
+
+    /// Add a goal.
+    ///
+    /// Staff. Linked issues must be ones the caller may browse. Audited as work.goal.create.
+    ///
+    /// `POST /api/work/goals` · requires any role.
+    ///
+    /// Body schema: `WorkGoalInput` in the OpenAPI contract.
+    pub async fn add_goal<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/goals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a goal.
+    ///
+    /// Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.
+    ///
+    /// `PUT /api/work/goals/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkGoalInput` in the OpenAPI contract.
+    pub async fn change_goal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/goals/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the work calendar.
+    ///
+    /// Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).
+    ///
+    /// `GET /api/work/calendar` · requires any role.
+    pub async fn read_work_calendar(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/calendar", query, None).await
+    }
+
     /// Send a customer a new set-up link.
     ///
     /// Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.
