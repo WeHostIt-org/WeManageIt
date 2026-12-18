@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 99 | 113 |
+| Platform | 108 | 104 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1315** | **413** |
+| **Total** | **1324** | **404** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1918,6 +1918,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
 - [x] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 - [x] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
+- [x] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
+- [x] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
+- [x] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
+- [x] WMI-1845 — Retrospectives page per sprint.
+- [x] WMI-1846 — Estimation in story points, time or T-shirt sizes, with velocity.
+- [x] WMI-1847 — Reports: burndown, burnup, velocity and sprint report.
+- [x] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
+- [x] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
+- [x] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
@@ -2669,15 +2678,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK3**
 
 - [ ] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
-- [ ] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
-- [ ] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
-- [ ] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
-- [ ] WMI-1845 — Retrospectives page per sprint.
-- [ ] WMI-1846 — Estimation in story points, time or T-shirt sizes, with velocity.
-- [ ] WMI-1847 — Reports: burndown, burnup, velocity and sprint report.
-- [ ] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
-- [ ] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
-- [ ] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
 
 **Work management: WK4**
 

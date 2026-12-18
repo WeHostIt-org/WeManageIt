@@ -107,6 +107,8 @@ type BoardView struct {
 	Columns   []ColumnView `json:"columns"`
 	Cards     []Card       `json:"cards"`
 	Truncated bool         `json:"truncated"`
+	// Me is the caller's ID, for quick filters on my issues.
+	Me string `json:"me"`
 }
 
 // ColumnView is a column with its count.
@@ -504,7 +506,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
-	out := BoardView{Board: b, Cards: []Card{}}
+	out := BoardView{Board: b, Cards: []Card{}, Me: platform.CurrentUser(r).ID}
 	t := tenantOf(ctx)
 	var statusIDs []string
 	for _, c := range b.Config.Columns {

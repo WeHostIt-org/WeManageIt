@@ -534,6 +534,9 @@ var pageSections = map[string]string{
 	"Your work":            "work/your-work",
 	"Work projects":        "work/work-projects",
 	"Issues":               "work/issues",
+	"Work boards":          "work/work-boards",
+	"Backlog":              "work/backlog",
+	"Work reports":         "work/work-reports",
 	"Work settings":        "work/work-settings",
 }
 

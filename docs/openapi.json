@@ -169254,6 +169254,9 @@
               }
             ]
           },
+          "me": {
+            "type": "string"
+          },
           "sprint": {
             "anyOf": [
               {

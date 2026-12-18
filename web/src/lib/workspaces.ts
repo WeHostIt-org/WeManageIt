@@ -263,6 +263,9 @@ export const pageAreas = {
   "Your work": "Work",
   "Work projects": "Work",
   Issues: "Work",
+  "Work boards": "Work",
+  Backlog: "Work",
+  "Work reports": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
@@ -326,6 +329,8 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC runners": "Runners",
   "Work projects": "Projects",
   "Work settings": "Settings",
+  "Work boards": "Boards",
+  "Work reports": "Reports",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -432,7 +437,10 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "components",
     "versions",
   ],
-  Issues: ["tickets", "tasks", "bugs", "stories", "epics", "backlog"],
+  Issues: ["tickets", "tasks", "bugs", "stories", "epics"],
+  "Work boards": ["kanban", "scrum", "columns", "cards", "wip"],
+  Backlog: ["sprints", "planning", "rank", "retrospective", "capacity"],
+  "Work reports": ["burndown", "velocity", "cumulative flow", "cycle time"],
   "Work settings": [
     "issue types",
     "statuses",

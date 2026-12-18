@@ -10,6 +10,7 @@ export type Permission =
   | "comment"
   | "delete"
   | "watchers"
+  | "sprints"
   | "administer";
 
 export const permissionLabels: Record<Permission, string> = {
@@ -21,6 +22,7 @@ export const permissionLabels: Record<Permission, string> = {
   comment: "Comment",
   delete: "Delete Issues",
   watchers: "Manage Watchers",
+  sprints: "Manage Sprints",
   administer: "Administer",
 };
 
@@ -38,6 +40,7 @@ export const presets: Record<string, Permission[]> = {
     "comment",
     "delete",
     "watchers",
+    "sprints",
     "administer",
   ],
 };
@@ -233,6 +236,10 @@ export type IssueRow = {
   labels: string[];
   dueDate: string | null;
   parentId: string;
+  storyPoints?: number | null;
+  size?: string;
+  sprintId?: string;
+  rank?: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -633,4 +640,246 @@ export const systemFieldLabels: Record<string, string> = {
   resolution: "Resolution",
   originalEstimate: "Original Estimate",
   remainingEstimate: "Remaining Estimate",
+};
+
+/** T-shirt sizes, smallest first, and what they count for in totals. */
+export const sizeLabels: Record<string, string> = {
+  xs: "XS",
+  s: "S",
+  m: "M",
+  l: "L",
+  xl: "XL",
+  xxl: "XXL",
+};
+
+export type BoardColumn = {
+  name: string;
+  statusIds: string[];
+  min: number;
+  max: number;
+};
+
+export type QuickFilter = { name: string; field: string; value: string };
+
+export type BoardConfig = {
+  columns: BoardColumn[];
+  swimlane: "none" | "assignee" | "epic" | "priority";
+  quickFilters: QuickFilter[];
+  cardFields: string[];
+  estimation: "points" | "time" | "size" | "count";
+  doneDays: number;
+  typeIds: string[];
+};
+
+export type Board = {
+  id: string;
+  projectId: string;
+  projectKey: string;
+  name: string;
+  kind: "kanban" | "scrum";
+  config: BoardConfig;
+  archived: boolean;
+  version: number;
+  updatedAt: string;
+  canEdit: boolean;
+  canPlan: boolean;
+};
+
+export type Card = {
+  id: string;
+  key: string;
+  summary: string;
+  typeId: string;
+  typeName: string;
+  typeIcon: string;
+  statusId: string;
+  statusCategory: Status["category"];
+  priority: Priority;
+  assigneeId: string;
+  assigneeName: string;
+  labels: string[];
+  componentIds: string[];
+  dueDate: string | null;
+  storyPoints: number | null;
+  size: string;
+  originalEstimate: number | null;
+  epicId: string;
+  epicKey: string;
+  epicSummary: string;
+  rank: string;
+  revision: number;
+  updatedAt: string;
+};
+
+export type ColumnView = BoardColumn & {
+  count: number;
+  over: boolean;
+  under: boolean;
+};
+
+export type BoardView = {
+  board: Board;
+  sprint: Sprint | null;
+  columns: ColumnView[];
+  cards: Card[];
+  truncated: boolean;
+  me: string;
+};
+
+export type SprintReportIssue = {
+  key: string;
+  summary: string;
+  estimate: number;
+  done: boolean;
+  added: boolean;
+  removed: boolean;
+};
+
+export type SprintReport = {
+  unit: string;
+  committed: number;
+  added: number;
+  removed: number;
+  completed: number;
+  notCompleted: number;
+  issues: SprintReportIssue[];
+  carriedTo?: string;
+};
+
+export type Retro = {
+  wentWell: string;
+  toImprove: string;
+  actions: string;
+  updatedBy: string;
+  updatedAt: string | null;
+};
+
+export type Sprint = {
+  id: string;
+  boardId: string;
+  projectId: string;
+  name: string;
+  goal: string;
+  state: "future" | "active" | "closed";
+  startsOn: string | null;
+  endsOn: string | null;
+  capacity: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  report: SprintReport | null;
+  retro: Retro;
+  version: number;
+  issues: number;
+  estimate: number;
+  done: number;
+};
+
+export type Epic = {
+  id: string;
+  key: string;
+  summary: string;
+  open: number;
+  done: number;
+  estimate: number;
+};
+
+export type Backlog = {
+  sprints: (Sprint & { items: IssueRow[] })[];
+  backlog: IssuePage;
+  epics: Epic[];
+  unit: string;
+};
+
+export type ReportSeries = {
+  label: string;
+  points: { at: string; value: number }[];
+};
+
+export type WorkReport = {
+  kind: string;
+  unit: string;
+  series: ReportSeries[];
+  categories: string[];
+  bars: { label: string; values: number[] }[];
+  sprint?: SprintReport;
+  sprintId?: string;
+  note?: string;
+};
+
+export const estimationLabels: Record<BoardConfig["estimation"], string> = {
+  points: "Story Points",
+  time: "Time (Hours)",
+  size: "T-Shirt Sizes",
+  count: "Issue Count",
+};
+
+export const reportLabels: Record<string, string> = {
+  burndown: "Sprint Burndown",
+  burnup: "Sprint Burnup",
+  velocity: "Velocity",
+  sprint: "Sprint Report",
+  "cumulative-flow": "Cumulative Flow",
+  control: "Control Chart",
+  "created-resolved": "Created vs Resolved",
+  age: "Average Age",
+  "time-in-status": "Time in Status",
+  workload: "Workload by Assignee",
+  "release-burndown": "Release Burndown",
+};
+
+/** A card's estimate in its board's unit, as text. */
+export function cardEstimate(c: Card, unit: BoardConfig["estimation"]) {
+  if (unit === "time") return duration(c.originalEstimate);
+  if (unit === "size") return c.size ? (sizeLabels[c.size] ?? c.size) : "";
+  if (unit === "count") return "";
+  return c.storyPoints == null ? "" : String(c.storyPoints);
+}
+
+const q = (o: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o))
+    if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? "?" + s : "";
+};
+
+export const boardApi = {
+  list: (project = "") => api<Board[]>("/work/boards" + q({ project })),
+  cards: (id: string) =>
+    api<BoardView>(`/work/boards/${encodeURIComponent(id)}/cards`),
+  move: (
+    id: string,
+    body: {
+      issue: string;
+      column: number;
+      before?: string;
+      after?: string;
+      revision: number;
+    },
+  ) => api<void>(`/work/boards/${encodeURIComponent(id)}/move`, "POST", body),
+  sprints: (id: string, state = "") =>
+    api<Sprint[]>(
+      `/work/boards/${encodeURIComponent(id)}/sprints` + q({ state }),
+    ),
+  backlog: (
+    id: string,
+    o: { offset?: number; limit?: number; epic?: string; q?: string } = {},
+  ) =>
+    api<Backlog>(
+      `/work/boards/${encodeURIComponent(id)}/backlog` +
+        q({ offset: o.offset, limit: o.limit, epic: o.epic, q: o.q }),
+    ),
+  report: (
+    id: string,
+    kind: string,
+    o: { sprint?: string; version?: string; days?: number } = {},
+  ) =>
+    api<WorkReport>(
+      `/work/boards/${encodeURIComponent(id)}/reports/${encodeURIComponent(kind)}` +
+        q({ sprint: o.sprint, version: o.version, days: o.days }),
+    ),
+  rank: (key: string, body: { before?: string; after?: string }) =>
+    api<void>(`/work/issues/${encodeURIComponent(key)}/rank`, "POST", body),
+  sprintIssues: (id: string, body: { add?: string[]; remove?: string[] }) =>
+    api<Sprint>(`/work/sprints/${encodeURIComponent(id)}/issues`, "POST", body),
 };

@@ -216,7 +216,15 @@
         {
           "file": "WORK.md",
           "label": "Work",
-          "pages": ["Your work", "Work projects", "Issues", "Work settings"]
+          "pages": [
+            "Your work",
+            "Work projects",
+            "Issues",
+            "Work boards",
+            "Backlog",
+            "Work reports",
+            "Work settings"
+          ]
         },
         {
           "file": "REMOTE-ACCESS.md",

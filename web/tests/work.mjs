@@ -250,6 +250,71 @@ try {
   await shot("work-issue-approval-1440");
   await page.getByRole("button", { name: "Withdraw" }).click();
   await expect(page.getByLabel("Change Status")).toBeVisible();
+  // Boards: a kanban board made on Work Boards; cards move by the Move To
+  // menu and by keyboard.
+  await page.goto(base + "/#Work%20boards");
+  await page.getByRole("button", { name: "Create Board" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Project/).selectOption(key);
+  await dialog.getByLabel(/^Name/).fill("Flow " + key);
+  await dialog.getByRole("button", { name: "Create Board" }).click();
+  await expect(dialog).toBeHidden();
+  const kanban = (await request("/work/boards?project=" + key)).find(
+    (b) => b.name === "Flow " + key,
+  );
+  const columns = page.locator(".work-column");
+  await expect(
+    columns.first().getByRole("link", { name: key + "-4" }),
+  ).toBeVisible();
+  const second = kanban.config.columns[1].name;
+  await page.getByLabel(`Move ${key}-4 To`).selectOption({ label: second });
+  await expect(
+    columns.nth(1).getByRole("link", { name: key + "-4" }),
+  ).toBeVisible();
+  const card = page.locator(".work-board-card", { hasText: key + "-2" });
+  await card.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(
+    columns.nth(1).getByRole("link", { name: key + "-2" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Board Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Columns" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await shot("work-board-1440");
+
+  // Backlog: a scrum board's sprint, planned and started.
+  const scrum = await request("/work/boards", "POST", {
+    projectId: key,
+    name: "Sprints " + key,
+    kind: "scrum",
+  });
+  await page.goto(base + "/#Backlog?board=" + scrum.id);
+  await page.getByRole("button", { name: "Create Sprint" }).click();
+  await page.getByLabel(/^Name/).fill("Sprint 1");
+  await page.getByLabel(/^Capacity/).fill("10");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create Sprint" })
+    .click();
+  await page.getByLabel(`Move ${key}-2 To`).selectOption({ label: "Sprint 1" });
+  await expect(page.getByText(/1 issues/)).toBeVisible();
+  await page.getByRole("button", { name: "Start Sprint" }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await shot("work-backlog-1440");
+  await page.goto(base + "/#Work%20boards?board=" + scrum.id);
+  await expect(page.getByRole("link", { name: key + "-2" })).toBeVisible();
+
+  // Reports chart the board.
+  await page.goto(
+    base + "/#Work%20reports?board=" + scrum.id + "&kind=burndown",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Sprint Burndown" }),
+  ).toBeVisible();
+  await expect(page.locator(".work-page svg").first()).toBeVisible();
+  await shot("work-reports-1440");
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -259,6 +324,9 @@ try {
       ["#Issues", "issues"],
       ["#work/" + key + "-1", "issue"],
       ["#Work%20settings", "settings"],
+      ["#Work%20boards?board=" + kanban.id, "board"],
+      ["#Backlog?board=" + scrum.id, "backlog"],
+      ["#Work%20reports?board=" + scrum.id, "reports"],
     ]) {
       await page.goto(base + "/" + hash);
       await page.waitForLoadState("networkidle");

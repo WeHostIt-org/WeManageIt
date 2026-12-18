@@ -11,6 +11,9 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Your Work | Open issues assigned to you, issues you watch and issues you opened lately |
 | Work Projects | Projects you may browse; project leads and administrators manage them here |
 | Issues | Every issue you may browse, with search and filters; an issue opens over it at `#work/<KEY>` |
+| Work Boards | A project's issues in columns: kanban boards, and scrum boards' active sprints |
+| Backlog | A scrum board's ranked backlog, its sprints, epics and retrospectives |
+| Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
 
 ## Getting Started
@@ -43,6 +46,7 @@ Projects are private by default. The project's lead and WeManageIt administrator
 | Comment | Comment and react to comments |
 | Delete Issues | Move issues to the trash and restore them |
 | Manage Watchers | Add and remove other people as watchers |
+| Manage Sprints | Create, start, complete and plan sprints, and write retrospectives |
 | Administer | Everything above, plus the project's details, rights, components and versions |
 
 A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
@@ -141,6 +145,63 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
 
 **Publishing.** Save the draft, then **Publish**. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
+
+## Boards
+
+**Work Boards** shows a project's issues in columns. Project administrators choose **Create Board** and pick a kind:
+
+- **Kanban**: a continuous flow. Cards resolved more than **Days Done Cards Stay** ago (14 by default) leave the board.
+- **Scrum**: the board shows its active sprint; plan sprints in **Backlog**.
+
+A new board has a column per status of the project's workflows. **Board Settings** (project administrators) changes:
+
+- **Columns**: 1 to 20, each holding one or more statuses. **Minimum Cards** and **Maximum Cards** (0 for none, up to 1,000) are work-in-progress limits: a column outside them shows **Over Limit** or **Under Minimum**. Limits warn; they never stop a move.
+- **Swimlanes**: none, or rows by assignee, epic or priority.
+- **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
+- **Card Fields**: what each card shows besides its key and summary.
+- **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
+- **Issue Types**: the types the board shows; none chosen shows every type.
+
+**Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). Each card's **Move To** menu does the same. Moving to another column uses the workflow transition that leads there and needs **Change Status**; a transition that needs fields, a comment or an approval answers that the issue must be opened to use it. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
+
+Select cards with their check boxes to move them together or take them out of the sprint. **Create Issue** under the first column adds an issue there (and to the active sprint).
+
+A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
+
+## Backlog and Sprints
+
+**Backlog** belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog.
+
+People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
+
+Closed sprints list under **Closed Sprints**, with their **Sprint Report** and a **Retrospective**: what went well, what to improve and actions.
+
+The **Epics** panel lists the project's open epics with how many of their issues are done; choose one to show only its issues.
+
+## Estimation
+
+Every issue has **Story Points** (0 to 1,000), a **Size** (XS, S, M, L, XL or XXL) and the **Estimate** in time, all under **Edit**. A board counts the one its **Estimation** names. T-shirt sizes count as 1, 2, 3, 5, 8 and 13 in totals; issue count counts each issue as 1.
+
+## Reports
+
+**Work Reports** charts a board's work. Each counts only issues you may browse.
+
+| Report | What it shows |
+|---|---|
+| Sprint Burndown | Work left in a sprint, day by day, against a guideline from what was committed to nothing |
+| Sprint Burnup | Work done in a sprint against its scope |
+| Velocity | Work committed and completed in the last seven closed sprints |
+| Sprint Report | What a sprint committed, added, removed and completed |
+| Cumulative Flow | Issues in each board column, day by day |
+| Control Chart | Cycle time: days each issue resolved in the period took from starting work (or being created) to resolved, with the average of the last 10 |
+| Created vs Resolved | Issues created and resolved, day by day |
+| Average Age | The average age of open issues, day by day |
+| Time in Status | Average days issues spent in each status |
+| Workload by Assignee | Open work by assignee |
+| Release Burndown | Work left in a release (a version), day by day |
+
+Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default).
+
 ## Settings
 
 **Work Settings**, **General**, for administrators:
@@ -160,6 +221,9 @@ wmi work create --project KEY --type NAME --summary TEXT [--description TEXT] [-
 wmi work comment <KEY> --body TEXT [--public]
 wmi work move <KEY> --status NAME|--transition ID [--resolution R]
 wmi work transitions <KEY> [--json]
+wmi work boards [--project KEY] [--json]
+wmi work sprints <BOARD-ID> [--state future|active|closed] [--json]
+wmi work rank <KEY> --before KEY|--after KEY
 ```
 
 The commands act with your rights, like the API.

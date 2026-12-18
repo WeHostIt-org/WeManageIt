@@ -85135,6 +85135,8 @@ pub struct WorkBoardView {
     pub cards: ::std::option::Option<::std::vec::Vec<WorkBoardViewCardsItem>>,
     #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
     pub columns: ::std::option::Option<::std::vec::Vec<WorkBoardViewColumnsItem>>,
+    #[serde(rename = "me")]
+    pub me: ::std::string::String,
     #[serde(rename = "sprint", skip_serializing_if = "::std::option::Option::is_none")]
     pub sprint: ::std::option::Option<WorkBoardViewSprint>,
     #[serde(rename = "truncated")]

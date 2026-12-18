@@ -31,6 +31,7 @@ import {
   priorities,
   priorityLabels,
   resolutionLabels,
+  sizeLabels,
   systemFieldLabels,
   workApi,
   type AvailableTransition,
@@ -330,6 +331,8 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                     ""
                   ),
                 ],
+                ["Story Points", issue.storyPoints ?? ""],
+                ["Size", sizeLabels[issue.size ?? ""] ?? ""],
                 ["Estimate", duration(issue.originalEstimate)],
                 ["Remaining", duration(issue.remainingEstimate)],
                 ["Logged", duration(issue.timeSpent)],
@@ -572,6 +575,8 @@ function EditIssue({
     estimate: duration(issue.originalEstimate),
     remaining: duration(issue.remainingEstimate),
     parentId: issue.parent?.key ?? "",
+    points: issue.storyPoints == null ? "" : String(issue.storyPoints),
+    size: issue.size ?? "",
   });
   const [values, setValues] = useState<Record<string, unknown>>({
     ...(issue.fields ?? {}),
@@ -609,6 +614,18 @@ function EditIssue({
       }
       body[k] = n;
     }
+    if (
+      form.points !==
+      (issue.storyPoints == null ? "" : String(issue.storyPoints))
+    ) {
+      const n = form.points.trim() === "" ? -1 : Number(form.points);
+      if (!Number.isFinite(n) || (n < 0 && n !== -1) || n > 1000) {
+        setError("Story points are a number from 0 to 1000.");
+        return;
+      }
+      body.storyPoints = n;
+    }
+    if (form.size !== (issue.size ?? "")) body.size = form.size;
     const changed: Record<string, unknown> = {};
     for (const f of editable)
       if (
@@ -688,6 +705,27 @@ function EditIssue({
               setForm({ ...form, parentId: e.target.value.toUpperCase() })
             }
           />
+        </Field>
+        <Field label="Story Points">
+          <input
+            inputMode="decimal"
+            value={form.points}
+            maxLength={8}
+            onChange={(e) => setForm({ ...form, points: e.target.value })}
+          />
+        </Field>
+        <Field label="Size">
+          <select
+            value={form.size}
+            onChange={(e) => setForm({ ...form, size: e.target.value })}
+          >
+            <option value="">None</option>
+            {Object.entries(sizeLabels).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Estimate" hint="Such as 2h 30m or 1d.">
           <input

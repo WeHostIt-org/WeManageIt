@@ -307,3 +307,194 @@
 .work-step select[multiple] {
   min-height: 6rem;
 }
+
+/* Boards (Work boards): columns scroll inside the board, never the page. */
+.work-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  align-items: flex-end;
+}
+.work-toolbar > label,
+.work-toolbar > .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.work-chips,
+.work-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.work-board {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.work-lane {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-lane-title {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.work-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(16rem, 1fr);
+  gap: var(--space-12);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: var(--space-8);
+  min-width: 0;
+}
+.work-column {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
+  min-width: 0;
+}
+.work-column-target {
+  border-color: var(--cyan);
+}
+.work-column-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.work-column-head h4 {
+  margin: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.work-column-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.work-board-card {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  min-width: 0;
+}
+.work-board-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.work-board-card.picked {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.work-board-card.drop-before {
+  box-shadow: 0 -3px 0 var(--cyan);
+}
+.work-board-card-top {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.work-board-card-summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.work-board-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.work-label {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-tag);
+}
+.work-move-to {
+  width: 100%;
+}
+.work-inline-create {
+  display: grid;
+  gap: var(--space-6);
+}
+.work-inline-open {
+  justify-self: start;
+}
+@media (max-width: 600px) {
+  /* One column at a time on a phone; the board scrolls inside itself. */
+  .work-columns {
+    grid-auto-columns: minmax(min(85vw, 18rem), 1fr);
+  }
+}
+
+/* Backlog */
+.work-backlog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .work-backlog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.work-backlog-main {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.work-backlog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-backlog-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-10);
+  align-items: center;
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+.work-backlog-summary {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-warning {
+  color: var(--status-warn);
+  margin: 0;
+}
+
+/* Reports */
+.work-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-8);
+  margin: var(--space-12) 0;
+}
+.work-totals dt {
+  color: var(--muted);
+}
+.work-totals dd {
+  margin: 0;
+  font-size: 1.25rem;
+}
