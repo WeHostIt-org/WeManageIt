@@ -707,7 +707,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if !raise {
 			return alertModule.Resolve(ctx, key, message)
 		}
-		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: proxmox.AlertType(key), Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
 	}
 	proxmoxModule.OpenAlerts = alertModule.OpenKeys
 	// Proxmox Backup Server events keep the retired plugin's alert names,
@@ -2592,6 +2592,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	costModule, err := costs.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
+	}
+	// Proxmox writes its metrics to Observe and reads node costs for its
+	// cost view (docs/PROXMOX.md#metrics, #costs).
+	proxmoxModule.History = func(ctx context.Context, b ingest.Batch) error { return obsModule.WriteOn(ctx, "proxmox", "", b) }
+	proxmoxModule.NodeCosts = costModule.ProxmoxNodeCosts
+	firewallModule.GuestEgress = func(ctx context.Context) ([]firewall.GuestEgress, error) {
+		list, err := proxmoxModule.GuestPaths(ctx)
+		out := make([]firewall.GuestEgress, 0, len(list))
+		for _, g := range list {
+			out = append(out, firewall.GuestEgress{Cluster: g.Cluster, Name: g.Name, Node: g.Node, EnvironmentID: g.EnvironmentID, VMID: g.VMID, Bridges: g.Bridges, Egress: g.Egress, Firewall: g.Firewall})
+		}
+		return out, err
 	}
 	costModule.Sources = func(ctx context.Context) ([]costs.PluginSource, error) {
 		list, err := pluginModule.CostSources(ctx)

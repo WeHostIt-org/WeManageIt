@@ -68,6 +68,26 @@ const (
 	// node down (critical), storage nearly full (warning, critical at 95%)
 	// or an HA resource in error (warning), open until it clears.
 	ProxmoxHealth = "proxmox_health"
+	// The Proxmox monitoring alerts (docs/PROXMOX.md#monitoring), each
+	// open until its condition clears: a guest that starts on boot or is
+	// under HA stopped unexpectedly, a guest without a recent backup,
+	// updates pending on a node, a failing disk or ZFS pool, a node
+	// certificate near expiry, an old template, capacity (overcommit, a
+	// forecast to run out, right-sizing), old snapshots and onboarding
+	// drift.
+	ProxmoxGuestStopped = "proxmox_guest_stopped"
+	ProxmoxBackup       = "proxmox_backup_missing"
+	ProxmoxUpdates      = "proxmox_node_updates"
+	ProxmoxDisk         = "proxmox_disk_health"
+	ProxmoxCertificate  = "proxmox_certificate"
+	ProxmoxTemplate     = "proxmox_template_age"
+	ProxmoxCapacity     = "proxmox_capacity"
+	ProxmoxSnapshots    = "proxmox_snapshots"
+	ProxmoxDrift        = "proxmox_drift"
+	// NetworkPath is a Network Paths finding (docs/NETWORK-PATHS.md): a
+	// declared intent that differs from what is configured or observed,
+	// open until it clears or someone accepts it with a reason.
+	NetworkPath = "network_path"
 	// UptimeMonitor is an uptime monitor down (critical), open until it is
 	// up again; reminders while it stays down are info events.
 	UptimeMonitor = "uptime_monitor"
@@ -210,7 +230,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

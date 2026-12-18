@@ -96,7 +96,7 @@ type IncidentRef struct {
 
 // infrastructureAlerts are the alert types the overview lists. Usage
 // alerts come from this module's own threshold alerts instead.
-var infrastructureAlerts = []string{"server_unreachable", "container_state", "stack_state", "swarm_health", "proxmox_health"}
+var infrastructureAlerts = []string{"server_unreachable", "container_state", "stack_state", "swarm_health", "proxmox_health", "proxmox_guest_stopped", "proxmox_disk_health", "proxmox_capacity"}
 
 // watch records that someone has the overview open, so the active Core
 // samples live (see Run). Each Core writes it at most every five seconds.
@@ -256,7 +256,7 @@ ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts)
 			it.Category, it.Page = "Stack", "Compose stacks"
 		case "swarm_health":
 			it.Category, it.Page = "Swarm", "Docker Swarm"
-		case "proxmox_health":
+		case "proxmox_health", "proxmox_guest_stopped", "proxmox_disk_health", "proxmox_capacity":
 			it.Category, it.Page = "Proxmox", "Proxmox"
 		}
 		byID[id] = len(items)

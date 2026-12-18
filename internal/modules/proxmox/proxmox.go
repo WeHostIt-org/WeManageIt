@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/terminal"
 )
 
@@ -98,6 +99,13 @@ type Module struct {
 	ProbeTimeout   time.Duration
 	ScopeOf        func(method, path string) string
 	ExplicitScopes []string
+	// Phase 6 (metrics.go, monitor.go, capacity.go). History writes
+	// samples to Observe's metrics store; NodeCosts reads each node's
+	// monthly cost from the costs module (display currency, micro-units).
+	History   func(ctx context.Context, b ingest.Batch) error
+	NodeCosts func(ctx context.Context, cluster string, month time.Time) (costs map[string]int64, currency string, err error)
+	metrics   metricState
+	monitor   monitorState
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -149,19 +157,28 @@ type Node struct {
 // Guest is a virtual machine (qemu) or LXC container (lxc), its status and
 // use, and the storage volumes it lives on.
 type Guest struct {
-	VMID     int      `json:"vmid"`
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Node     string   `json:"node"`
-	Status   string   `json:"status"`
-	Template bool     `json:"template"`
-	CPU      float64  `json:"cpu"`
-	MaxCPU   int      `json:"maxCpu"`
-	Mem      int64    `json:"mem"`
-	MaxMem   int64    `json:"maxMem"`
-	Disk     int64    `json:"disk"`
-	MaxDisk  int64    `json:"maxDisk"`
-	Uptime   int64    `json:"uptime"`
+	VMID     int     `json:"vmid"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Node     string  `json:"node"`
+	Status   string  `json:"status"`
+	Template bool    `json:"template"`
+	CPU      float64 `json:"cpu"`
+	MaxCPU   int     `json:"maxCpu"`
+	Mem      int64   `json:"mem"`
+	MaxMem   int64   `json:"maxMem"`
+	Disk     int64   `json:"disk"`
+	MaxDisk  int64   `json:"maxDisk"`
+	Uptime   int64   `json:"uptime"`
+	// NetIn, NetOut, DiskRead and DiskWrite are Proxmox's byte counters
+	// since the guest started; metrics.go turns them into rates.
+	NetIn     int64 `json:"netIn,omitempty"`
+	NetOut    int64 `json:"netOut,omitempty"`
+	DiskRead  int64 `json:"diskRead,omitempty"`
+	DiskWrite int64 `json:"diskWrite,omitempty"`
+	// Created is a template's creation time (its meta ctime), for the
+	// template age alert.
+	Created  int64    `json:"created,omitempty"`
 	Tags     []string `json:"tags"`
 	Volumes  []Volume `json:"volumes"`
 	ConfigOK bool     `json:"configOk"`
@@ -173,6 +190,10 @@ type Guest struct {
 	// configuration, for the inventory's correlation.
 	SMBIOSUUID string   `json:"smbiosUuid,omitempty"`
 	MACs       []string `json:"macs,omitempty"`
+	// Bridges are the bridges its network cards use; NICFirewall says
+	// whether every card has the Proxmox firewall on (Network Paths).
+	Bridges     []string `json:"bridges,omitempty"`
+	NICFirewall bool     `json:"nicFirewall,omitempty"`
 }
 
 // guestMAC finds a NIC's address in a net<N> value such as
@@ -248,7 +269,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+monitorSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -561,6 +582,10 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		Disk     number `json:"disk"`
 		MaxDisk  number `json:"maxdisk"`
 		Uptime   number `json:"uptime"`
+		NetIn    number `json:"netin"`
+		NetOut   number `json:"netout"`
+		DiskRead number `json:"diskread"`
+		DiskWr   number `json:"diskwrite"`
 	}
 	if err := c.Get(ctx, "/cluster/resources", &resources); err != nil {
 		return inv, err
@@ -571,7 +596,8 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 			inv.Nodes = append(inv.Nodes, Node{Name: r.Node, Status: r.Status, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU), Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Uptime: int64(r.Uptime)})
 		case "qemu", "lxc":
 			g := Guest{VMID: int(r.VMID), Name: r.Name, Type: r.Type, Node: r.Node, Status: r.Status, Template: r.Template == 1, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU),
-				Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Disk: int64(r.Disk), MaxDisk: int64(r.MaxDisk), Uptime: int64(r.Uptime), Tags: []string{}, Volumes: []Volume{}}
+				Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Disk: int64(r.Disk), MaxDisk: int64(r.MaxDisk), Uptime: int64(r.Uptime), Tags: []string{}, Volumes: []Volume{},
+				NetIn: int64(r.NetIn), NetOut: int64(r.NetOut), DiskRead: int64(r.DiskRead), DiskWrite: int64(r.DiskWr)}
 			for _, t := range strings.FieldsFunc(r.Tags, func(c rune) bool { return c == ';' || c == ',' || c == ' ' }) {
 				g.Tags = append(g.Tags, t)
 			}
@@ -609,6 +635,8 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		// inventory, which merges it with the server its agent reports.
 		g.SMBIOSUUID, g.MACs = guestIdentity(config)
 		g.OnBoot = fmt.Sprint(config["onboot"]) == "1"
+		g.Created = metaCreated(config)
+		g.Bridges, g.NICFirewall = guestBridges(config)
 		if s, ok := config["startup"].(string); ok && len(s) <= 200 {
 			g.Startup = s
 		}
