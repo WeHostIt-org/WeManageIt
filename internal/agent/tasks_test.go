@@ -33,7 +33,7 @@ func testClient(t *testing.T, taskKey ed25519.PublicKey) *Client {
 	if taskKey != nil {
 		identity.TaskKey = base64.StdEncoding.EncodeToString(taskKey)
 	}
-	c := &Client{config: Config{Core: "https://core.test", StateFile: filepath.Join(t.TempDir(), "identity.json")}, identity: identity, seen: map[string]time.Time{}, artifacts: map[string]string{}}
+	c := &Client{config: Config{Core: "https://core.test", StateFile: filepath.Join(t.TempDir(), "identity.json")}, identity: identity, seen: map[string]time.Time{}, artifacts: map[string]string{}, instance: newInstance()}
 	return c
 }
 

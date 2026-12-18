@@ -233,6 +233,15 @@ release-tool:
 # Go tests run with the race detector, which makes internal/server (about
 # 8 minutes without it) take about 30. That package is spread over parallel
 # go-test-server jobs by scripts/test-shard.sh; go-test runs the rest.
+#
+# Disk: every job on the runner shares one disk, and caches are kept on it
+# (there is no shared cache server). The shards used to unpack the module
+# and build caches each and compile the server's tests again, eight at
+# once, until the disk was full. Now go-test-server-build compiles the
+# server's race-enabled test binary once and the shards run it without any
+# cache; the jobs that save a build cache trim it to what they used, within
+# a size limit (scripts/ci-trim-cache.sh), and every Go job prints df -h at
+# its start and end, so a full disk shows where it went.
 .go-test:
   extends: .go-modules
   stage: test
@@ -263,6 +272,8 @@ release-tool:
         files: [go.sum]
       paths: [.cache/go-build/]
   before_script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - sh scripts/ci-trim-cache.sh start
     # The service can take a few seconds to accept connections.
     - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
     # restic for the backup policy tests, checked against its release checksum.
@@ -271,6 +282,12 @@ release-tool:
     - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
     - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
     - sh scripts/go-mod-download.sh
+  # Runs before the runner saves the cache: the build cache keeps only what
+  # this job used, at most 4 GB; the module cache is not this job's to save.
+  after_script:
+    - sh scripts/ci-trim-cache.sh .cache/go-build 4096
+    - rm -rf .cache/go-mod
+    - df -h $CI_PROJECT_DIR /tmp
 
 go-test:
   extends: .go-test
@@ -281,6 +298,39 @@ go-test:
     - go vet -tags probe_lean ./internal/probe/ ./internal/agent/ ./cmd/agent/
     - go test -tags probe_lean ./internal/probe/
     - go test -race -timeout 30m $(go list ./... | grep -v '/internal/server$')
+
+# internal/server's race-enabled test binary, built once for the eight
+# shards (stripped of debug information; race reports still name functions
+# and lines). About 270 MB, 60 MB with xz: the artifact is compressed, as
+# the instance limits artifact sizes. It reads go-test's build cache and
+# saves nothing.
+go-test-server-build:
+  extends: .go-modules
+  stage: build
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  needs: []
+  variables:
+    GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+  cache:
+    - *go-mod-cache
+    - key:
+        prefix: go-test
+        files: [go.sum]
+      paths: [.cache/go-build/]
+      policy: pull
+  script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - sh scripts/go-mod-download.sh
+    - go test -c -race -ldflags='-s -w' -o dist/server-race.test ./internal/server
+    - command -v xz >/dev/null || { apt-get update -qq && apt-get install -y -qq xz-utils >/dev/null; }
+    - xz -T0 -6 dist/server-race.test
+    - ls -l dist/
+  after_script:
+    - rm -rf .cache
+    - df -h $CI_PROJECT_DIR /tmp
+  artifacts:
+    paths: [dist/server-race.test.xz]
+    expire_in: 1 day
 
 go-test-server:
   extends: .go-test
@@ -294,18 +344,25 @@ go-test-server:
   timeout: 60m
   variables:
     TEST_LOG_DIR: $CI_PROJECT_DIR/test-logs
-  # go-test saves the build cache: it builds every package the shards use
-  # with the race detector, and eight shards saving the same files only
-  # cost each of them a minute or more.
-  cache:
-    - *go-mod-cache
-    - key:
-        prefix: go-test
-        files: [go.sum]
-      paths: [.cache/go-build/]
-      policy: pull
+  # The shards run go-test-server-build's binary: no module or build cache,
+  # no compiler.
+  needs: [go-test-server-build]
+  dependencies: [go-test-server-build]
+  cache: []
+  before_script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
+    # restic for the backup policy tests, checked against its release checksum.
+    - apt-get update -qq && apt-get install -y -qq bzip2 xz-utils > /dev/null
+    - curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
+    - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
+    - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
   script:
-    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 50m
+    - xz -d dist/server-race.test.xz
+    - TEST_BINARY=dist/server-race.test sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -test.timeout 50m
+  after_script:
+    - rm -rf dist .cache
+    - df -h $CI_PROJECT_DIR /tmp
   artifacts:
     when: always
     paths: [test-logs/]
@@ -432,9 +489,13 @@ govulncheck:
         files: [go.sum]
       paths: [.cache/go-build/]
   script:
+    - sh scripts/ci-trim-cache.sh start
     - for i in 1 2 3 4 5; do go install golang.org/x/vuln/cmd/govulncheck@v1.8.0 && break; [ $i -lt 5 ] || exit 1; sleep $((i * 15)); done
     - sh scripts/go-mod-download.sh
     - 'timeout 15m $(go env GOPATH)/bin/govulncheck ./... || { status=$?; [ $status -eq 124 ] && echo "govulncheck did not finish within 15 minutes"; exit $status; }'
+  after_script:
+    - sh scripts/ci-trim-cache.sh .cache/go-build 2048
+    - rm -rf .cache/go-mod
 
 npm-audit:
   stage: test
@@ -492,11 +553,21 @@ ansible-collection:
           - .gitlab-ci.yml
         compare_to: refs/heads/main
   before_script:
+    - df -h $CI_PROJECT_DIR
     - export PATH="$CARGO_HOME/bin:$PATH"
     - rustc --version && cargo --version
     # What the runner offers; a release build of the UI is heavy on both.
     - echo "cores $(nproc), memory $(awk '/MemTotal/ {printf "%.0f GB", $2/1048576}' /proc/meminfo)"
     - cd desktop
+  # Runs before the runner saves the cache. Incremental state and unpacked
+  # crate sources are rebuilt from the rest; target/ is kept up to 8 GB
+  # (cargo marks nothing as used, so past that it all goes and the next
+  # build starts cold). Every job prints the sizes and df -h.
+  after_script:
+    - rm -rf desktop/target/*/incremental desktop/target/*/*/incremental .cargo-home/registry/src
+    - TRIM_BY_USE=no sh scripts/ci-trim-cache.sh desktop/target 8192
+    - du -sm .cargo-home 2>/dev/null || true
+    - df -h $CI_PROJECT_DIR
 
 desktop-check:
   extends: .desktop

@@ -185,7 +185,7 @@ Requests carry certificate-verified signatures over method, path, timestamp, non
 
 Long polls last up to 20 seconds. Online means an authenticated request within 60 seconds, not necessarily a healthy Docker engine. Agents execute up to four requests concurrently; Core bounds outstanding work to 16 per host. Output streams in bounded chunks. Existing job timeouts apply, capped at two hours (24 hours for backups, OS updates and Host Scripts). Core cancels requests after heartbeat expiry; agents check leases every five seconds and cancel local clients if Core disappears. Engine mutations already accepted can still finish: inspect before retrying.
 
-Agents connect to the one active Core; with [high availability](HIGH-AVAILABILITY.md), standbys forward their requests to it. Pending jobs persist, but active agent requests are in memory and never replayed after disconnect, restart or takeover. Existing job recovery reports interrupted work. This is not exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
+Agents connect to the one active Core; with [high availability](HIGH-AVAILABILITY.md), standbys forward their requests to it. Pending jobs persist, but active agent requests are in memory and are not replayed after a Core restart or takeover. While Core runs, an operation is offered to an agent again only when it certainly did not run (see [Connections](CONNECTIONS.md)). Existing job recovery reports interrupted work, and an operation that failed with its outcome unknown may have run partly or fully. This is not exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
 
 ### Tenants
 

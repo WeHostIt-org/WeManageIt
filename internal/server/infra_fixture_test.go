@@ -149,6 +149,10 @@ type infraFixture struct {
 	engine *httptest.Server
 	ca     string
 	key    string
+	// stopJobs stops Core's jobs dispatcher, for a test that reads
+	// executions it made up: the dispatcher's watchdog would finish a
+	// made-up running one, which nothing in this process runs.
+	stopJobs func()
 }
 
 func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixture {
@@ -157,7 +161,9 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	// A bound for the whole test, setup included, which takes minutes on a
+	// busy runner; go test's -timeout is the real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
 	rootDB, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -189,8 +195,9 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	app.Jobs.PollInterval = 20 * time.Millisecond
 	startLeader(t, app)
 	go func() { defer close(done); app.Jobs.Run(workerCtx) }()
-	t.Cleanup(func() { stop(); <-done })
-	f := &infraFixture{t: t, ctx: ctx, app: app, srv: httptest.NewServer(app)}
+	stopJobs := func() { stop(); <-done }
+	t.Cleanup(stopJobs)
+	f := &infraFixture{t: t, ctx: ctx, app: app, srv: httptest.NewServer(app), stopJobs: stopJobs}
 	t.Cleanup(f.srv.Close)
 	jar, _ := cookiejar.New(nil)
 	f.admin = &http.Client{Jar: jar}
