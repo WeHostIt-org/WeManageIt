@@ -32,7 +32,6 @@ var labelReaders = map[string]string{
 	"agent/tenantpolicy.go:tenantOwns":                          "The tenant label, Core's mark, read with the name: whether an object is the tenant's",
 	"agent/tenantpolicy.go:tenantProjectOwned":                  "The tenant label, Core's mark, read with the name: whether every container of a Compose project is the tenant's",
 	"modules/agents/tenantwork.go:othersPorts":                  "The tenant label, Core's mark, read with the name: Core's port clash check",
-	"modules/iac/reap.go:reapByLabel":                           "IaC run containers left on a runner: a container with untrusted labels is never taken for a run's and never removed",
 	"modules/agents/tenantwork.go:TenantContainers":             "The tenant label, Core's mark, read with the name (workload.OwnerOf): a tenant's own containers, filtered again after the agent's list",
 	"agent/observe_containers.go:owner":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): the owner stamped on a container's logs and metrics",
 	"tenancy/nodes.go:nodeTenants":                              "The tenant label: which tenants have containers on a server before an offer changes. The label alone counts here, which errs toward refusing a dedication or asking for confirmation, never toward allowing one",
