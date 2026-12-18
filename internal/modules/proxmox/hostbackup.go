@@ -536,10 +536,10 @@ type RunbookDraft struct {
 
 // RunbookStep matches the runbooks module's step.
 type RunbookStep struct {
-	ID      string `json:"id"`
-	Kind    string `json:"kind"`
-	Title   string `json:"title"`
-	Section string `json:"section"`
+	ID      string          `json:"id"`
+	Kind    string          `json:"kind"`
+	Title   string          `json:"title"`
+	Section string          `json:"section"`
 	Body    string          `json:"body"`
 	Answers []RunbookAnswer `json:"answers,omitempty"`
 	Minutes int             `json:"minutes"`

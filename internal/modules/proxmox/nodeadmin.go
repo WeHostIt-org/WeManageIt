@@ -510,7 +510,7 @@ type NodeSystem struct {
 }
 
 var (
-	dnsSearch = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
+	dnsSearch    = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
 	timezoneName = regexp.MustCompile(`^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$|^UTC$`)
 )
 

@@ -90,8 +90,8 @@ type Module struct {
 	// GitCopy commits files (paths below dir) to a Git repository and
 	// returns the commit; SignIns hands Proxmox sign-in events to the
 	// firewall's security events.
-	GitCopy func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error)
-	SignIns func(ctx context.Context, cluster string, events []SignInEvent) error
+	GitCopy        func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error)
+	SignIns        func(ctx context.Context, cluster string, events []SignInEvent) error
 	CanExecute     func(ctx context.Context, userID, kind, id string) bool
 	ScopeOf        func(method, path string) string
 	ExplicitScopes []string

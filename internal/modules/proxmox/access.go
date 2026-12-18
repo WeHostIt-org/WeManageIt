@@ -33,11 +33,11 @@ func (m *Module) registerAccess(mux *http.ServeMux) {
 }
 
 var (
-	userID    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[A-Za-z0-9._-]{1,32}$`)
-	groupID   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
-	tokenName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{1,63}$`)
-	roleID    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
-	pveACLPath   = regexp.MustCompile(`^/([A-Za-z0-9_.:/-]{0,200})$`)
+	userID     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[A-Za-z0-9._-]{1,32}$`)
+	groupID    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+	tokenName  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{1,63}$`)
+	roleID     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	pveACLPath = regexp.MustCompile(`^/([A-Za-z0-9_.:/-]{0,200})$`)
 	// wideRoles can change anything below their path.
 	wideRoles = []string{"Administrator", "PVEAdmin", "PVESysAdmin"}
 )

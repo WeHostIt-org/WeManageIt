@@ -53,7 +53,7 @@ type PVEBackupJob struct {
 }
 
 var (
-	backupJobID        = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{2,40}$`)
+	backupJobID  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{2,40}$`)
 	calendarSpec = regexp.MustCompile(`^[A-Za-z0-9 :*/,.~-]{1,64}$`)
 	retentionKey = []string{"keep-last", "keep-hourly", "keep-daily", "keep-weekly", "keep-monthly", "keep-yearly", "keep-all"}
 	poolName     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
