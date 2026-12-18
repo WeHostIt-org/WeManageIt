@@ -203,3 +203,28 @@ func parseScanReply(reply string) (string, error) {
 	}
 	return "", fmt.Errorf("the scanner answered %q", reply)
 }
+
+// Scanner reports whether the installation has a malware scanner and the
+// largest file it checks in MB, for other modules (Remote Access file
+// transfers).
+func (m *Module) Scanner(ctx context.Context) (bool, int) {
+	addr, maxMB := m.scanner(ctx)
+	return addr != "", maxMB
+}
+
+// ErrScanTooLarge is a file larger than the scanner checks.
+var ErrScanTooLarge = errScanTooLarge
+
+// ScanBytes asks the installation's malware scanner about data: the name
+// of what it found ("" when clean), ErrScanTooLarge, or an error when
+// there is no scanner or it could not be asked.
+func (m *Module) ScanBytes(ctx context.Context, data []byte) (string, error) {
+	addr, maxMB := m.scanner(ctx)
+	if addr == "" {
+		return "", errors.New("no malware scanner is set for this installation")
+	}
+	if len(data) > maxMB<<20 {
+		return "", errScanTooLarge
+	}
+	return scanBytes(ctx, addr, data)
+}

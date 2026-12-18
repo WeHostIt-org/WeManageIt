@@ -92,7 +92,7 @@ A client's tool list is computed for its person on every `tools/list`. A tool is
 3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.
 
-Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), ask for, review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, or change AI settings, digests or previews; restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
+Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, or change AI settings, digests or previews; restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
 
 Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
 
@@ -121,7 +121,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Databases | `wmi_databases_list` |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
-| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential |
+| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 
 The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.
@@ -138,6 +138,7 @@ A read tool's calls can only read: anything but `GET` (and the read-only Observe
 | `wmi_observe_propose_alert_rule` | Propose | The alert rule is created **paused**, for review |
 | `wmi_dashboards_propose` | Propose | The dashboard is created as the person's own |
 | `wmi_automation_propose_item` | Propose | The item is validated when proposed (the approver sees the change) and saved as a new version on approval, through the workspace's protection rules |
+| `wmi_remote_request_access` | Act | An access request for the connection opens as the person, for its approvers to answer as usual; it never opens a session and is never break-glass |
 | `wmi_containers_restart` | Act | The container restarts |
 | `wmi_backups_run_policy` | Act | The backup policy runs |
 | `wmi_alerts_resolve` | Act | The alert is resolved |

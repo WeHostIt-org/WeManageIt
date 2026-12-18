@@ -287,7 +287,7 @@ func (m *Module) createRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok && !in.BreakGlass && isInventory(c.ID) && g.reaches(ctx, m, c.EnvironmentID) {
 		// A Server's own connection, asked for by someone who opens
 		// terminals there and whom a policy asks for approval.
-		if sv := g.judgeServer(c); sv.Request {
+		if sv := g.judgeServer(ctx, m, c); sv.Request {
 			ok, v.Controls = true, sv.Controls
 		}
 	}
@@ -439,13 +439,10 @@ func (m *Module) openApproval(ctx context.Context, set AccessSettings, id, key s
 	if m.Approvals == nil {
 		return approvals.Approval{}, errors.New("approvals are unavailable")
 	}
-	target := c.Environment
-	if c.Host != "" {
-		target = c.Host + " through " + c.Environment
-	}
+	target := approvalTarget(c)
 	q := approvals.Request{WorkspaceID: set.ApprovalWorkspace, Kind: ApprovalKind, RunID: id, Key: key, SourceID: c.ID, SourceName: "Remote Access",
 		Title: "Access to " + c.Name + " for " + who, RequireAuth: true, DisallowSelf: true, StartedBy: u,
-		Description: fmt.Sprintf("%s asks to open %s (%s, %s) for %d minutes.\n\nReason: %s", who, c.Name, strings.ToUpper(c.Protocol), target, minutes, reason),
+		Description: fmt.Sprintf("%s asks to open %s (%s, %s) for %d minutes.\n\nReason: %s", who, c.Name, protocolName(c.Protocol), target, minutes, reason),
 		Timeout:     time.Duration(set.RequestWaitHours) * time.Hour}
 	q.StartedBy.Username = who
 	if len(a.groups) > 0 {
@@ -610,7 +607,7 @@ func (m *Module) stillRequestable(ctx context.Context, userID, connection, fp st
 	if g.judge(ctx, m, c).Request {
 		return ""
 	}
-	if isInventory(c.ID) && g.reaches(ctx, m, c.EnvironmentID) && g.judgeServer(c).Request {
+	if isInventory(c.ID) && g.reaches(ctx, m, c.EnvironmentID) && g.judgeServer(ctx, m, c).Request {
 		return ""
 	}
 	return "No access policy asks for approval of this connection any more"
@@ -823,7 +820,7 @@ func (m *Module) endSessions(ctx context.Context, userID, connection, reason str
 	}
 	for _, r := range recs {
 		if err == nil {
-			if r.launch && g.judge(ctx, m, c).Open || !r.launch && g.judgeServer(c).Open {
+			if r.launch && g.judge(ctx, m, c).Open || !r.launch && g.judgeServer(ctx, m, c).Open {
 				continue
 			}
 		}

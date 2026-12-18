@@ -158,6 +158,31 @@ func (m *Module) changeTools() []spec {
 				return map[string]any{"changes": summary(changes)}, nil
 			}},
 		// Act.
+		{Tool: Tool{Name: "wmi_remote_request_access", Title: "Request Remote Access", Description: "Ask, as you, for temporary access to a Remote Access connection: once you approve this, an access request opens for the connection's approvers as usual. It never opens a session and is never break-glass.",
+			InputSchema: obj(map[string]any{"connection": str("Connection ID"), "minutes": num("For how many minutes", 5, 1440), "why": str("The reason, at least 10 characters: approvers read it")}, "connection", "minutes", "why"), Annotations: acts()},
+			Domain: "remote", Tier: "act", Node: "remote-access/access-requests", Cap: "act", Probe: "POST /api/remote/requests",
+			ask: func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error) {
+				c, err := id(a, "connection")
+				if err != nil {
+					return ai.RequestInput{}, err
+				}
+				if len([]rune(strings.TrimSpace(arg(a, "why")))) < 10 {
+					return ai.RequestInput{}, errors.New("give a reason of at least 10 characters")
+				}
+				if err := m.mustCan(r, "POST", "/api/remote/requests"); err != nil {
+					return ai.RequestInput{}, err
+				}
+				minutes, _ := a["minutes"].(float64)
+				return ai.RequestInput{Title: "Request access to connection " + c, Summary: fmt.Sprintf("Ask for %d minutes of access to Remote Access connection %s.\n\nReason: %s", int(minutes), c, arg(a, "why"))}, nil
+			},
+			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
+				c, err := id(a, "connection")
+				if err != nil {
+					return nil, err
+				}
+				minutes, _ := a["minutes"].(float64)
+				return m.post(r, "/api/remote/requests", map[string]any{"connectionId": c, "minutes": int(minutes), "reason": arg(a, "why")})
+			}},
 		{Tool: Tool{Name: "wmi_containers_restart", Title: "Restart a Container", Description: "Ask to restart a container. A person approves before it runs, as them.",
 			InputSchema: obj(map[string]any{"server": server, "container": container, "why": why}, "server", "container"), Annotations: acts()},
 			Domain: "containers", Tier: "act", Node: "infrastructure/containers", Cap: "act", Probe: "GET /api/environments",

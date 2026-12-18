@@ -111,3 +111,16 @@ test("linkedRecording accepts only an ID", () => {
     "/api/remote/sessions/" + encodeURIComponent("a/b") + "/watch",
   );
 });
+
+test("a typist marker becomes a place to jump to", () => {
+  const { events } = parseCast(
+    [
+      JSON.stringify({ version: 2, width: 80, height: 24 }),
+      JSON.stringify([1, "o", "$ "]),
+      JSON.stringify([2, "m", "Typed by \u001b[31mexample\u0007"]),
+      JSON.stringify([3, "x", "ignored"]),
+    ].join("\n"),
+  );
+  assert.equal(events.length, 2);
+  assert.deepEqual(markers(events), [{ t: 2, label: "Typed by example" }]);
+});

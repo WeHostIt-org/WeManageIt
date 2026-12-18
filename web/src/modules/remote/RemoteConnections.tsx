@@ -59,6 +59,8 @@ import {
   setFavourite,
   takeHandoff,
   targetText,
+  forwardCommand,
+  service,
   type Catalogue,
   type AccessRight,
   type CertificateCheck,
@@ -73,6 +75,7 @@ import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
 const GraphicalView = lazy(() => import("./GraphicalView"));
+const FilesView = lazy(() => import("./FilesView"));
 const GatewaySettings = lazy(() => import("./GatewaySettings"));
 
 /** graphical says whether a connection opens a desktop (RDP or VNC
@@ -99,6 +102,8 @@ type Pane = {
   recorded?: boolean;
   // graphical: a desktop, shown once in this tab.
   graphical?: boolean;
+  // service: an SFTP files session ("files").
+  service?: string;
 };
 
 /** RemoteConnections is Remote Access's catalogue and launcher: every
@@ -128,7 +133,8 @@ export default function RemoteConnections({
       connection: RemoteConnection;
       breakGlass: boolean;
     } | null>(null),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [forwarding, setForwarding] = useState<RemoteConnection | null>(null);
   async function load() {
     try {
       const c = await loadCatalogue();
@@ -192,6 +198,12 @@ export default function RemoteConnections({
   );
 
   async function launch(c: RemoteConnection) {
+    // A browser cannot listen for a program to connect to: a port forward
+    // runs from the CLI (or the desktop app) on the person's computer.
+    if (service(c.protocol) === "forward") {
+      setForwarding(c);
+      return;
+    }
     if (panes.length >= maxPanes) {
       setError(
         `The split view shows up to ${maxPanes} terminals. Close one first.`,
@@ -204,6 +216,7 @@ export default function RemoteConnections({
         name: string;
         recorded?: boolean;
         graphical?: string;
+        service?: string;
       }>(
         "/terminals",
         "POST",
@@ -226,6 +239,7 @@ export default function RemoteConnections({
           state: "connecting",
           recorded: t.recorded,
           graphical: !!t.graphical,
+          service: t.service,
         },
       ]);
       setError("");
@@ -581,10 +595,14 @@ export default function RemoteConnections({
                                   ? [
                                       {
                                         label: "Open In Terminals",
-                                        disabled: !c.launchable || graphical(c),
-                                        reason: graphical(c)
-                                          ? "Desktops open here only"
-                                          : c.reason,
+                                        disabled:
+                                          !c.launchable ||
+                                          graphical(c) ||
+                                          !!service(c.protocol),
+                                        reason:
+                                          graphical(c) || service(c.protocol)
+                                            ? "Opens here only"
+                                            : c.reason,
                                         onSelect: () =>
                                           onOpenInTerminals(launchRequest(c)),
                                       },
@@ -687,7 +705,21 @@ export default function RemoteConnections({
                   <div className="terminal-host loading">Loading terminal…</div>
                 }
               >
-                {p.graphical ? (
+                {p.service === "files" ? (
+                  <FilesView
+                    id={p.terminal}
+                    name={p.name}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                ) : p.graphical ? (
                   <GraphicalView
                     id={p.terminal}
                     name={p.name}
@@ -771,6 +803,12 @@ export default function RemoteConnections({
           <GatewaySettings onClose={() => setGateway(false)} />
         </Suspense>
       )}
+      {forwarding && (
+        <ForwardHelp
+          connection={forwarding}
+          onClose={() => setForwarding(null)}
+        />
+      )}
       {asking && (
         <AccessAsk
           connection={asking.connection}
@@ -828,7 +866,8 @@ function ConnectionDialog({
     kind = desktop ? "remote_desktop" : "ssh",
     kindLabel = desktop ? "Remote Desktop Credential" : "SSH Credential",
     optional = protocol === "vnc";
-  const needsCredential = through === "host" && protocol !== "telnet";
+  const needsCredential =
+    through === "host" && protocol !== "telnet" && protocol !== "tcp";
   useEffect(() => {
     if (!needsCredential || workspaces.length) return;
     api<Workspace[]>("/workspaces")
@@ -1004,6 +1043,21 @@ function ConnectionDialog({
                 ))}
               </select>
             </Field>
+            {protocol === "tcp" && (
+              <p className="help-text">
+                A port forward lets the person who opens it reach this host and
+                port from their own computer, through the CLI or the desktop
+                app. Every forward needs an approved access request, and is
+                refused where recording is required.
+              </p>
+            )}
+            {protocol === "sftp" && (
+              <p className="help-text">
+                SFTP opens a file browser. Moving files needs File Transfer in
+                an access policy; every transfer is audited with its size and
+                SHA-256.
+              </p>
+            )}
             <Field
               label="Host"
               hint="A host name or address the Server can reach, without a user or port. The Server's agent must allow Jump Connections."
@@ -1040,7 +1094,8 @@ function ConnectionDialog({
                 defaultValue={
                   connection?.host && connection.protocol === protocol
                     ? connection.port
-                    : protocols.find((p) => p.id === protocol)?.port
+                    : protocols.find((p) => p.id === protocol)?.port ||
+                      undefined
                 }
               />
             </Field>
@@ -1475,6 +1530,51 @@ function AccessDialog({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/** ForwardHelp explains how to use a port forward: from the CLI, which
+ * listens on the person's own computer, never on a network. */
+function ForwardHelp({
+  connection,
+  onClose,
+}: {
+  connection: RemoteConnection;
+  onClose: () => void;
+}) {
+  const command = forwardCommand(connection);
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal title={"Forward " + connection.name} onClose={onClose}>
+      <p>
+        A port forward carries a program&rsquo;s own connection, such as a
+        database client, to {targetText(connection)}. A browser cannot listen
+        for that program, so run this on your computer, then point the program
+        at the local address it prints:
+      </p>
+      <code className="remote-forward-command">{command}</code>
+      <p className="help-text">
+        Only you can use the forward, from your own computer. It lasts while
+        your approved access does, its connections are in the session log, and
+        what passes through it is not recorded.
+      </p>
+      <div className="form-actions">
+        <button
+          type="button"
+          onClick={() =>
+            void navigator.clipboard
+              ?.writeText(command)
+              .then(() => setCopied(true))
+              .catch(() => setCopied(false))
+          }
+        >
+          {copied ? "Copied" : "Copy Command"}
+        </button>
+        <button type="button" className="primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
     </Modal>
   );
 }

@@ -487,7 +487,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// be recorded, and an AI client could not be.
 	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI {
 		if sessionPath(path) {
-			return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+			return errors.New("AI clients cannot open terminals, exec sessions, kubectl, consoles, or Remote Access sessions and recordings")
 		}
 		// Recovery runs and drills are started, approved and decided by
 		// people only, and no AI client answers an Approval; so are IaC plans
@@ -1055,10 +1055,17 @@ func (e apiError) Error() string { return e.msg }
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
-		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
+		strings.HasPrefix(p, "/api/iac/") || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && (strings.HasSuffix(p, "/runbook") || strings.HasSuffix(p, "/publish") || strings.HasSuffix(p, "/unpublish"))) ||
 		(strings.HasPrefix(p, "/api/docs/spaces/") && (strings.HasSuffix(p, "/site") || strings.HasSuffix(p, "/site/verify"))) ||
 		strings.HasPrefix(p, "/api/ai/")
+}
+
+// remoteAIMay: the two changing Remote Access calls an AI client may make,
+// as Remote Access lets it: asking, as its person, for access to a
+// connection (wmi_remote_request_access), and checking a recording.
+func remoteAIMay(p string) bool {
+	return p == "/api/remote/requests" || (strings.HasPrefix(p, "/api/remote/recordings/") && strings.HasSuffix(p, "/verify") && strings.Count(p, "/") == 5)
 }
 
 // recoveryWorkPath says whether an API path starts, works or schedules a
@@ -1077,5 +1084,28 @@ func recoveryWorkPath(path string) bool {
 func sessionPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/terminals") || strings.HasSuffix(p, "/exec") || strings.Contains(p, "/kubernetes/exec/") ||
-		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/"))
+		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/")) ||
+		remoteSessionPath(p)
+}
+
+// remoteSessionPath: Remote Access routes that open, join or act inside a
+// session, or read what one showed: watching, shared typing, SFTP files,
+// port forwards, ending a session, and a recording's content and shares.
+// AI clients may list sessions and recordings, check a recording and ask
+// for access, nothing more; no setting changes this.
+func remoteSessionPath(p string) bool {
+	if !strings.HasPrefix(p, "/api/remote/") {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/remote/files/") || strings.HasPrefix(p, "/api/remote/forwards/") {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/sessions/"); ok {
+		return strings.Contains(rest, "/")
+	}
+	if rest, ok := strings.CutPrefix(p, "/api/remote/recordings/"); ok {
+		_, sub, nested := strings.Cut(rest, "/")
+		return nested && sub != "verify"
+	}
+	return false
 }

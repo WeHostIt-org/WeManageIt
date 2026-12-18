@@ -28,7 +28,9 @@ type gate struct {
 	grants     map[string]AccessRequest
 	reach      map[string]bool
 	now        time.Time
-	// mu guards reach: a cached gate serves several live checks at once.
+	// freeze caches why a change freeze closes a Server (frozen).
+	freeze map[string]string
+	// mu guards reach and freeze: a cached gate serves several live checks at once.
 	mu sync.Mutex
 }
 
@@ -134,7 +136,8 @@ func validGrant(q AccessRequest, c Connection, ctl Controls) bool {
 	if q.BreakGlass {
 		return ctl.BreakGlass
 	}
-	return ctl.ApprovalRequired
+	// A port forward always asks for approval.
+	return ctl.ApprovalRequired || c.Protocol == "tcp"
 }
 
 func (g *gate) reaches(ctx context.Context, m *Module, envID string) bool {
@@ -178,6 +181,11 @@ func (g *gate) judge(ctx context.Context, m *Module, c Connection) verdict {
 		v.Open, v.Grant = true, &grant
 	case !standing:
 		v.Why = "Request access to open this connection"
+	case c.Protocol == "tcp":
+		// A port forward is always temporary and approved (RA5): standing
+		// access, administrators' included, lets a person ask, not open.
+		v.Why = "A port forward needs an approved access request"
+		v.Request = true
 	case ctl.ApprovalRequired:
 		v.Why = "This connection needs an approved access request"
 		v.Request = true
@@ -189,6 +197,12 @@ func (g *gate) judge(ctx context.Context, m *Module, c Connection) verdict {
 	if v.Open && !ctl.ProtocolAllowed {
 		v.Open, v.Grant, v.Standing, v.Why = false, nil, false, "A policy does not allow "+c.Protocol+" here"
 	}
+	// Break-glass goes through a change freeze; nothing else does.
+	if v.Open && ctl.ChangeFreezes && !(v.Grant != nil && v.Grant.BreakGlass) {
+		if why := g.frozen(ctx, m, c.EnvironmentID); why != "" {
+			v.Open, v.Grant, v.Standing, v.Why = false, nil, false, why
+		}
+	}
 	return v
 }
 
@@ -196,8 +210,9 @@ func (g *gate) judge(ctx context.Context, m *Module, c Connection) verdict {
 // from a connection (the Terminals page, the CLI, the desktop app, API
 // keys, container and pod terminals): it is held to the policies of the
 // Server's own connection. The Terminal permission is its access, so only
-// the policies' hours, protocol, approval and controls apply.
-func (g *gate) judgeServer(c Connection) verdict {
+// the policies' hours (Change Calendar windows included), protocol,
+// approval, change freezes and controls apply, as for a connection.
+func (g *gate) judgeServer(ctx context.Context, m *Module, c Connection) verdict {
 	ctl := combine(g.policies, g.principals, c, g.folders, g.now)
 	v := verdict{Visible: true, Controls: ctl, BreakGlass: ctl.BreakGlass}
 	if len(ctl.Policies) == 0 {
@@ -222,6 +237,13 @@ func (g *gate) judgeServer(c Connection) verdict {
 	}
 	if v.Open && !ctl.ProtocolAllowed {
 		v.Open, v.Grant, v.Why = false, nil, "A policy does not allow "+c.Protocol+" on this Server"
+	}
+	// The same freeze as for connections: break-glass is the only way
+	// through, on every way onto the Server.
+	if v.Open && ctl.ChangeFreezes && !(v.Grant != nil && v.Grant.BreakGlass) {
+		if why := g.frozen(ctx, m, c.EnvironmentID); why != "" {
+			v.Open, v.Grant, v.Why = false, nil, why
+		}
 	}
 	return v
 }

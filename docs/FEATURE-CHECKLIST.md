@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 121 | 9 |
-| Security & access | 197 | 38 |
+| Security & access | 207 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 103 | 122 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1390** | **397** |
+| **Total** | **1400** | **390** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1676,6 +1676,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2380 — RDP security per connection: NLA by default or TLS only, and the desktop's certificate verified, pinned, trusted on first use then pinned, or ignored by an administrator with an audit entry for each session.
 - [x] WMI-2381 — VNC connections without a Credential only where every access policy allows it.
 - [x] WMI-2141 — Remote Desktop Credential type for RDP and VNC connections, given to the gateway only and limited to its allowed hosts.
+- [x] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent: the owner chooses who may type (Watch access, able to open the connection, and shared typing allowed by every policy), everyone sees who may type, the recording marks who typed, and the owner or an administrator takes it back at once. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#typing-together).
+- [x] WMI-1982 — Change Calendar windows as access policy hours, beside the weekly schedule.
+- [x] WMI-1605 — Optional SSH command policy (allow, deny and alert patterns), documented as not a security boundary.
+- [x] WMI-1611 — SFTP browser with every upload and download audited with path, size and hash, policy limits, blocked file types and an optional malware scan of downloads. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#files).
+- [x] WMI-1612 — Temporary, approved port forwarding for databases and admin interfaces, reachable only by the requester through Core, from the CLI.
+- [x] WMI-1613 — Teleport sessions shown on the Sessions page for platform administrators, opening in Teleport's player; importing Teleport recordings is not feasible, as they stay in Teleport's own format and storage.
+- [x] WMI-1614 — `wmi remote` CLI (sessions, end, shared typing, files, forwards, Teleport) and MCP read tools for sessions and requests; no MCP tool opens, joins or ends a session or reads a recording's content, and no setting enables it.
+- [x] WMI-2382 — Access policies can close connections while a change freeze covers their Server, ending open sessions; break-glass still opens them.
+- [x] WMI-2383 — AI act tool to ask for Remote Access, approved by the person and then answered by the connection's approvers; never break-glass.
+- [x] WMI-2384 — Remote Access edition mapping and the licences of what it runs, in the editions guide.
 
 ### Websites
 
@@ -2389,27 +2399,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI. Browser tab, split view, `wmi connect` and `wmi connections` are done; the desktop app is still to come.
 
-**Remote Access: RA2**
-
-- [ ] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent. Watching (read only, also with Watch access) and ending live sessions are done; typing by a second user is still to come.
-
-**Remote Access: RA3**
-
-- [ ] WMI-1982 — Change Calendar windows as access policy hours, beside the weekly schedule.
-- [ ] WMI-1605 — Optional SSH command policy (allow, deny and alert patterns), documented as not a security boundary.
-
 **Remote Access: RA4**
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
 - [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
-- [ ] WMI-1610 — Wake-on-LAN through an agent on the same network.
-
-**Remote Access: RA5**
-
-- [ ] WMI-1611 — SFTP browser with every upload and download audited with path, size and hash, policy limits and an optional malware-scan hook.
-- [ ] WMI-1612 — Temporary, approved port forwarding for databases and admin interfaces, reachable only by the requester through Core.
-- [ ] WMI-1613 — Teleport sessions shown on the Sessions page, with import of Teleport recordings if feasible.
-- [ ] WMI-1614 — `wmi remote` CLI and MCP read tools; no MCP tool starts a session or reads recordings unless an administrator enables it.
+- [ ] WMI-1610 — Wake-on-LAN through an agent on the same network. Needs the agent to send the packet, which it cannot yet.
 
 ### Status
 

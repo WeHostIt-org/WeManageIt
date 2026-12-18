@@ -93,6 +93,8 @@ With **Audit and Observe** on, Core reads Teleport's audit log every 15 seconds,
 
 Join token names are redacted before an event is stored anywhere, as is anything Audit redacts.
 
+Teleport sessions read this way are also listed on **Remote Access → Remote Sessions** for administrators of the main organisation, below Core's own sessions, with a link to replay each in Teleport. Core does not import Teleport recordings, which stay in Teleport's own format and storage.
+
 ## Secrets
 
 Identity files are write-only: stored encrypted, never returned by the API, never logged and redacted from Audit. Core only uses Teleport's Apache-2.0 API module.
