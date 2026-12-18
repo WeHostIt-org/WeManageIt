@@ -359,6 +359,11 @@ func TestInfrastructureAnsible(t *testing.T) {
 		t.Fatalf("automatic check %s", raw)
 	}
 
+	// A Flow's runs are recorded as such.
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_runs SET trigger='flow' WHERE id=$1`, sid); err != nil {
+		t.Fatalf("a Flow's trigger: %v", err)
+	}
+
 	// Without a Check Login a check connects to nothing: it checks the
 	// syntax and lists the hosts. A Check On Hosts, approved as a run is,
 	// connects with the login.

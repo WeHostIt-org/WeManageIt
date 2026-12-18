@@ -253,6 +253,7 @@ ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS auto_host_checks boolean N
 ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS show_diff boolean NOT NULL DEFAULT false;
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS host_access text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v3;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass) THEN
   ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible'));
@@ -260,8 +261,8 @@ DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_variables_kind_v2' AND conrelid='iac_variables'::regclass) THEN
   ALTER TABLE iac_variables ADD CONSTRAINT iac_variables_kind_v2 CHECK(kind IN ('terraform','env','ansible','vault'));
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v3' AND conrelid='iac_runs'::regclass) THEN
-  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v3 CHECK(trigger IN ('manual','push','merge_request','merge','schedule'));
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v4' AND conrelid='iac_runs'::regclass) THEN
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v4 CHECK(trigger IN ('manual','push','merge_request','merge','schedule','flow'));
  END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS iac_environments_schedule ON iac_environments(schedule_next) WHERE schedule_hours>0;
