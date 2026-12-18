@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -215,6 +216,14 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
  FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes, &keyTenant)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
+		return
+	}
+	// Each key's requests a minute are counted for every Core
+	// (Performance settings): one busy script cannot take Core from
+	// everyone else.
+	if m.Limits.Over(r.Context(), tenant.ID(keyTenant), perfcache.LimitAPIKey, id, 1) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(60-time.Now().Unix()%60)))
+		platform.Error(w, 429, "This API key made too many requests this minute; try again shortly")
 		return
 	}
 	// Keys exchanged from a federated JWT are capped even at their account's role.

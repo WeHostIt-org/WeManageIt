@@ -1,6 +1,6 @@
 // Package valkeytest is an in-memory fake of the Valkey commands Core uses,
 // for tests: AUTH (with or without a username), PING, CLIENT SETNAME and
-// LIST, INFO (and INFO all), the rate limit script, SELECT, the string
+// LIST, INFO (and INFO all), the rate limit, count and mark scripts, SELECT, the string
 // commands GET, MGET, SET (EX, PX, NX, XX), MSET, DEL, INCR, INCRBY, EXPIRE,
 // PEXPIRE, TTL, KEYS and SCAN (COUNT is how many keys a call looks at, as in
 // Valkey, so a call may return none), the set commands SADD, SREM, SMEMBERS
@@ -341,6 +341,10 @@ func (s *Server) serve(c net.Conn, cl *client) {
 		case "PUBSUB":
 			out = s.pubsub(args)
 		case "EVAL":
+			if len(args) > 1 && (args[1] == valkey.CountScript || args[1] == valkey.MarkScript) {
+				out = s.script(cl, args)
+				break
+			}
 			if len(args) != 7 || args[1] != valkey.LimitScript {
 				out = valkey.Error("ERR unsupported script")
 				break
@@ -436,6 +440,40 @@ func (s *Server) Set(key, value string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.db(0)[key] = entry{value: value}
+}
+
+// script runs CountScript or MarkScript as Valkey would, in one step.
+func (s *Server) script(cl *client, args []string) any {
+	if args[1] == valkey.CountScript {
+		if len(args) != 6 {
+			return valkey.Error("ERR wrong number of arguments")
+		}
+		n := s.serveData(cl, []string{"INCRBY", args[3], args[4]})
+		if _, ok := n.(int64); ok {
+			s.serveData(cl, []string{"EXPIRE", args[3], args[5]})
+		}
+		return n
+	}
+	if len(args) != 7 {
+		return valkey.Error("ERR wrong number of arguments")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	db := s.db(cl.db)
+	seq, err := strconv.ParseInt(args[4], 10, 64)
+	ms, err2 := strconv.ParseInt(args[6], 10, 64)
+	if err != nil || err2 != nil {
+		return valkey.Error("ERR value is not an integer")
+	}
+	if e, ok := db[args[3]]; ok && (e.expires.IsZero() || time.Now().Before(e.expires)) {
+		if head, _, found := strings.Cut(e.value, "."); found {
+			if cur, err := strconv.ParseInt(head, 10, 64); err == nil && cur >= seq {
+				return int64(0)
+			}
+		}
+	}
+	db[args[3]] = entry{value: args[4] + "." + args[5], expires: time.Now().Add(time.Duration(ms) * time.Millisecond)}
+	return int64(1)
 }
 
 // db is a database's keys; s.mu is held.

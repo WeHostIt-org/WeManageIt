@@ -350,6 +350,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	performanceModule.Layer, performanceModule.Connection = perf, perfConnection
+	// Rate limits beyond sign-in and repeated deliveries, counted for every
+	// Core in Valkey and on each Core alone without it.
+	limits := &perfcache.Limiter{Layer: perf, Settings: performanceModule.Settings}
 	// Changes to people's access end kept copies wherever they are made
 	// (perfcache.AccessChanged).
 	perfcache.Use(perf)
@@ -1362,6 +1365,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	hooks.Defer = automationModule.Defer
+	hooks.Limits = limits
 	hooks.BuildTarget = buildModule.ValidWebhookTarget
 	hooks.CheckoutTarget = checkoutModule.ValidWebhookTarget
 	hooks.Register(route("webhooks", private), route("webhooks", public))
@@ -1889,6 +1893,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	incidentModule.Alerts = alertModule
+	incidentModule.Limits = limits
 	incidentModule.Base = actionModule.PublicURL
 	alertModule.Base = actionModule.PublicURL
 	incidentModule.HasRight = a.HasRight
@@ -2731,6 +2736,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The performance layer reaches the modules that use it
 	// (docs/PERFORMANCE.md).
 	env.Perf, agentModule.Perf, monitorModule.Perf, a.Perf = perf, perf, perf, perf
+	a.Limits = limits
 	// Changes the live channel hears (triggers, state, missed events)
 	// replace the generations of what they show.
 	liveModule.Changed = func(changes []liveupdates.Change, resync bool) { perfChanged(perf, changes, resync) }
@@ -3291,6 +3297,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// tenant sign-in addresses are the tenancy module's routes.
 	tenancyModule.Recent = a.Recent
 	tenancyModule.Limited = a.Limited
+	tenancyModule.Limits = limits
 	tenancyModule.LimitKey = a.LimitKey
 	tenancyModule.SessionID = auth.SessionID
 	tenancyModule.AccountRoute = auth.AccountRoute

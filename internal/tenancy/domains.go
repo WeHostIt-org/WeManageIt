@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -692,6 +693,14 @@ func (m *Module) cachedDomain(ctx context.Context, host string) bool {
 	return ok
 }
 
+// domainTenant is the tenant a cached verified domain belongs to.
+func (m *Module) domainTenant(host string) tenant.ID {
+	c := &m.domains
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.hosts[host]
+}
+
 // domainPublic are the routes served without sign-in that answer on a
 // tenant's domain: sign-in and its second step, the password reset, the
 // domain's brand and the tenant's invitation pages. Every other route
@@ -744,6 +753,22 @@ func (m *Module) DomainHosts(next http.Handler, pattern func(*http.Request) stri
 		}
 		p := pattern(r)
 		page := p == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/")
+		// Requests without sign-in on a tenant's domain that do work (sign-in,
+		// password reset, accepting an invitation: not the cheap reads of the
+		// brand and pages) are counted per address for
+		// every Core (Performance settings), so a flood at one tenant's
+		// address cannot wear down Core for every tenant.
+		if domainPublic[p] && m.Limits != nil && domainCounted(r) {
+			source := RequestHost(r.RemoteAddr)
+			if m.LimitKey != nil {
+				source = m.LimitKey(r)
+			}
+			if m.Limits.Over(r.Context(), m.domainTenant(host), perfcache.LimitDomain, host+"|"+source, 1) {
+				w.Header().Set("Retry-After", "60")
+				platform.Error(w, 429, "Too many requests. Try again in a minute.")
+				return
+			}
+		}
 		if p == "/api/" || domainPublic[p] || page {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), onDomainKey{}, true)))
 			return
@@ -760,4 +785,16 @@ type onDomainKey struct{}
 func OnDomain(ctx context.Context) bool {
 	on, _ := ctx.Value(onDomainKey{}).(bool)
 	return on
+}
+
+// domainCounted reports whether a request on a tenant's domain counts
+// against the domain limit: one that does work (not GET, HEAD or OPTIONS).
+// A session cookie does not exempt it: anyone can send one, and these
+// routes are the ones served without sign-in.
+func domainCounted(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return true
 }

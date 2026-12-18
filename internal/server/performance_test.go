@@ -61,7 +61,28 @@ func TestPerformanceSettings(t *testing.T) {
 	if audited != 1 {
 		t.Fatalf("audited %d changes, want 1", audited)
 	}
-
+	// The audit entry carries the limits, before and after.
+	var entry string
+	f.app.Performance.DB.QueryRow(f.ctx, `SELECT a::text FROM audit a WHERE action='performance.settings'`).Scan(&entry)
+	for _, want := range []string{"before", "apiKeyPerMinute", "webhookPerMinute", "domainPerMinute", "duplicateSeconds"} {
+		if !strings.Contains(entry, want) {
+			t.Fatalf("the audit entry leaves out %s: %s", want, entry)
+		}
+	}
+	// An older client that does not send the limits keeps them as they are.
+	older := map[string]any{"enabled": true, "lifetimes": next.Lifetimes, "seenBatchSeconds": 0, "sampleBatchSeconds": 10, "liveState": true, "cacheMemoryPercent": 50, "version": 2}
+	f.decode(f.call(f.admin, "PUT", "/api/performance/settings", older, 200), &v)
+	if v.APIKeyPerMinute != 1200 || v.WebhookPerMinute != 120 || v.DomainPerMinute != 300 || v.DuplicateSeconds != 60 {
+		t.Fatalf("an older client turned limits off: %+v", v)
+	}
+	// A row saved before the limits existed reads their defaults.
+	if _, err := f.app.Performance.DB.Exec(f.ctx, `UPDATE settings SET value=value-'apiKeyPerMinute'-'webhookPerMinute'-'domainPerMinute'-'duplicateSeconds' WHERE key='performance'`); err != nil {
+		t.Fatal(err)
+	}
+	f.decode(f.call(f.admin, "GET", "/api/performance/settings", nil, 200), &v)
+	if v.APIKeyPerMinute != 1200 || v.DuplicateSeconds != 60 {
+		t.Fatalf("an older row turned limits off: %+v", v)
+	}
 	body := string(f.call(f.admin, "GET", "/api/performance/status", nil, 200))
 	var status struct {
 		Connection struct{ Configured, Password, TLS, Separate bool }

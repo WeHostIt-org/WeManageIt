@@ -109,6 +109,7 @@ type counters struct {
 	seenFailed, sampleDropped    atomic.Int64
 	liveHits, liveMisses         atomic.Int64
 	bumps                        atomic.Int64
+	limited, duplicates          atomic.Int64
 }
 
 func (c *counters) hit(k Kind) {
@@ -177,6 +178,10 @@ type Stats struct {
 	// meanwhile).
 	Bumps        int64 `json:"bumps"`
 	PendingBumps bool  `json:"pendingBumps"`
+	// Limited are requests refused by a shared rate limit; Duplicates are
+	// repeated deliveries answered without processing them again.
+	Limited    int64 `json:"limited"`
+	Duplicates int64 `json:"duplicates"`
 }
 
 // Stats returns the counters.
@@ -188,7 +193,7 @@ func (l *Layer) Stats() Stats {
 	out := Stats{Kinds: []KindStats{}, Bypasses: c.bypasses.Load(), Errors: c.errors.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		BudgetSkips: l.budget.refusals.Load(), SeenBuffered: c.seenBuffered.Load(), SeenDirect: c.seenDirect.Load(), SeenFlushed: c.seenFlushed.Load(),
 		SampleBuffered: c.sampleBuffered.Load(), SampleDirect: c.sampleDirect.Load(), SampleFlushed: c.sampleFlushed.Load(), SeenFailed: c.seenFailed.Load(), SampleDropped: c.sampleDropped.Load(),
-		LiveHits: c.liveHits.Load(), LiveMisses: c.liveMisses.Load(), Bumps: c.bumps.Load(), PendingBumps: l.bumps.pending(), Down: time.Now().UnixNano() < l.down.Load()}
+		LiveHits: c.liveHits.Load(), LiveMisses: c.liveMisses.Load(), Bumps: c.bumps.Load(), PendingBumps: l.bumps.pending(), Limited: c.limited.Load(), Duplicates: c.duplicates.Load(), Down: time.Now().UnixNano() < l.down.Load()}
 	out.LastError, _ = l.lastError.Load().(string)
 	c.mu.Lock()
 	for _, k := range Kinds {

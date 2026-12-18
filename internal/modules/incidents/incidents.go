@@ -22,6 +22,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // States, in order.
@@ -64,6 +65,9 @@ type Target struct {
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Limits counts inbound events for every Core and answers repeated
+	// ones (docs/PERFORMANCE.md); nil counts on this Core alone.
+	Limits *perfcache.Limiter
 	// Alerts delivers pages through its destination kinds and raises the
 	// incident_unrouted alert.
 	Alerts *alerts.Module

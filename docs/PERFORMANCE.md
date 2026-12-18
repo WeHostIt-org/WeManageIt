@@ -44,10 +44,14 @@ The slowest pages before were those that wait on another system: a Proxmox clust
 | Usage Samples Every | 10 s | 0–60 | How often kept samples are written; 0 writes each at once |
 | Serve Live Server State From Valkey | On | | Off: pages read the latest usage and alerts from PostgreSQL |
 | Cache Share of Valkey Memory | 50% | 10–90 | Above it, Core caches nothing new (see [Memory and eviction](#memory-and-eviction)) |
+| API Key Requests per Minute | 1200 | 0–1000000 | Per API key, for every Core together; 0 is no limit |
+| Webhook Deliveries per Minute | 120 | 0–1000000 | Per incoming webhook trigger or alert integration; 0 is no limit |
+| Requests per Minute on Tenant Domains | 300 | 0–1000000 | Per tenant domain and address, on the pages served there without sign-in; 0 is no limit |
+| Duplicate Window | 60 s | 0–600 | How long a repeated webhook delivery or alert event is recognised; 0 turns it off |
 
 A lifetime of 0 reads that kind live every time. Changes take effect within a few seconds on every Core: each Core reads the settings again at most every 5 seconds, one request at a time, while its other requests keep the settings it had. Every change is audited (`performance.settings`).
 
-The card also shows what the layer does now: how Core reaches Valkey (password, TLS, a separate cache instance), the cache's memory and policy, and this Core's counts since it started (answers from the cache and read live per kind, last-seen times and samples kept or written at once, the last batched write, writes that failed or were dropped, and the kind of the last Valkey error: timeout, connection refused, connection lost, authentication, TLS or other, never an address or a message).
+The card also shows what the layer does now: how Core reaches Valkey (password, TLS, a separate cache instance), the cache's memory and policy, and this Core's counts since it started (answers from the cache and read live per kind, last-seen times and samples kept or written at once, the last batched write, writes that failed or were dropped, requests over a shared limit, repeated deliveries answered without work, and the kind of the last Valkey error: timeout, connection refused, connection lost, authentication, TLS or other, never an address or a message).
 
 ## When answers come from the cache
 
@@ -104,6 +108,19 @@ Waiting values are listed in one set per kind, so a flush reads them without loo
 
 **What a restart can lose.** If Valkey restarts (it keeps nothing on disk), the times and samples not yet written are lost: at most the batch interval of last-seen times (the next request writes them again) and of history samples (a short gap in the usage chart). Core writes what it kept once more when it stops. No other data waits in Valkey.
 
+## Shared limits and duplicates
+
+These hold whether or not the performance layer is on. With Valkey, every Core counts against the same limits and knows the last delivery any Core received; without it, with the layer off, or while Valkey does not answer, each Core counts and remembers on its own (so a limit allows that many a minute per Core). A request over a limit is answered `429` with `Retry-After: 60`. Settings saved before these existed, and requests from older clients that leave them out, keep their current values (the defaults for a new installation), never 0. Each Core's own counts are bounded per kind: when one kind is full, new keys are not counted until the minute ends, and nothing already counted is forgotten.
+
+- **API keys**: requests with an API key, per key, before the request runs. Signed-in browser sessions are not counted here; sign-in has its own limits.
+- **Incoming webhooks**: deliveries per trigger, after the signature is checked, so unsigned requests never use up a trigger's allowance. Alert integrations' events are counted per integration (with the per-integration limit Core already had).
+- **Tenant domains**: requests that do work on the routes a tenant's domain serves without sign-in (signing in, password resets, accepting invitations; not reading the page or the brand), per domain and address, so a flood at one tenant's address cannot wear Core down for every tenant. Billing signals are limited per source.
+- **Repeated deliveries**: an alert event whose integration and deduplication key match the latest event processed within the window, with the same content, is answered as `duplicate` and not queued again; a webhook delivery with the same delivery ID and content is answered with the job it started. Only the latest delivery per key is remembered, so an alert that triggers, resolves and triggers again is processed each time, and a delivery is remembered only once it is committed. Each mark carries its event's sequence and replaces a mark only when newer, so an event committed late never leaves its mark over a newer one; a mark that cannot be written removes the one standing, and a Core's own mark of a different event overrules a repeat. Without Valkey a repeat that reaches another Core is processed again (as before), never a new delivery dropped. Billing signals are not checked here: PostgreSQL already ignores a signal it has seen by its ID.
+
+Two Cores receiving the same delivery at the same moment may both process it, as before; the outcome is the same as without the window.
+
+**Log tails.** Following service logs reads the shared table once per batch written instead of once a second: each Core that writes log lines wakes the tails on every Core through Valkey (the message names the stream only). Without Valkey a tail wakes for this Core's own lines and still reads every second; with it, every 5 seconds in case a wake was lost. A tail reads at most once a second however many wakes arrive. Job and run progress already reaches every Core through the live channel.
+
 ## Memory and eviction
 
 Core's Valkey runs with `maxmemory-policy noeviction` ([CACHE.md](CACHE.md#sizing-valkey)), because it also holds rate limit counters and the batched writes, which must not be evicted. A full Valkey with that policy refuses every write. So that cached answers can never crowd out the rest:
@@ -148,6 +165,8 @@ All keys are under `wmi:<schema>:perf:v1:`, so Cores of other installations shar
 | `…:live:t<tenant>:<name>:<hash>` | A Server's latest usage, or the active alerts under their generation | 3 minutes, 15 seconds |
 | `…:livegen:t<tenant>:<name>` | The active alerts' generation (random) | 1 hour |
 | `…:cmp:t<tenant>:<kind>:<hash>` | A kept result (permissions, summary page, search, catalogue), with its generations | Its lifetime, or a grant's end |
+| `…:limit:t<tenant>:<kind>:<hash>:<minute>` | A shared limit's count for one minute | 2 minutes |
+| `…:seen:t<tenant>:<kind>:<hash>` | The latest delivery per trigger or alert key (its digest and answer, sealed) | The duplicate window |
 | `…:gen:<area>` | An area's generation (a number, a nonce and a keyed hash; `<area>` is `access`, `all`, `*:<area>` or `t<tenant>:<area>`), in Core's own Valkey | None: a handful of keys, never evicted; a lost one is replaced |
 
 ## Several Cores

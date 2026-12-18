@@ -106,7 +106,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 
 func (m *Module) load(ctx context.Context) (View, error) {
 	var raw []byte
-	var v View
+	// A row saved before a setting existed takes its default, never zero
+	// (which would turn a limit off).
+	v := View{Settings: perfcache.Defaults()}
 	if err := m.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, settingsKey).Scan(&raw); err != nil {
 		return v, err
 	}
@@ -184,7 +186,15 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Input
+	// A setting the request leaves out (an older client) keeps its current
+	// value, never zero, which would turn a limit off.
+	before, err := m.load(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not read the performance settings")
+		return
+	}
+	in := Input{Settings: before.Settings.Clone()}
+	in.Lifetimes = nil
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -208,9 +218,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The settings changed; reload them")
 		return
 	}
-	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "performance.settings", settingsKey, "success", map[string]any{
-		"enabled": s.Enabled, "lifetimes": s.Lifetimes, "seenBatchSeconds": s.SeenBatchSeconds, "sampleBatchSeconds": s.SampleBatchSeconds,
-		"liveState": s.LiveState, "cacheMemoryPercent": s.CacheMemoryPercent}))
+	audit := auditSettings(s)
+	audit["before"] = auditSettings(before.Settings)
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "performance.settings", settingsKey, "success", audit))
 	if m.Changed != nil {
 		m.Changed(r.Context())
 	}
@@ -321,4 +331,13 @@ func (m *Module) flushed() {
 	m.mu.Lock()
 	m.lastFlush = time.Now()
 	m.mu.Unlock()
+}
+
+// auditSettings are the settings as an audit entry records them.
+func auditSettings(s perfcache.Settings) map[string]any {
+	return map[string]any{
+		"enabled": s.Enabled, "lifetimes": s.Lifetimes, "seenBatchSeconds": s.SeenBatchSeconds, "sampleBatchSeconds": s.SampleBatchSeconds,
+		"liveState": s.LiveState, "cacheMemoryPercent": s.CacheMemoryPercent,
+		"apiKeyPerMinute": s.APIKeyPerMinute, "webhookPerMinute": s.WebhookPerMinute, "domainPerMinute": s.DomainPerMinute, "duplicateSeconds": s.DuplicateSeconds,
+	}
 }

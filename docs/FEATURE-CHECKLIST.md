@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 182 | 61 |
+| Platform | 185 | 61 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1572** | **319** |
+| **Total** | **1575** | **319** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2122,6 +2122,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2808 — Generations that only Core can make and that each Core refuses to see go back, so an older generation put back in Valkey brings back nothing from before a change.
 - [x] WMI-2809 — The vulnerability overview, compliance posture, cost summary and service map kept per person and query until a change or live update they show, with Refresh computing them afresh.
 - [x] WMI-2810 — Repeated searches and the plugin catalogue kept per person and query, ended by any change.
+- [x] WMI-2811 — API key, incoming webhook and tenant domain rate limits counted for every Core in Valkey, each Core counting alone without it, set on the Performance card.
+- [x] WMI-2812 — Repeated alert events and webhook deliveries within a set window answered without being queued again, keeping only the latest delivery per key so a trigger after a resolve is always processed.
+- [x] WMI-2813 — Service log tails on every Core woken when any Core writes log lines, instead of reading every second.
 
 ### Artificial intelligence
 

@@ -334,3 +334,4 @@ TestCustomerAccounts 150
 TestNetworkPathsRoutes 120
 TestProxmoxAdministration 200
 TestProxmoxMonitoringRoutes 120
+TestRepeatedEventsAndSharedLimits 20
