@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -123,6 +124,9 @@ type BoardView struct {
 	Truncated bool         `json:"truncated"`
 	// Me is the caller's ID, for quick filters on my issues.
 	Me string `json:"me"`
+	// Broken names a board filter or lane query that no longer works; the
+	// board loads without it. Only its administrators see why.
+	Broken []string `json:"broken"`
 }
 
 // ColumnView is a column with its count.
@@ -244,7 +248,7 @@ func (m *Module) listBoards(w http.ResponseWriter, r *http.Request) {
 	}
 	archived := r.URL.Query().Get("archived") == "true"
 	rows, err := m.DB.Query(ctx, `SELECT `+boardColumns+` FROM work_boards b JOIN work_projects p ON p.id=b.project_id AND p.tenant_id=b.tenant_id
- WHERE b.tenant_id=$1 AND b.project_id::text=ANY($2) AND b.archived=$3 ORDER BY p.key,lower(b.name) LIMIT 500`, tenantOf(ctx), ids, archived)
+ WHERE b.tenant_id=$1 AND b.project_id=ANY($2::uuid[]) AND b.archived=$3 ORDER BY p.key,lower(b.name) LIMIT 500`, tenantOf(ctx), ids, archived)
 	if err != nil {
 		fail(w, err, "Boards")
 		return
@@ -541,7 +545,7 @@ func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
 // doneDays.
 func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	b, p, _, err := m.board(ctx, m.viewer(r), r.PathValue("id"))
+	b, p, bcan, err := m.board(ctx, m.viewer(r), r.PathValue("id"))
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -591,9 +595,14 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
-	if cards, err = m.queryCards(ctx, r, b.Config, cards); err != nil {
+	var broken []string
+	if cards, broken, err = m.queryCards(ctx, r, b.Config, cards); err != nil {
 		failWQL(w, err)
 		return
+	}
+	out.Broken = []string{}
+	if bcan["administer"] {
+		out.Broken = broken
 	}
 	if len(cards) > maxCards {
 		cards, out.Truncated = cards[:maxCards], true
@@ -612,15 +621,19 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 
 // queryCards applies a board's WQL filter and query swimlanes, each run
 // for the person looking, over the cards already read.
-func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig, cards []Card) ([]Card, error) {
+//
+// A filter or lane whose query no longer compiles (a field or value gone)
+// is skipped and named in broken, so the board still loads.
+func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig, cards []Card) ([]Card, []string, error) {
 	lanes := c.Swimlane == "query" && len(c.Lanes) > 0
 	if (c.Filter == "" && !lanes) || len(cards) == 0 {
-		return cards, nil
+		return cards, nil, nil
 	}
 	s, err := m.scopeOf(ctx, r, m.viewer(r))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var broken []string
 	ids := make([]string, len(cards))
 	for i, x := range cards {
 		ids[i] = x.ID
@@ -631,23 +644,32 @@ func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig,
 			return nil, err
 		}
 		args := append(append([]any{}, q.args...), ids)
-		rows, err := m.DB.Query(ctx, `SELECT i.id::text`+rowJoins+` WHERE `+q.where+` AND i.id=ANY($`+itoa(len(args))+`::uuid[])`, args...)
-		if err != nil {
-			return nil, err
-		}
-		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		var got []string
+		err = m.readQuery(ctx, func(db querier) error {
+			rows, err := db.Query(ctx, `SELECT i.id::text`+rowJoins+` WHERE `+q.where+` AND i.id=ANY($`+itoa(len(args))+`::uuid[])`, args...)
+			if err != nil {
+				return err
+			}
+			got, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			return err
+		})
 		set := make(map[string]bool, len(got))
 		for _, id := range got {
 			set[id] = true
 		}
 		return set, err
 	}
+	var we *WQLError
 	if c.Filter != "" {
 		keep, err := matching(c.Filter)
-		if err != nil {
-			return nil, err
+		switch {
+		case errors.As(err, &we):
+			broken = append(broken, "Board Filter: "+we.Message)
+		case err != nil:
+			return nil, nil, err
+		default:
+			cards = slices.DeleteFunc(cards, func(x Card) bool { return !keep[x.ID] })
 		}
-		cards = slices.DeleteFunc(cards, func(x Card) bool { return !keep[x.ID] })
 	}
 	if lanes {
 		for i := range cards {
@@ -655,8 +677,12 @@ func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig,
 		}
 		for li := len(c.Lanes) - 1; li >= 0; li-- {
 			in, err := matching(c.Lanes[li].WQL)
+			if errors.As(err, &we) {
+				broken = append(broken, "Lane "+c.Lanes[li].Name+": "+we.Message)
+				continue
+			}
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			for i := range cards {
 				if in[cards[i].ID] {
@@ -665,7 +691,7 @@ func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig,
 			}
 		}
 	}
-	return cards, nil
+	return cards, broken, nil
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

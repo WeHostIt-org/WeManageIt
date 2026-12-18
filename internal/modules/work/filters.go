@@ -91,6 +91,28 @@ func visibleTo(v Viewer, owner string, shares []Share) bool {
 	return false
 }
 
+// visibleSQL is visibleTo in SQL over alias x: $2 is the viewer, $3
+// their groups.
+func visibleSQL(x string) string {
+	return "(" + x + ".owner_id=$2 OR " + x + ".shares @> '[{\"kind\":\"everyone\"}]' OR " + x + ".shares @> jsonb_build_array(jsonb_build_object('kind','user','id',$2::text))" +
+		" OR EXISTS(SELECT 1 FROM jsonb_array_elements(" + x + ".shares) sh WHERE sh->>'kind'='group' AND sh->>'id'=ANY($3::text[])))"
+}
+
+func groupsOf(v Viewer) []string {
+	out := []string{}
+	for g := range v.Groups {
+		out = append(out, g)
+	}
+	return out
+}
+
+// lockPerson serialises one person's creations, so a per-person limit
+// counted in the transaction holds under concurrent requests.
+func lockPerson(ctx context.Context, tx pgx.Tx, userID string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('work-person:'||$1::bigint::text||':'||$2::text))`, tenantOf(ctx), userID)
+	return err
+}
+
 func checkShares(in []Share) ([]Share, error) {
 	if len(in) > maxShares {
 		return nil, refuse(400, fmt.Sprintf("Share with at most %d people and groups", maxShares))
@@ -139,6 +161,10 @@ func (m *Module) filter(ctx context.Context, v Viewer, id string) (Filter, error
 		return Filter{}, errNotFound
 	}
 	f.Mine = f.OwnerID == v.UserID
+	if !f.Mine {
+		// Who else it is shared with is the owner's business.
+		f.Shares = []Share{}
+	}
 	m.subscriptionOf(ctx, v, &f)
 	return f, nil
 }
@@ -154,7 +180,7 @@ func (m *Module) subscriptionOf(ctx context.Context, v Viewer, f *Filter) {
 func (m *Module) listFilters(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	rows, err := m.DB.Query(ctx, `SELECT `+filterColumns+` FROM work_filters f WHERE f.tenant_id=$1 ORDER BY lower(f.name) LIMIT 5000`, tenantOf(ctx))
+	rows, err := m.DB.Query(ctx, `SELECT `+filterColumns+` FROM work_filters f WHERE f.tenant_id=$1 AND `+visibleSQL("f")+` ORDER BY lower(f.name) LIMIT 1000`, tenantOf(ctx), v.UserID, groupsOf(v))
 	if err != nil {
 		fail(w, err, "Filters")
 		return
@@ -168,6 +194,9 @@ func (m *Module) listFilters(w http.ResponseWriter, r *http.Request) {
 	for _, f := range all {
 		if visibleTo(v, f.OwnerID, f.Shares) {
 			f.Mine = f.OwnerID == v.UserID
+			if !f.Mine {
+				f.Shares = []Share{}
+			}
 			m.subscriptionOf(ctx, v, &f)
 			out = append(out, f)
 		}
@@ -218,6 +247,9 @@ func (m *Module) createFilter(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockPerson(ctx, tx, v.UserID); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_filters WHERE tenant_id=$1 AND owner_id=$2`, tenantOf(ctx), v.UserID).Scan(&n); err != nil {
 			return err
@@ -276,11 +308,9 @@ func (m *Module) updateFilter(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return refuse(409, "Someone changed this filter; reload it and try again")
 		}
-		// People it is no longer shared with stop getting it.
-		if _, err := tx.Exec(ctx, `DELETE FROM work_filter_subscriptions WHERE tenant_id=$1 AND filter_id::text=$2 AND user_id<>$3 AND NOT ($4::jsonb @> '[{"kind":"everyone"}]' OR $4::jsonb @> jsonb_build_array(jsonb_build_object('kind','user','id',user_id)))`,
-			tenantOf(ctx), f.ID, v.UserID, shares); err != nil {
-			return err
-		}
+		// Subscriptions stay: each send checks the subscriber may still
+		// open the filter (directly, through a group or everyone) and ends
+		// the subscription when they may not.
 		return platform.AuditTx(ctx, tx, r, "work.filter.update", in.Name, "success", map[string]any{"name": f.Name, "shares": len(f.Shares)}, map[string]any{"name": in.Name, "shares": len(in.Shares)})
 	})
 	if err != nil {
@@ -347,6 +377,9 @@ func (m *Module) subscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockPerson(ctx, tx, v.UserID); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_filter_subscriptions WHERE tenant_id=$1 AND user_id=$2 AND filter_id::text<>$3`, tenantOf(ctx), v.UserID, f.ID).Scan(&n); err != nil {
 			return err
@@ -412,47 +445,53 @@ func (m *Module) SweepSubscriptions(ctx context.Context) {
 		tctx := tenant.With(ctx, tenant.ID(d.t))
 		next := m.now().Add(everyDuration[d.every])
 		count := d.last
-		if err := m.sendSubscription(tctx, d.filter, d.user, d.only, &count); err != nil {
+		sctx, cancel := context.WithTimeout(tctx, 30*time.Second)
+		gone, err := m.sendSubscription(sctx, d.filter, d.user, d.only, &count)
+		cancel()
+		if err != nil {
 			slog.Warn("work: subscription not sent", "error", err)
+		}
+		if gone {
+			// The person left, or may no longer open the filter.
+			_, _ = m.DB.Exec(tctx, `DELETE FROM work_filter_subscriptions WHERE tenant_id=$1 AND id=$2`, d.t, d.id)
+			continue
 		}
 		_, _ = m.DB.Exec(tctx, `UPDATE work_filter_subscriptions SET next_at=$3,last_count=$4,last_sent_at=now() WHERE tenant_id=$1 AND id=$2`, d.t, d.id, next, count)
 	}
 }
 
-func (m *Module) sendSubscription(ctx context.Context, filterID, userID string, onlyChanges bool, count *int) error {
+// sendSubscription runs a filter as its subscriber, who must still be
+// an active member of the tenant (with their tenant role) and able to open
+// the filter; gone says they are not, and the subscription ends.
+func (m *Module) sendSubscription(ctx context.Context, filterID, userID string, onlyChanges bool, count *int) (gone bool, err error) {
 	if m.Inbox == nil {
-		return nil
+		return false, nil
 	}
-	var u platform.User
-	if m.ActiveUser != nil {
-		var ok bool
-		if u, ok = m.ActiveUser(ctx, userID); !ok {
-			return nil
-		}
-	} else if m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role) != nil {
-		return nil
+	u, ok := m.principal(ctx, userID)
+	if !ok {
+		return true, nil
 	}
 	v := m.viewerOf(ctx, u)
 	f, err := m.filter(ctx, v, filterID)
 	if err != nil {
-		return nil
+		return true, nil
 	}
 	s, err := m.scopeOf(ctx, nil, v)
 	if err != nil {
-		return err
+		return false, err
 	}
 	c, err := m.run(ctx, s, f.WQL)
 	if err != nil {
-		return nil
+		return false, nil
 	}
 	page, err := m.searchPage(ctx, c, 0, 10)
 	if err != nil {
-		return err
+		return false, err
 	}
 	changed := page.Total != *count
 	*count = page.Total
 	if onlyChanges && !changed {
-		return nil
+		return false, nil
 	}
 	var b strings.Builder
 	for _, x := range page.Items {
@@ -461,7 +500,7 @@ func (m *Module) sendSubscription(ctx context.Context, filterID, userID string, 
 	if page.Total > len(page.Items) {
 		fmt.Fprintf(&b, "and %d more\n", page.Total-len(page.Items))
 	}
-	return m.Inbox(ctx, Notice{UserID: v.UserID, Title: Cut(fmt.Sprintf("%s: %d issues", f.Name, page.Total), 200), Body: b.String(), Link: "#Work filters?filter=" + f.ID})
+	return false, m.Inbox(ctx, Notice{UserID: v.UserID, Title: Cut(fmt.Sprintf("%s: %d issues", f.Name, page.Total), 200), Body: b.String(), Link: "#Work filters?filter=" + f.ID})
 }
 
 // Dashboards.
@@ -543,13 +582,16 @@ func (m *Module) dashboard(ctx context.Context, v Viewer, id string) (Dashboard,
 		return Dashboard{}, errNotFound
 	}
 	d.Mine = d.OwnerID == v.UserID
+	if !d.Mine {
+		d.Shares = []Share{}
+	}
 	return d, nil
 }
 
 func (m *Module) listDashboards(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	rows, err := m.DB.Query(ctx, `SELECT `+dashboardColumns+` FROM work_dashboards d WHERE d.tenant_id=$1 ORDER BY lower(d.name) LIMIT 5000`, tenantOf(ctx))
+	rows, err := m.DB.Query(ctx, `SELECT `+dashboardColumns+` FROM work_dashboards d WHERE d.tenant_id=$1 AND `+visibleSQL("d")+` ORDER BY lower(d.name) LIMIT 1000`, tenantOf(ctx), v.UserID, groupsOf(v))
 	if err != nil {
 		fail(w, err, "Dashboards")
 		return
@@ -563,6 +605,9 @@ func (m *Module) listDashboards(w http.ResponseWriter, r *http.Request) {
 	for _, d := range all {
 		if visibleTo(v, d.OwnerID, d.Shares) {
 			d.Mine = d.OwnerID == v.UserID
+			if !d.Mine {
+				d.Shares = []Share{}
+			}
 			out = append(out, d)
 		}
 	}
@@ -654,6 +699,9 @@ func (m *Module) createDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockPerson(ctx, tx, v.UserID); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_dashboards WHERE tenant_id=$1 AND owner_id=$2`, tenantOf(ctx), v.UserID).Scan(&n); err != nil {
 			return err
@@ -763,6 +811,8 @@ type GadgetData struct {
 	Assets     []AssetHealth  `json:"assets"`
 	Report     *Report        `json:"report,omitempty"`
 	Note       string         `json:"note"`
+	// Caveat explains how to read the numbers shown with it.
+	Caveat string `json:"caveat"`
 }
 
 // Activity is a recent change to an issue.
@@ -830,28 +880,40 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 		failWQL(w, err)
 		return
 	}
+	err = m.readQuery(ctx, func(q querier) error {
+		return m.gadgetData(ctx, q, r, c, g, &out)
+	})
+	if err != nil {
+		fail(w, err, "Gadget")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// gadgetData computes a gadget inside a read-only transaction.
+func (m *Module) gadgetData(ctx context.Context, q querier, r *http.Request, c compiled, g Gadget, out *GadgetData) error {
+	var err error
 	switch g.Kind {
 	case "results", "assigned":
 		limit := g.Limit
 		if limit == 0 {
 			limit = 10
 		}
-		page, err := m.searchPage(ctx, c, 0, limit)
+		page, err := m.pageOf(ctx, q, c, 0, limit)
 		if err != nil {
-			fail(w, err, "Gadget")
-			return
+			return err
 		}
 		out.Items, out.Total = page.Items, page.Total
 	case "stats", "table":
-		err = m.gadgetCounts(ctx, c, g, &out)
+		err = m.gadgetCounts(ctx, q, c, g, out)
 	case "created-resolved":
-		err = m.gadgetCreated(ctx, c, g, &out)
+		err = m.gadgetCreated(ctx, q, c, g, out)
 	case "sla":
-		err = m.gadgetDue(ctx, c, &out)
+		err = m.gadgetDue(ctx, q, c, out)
 	case "activity":
-		err = m.gadgetActivity(ctx, c, &out)
+		err = m.gadgetActivity(ctx, q, c, out)
 	case "health":
-		err = m.gadgetHealth(ctx, r, c, &out)
+		err = m.gadgetHealth(ctx, q, r, c, out)
 	case "burndown":
 		if g.BoardID == "" {
 			out.Note = "Choose a board for this gadget."
@@ -864,11 +926,7 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Report = &rep
 	}
-	if err != nil {
-		fail(w, err, "Gadget")
-		return
-	}
-	platform.JSON(w, 200, out)
+	return err
 }
 
 // fromIssues is the FROM and WHERE of a compiled query, with labels
@@ -881,14 +939,23 @@ func fromIssues(c compiled, labels bool) string {
 	return from + ` WHERE ` + c.where
 }
 
-func (m *Module) gadgetCounts(ctx context.Context, c compiled, g Gadget, out *GadgetData) error {
+func (m *Module) gadgetCounts(ctx context.Context, q querier, c compiled, g Gadget, out *GadgetData) error {
 	field := g.Field
 	if field == "" {
 		field = "status"
 	}
 	x := gadgetFields[field]
+	// The total is every matching issue, not only the groups shown; an
+	// issue with several labels counts once in it and once per label in
+	// the groups.
+	if err := q.QueryRow(ctx, `SELECT count(*)`+fromIssues(c, false), c.args...).Scan(&out.Total); err != nil {
+		return err
+	}
+	if field == "labels" || g.YField == "labels" {
+		out.Caveat = "An issue with several labels counts once under each label, so the groups add up to more than the total."
+	}
 	if g.Kind == "stats" || g.YField == "" {
-		rows, err := m.DB.Query(ctx, `SELECT COALESCE(`+x+`,'(none)'),count(*)`+fromIssues(c, field == "labels")+` GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 50`, c.args...)
+		rows, err := q.Query(ctx, `SELECT COALESCE(`+x+`,'(none)'),count(*)`+fromIssues(c, field == "labels")+` GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 50`, c.args...)
 		if err != nil {
 			return err
 		}
@@ -902,7 +969,6 @@ func (m *Module) gadgetCounts(ctx context.Context, c compiled, g Gadget, out *Ga
 			}
 			out.Categories = append(out.Categories, k)
 			bars.Values = append(bars.Values, float64(n))
-			out.Total += n
 		}
 		out.Bars = []ReportBars{bars}
 		return rows.Err()
@@ -911,7 +977,7 @@ func (m *Module) gadgetCounts(ctx context.Context, c compiled, g Gadget, out *Ga
 	if field == "labels" && g.YField == "labels" {
 		return refuse(400, "Group a table by two different fields")
 	}
-	rows, err := m.DB.Query(ctx, `SELECT COALESCE(`+x+`,'(none)'),COALESCE(`+y+`,'(none)'),count(*)`+fromIssues(c, field == "labels" || g.YField == "labels")+` GROUP BY 1,2 ORDER BY 1,2 LIMIT 2500`, c.args...)
+	rows, err := q.Query(ctx, `SELECT COALESCE(`+x+`,'(none)'),COALESCE(`+y+`,'(none)'),count(*)`+fromIssues(c, field == "labels" || g.YField == "labels")+` GROUP BY 1,2 ORDER BY 1,2 LIMIT 2500`, c.args...)
 	if err != nil {
 		return err
 	}
@@ -941,7 +1007,6 @@ func (m *Module) gadgetCounts(ctx context.Context, c compiled, g Gadget, out *Ga
 		if rok && cok {
 			cells = append(cells, cell{ri, ci, float64(n)})
 		}
-		out.Total += n
 	}
 	out.Cells = make([][]float64, len(out.Rows))
 	for i := range out.Cells {
@@ -953,7 +1018,7 @@ func (m *Module) gadgetCounts(ctx context.Context, c compiled, g Gadget, out *Ga
 	return rows.Err()
 }
 
-func (m *Module) gadgetCreated(ctx context.Context, c compiled, g Gadget, out *GadgetData) error {
+func (m *Module) gadgetCreated(ctx context.Context, q querier, c compiled, g Gadget, out *GadgetData) error {
 	days := g.Days
 	if days < 7 {
 		days = 30
@@ -962,7 +1027,7 @@ func (m *Module) gadgetCreated(ctx context.Context, c compiled, g Gadget, out *G
 	start := dayOf(end).AddDate(0, 0, 1-days)
 	args := append(append([]any{}, c.args...), start)
 	n := len(args)
-	rows, err := m.DB.Query(ctx, fmt.Sprintf(`SELECT d,sum(created),sum(resolved) FROM (
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT d,sum(created),sum(resolved) FROM (
  SELECT date_trunc('day',i.created_at AT TIME ZONE 'UTC') d,1 created,0 resolved%[1]s AND i.created_at>=$%[2]d
  UNION ALL SELECT date_trunc('day',i.resolved_at AT TIME ZONE 'UTC'),0,1%[1]s AND i.resolved_at>=$%[2]d) x GROUP BY d ORDER BY d`, fromIssues(c, false), n), args...)
 	if err != nil {
@@ -992,9 +1057,9 @@ func (m *Module) gadgetCreated(ctx context.Context, c compiled, g Gadget, out *G
 
 // gadgetDue counts open issues by their due date: the service levels
 // Work keeps before service desk timers arrive.
-func (m *Module) gadgetDue(ctx context.Context, c compiled, out *GadgetData) error {
+func (m *Module) gadgetDue(ctx context.Context, q querier, c compiled, out *GadgetData) error {
 	var overdue, today, week, later, none int
-	if err := m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE i.due_date<current_date),count(*) FILTER (WHERE i.due_date=current_date),
+	if err := q.QueryRow(ctx, `SELECT count(*) FILTER (WHERE i.due_date<current_date),count(*) FILTER (WHERE i.due_date=current_date),
  count(*) FILTER (WHERE i.due_date>current_date AND i.due_date<=current_date+7),count(*) FILTER (WHERE i.due_date>current_date+7),count(*) FILTER (WHERE i.due_date IS NULL)`+
 		fromIssues(c, false)+` AND s.category<>'done'`, c.args...).Scan(&overdue, &today, &week, &later, &none); err != nil {
 		return err
@@ -1005,9 +1070,9 @@ func (m *Module) gadgetDue(ctx context.Context, c compiled, out *GadgetData) err
 	return nil
 }
 
-func (m *Module) gadgetActivity(ctx context.Context, c compiled, out *GadgetData) error {
+func (m *Module) gadgetActivity(ctx context.Context, q querier, c compiled, out *GadgetData) error {
 	args := append(append([]any{}, c.args...), activityFields)
-	rows, err := m.DB.Query(ctx, fmt.Sprintf(`SELECT i.key,i.summary,h.field,h.from_value,h.to_value,h.actor_name,h.at FROM work_history h JOIN work_issues i ON i.id=h.issue_id AND i.tenant_id=h.tenant_id
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT i.key,i.summary,h.field,h.from_value,h.to_value,h.actor_name,h.at FROM work_history h JOIN work_issues i ON i.id=h.issue_id AND i.tenant_id=h.tenant_id
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE h.tenant_id=$1 AND %s AND h.field=ANY($%d) ORDER BY h.at DESC,h.id DESC LIMIT 25`, c.where, len(args)), args...)
 	if err != nil {
@@ -1026,8 +1091,8 @@ func (m *Module) gadgetActivity(ctx context.Context, c compiled, out *GadgetData
 
 // gadgetHealth shows the assets the open issues name, read as the viewer
 // through the Inventory API: assets they may not read are left out.
-func (m *Module) gadgetHealth(ctx context.Context, r *http.Request, c compiled, out *GadgetData) error {
-	rows, err := m.DB.Query(ctx, `SELECT r.ref,count(DISTINCT i.id) FROM work_refs r JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id
+func (m *Module) gadgetHealth(ctx context.Context, q querier, r *http.Request, c compiled, out *GadgetData) error {
+	rows, err := q.Query(ctx, `SELECT r.ref,count(DISTINCT i.id) FROM work_refs r JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE r.tenant_id=$1 AND r.kind='asset' AND `+c.where+` AND s.category<>'done' GROUP BY r.ref ORDER BY 2 DESC LIMIT 50`, c.args...)
 	if err != nil {

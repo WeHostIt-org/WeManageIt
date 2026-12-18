@@ -23,6 +23,8 @@ const (
 	maxWQL       = 2000
 	maxClauses   = 50
 	maxInList    = 100
+	maxValues    = 500
+	maxAssetsOf  = 3
 	maxDepth     = 20
 	maxOrderKeys = 3
 )
@@ -190,6 +192,7 @@ type parser struct {
 	toks    []token
 	i       int
 	clauses int
+	values  int
 }
 
 func (p *parser) peek() token { return p.toks[p.i] }
@@ -389,6 +392,9 @@ func (p *parser) clause() (*wqlNode, error) {
 
 func (p *parser) value() (wqlValue, error) {
 	t := p.next()
+	if p.values++; p.values > maxValues {
+		return wqlValue{}, wqlErr(t.pos, fmt.Sprintf("A query has at most %d values", maxValues))
+	}
 	switch t.kind {
 	case tString:
 		return wqlValue{text: t.text, quoted: true, pos: t.pos}, nil
@@ -555,11 +561,14 @@ type compiled struct {
 }
 
 type compiler struct {
-	ctx    context.Context
-	m      *Module
-	s      wqlScope
-	args   []any
-	fields map[string]customField
+	// assetCalls counts assetsOf() lookups; assetsSeen caches them.
+	assetCalls int
+	assetsSeen map[string][]string
+	ctx        context.Context
+	m          *Module
+	s          wqlScope
+	args       []any
+	fields     map[string]customField
 }
 
 type customField struct {
@@ -577,7 +586,7 @@ func (c *compiler) arg(v any) string {
 func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compiled, error) {
 	c := &compiler{ctx: ctx, m: m, s: s}
 	c.args = []any{s.tenant, s.projects}
-	where := "i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL"
+	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL"
 	if q.where != nil {
 		cond, err := c.node(q.where)
 		if err != nil {
@@ -785,8 +794,17 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			ids := []string{v.text}
 			if v.fn == "assetsof" {
 				ids = []string{}
-				if c.s.assets != nil {
+				if cached, ok := c.assetsSeen[v.text]; ok {
+					ids = cached
+				} else if c.s.assets != nil {
+					if c.assetCalls++; c.assetCalls > maxAssetsOf {
+						return "", wqlErr(v.pos, fmt.Sprintf("A query uses assetsOf() at most %d times", maxAssetsOf))
+					}
 					ids = c.s.assets(c.ctx, v.text)
+					if c.assetsSeen == nil {
+						c.assetsSeen = map[string][]string{}
+					}
+					c.assetsSeen[v.text] = ids
 				}
 			} else if v.fn != "" {
 				return "", wqlErr(v.pos, "An asset is its ID, or assetsOf(\"name\")", "assetsOf()")
@@ -890,7 +908,11 @@ func (c *compiler) compare(n *wqlNode, col string, val func(v wqlValue) (string,
 	return "", wqlErr(n.pos, fmt.Sprintf("%s takes =, !=, <, <=, >, >=, IN or IS EMPTY", n.field))
 }
 
-var relativePat = regexp.MustCompile(`^([+-]?)(\d{1,5})([mhdw])$`)
+// relativePat is a relative date such as -7d; relativeMax bounds each
+// unit (about ten years).
+var relativePat = regexp.MustCompile(`^([+-]?)(\d{1,7})([mhdw])$`)
+
+var relativeMax = map[string]int{"m": 5256000, "h": 87600, "d": 3660, "w": 522}
 
 // date reads a date value: 2026-01-31, 2026-01-31 14:00, a relative
 // offset such as -7d, or a date function. Times are UTC; weeks start on
@@ -934,7 +956,18 @@ func (c *compiler) date(v wqlValue) (time.Time, error) {
 		if m[1] == "-" {
 			n = -n
 		}
-		unit := map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[m[3]]
+		if abs := max(n, -n); abs > relativeMax[m[3]] {
+			return time.Time{}, wqlErr(v.pos, fmt.Sprintf("%s goes back or forward at most %d%s", v.text, relativeMax[m[3]], m[3]))
+		}
+		// Days and weeks are calendar days, so a change of clocks does not
+		// shift them.
+		switch m[3] {
+		case "d":
+			return now.AddDate(0, 0, n), nil
+		case "w":
+			return now.AddDate(0, 0, 7*n), nil
+		}
+		unit := map[string]time.Duration{"m": time.Minute, "h": time.Hour}[m[3]]
 		return now.Add(time.Duration(n) * unit), nil
 	}
 	for _, layout := range []string{"2006-01-02", "2006-01-02 15:04", "2006/01/02"} {
@@ -963,10 +996,17 @@ func (c *compiler) custom(n *wqlNode) (string, error) {
 		rows.Close()
 	}
 	f, ok := c.fields[strings.ToLower(n.field)]
+	// Fields only administrators read are unknown to everyone else, in
+	// matching and in hints alike.
+	if ok && f.restricted && len(c.s.admin) == 0 {
+		ok = false
+	}
 	if !ok {
 		var names []string
-		for k := range c.fields {
-			names = append(names, k)
+		for k, x := range c.fields {
+			if !x.restricted || len(c.s.admin) > 0 {
+				names = append(names, k)
+			}
 		}
 		return "", wqlErr(n.pos, fmt.Sprintf("There is no field %q", n.field), closest(n.field, append(names, fieldNames()...))...)
 	}
@@ -1018,7 +1058,7 @@ func (c *compiler) custom(n *wqlNode) (string, error) {
 		return "", err
 	}
 	if f.restricted {
-		return "(i.project_id::text=ANY(" + c.arg(c.s.admin) + "::text[]) AND " + cond + ")", nil
+		return "(i.project_id=ANY(" + c.arg(c.s.admin) + "::uuid[]) AND " + cond + ")", nil
 	}
 	return cond, nil
 }
@@ -1054,10 +1094,13 @@ func suggestAt(q string, pos int) (kind, field, prefix string, from int) {
 	head := q[:pos]
 	toks, err := lex(head)
 	if err != nil {
-		// Inside an open quote: a value.
+		// Inside an open quote: a value. Anything else that does not lex
+		// gets keywords.
 		i := strings.LastIndexAny(head, `"'`)
-		toks, _ = lex(head[:i])
-		kind, field, _, _ = suggestAt(head[:i], i)
+		if i < 0 {
+			return "keyword", "", "", pos
+		}
+		_, field, _, _ = suggestAt(head[:i], i)
 		return "value", field, head[i+1:], i
 	}
 	toks = toks[:len(toks)-1]

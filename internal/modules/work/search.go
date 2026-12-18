@@ -15,6 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"wemanageit/internal/platform"
 )
 
@@ -22,6 +25,9 @@ import (
 const (
 	maxExport = 10000
 	maxBulk   = 200
+	// Searches, suggestions and quick lookups a minute per person.
+	searchesPerMinute = 120
+	suggestsPerMinute = 600
 	// Per-person limits a minute, kept in work_rate.
 	exportsPerMinute = 10
 	bulksPerMinute   = 10
@@ -87,13 +93,42 @@ func failWQL(w http.ResponseWriter, err error) {
 	fail(w, err, "Search")
 }
 
+// queryTimeout bounds each statement of a Work query.
+const queryTimeout = "5s"
+
+// readQuery runs Work's queries over issues in a read-only transaction
+// with a statement timeout, so one costly query cannot hold the database.
+func (m *Module) readQuery(ctx context.Context, f func(q querier) error) error {
+	err := pgx.BeginTxFunc(ctx, m.DB, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '"+queryTimeout+"'"); err != nil {
+			return err
+		}
+		return f(tx)
+	})
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "57014" {
+		return refuse(422, "This query took too long; narrow it down")
+	}
+	return err
+}
+
 func (m *Module) searchPage(ctx context.Context, c compiled, offset, limit int) (IssuePage, error) {
+	var page IssuePage
+	err := m.readQuery(ctx, func(q querier) error {
+		var err error
+		page, err = m.pageOf(ctx, q, c, offset, limit)
+		return err
+	})
+	return page, err
+}
+
+func (m *Module) pageOf(ctx context.Context, q querier, c compiled, offset, limit int) (IssuePage, error) {
 	var total int
-	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+rowJoins+` WHERE `+c.where, c.args...).Scan(&total); err != nil {
+	if err := q.QueryRow(ctx, `SELECT count(*)`+rowJoins+` WHERE `+c.where, c.args...).Scan(&total); err != nil {
 		return IssuePage{}, err
 	}
 	args := append(append([]any{}, c.args...), limit, offset)
-	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE `+c.where+` ORDER BY `+c.order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...))
+	items, err := collectRows(q.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE `+c.where+` ORDER BY `+c.order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...))
 	if err != nil {
 		return IssuePage{}, err
 	}
@@ -123,6 +158,10 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	if in.Offset < 0 || in.Offset > 100000 {
 		in.Offset = 0
 	}
+	if err := m.allow(ctx, platform.CurrentUser(r).ID, "search", searchesPerMinute); err != nil {
+		fail(w, err, "Search")
+		return
+	}
 	s, err := m.scopeOf(ctx, r, m.viewer(r))
 	if err != nil {
 		fail(w, err, "Search")
@@ -143,7 +182,8 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 
 // csvCell keeps a spreadsheet from reading a cell as a formula.
 func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	// Spreadsheets skip leading spaces before reading a formula.
+	if t := strings.TrimLeft(s, " \t\r\n\u00a0\u3000"); t != "" && strings.ContainsRune("=+-@\t\r", rune(t[0])) {
 		return "'" + s
 	}
 	return s
@@ -205,13 +245,17 @@ func (m *Module) quick(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, out)
 		return
 	}
+	if err := m.allow(ctx, platform.CurrentUser(r).ID, "quick", searchesPerMinute); err != nil {
+		fail(w, err, "Search")
+		return
+	}
 	s, err := m.scopeOf(ctx, nil, m.viewer(r))
 	if err != nil {
 		fail(w, err, "Search")
 		return
 	}
 	cond := "(i.key=upper($3) OR i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)"
-	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND `+cond+`
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+cond+`
  ORDER BY (i.key=upper($3)) DESC,i.updated_at DESC LIMIT 8`, s.tenant, s.projects, text, "%"+likeEscape(text)+"%"))
 	if err != nil {
 		fail(w, err, "Search")
@@ -233,6 +277,10 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 	if err != nil || pos > len(text) {
 		pos = len(text)
 	}
+	if err := m.allow(ctx, platform.CurrentUser(r).ID, "suggest", suggestsPerMinute); err != nil {
+		fail(w, err, "Suggestions")
+		return
+	}
 	kind, field, prefix, from := suggestAt(text, pos)
 	out := WQLSuggestion{Kind: kind, From: from, To: pos, Items: []WQLSuggestItem{}}
 	add := func(value, label string) {
@@ -248,6 +296,11 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 	v := m.viewer(r)
 	switch kind {
 	case "field":
+		sc, err := m.scopeOf(ctx, nil, v)
+		if err != nil {
+			fail(w, err, "Suggestions")
+			return
+		}
 		for _, f := range fieldNames() {
 			add(f, wqlFields[f].label)
 		}
@@ -255,7 +308,8 @@ func (m *Module) suggest(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			for rows.Next() {
 				var name, access string
-				if rows.Scan(&name, &access) == nil {
+				// Fields only administrators read are not offered to others.
+				if rows.Scan(&name, &access) == nil && (access != "administer" || len(sc.admin) > 0) {
 					add(strconv.Quote(name), name+" (custom field)")
 				}
 			}
@@ -337,13 +391,13 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 	case "sprint":
 		add("openSprints()", "Open Sprints")
 		add("closedSprints()", "Closed Sprints")
-		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id::text=ANY($2) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
+		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
 	case "labels":
-		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(labels) l FROM work_issues WHERE tenant_id=$1 AND project_id::text=ANY($2) AND deleted_at IS NULL) x ORDER BY l LIMIT 200`, t, s.projects)
+		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(labels) l FROM work_issues WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND deleted_at IS NULL) x ORDER BY l LIMIT 200`, t, s.projects)
 	case "component":
-		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id::text=ANY($2) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
 	case "fixVersion":
-		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id::text=ANY($2) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
+		return fromRows(`SELECT DISTINCT name,name FROM work_versions WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
 	case "created", "updated", "resolved", "due":
 		for _, d := range []string{"-1d", "-7d", "-30d", "startOfDay()", "startOfWeek()", "startOfMonth()", "now()"} {
 			add(d, d)

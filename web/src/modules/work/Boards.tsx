@@ -341,6 +341,12 @@ export default function WorkBoards() {
               onSay={setSaid}
             />
           )}
+          {view?.broken?.map((b) => (
+            <p key={b} className="work-note" role="status">
+              {b}. The board shows its cards without it until you fix it in
+              Board Settings.
+            </p>
+          ))}
           {view?.truncated && (
             <p className="help-text">
               This board shows its first 5,000 cards. Narrow it with a quick

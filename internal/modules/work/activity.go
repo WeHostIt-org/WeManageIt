@@ -228,11 +228,13 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 			continue
 		}
 		done[n.UserID+n.Title] = true
-		var role, name string
-		if m.DB.QueryRow(ctx, `SELECT role,username FROM users WHERE id::text=$1 AND status='active'`, n.UserID).Scan(&role, &name) != nil {
+		// The recipient as this tenant knows them: an active member with
+		// their tenant role.
+		pu, ok := m.principal(ctx, n.UserID)
+		if !ok {
 			continue
 		}
-		pv := m.viewerOf(ctx, platform.User{ID: n.UserID, Username: name, Role: role})
+		pv := m.viewerOf(ctx, pu)
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
@@ -940,7 +942,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
  CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id::text=ANY($3) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
 	if err != nil {
 		fail(w, err, "Links")
 		return

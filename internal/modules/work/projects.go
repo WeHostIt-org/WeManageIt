@@ -125,7 +125,7 @@ func (m *Module) person(ctx context.Context, id string) (string, bool) {
 func (m *Module) counts(ctx context.Context, ids []string) (map[string][2]int, error) {
 	out := map[string][2]int{}
 	rows, err := m.DB.Query(ctx, `SELECT i.project_id::text,count(*) FILTER (WHERE s.category<>'done'),count(*) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
 	if err != nil {
 		return nil, err
 	}

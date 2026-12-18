@@ -169155,6 +169155,19 @@
             },
             "type": "object"
           },
+          "broken": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cards": {
             "anyOf": [
               {
@@ -171004,6 +171017,9 @@
                 "type": "null"
               }
             ]
+          },
+          "caveat": {
+            "type": "string"
           },
           "cells": {
             "anyOf": [

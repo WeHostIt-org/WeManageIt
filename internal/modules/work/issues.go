@@ -279,7 +279,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	// The caller's projects are named in the query itself: issues of other
 	// projects are never read for them.
 	args := []any{tenantOf(ctx), ids}
-	cond := []string{"i.tenant_id=$1", "i.project_id::text=ANY($2)"}
+	cond := []string{"i.tenant_id=$1", "i.project_id=ANY($2::uuid[])"}
 	add := func(c string, a any) {
 		args = append(args, a)
 		cond = append(cond, strings.ReplaceAll(c, "?", "$"+strconv.Itoa(len(args))))
@@ -544,9 +544,11 @@ func (m *Module) assignable(ctx context.Context, p projectRow, id string) (strin
 	if !ok {
 		return "", refuse(400, "The assignee is not a person here")
 	}
-	var role string
-	_ = m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1`, id).Scan(&role)
-	pv := m.viewerOf(ctx, platform.User{ID: id, Username: name, Role: role})
+	pu, ok := m.principal(ctx, id)
+	if !ok {
+		return "", refuse(400, "The assignee is not a person here")
+	}
+	pv := m.viewerOf(ctx, pu)
 	if !Evaluate(pv, p.LeadID, p.rules)["browse"] {
 		return "", refuse(400, "The assignee may not browse this project")
 	}
@@ -1390,7 +1392,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 	}
 	t := tenantOf(ctx)
 	var out MyWork
-	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL`
+	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL`
 	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
@@ -1400,7 +1402,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Recent, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` JOIN work_recent rc ON rc.issue_id=i.id AND rc.tenant_id=i.tenant_id AND rc.user_id=$3
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
 	}
