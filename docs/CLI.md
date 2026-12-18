@@ -235,6 +235,8 @@ wmi iac outputs <environment>       # outputs of the newest apply, sensitive one
 wmi iac drift [--state open]        # drift reports of scheduled plans and checks
 wmi iac policies                    # administrators' policies and their waivers
 wmi iac policy-results <run>        # a plan's policy verdicts
+wmi iac resources [--environment <environment>] [--cloud hetzner]   # resources built-in state manages
+wmi iac unmanaged                   # cloud servers no IaC environment manages
 ```
 
 - **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit, and asking for or approving an apply, happen in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.

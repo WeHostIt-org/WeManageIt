@@ -12,6 +12,7 @@ The area is part of the full WeManageIt only. The standalone apps (Status, Obser
 | IaC Projects | Projects, each with its environments, variables, webhook, state and outputs |
 | IaC Runs | Every plan, check and apply, newest first, with its output, resource changes or host results, cost estimate, policy results, plan file and Approvals |
 | IaC Drift | What environments' scheduled plans and checks found to differ from the configuration, to reconcile or accept |
+| IaC Resources | The resources built-in state manages, by environment, with the cloud server each one is |
 | IaC Policies | Administrators' Rego policies that plans must pass before they are applied, and their waivers |
 | IaC Runners | The tool images plans run from, and the area's limits |
 
@@ -273,6 +274,51 @@ One delivery starts at most one plan per environment, for at most ten environmen
 
 **Merge request comments.** With **Post Each Plan's Summary on Its Merge Request** on, a merge request plan posts a comment with its counts (to add, change, destroy) and the run's state, using the repository's saved token. Comments never hold output, values or resource names.
 
+## Resources
+
+Each time built-in state is written, WeManageIt indexes the managed resources it holds: their address, type, provider, ID and IP addresses (at most 2,000 an environment). Attributes the state marks sensitive are never read, and a new state version replaces the index. State kept elsewhere is not indexed. **IaC Resources** lists them for administrators, searchable and by environment.
+
+**Tags.** Every OpenTofu or Terraform run gets the variable `wmi_tags`, a map of `wmi_managed`, `wmi_project` and `wmi_environment`. Declare it and add it to your resources' tags or labels to find them in your cloud account:
+
+``hcl
+variable "wmi_tags" {
+  type    = map(string)
+  default = {}
+}
+
+resource "hcloud_server" "web" {
+  labels = var.wmi_tags
+}
+``
+
+**Inventory.** Each environment is an **IaC Environment** asset, and each indexed resource an **IaC Resource** linked to it (Provisions). A cloud server (`hcloud_server`, `digitalocean_droplet`) is matched to the same server found by [Cloud](CLOUD.md) by its provider ID, and other resources by their IP address.
+
+**Cloud.** On the Cloud page a server an environment manages shows **Managed By IaC**, with its project, environment and address. The **Infrastructure as Code** filter shows only managed servers, or only the ones no IaC environment manages, to find what was made by hand (`wmi iac unmanaged`).
+
+**README.** A trusted plan of the project's branch reads the README (`README.md`) in the project's folder, at most 16 KB, and the project page shows it as text. Plans of merge requests and commits off the branch never replace it. **Copy Docs Live Block** copies an **IaC Project** [live block](DOCS-WORKSPACE.md#live-blocks) to paste into a Docs page, which shows the project, its environments, its last run and the README to each reader with their own rights.
+
+## Cloud Pools
+
+A [Cloud pool](CLOUD.md#autoscaling) can scale through an OpenTofu or Terraform environment instead of creating servers itself: choose **Scales Through** Infrastructure as Code, the environment and the **Count Variable** that holds the number of servers. When the pool needs more (or, with scale-in on, fewer) servers it starts a plan of the environment with that variable set to the new count, as the person who last saved the pool and with their rights. The run shows **Cloud Pool, as** them and the variable it set. The plan is never applied by the pool: it waits for its review, Approvals and the Change Calendar like any other, and the pool starts no other plan while one is queued, running or waiting to be applied. The pool's size is the number of servers the environment's state manages.
+
+## Metrics
+
+Core's metrics endpoint exposes, per project and environment:
+
+| Metric | What it counts |
+|---|---|
+| `wmi_iac_run_finished_total` | Finished runs by kind and state |
+| `wmi_iac_run_active` | Runs queued or running |
+| `wmi_iac_run_duration_seconds_sum`, `_count` | Time finished runs took |
+| `wmi_iac_run_last_success_timestamp_seconds` | When the last run succeeded |
+| `wmi_iac_drift_open` | Open drift reports |
+
+They count the runs WeManageIt keeps: when old runs are removed, the totals fall.
+
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Infrastructure as Code** domain may list projects (without variables), runs, a run with its masked output, drift reports and indexed resources. AI clients cannot start plans, ask for or approve applies, or read state, outputs or plan files.
+
 ## Rights
 
 | Right | Covers |
@@ -301,8 +347,8 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Command Line
 
-`wmi iac` lists projects, runs (plans and applies), runner images, allowed networks, policies, waivers and drift reports, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
+`wmi iac` lists projects, runs (plans and applies), runner images, allowed networks, policies, waivers and drift reports, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`), lists indexed resources (`wmi iac resources`) and cloud servers no IaC environment manages (`wmi iac unmanaged`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
 
 ## Not Included Yet
 
-Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects, and tflint, Checkov and Trivy configuration scans, are not included yet. Only built-in state is indexed for resources.

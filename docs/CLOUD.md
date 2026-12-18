@@ -50,6 +50,8 @@ A rail of 0 allows nothing. Turning changes on, raising a rail or replacing the 
 
 A found server links to a Server through the inventory: by the cloud instance ID the agent reports, or else by its public address. A server the provider no longer lists is marked **Gone** and kept as history.
 
+**Managed By IaC.** A server an [Infrastructure as Code](IAC.md#resources) environment's built-in state manages shows **Managed By IaC** with its project, environment and resource address, matched by the provider's server ID. The **Infrastructure as Code** filter shows only those servers, or only the ones no environment manages (`wmi iac unmanaged`). It is a label only: Cloud's own actions on the server are unchanged, and changes to it belong in the configuration.
+
 Names, tags, images and anything else read from a provider are treated as untrusted. They are shortened, stripped of control and direction-changing characters, and shown as plain text.
 
 The estimated monthly cost comes from the provider's price for the server where it reports one (DigitalOcean), or else from the catalog price of its type at its location (Hetzner, before tax).
@@ -109,6 +111,7 @@ Just before each request is sent, WeManageIt reads the server from the provider 
 - **The cost at its most is checked before saving.** **Add Pool** and **Edit Pool** show what the pool would cost a month at its most servers, and what the connection's other pools (each at its most) and its servers outside pools already take of the rails. A pool whose most servers would pass a rail of the connection (number of servers, size, or estimated monthly cost), or whose price is unknown or was read more than a day ago, cannot be saved.
 - **Its name** is a host name prefix of up to 32 characters; the pool's servers are named after it with a short suffix.
 - **Archive** is refused while the pool still has servers.
+- **Scales Through.** A pool scales through **Cloud** (it creates and destroys servers itself) or through **Infrastructure as Code**: choose the OpenTofu or Terraform environment and the **Count Variable** that holds the number of servers. Such a pool never creates or destroys servers: it starts a plan of the environment with the new count as the person who last saved the pool, and the plan waits for its review, Approvals and the Change Calendar in [Infrastructure as Code](IAC.md#cloud-pools). Its size is the number of servers the environment's state manages, and it starts no other plan while one is queued, running or waiting to be applied (**Plan Waiting in IaC**). The size, location and image still set the cost checked against the rails. The person saving it must be allowed to plan the environment and run on its runners; scaling in still needs the right to destroy. A pool's backend cannot be changed once it is saved.
 - Anything that lets a pool spend more, act sooner or more often, or act on its own asks you to sign in again: a higher mode (Propose or Act), turning scale-in on, more servers at most or at least or added at once, another size, location, image or metric, a lower **Scale Out Above** or higher **Scale In Below**, and a shorter **Signal Lasts**, wait or drain. Tightening never asks. Every change is audited (`cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive`) and listed in the pool's **Decisions**.
 
 ## Autoscaling

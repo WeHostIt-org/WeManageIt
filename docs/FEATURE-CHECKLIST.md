@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 398 | 19 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 169 | 55 |
+| Git, GitOps and integrations | 178 | 51 |
 | Backup & recovery | 117 | 11 |
 | Security & access | 189 | 40 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 83 | 125 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1324** | **411** |
+| **Total** | **1333** | **407** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1265,6 +1265,15 @@ Lives in the plugins repository.
 - [x] WMI-1464 — Optional cost estimate from user-supplied Infracost-compatible output.
 - [x] WMI-2541 — Policies evaluated inside Core by a bounded evaluator (time and size limits, no network or runtime functions) on masked changes only; repository policies only add failures and are never waived.
 - [x] WMI-2542 — Policy results checked when an apply is asked for and again when it starts; waivers by administrators only, audited and revocable, never by AI clients.
+- [x] WMI-1465 — Resources created by IaC tagged and linked to assets, with a "managed by" badge and detection of unmanaged resources through the cloud plugins.
+- [x] WMI-1466 — IaC usable as a backend for cloud provisioning.
+- [x] WMI-1467 — `wmi_iac_run_*` metrics, audit, and the project README embedded in the Docs workspace.
+- [x] WMI-1468 — `wmi iac` CLI and MCP read tools; starting plans and applies stays with people in the web app and CLI, never AI clients.
+- [x] WMI-2560 — Managed resources indexed from built-in state (sensitive attributes never read), listed on IaC Resources and in Inventory as IaC Resource assets provisioned by their IaC Environment, and a `wmi_tags` variable on every run.
+- [x] WMI-2561 — Cloud servers marked Managed By IaC with their project, environment and address, and a filter for servers no IaC environment manages (`wmi iac unmanaged`).
+- [x] WMI-2562 — Cloud pools that scale through an IaC environment's count variable: a plan as the person who saved the pool, never applied by the pool, one at a time, sized by the servers the state manages.
+- [x] WMI-2563 — A project's README read by trusted branch plans, shown on the project page and in an IaC Project live block in Docs, as text.
+- [x] WMI-2564 — MCP read tools for IaC projects, runs, drift and resources, masked, with no tool that plans, applies or reads state, outputs or plan files.
 - [x] WMI-2543 — Drift reports and alerts resolve when a scheduled run finds nothing different, accepted drift opens again when it changes or its time ends, and drift alerts name only the project, environment and count.
 
 ### Backup & recovery
@@ -2268,13 +2277,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **IaC runner: IC4**
 
 - [ ] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
-
-**IaC runner: IC5**
-
-- [ ] WMI-1465 — Resources created by IaC tagged and linked to assets, with a "managed by" badge and detection of unmanaged resources through the cloud plugins.
-- [ ] WMI-1466 — IaC usable as a backend for cloud provisioning.
-- [ ] WMI-1467 — `wmi_iac_run_*` metrics, audit, and the project README embedded in the Docs workspace.
-- [ ] WMI-1468 — `wmi iac` CLI and MCP read tools, with run tools behind approval.
 
 ### Backup & recovery
 
