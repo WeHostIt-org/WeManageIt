@@ -109,6 +109,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "My AI": "ai",
   "Connect a client": "ai",
   "AI tools and access": "ai",
+  "AI assistant": "ai",
   "AI providers": "ai",
   "AI policy": "ai",
   "AI permissions": "ai",
@@ -139,6 +140,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Recovery: "recovery",
   "Recovery objectives": "recovery",
   "Recovery plans": "recovery",
+  "Recovery runs": "recovery",
+  "Recovery drills": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",
@@ -233,6 +236,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Remote connections": "remote",
   "Remote sessions": "remote",
   "Session recordings": "remote",
+  "Access requests": "remote",
+  "Access policies": "remote",
+  "Access reviews": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

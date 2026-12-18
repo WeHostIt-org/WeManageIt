@@ -3,9 +3,11 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestLiveRegistry(t *testing.T) {
@@ -79,5 +81,71 @@ func TestLiveGrantAndReaching(t *testing.T) {
 	reach := Reaching(r, "read")
 	if Everything(reach) || !reach("server", "s") || reach("server", "t") || Reaching(r, "write")("server", "s") {
 		t.Fatal("reacher not applied")
+	}
+}
+
+// TestRevalidateUnavailable: a check that could not be made keeps a
+// session that was fine for a few passes and closes it only when the
+// outage lasts; a refusal closes it at once; each check has its own time
+// limit (security review, item 9).
+func TestRevalidateUnavailable(t *testing.T) {
+	l := NewRegistry()
+	var down bool
+	closed := map[string]string{}
+	add := func(name string, check func(ctx context.Context) error) {
+		l.Add(LiveSocket{Kind: "terminal", Check: check, Close: func(reason string) { closed[name] = reason }})
+	}
+	add("flaky", func(context.Context) error {
+		if down {
+			return fmt.Errorf("%w: database", ErrCheckUnavailable)
+		}
+		return nil
+	})
+	add("refused", func(context.Context) error {
+		if down {
+			return errors.New("Your access ended")
+		}
+		return nil
+	})
+	add("fine", func(context.Context) error { return nil })
+	ctx := context.Background()
+	down = true
+	l.Revalidate(ctx)
+	if _, ok := closed["refused"]; !ok {
+		t.Fatal("a refusal did not close its session")
+	}
+	if _, ok := closed["flaky"]; ok {
+		t.Fatal("one unavailable check closed a session")
+	}
+	// It recovers: the count starts again.
+	down = false
+	l.Revalidate(ctx)
+	down = true
+	l.Revalidate(ctx)
+	l.Revalidate(ctx)
+	if _, ok := closed["flaky"]; ok {
+		t.Fatal("unavailable checks after a recovery were counted with older ones")
+	}
+	l.Revalidate(ctx)
+	if _, ok := closed["flaky"]; !ok {
+		t.Fatal("a lasting outage did not close the session")
+	}
+	if _, ok := closed["fine"]; ok {
+		t.Fatal("a session that was fine closed")
+	}
+	// One slow check does not use up the time of the others: each gets
+	// its own deadline.
+	var got time.Duration
+	l2 := NewRegistry()
+	l2.Add(LiveSocket{Kind: "terminal", Check: func(ctx context.Context) error {
+		d, _ := ctx.Deadline()
+		got = time.Until(d)
+		return nil
+	}})
+	parent, cancel := context.WithTimeout(ctx, time.Hour)
+	defer cancel()
+	l2.Revalidate(parent)
+	if got <= 0 || got > CheckTimeout {
+		t.Fatalf("a check's time limit is %v, want at most %v", got, CheckTimeout)
 	}
 }

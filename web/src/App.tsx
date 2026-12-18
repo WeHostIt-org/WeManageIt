@@ -11,6 +11,7 @@ import {
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   Bot,
+  MessageSquare,
   FlaskConical,
   Building2,
   GitBranch,
@@ -191,6 +192,8 @@ import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
+import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -269,6 +272,7 @@ import {
   LifeBuoy,
   ListChecks,
   ListOrdered,
+  PlayCircle,
 } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
@@ -485,6 +489,9 @@ const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
 const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
 const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
+const AssistantPage = lazy(
+  () => import("./modules/ai/assistant/AssistantPage"),
+);
 const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
 const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
@@ -511,6 +518,9 @@ const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
 const SessionRecordings = lazy(
   () => import("./modules/remote/SessionRecordings"),
 );
+const AccessRequests = lazy(() => import("./modules/remote/AccessRequests"));
+const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
+const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -520,6 +530,8 @@ const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
 );
 const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
+const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
+const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -814,6 +826,9 @@ export default function App() {
   useEffect(() => {
     if (user) void loadDateTimePrefs();
   }, [user?.id]);
+  // The assistant's conversation and running reply belong to the person
+  // signed in: another person, or no one, starts from nothing.
+  useEffect(() => bindAssistantUser(user?.id ?? ""), [user?.id]);
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
@@ -2222,6 +2237,15 @@ export default function App() {
     // Watch access or a share covers; Core filters both lists.
     ["Remote sessions", Radio],
     ["Session recordings", Film],
+    // Access requests: everyone sees their own; policies and reviews are
+    // for administrators (RA3).
+    ["Access requests", KeyRound],
+    ...(admin
+      ? ([
+          ["Access policies", ShieldCheck],
+          ["Access reviews", ClipboardCheck],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2238,6 +2262,7 @@ export default function App() {
     // them and keeps their own keys; administrators set the policy.
     ["AI overview", Sparkles],
     ["My AI", Bot],
+    ["AI assistant", MessageSquare],
     ["Connect a client", Cable],
     ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
@@ -2290,6 +2315,8 @@ export default function App() {
           ["Recovery", LifeBuoy],
           ["Recovery objectives", ListChecks],
           ["Recovery plans", ListOrdered],
+          ["Recovery runs", PlayCircle],
+          ["Recovery drills", FlaskConical],
         ] as typeof nav)
       : []),
     ...(admin
@@ -2907,6 +2934,7 @@ export default function App() {
                 )}
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
+                {page === "AI assistant" && <AssistantPage />}
                 {page === "Connect a client" && <ConnectClient />}
                 {page === "AI tools and access" && (
                   <AIToolsAccess admin={admin} />
@@ -3034,6 +3062,15 @@ export default function App() {
                 )}
                 {page === "Session recordings" && (
                   <SessionRecordings admin={admin} />
+                )}
+                {page === "Access requests" && <AccessRequests admin={admin} />}
+                {page === "Access policies" && admin && <AccessPolicies />}
+                {page === "Access reviews" && admin && (
+                  <AccessReviews
+                    onOpenRequests={() => {
+                      location.hash = "Access%20requests";
+                    }}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
@@ -3474,6 +3511,12 @@ export default function App() {
                 {page === "Recovery plans" && (admin || recoveryAccess) && (
                   <RecoveryPlans />
                 )}
+                {page === "Recovery runs" && (admin || recoveryAccess) && (
+                  <RecoveryRuns />
+                )}
+                {page === "Recovery drills" && (admin || recoveryAccess) && (
+                  <RecoveryDrills />
+                )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
                   <Suspense
@@ -3525,6 +3568,13 @@ export default function App() {
             </div>
           </ErrorBoundary>
         </main>
+        {serves(edition, "ai") && (
+          <AssistantButton
+            node={pageSection(page)}
+            title={pageTitle(page)}
+            onAssistantPage={page === "AI assistant"}
+          />
+        )}
         <footer className="main-footer">
           {standalone ? (
             <span>

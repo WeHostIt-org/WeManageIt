@@ -160,7 +160,7 @@ func runSpec(x runnable) spec {
 	t := x.tool
 	t.Annotations = acts()
 	t.Description = "Ask to run: " + t.Description + ". A person approves before it runs, as them."
-	return spec{Tool: t, Domain: "automation", Tier: "act", Node: node, Cap: "act", workspace: x.workspace,
+	return spec{Tool: t, Domain: "automation", Tier: "act", Node: node, Cap: "act", workspace: x.workspace, authored: x.name + ": " + x.tool.Description,
 		ask: func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error) {
 			return ai.RequestInput{Title: fmt.Sprintf("Run %s %s", x.kind, x.name), Summary: fmt.Sprintf("Run the %s %s (version %d).", x.kind, x.name, x.version),
 				WorkspaceID: x.workspace, Pin: map[string]any{"kind": x.kind, "id": x.id, "workspace": x.workspace, "version": x.version}}, nil

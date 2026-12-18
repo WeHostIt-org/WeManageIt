@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -114,7 +114,8 @@ INSERT INTO module_migrations VALUES('ai',2);`
 
 // Tables are the module's tables, all tenant-owned.
 var Tables = []string{"ai_policy", "ai_providers", "ai_keys", "ai_rules", "ai_user_usage", "ai_user_limits", "ai_user_settings",
-	"ai_access_settings", "ai_access_keys", "ai_oauth_clients", "ai_oauth_requests", "ai_oauth_grants", "ai_oauth_codes", "ai_oauth_tokens", "ai_requests"}
+	"ai_access_settings", "ai_access_keys", "ai_oauth_clients", "ai_oauth_requests", "ai_oauth_grants", "ai_oauth_codes", "ai_oauth_tokens", "ai_requests",
+	"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits"}
 
 // Module is the Artificial Intelligence workspace.
 type Module struct {
@@ -156,6 +157,13 @@ type Module struct {
 	Execute func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args, pin map[string]any) (any, error)
 	// calls are the MCP rate limits' buckets.
 	calls limiter
+
+	// The assistant (AI3) reaches the MCP module's tool layer through
+	// these: the tools its person may use now, and one call as them.
+	AssistantTools func(ctx context.Context, userID string, p platform.AIPrincipal) ([]AssistantTool, error)
+	AssistantCall  func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
+	// CloseApprovals cancels a request's waiting Approval (approvals.Close).
+	CloseApprovals func(ctx context.Context, kind, run string)
 }
 
 // New prepares the module's tables.
@@ -239,6 +247,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/me/ai/oauth/requests/{id}", m.consentGet)
 	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/approve", m.consentApprove)
 	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/deny", m.consentDeny)
+	m.registerAssistant(mux)
 }
 
 // ruleCache keeps each tenant's permission rules with the version they

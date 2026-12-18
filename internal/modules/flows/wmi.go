@@ -91,6 +91,13 @@ func wmiContext(ctx context.Context, u platform.User) context.Context {
 	return platform.WithUser(ctx, u)
 }
 
+// nodeContext is ctx as u for a node's call into Core, keeping the caps
+// of the request that started the run (a run token's authors), which
+// authorize enforces on every call.
+func (r *graphRun) nodeContext(ctx context.Context, u platform.User) context.Context {
+	return platform.WithRunCaps(wmiContext(ctx, u), r.p.Caps)
+}
+
 // api calls Core's API as u; out receives the JSON response.
 func (r *graphRun) api(ctx context.Context, u platform.User, method, path string, body, out any) error {
 	var reader *bytes.Reader
@@ -103,7 +110,7 @@ func (r *graphRun) api(ctx context.Context, u platform.User, method, path string
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	caused := withChain(platform.WithFlowRun(wmiContext(ctx, u), r.p.FlowID), append(slices.Clone(r.p.Chain), r.p.FlowID))
+	caused := withChain(platform.WithFlowRun(r.nodeContext(ctx, u), r.p.FlowID), append(slices.Clone(r.p.Chain), r.p.FlowID))
 	req, err := http.NewRequestWithContext(caused, method, "http://core"+path, reader)
 	if err != nil {
 		return err
@@ -136,7 +143,7 @@ func (r *graphRun) can(ctx context.Context, u platform.User, method, path string
 	if r.m.WMI.Can == nil {
 		return u.Role == "admin"
 	}
-	req, err := http.NewRequestWithContext(wmiContext(ctx, u), method, "http://core"+path, http.NoBody)
+	req, err := http.NewRequestWithContext(r.nodeContext(ctx, u), method, "http://core"+path, http.NoBody)
 	if err != nil {
 		return false
 	}

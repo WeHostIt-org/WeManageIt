@@ -31,8 +31,11 @@ type Module struct {
 	// recorded (remote.Module.RequiredOn): commands and consoles that cannot
 	// be recorded are refused then. Nil means never.
 	RecordingRequired func(ctx context.Context, environmentID string) (bool, error)
-	DB                *pgxpool.Pool
-	Environments      *environments.Module
+	// WayIn holds this way onto a Server to the access policies of its own
+	// connection (remote.Module.WayIn): an error refuses it.
+	WayIn        func(r *http.Request, environmentID string) error
+	DB           *pgxpool.Pool
+	Environments *environments.Module
 	// Agent performs a read-only request through an agent in the cluster.
 	Agent func(ctx context.Context, id, path string) (*http.Response, error)
 	// Jobs runs volume protection; Now and Poll are replaced in tests.

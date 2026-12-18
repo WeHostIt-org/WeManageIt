@@ -21,6 +21,20 @@ func TestExecutionQueue(t *testing.T) {
 	// dispatcher's watchdog would record the running one as failed, at a
 	// moment the test does not choose. Stop the dispatcher first.
 	f.stopJobs()
+	// The fixture's own background work queues executions of its own as
+	// the first administrator (infra-admin): Compliance's scheduled scans
+	// of its default assignments, drift checks and the like. Stop it, and
+	// cancel what it queued, so the queue holds only what the test adds.
+	// Its loops use the stopped context, so they queue nothing afterwards;
+	// clearStray runs again before each read for one already in flight.
+	f.app.stopLeader()
+	clearStray := func() {
+		t.Helper()
+		if _, err := db.Exec(f.ctx, `UPDATE jobs SET state='cancelled',finished_at=now() WHERE state IN ('pending','running') AND actor<>'queue-admin'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearStray()
 	live, lost := platform.ID(), platform.ID()
 	db.Exec(f.ctx, `INSERT INTO workers(id,group_name,name) VALUES($1,'gpu','gpu-1'),($2,'gpu','gpu-2')`, live, lost)
 	db.Exec(f.ctx, `UPDATE workers SET last_seen=now()-interval '10 minutes' WHERE id=$1`, lost)
@@ -65,6 +79,7 @@ func TestExecutionQueue(t *testing.T) {
 			P50, P95, Max float64
 		}
 	}
+	clearStray()
 	f.decode(f.call(f.admin, "GET", "/api/queue", nil, 200), &q)
 	if len(q.Pools) != 2 {
 		t.Fatalf("pools %+v", q.Pools)

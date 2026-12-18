@@ -14,17 +14,17 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 398 | 19 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
-| Backup & recovery | 99 | 16 |
-| Security & access | 181 | 43 |
+| Backup & recovery | 117 | 11 |
+| Security & access | 189 | 40 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 65 | 132 |
-| Artificial intelligence | 23 | 27 |
-| **Total** | **1269** | **435** |
+| Platform | 83 | 125 |
+| Artificial intelligence | 34 | 18 |
+| **Total** | **1324** | **411** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1406,6 +1406,30 @@ Lives in the plugins repository.
 - [x] WMI-1476 — Variables, per-environment overrides and a dry run that checks Credentials, backups, targets and variables without running anything.
 - [x] WMI-1477 — Plan versions with a diff, and an Approval to publish a plan where the settings ask for one.
 - [x] WMI-1478 — Import from runbooks and from YAML, and export as YAML for GitOps.
+- [x] WMI-1911 — Owners for plan stages and steps.
+- [x] WMI-1941 — Approval and notify step types: a step that waits for an Approval from someone else, and a step that sends its message through Notifications.
+
+**Recovery: RO3**
+
+- [x] WMI-1479 — Resumable runs with per-step timeout, retry, abort, pauses for human steps and parallel branches.
+- [x] WMI-1481 — Declare disaster: a gated action with Approvals, step-up and a reason that starts the plan, notifies channels and opens a timeline; only break-glass overrides a Change Calendar freeze.
+- [x] WMI-1482 — Every step audited, with a post-run timeline for incident reviews.
+- [x] WMI-1940 — Evidence on each step: log links and check results kept with the run, with secrets masked.
+- [x] WMI-1942 — Step conditions (always, failed or a test on a plan variable), rollback stages and an optional parallel-runs switch per plan.
+- [x] WMI-1943 — Live run view: the one next thing to do, the current step, the timeline, the run's append-only record and measured times against each service's RTO.
+- [x] WMI-1944 — Runs kept in the database across Core restarts and several Cores: fenced step claims, and a step interrupted while starting waits for a person's decision unless it is safe to repeat.
+- [x] WMI-1945 — Right `recovery.run`, with each step's rights checked again as it starts and never with a higher role than when the run started.
+
+**Recovery: RO4**
+
+- [x] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks (a `recovery_drill_failed` alert).
+- [x] WMI-2020 — Drill targets: a Server set apart by the drill tag of the Recovery settings, never deleted, only turned off.
+- [x] WMI-2021 — Drill isolation shown when a drill starts and again before every step and engine pass: the target carries the drill tag, runs no service Recovery protects, has no objectives and is named by no step; a drill is refused or stops when it cannot be shown.
+- [x] WMI-2022 — Drills act on their target only: restores run as restore tests into a temporary directory there, checks check the target, and notify steps are not sent.
+- [x] WMI-2023 — Destructive steps, and Action, Procedure, Flow and Runbook steps, cannot be part of a drill.
+- [x] WMI-2024 — Automatic cleanup when a drill ends, whatever its end, with leftovers reported and alerted, and a longest-drill time limit.
+- [x] WMI-2025 — Scheduled drills that run as a named person whose account and drill right are checked again each time; losing either pauses the schedule and stops a drill under way.
+- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per target.
 
 ### Security & access
 
@@ -1646,6 +1670,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links (per person, 1 to 168 hours).
 - [x] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
 - [x] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
+- [x] WMI-1601 — Access policies: who (people and groups), what (connections, folders, tags), when (weekly hours in a time zone), how (protocols; clipboard and file transfer as separate rights, off by default, with size limits) and controls (recording required, recent sign-in, approval required, longest session, idle timeout), the strictest value winning.
+- [x] WMI-1602 — Access requests for a connection for N minutes with a reason, answered through Approvals by the policy's approver groups and never by the person asking, giving time-boxed access that ends live sessions when it expires or is revoked.
+- [x] WMI-1603 — Break-glass access with a required reason, an audit entry, a critical alert at once, a daily limit and a review by another administrator.
+- [x] WMI-1604 — Periodic access reviews of standing Connect and Watch access, with grants due for review and unused grants flagged.
+- [x] WMI-1980 — `wmi access` commands to list, ask for, cancel and break-glass access requests and to list access policies.
+- [x] WMI-1981 — Alert type `remote_break_glass`, linked to Remote Access → Access Requests.
+- [x] WMI-1983 — Access policies on a Server's own connection hold every terminal on that Server (Terminals page, CLI, desktop app, API keys, AI tools, container and pod terminals) with all their controls, and refuse one-off commands and consoles that cannot keep them; a refused terminal offers Request Access.
+- [x] WMI-1984 — Access requests keep what was approved and need every set of approvers; approver groups by ID; break-glass only from a recent browser or desktop sign-in, never for Everyone or every connection, with its alert sent through an outbox; limits counted with the insert.
 
 ### Websites
 
@@ -1930,6 +1962,22 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1792 — Streaming transport only if the MCP specification requires it; JSON responses are answered without SSE, with the reason documented.
 - [x] WMI-1793 — Tool results returned as delimited untrusted data that can never change a key's tier or scope, with prompt-injection tests.
 - [x] WMI-1794 — Client guides that follow each client's documented setup and claim no client as verified.
+
+#### AI assistant
+
+[AI assistant](AI-ASSISTANT.md)
+
+- [x] WMI-1795 — Assistant chat panel on every page and a full-page view, aware of the page, with streamed replies.
+- [x] WMI-1796 — Provider choice per feature and per user within policy, local by default.
+- [x] WMI-1797 — Assistant tools from the same layer as MCP, checked as the user.
+- [x] WMI-1798 — Propose: drafts and plans that show the change for review.
+- [x] WMI-1799 — Act: needs `ai.act` and the act tier, with one Approval per action showing what runs, on what and as whom, and the assistant never approves its own actions.
+- [x] WMI-1800 — Cloud redaction of secrets, tokens, IPs, hostnames and emails with reversible placeholders and editable rules, logging only masked-item counts.
+- [x] WMI-1801 — Conversations per user, encrypted, with retention (90 days by default), clear and export; admins cannot read other users' conversations, and audit holds metadata only.
+- [x] WMI-1802 — Per-user, per-group and instance limits, and token budgets per turn.
+- [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
+- [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
+- [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 
 ## Remaining
 
@@ -2234,22 +2282,17 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO2**
 
-- [ ] WMI-1911 — Owners for plan stages and steps.
-- [ ] WMI-1912 — Step types for DNS or route cutover, approval gates and notifications.
+- [ ] WMI-1912 — Step type for DNS or route cutover.
 
 **Recovery: RO3**
 
-- [ ] WMI-1479 — Resumable runs with per-step timeout, retry, abort, pauses for human steps and parallel branches.
-- [ ] WMI-1480 — Evidence capture: logs, check results and probe screenshots.
-- [ ] WMI-1481 — Declare disaster: a gated action with Approvals, step-up and a reason that starts the plan, notifies channels and opens a timeline; only break-glass overrides a Change Calendar freeze.
-- [ ] WMI-1482 — Every step audited, with a post-run timeline for incident reviews.
+- [ ] WMI-1480 — Evidence capture: probe screenshots.
 
 **Recovery: RO4**
 
-- [ ] WMI-1483 — Drill targets: a scratch host by tag, an ephemeral cloud server or an isolated Docker network on a chosen host.
-- [ ] WMI-1484 — Drill isolation: no production dependencies, no real emails and no production-only credentials.
-- [ ] WMI-1485 — Scheduled drills with automatic cleanup and a cost cap.
-- [ ] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks.
+- [ ] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host.
+- [ ] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills.
+- [ ] WMI-1485 — A cost cap for drills on paid targets.
 - [ ] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps.
 
 **Recovery: RO5**
@@ -2343,10 +2386,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA3**
 
-- [ ] WMI-1601 — Access policies: who, what, when (schedules or Change Calendar windows), how (protocols, file transfer, clipboard) and controls (recording, step-up, approval, maximum duration, idle timeout).
-- [ ] WMI-1602 — Access requests for a connection for N minutes with a reason, approved through Approvals, creating a time-boxed grant that ends live sessions when it expires.
-- [ ] WMI-1603 — Break-glass access with a mandatory reason, prominent audit, immediate notification and a review task.
-- [ ] WMI-1604 — Periodic access reviews, with unused grants flagged.
+- [ ] WMI-1982 — Change Calendar windows as access policy hours, beside the weekly schedule.
 - [ ] WMI-1605 — Optional SSH command policy (allow, deny and alert patterns), documented as not a security boundary.
 
 **Remote Access: RA4**
@@ -2559,16 +2599,27 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW3**
 
-- [ ] WMI-1760 — Live cards for Inventory assets, Observe charts and check status, runbooks, Action and Flow buttons and recovery plans, rendered with the viewer's rights and a safe fallback.
-- [ ] WMI-1761 — Create a runbook from a page, and link a page to a service so it shows on the service detail.
-- [ ] WMI-1762 — Templates: runbook, incident postmortem, server onboarding, change record and customer FAQ.
+- [x] WMI-1760 — Live cards for Inventory assets, Observe charts and check status, runbooks, Action and Flow buttons and recovery plans, rendered with the viewer's rights and a safe fallback.
+- [x] WMI-1761 — Create a runbook from a page, and link a page to a service so it shows on the service detail.
+- [x] WMI-1762 — Templates: runbook, incident postmortem, server onboarding, change record and customer FAQ.
+- [x] WMI-1965 — Live blocks show the same "not available" for items that are hidden, missing or failed to read, keep only a few fields of each item and never a secret, at most 20 a page, kept 30 seconds per reader and never stored with the page, its versions, search or exports.
+- [x] WMI-1966 — Run a Runbook, Action or Flow from a page after confirming the version shown, as the reader through its own run path (rights, Approvals, change windows), refused when the item changed and never with inputs from the page.
+- [x] WMI-1967 — Live blocks of every kind are left out of public sites.
+- [x] WMI-1968 — Live blocks for Observe SLOs (target, achieved, error budget left) and uptime checks with a response-time chart described in words.
 
 **Docs: DW4**
 
-- [ ] WMI-1763 — Wiki.js importer from Git storage, a Markdown export or the GraphQL API, keeping paths, titles, tags, authors, links and assets, with a dry run, an import report and a redirect map.
-- [ ] WMI-1764 — Two-way Git sync per space through the GitLab integration, as Markdown with front matter and conflict handling.
-- [ ] WMI-1765 — Exports as a Markdown zip, PDF per page or space, and static HTML.
-- [ ] WMI-1766 — "Migrating from Wiki.js" guide.
+- [x] WMI-1763 — Wiki.js importer from Git storage, a Markdown export or the GraphQL API, keeping paths, titles, tags, authors, links and assets, with a dry run, an import report and a redirect map.
+- [x] WMI-1764 — Two-way Git sync per space through the GitLab integration, as Markdown with front matter and conflict handling.
+- [x] WMI-1765 — Exports as a Markdown zip, PDF per page or space, and static HTML.
+- [x] WMI-1766 — "Migrating from Wiki.js" guide.
+- [x] WMI-2070 — An import preview shows what will be created, updated or kept and what cannot be carried over, with every issue named per page; nothing is written before it starts.
+- [x] WMI-2071 — Imported pages are never readable more widely than in the source: unknown rights and pages with possible secrets import as private, and secrets are reported by kind and line, never by value.
+- [x] WMI-2072 — Imports can be repeated without duplicates, keep pages changed here since the last one, keep old addresses as aliases, and can be undone (created pages to the trash, updated pages back to their earlier text).
+- [x] WMI-2073 — Large imports run as resumable background steps, at most three at once per tenant.
+- [x] WMI-2074 — Uploaded archives are read as hostile: unsafe names, links, special files, nested archives and unpacking bombs are skipped and named, with caps on files, sizes and the total.
+- [x] WMI-2075 — Git sync never runs hooks or follows links, never removes a page for a removed file, says which side won a conflict, and leaves restricted pages out unless an instance administrator types the space's key to include them.
+- [x] WMI-2076 — Space and page exports hold only pages and files the person may read, leave scripts out of HTML, and import reports and redirect maps escape spreadsheet formulas.
 
 **Docs: DW5**
 
@@ -2702,16 +2753,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI3**
 
-- [ ] WMI-1795 — Assistant chat panel on every page and a full-page view, aware of the page, selection and filters, with streamed replies.
-- [ ] WMI-1796 — Provider choice per feature and per user within policy, local by default.
-- [ ] WMI-1797 — Assistant tools from the same layer as MCP, checked as the user.
-- [ ] WMI-1798 — Propose: drafts and plans that show the change for review.
-- [ ] WMI-1799 — Act: needs `ai.act` and group enablement, with one Approval per action showing what runs, on what and as whom; production protection and maintenance windows apply, and the assistant never approves its own actions.
-- [ ] WMI-1800 — Cloud redaction of secrets, tokens, IPs, hostnames and emails with reversible placeholders and editable rules, logging only masked-item counts.
-- [ ] WMI-1801 — Conversations per user, encrypted, with retention (90 days by default), clear and export; admins cannot read other users' conversations, and audit holds metadata only.
-- [ ] WMI-1802 — Per-user, per-group and instance limits, and token budgets per turn.
-- [ ] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
-- [ ] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
+- [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
 
 **Artificial Intelligence: AI4**
 

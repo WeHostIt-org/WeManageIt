@@ -121,6 +121,12 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 			}
 		}
 		c.StepTypes = append(c.StepTypes, recovery.StepRestore, recovery.StepCheck, recovery.StepWait)
+		if has("approvals") {
+			c.StepTypes = append(c.StepTypes, recovery.StepApproval)
+		}
+		if has("notify") {
+			c.StepTypes = append(c.StepTypes, recovery.StepNotify)
+		}
 		for _, x := range []struct {
 			kind string
 			need int

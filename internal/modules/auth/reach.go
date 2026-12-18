@@ -15,6 +15,15 @@ func (m *Module) Authorized(next http.Handler) http.Handler {
 	return m.authorize(m.reaching(next))
 }
 
+// InProcess guards Core's API for calls made in process on someone's
+// behalf (Docs, MCP, Flow nodes and the assistant): the tenant gate first,
+// as for a request from outside, so a tenant's routes, suspension and
+// policy apply to the inner operation too, then authorize, which keeps
+// the caller's run caps and step-up rules.
+func (m *Module) InProcess(next http.Handler) http.Handler {
+	return m.tenantGated(m.Authorized(next))
+}
+
 // reaching gives the handlers below authorize the person's Reach.
 func (m *Module) reaching(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

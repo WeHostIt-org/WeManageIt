@@ -1,0 +1,82 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"wemanageit/internal/modules/ai"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+)
+
+// The built-in assistant (docs/AI-ASSISTANT.md) uses this tool layer the
+// way an AI client does: the same tools, decided one by one by the AI
+// permission engine for its person, narrowed by its tier, with propose and
+// act tools opening an Approval. It runs inside Core, so it reaches the
+// layer through these two functions rather than over HTTP; every tool's
+// API call is still authorized and audited as the person.
+
+// assistantRequest is an in-process request as the person, carrying the
+// assistant as its AI principal.
+func (m *Module) assistantRequest(ctx context.Context, userID string, p platform.AIPrincipal) (*http.Request, error) {
+	if m.ActiveUser == nil || m.AI == nil {
+		return nil, errors.New("the tool layer is not available in this edition")
+	}
+	u, ok := m.ActiveUser(ctx, userID)
+	if !ok {
+		return nil, errors.New("the person is no longer active")
+	}
+	p.UserID = userID
+	ctx = platform.WithAIPrincipal(platform.WithUser(platform.WithoutDelegation(platform.WithoutFlowRun(ctx)), u), p)
+	ctx = tenant.With(ctx, tenant.Platform)
+	return http.NewRequestWithContext(ctx, "POST", "/api/mcp", nil)
+}
+
+// AssistantTools lists the tools the assistant may offer its person now.
+func (m *Module) AssistantTools(ctx context.Context, userID string, p platform.AIPrincipal) ([]ai.AssistantTool, error) {
+	r, err := m.assistantRequest(ctx, userID, p)
+	if err != nil {
+		return nil, err
+	}
+	specs, err := m.clientSpecs(r, true)
+	if err != nil {
+		return nil, err
+	}
+	decide := m.decider(r, p.Tier)
+	out := []ai.AssistantTool{}
+	for _, s := range specs {
+		if ok, _ := m.permits(r, p, decide, s); ok {
+			t := ai.AssistantTool{Name: s.Name, Title: s.Title, Description: s.Description, Schema: s.InputSchema, Tier: s.Tier, Node: s.Node}
+			if s.authored != "" {
+				// An Action's or Flow's own words are its author's, not ours:
+				// the assistant passes them to its model as data.
+				t.Description, t.Authored = "Ask to run one of the person's Actions or Flows. A person approves before it runs, as them.", s.authored
+			}
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// AssistantCall calls one tool for the assistant: decided again, as the
+// person, with the same caps and paging as an AI client's call. A propose
+// or act tool answers with the request it opened; nothing has run.
+func (m *Module) AssistantCall(ctx context.Context, userID string, p platform.AIPrincipal, name string, args map[string]any) (any, error) {
+	r, err := m.assistantRequest(ctx, userID, p)
+	if err != nil {
+		return nil, err
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	max := 100
+	if s, err := m.AI.Access(r.Context()); err == nil {
+		max = s.MaxResults
+	}
+	out, err := m.clientCall(r, p, name, args)
+	if err != nil {
+		return nil, err
+	}
+	return shape(out, args, max), nil
+}

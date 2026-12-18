@@ -288,3 +288,23 @@ TestWorkspaceKeyRotation 0.00
 TestWorkspaceLifecycle 9.88
 TestWorkspaceRolesAndItemPermissions 10.96
 TestWorkspaceStorage 0.00
+# Estimates for tests added by AI2, AI3, DW3, RA2, RA3, IC1 and RO3, until a
+# pipeline measures them (twice their time without the race detector).
+TestAIAssistant 120
+TestAIAssistantAct 90
+TestAIAssistantGuards 90
+TestAIClients 300
+TestAIClientsReview 250
+TestDocsRunsThroughRealActions 120
+TestDocsSnapshotRestore 90
+TestDocsWiring 150
+TestInfrastructureCode 150
+TestRemoteAccess 300
+TestRemoteAccessPolicies 150
+TestRemoteAccessReviewFixes 150
+TestRemoteRecording 120
+TestRemoteRecordingReview 120
+TestRunCapsInProcess 90
+TestRunbookRunTakesConfirmedVersion 90
+TestSnapshotCoversSchema 60
+TestRecoveryNeverRestoresASafetyBackup 120

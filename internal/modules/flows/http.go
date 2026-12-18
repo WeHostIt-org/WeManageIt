@@ -438,6 +438,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 
 // enqueue queues a run of a plan.
 func (m *Module) enqueue(r *http.Request, p plan, resource, label string) (jobs.Job, error) {
+	p.Caps = append(p.Caps, platform.RunCapsFrom(r.Context())...)
 	return m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "flow.run", resource, label, p)
 }
 

@@ -219,7 +219,10 @@
           "pages": [
             "Remote connections",
             "Remote sessions",
-            "Session recordings"
+            "Session recordings",
+            "Access requests",
+            "Access policies",
+            "Access reviews"
           ]
         },
         {
@@ -328,6 +331,11 @@
           "file": "RUNBOOKS.md",
           "label": "Runbooks",
           "pages": ["Runbooks"]
+        },
+        {
+          "file": "MIGRATING-FROM-WIKIJS.md",
+          "label": "Migrating from Wiki.js",
+          "pages": ["Spaces"]
         },
         {
           "file": "SCHEDULES.md",
@@ -465,7 +473,13 @@
         {
           "file": "RECOVERY.md",
           "label": "Recovery orchestration",
-          "pages": ["Recovery", "Recovery objectives", "Recovery plans"]
+          "pages": [
+            "Recovery",
+            "Recovery objectives",
+            "Recovery plans",
+            "Recovery runs",
+            "Recovery drills"
+          ]
         },
         {
           "file": "PBS.md",
@@ -766,6 +780,11 @@
             "AI permissions",
             "AI usage"
           ]
+        },
+        {
+          "file": "AI-ASSISTANT.md",
+          "label": "AI assistant",
+          "pages": ["AI assistant"]
         }
       ]
     },

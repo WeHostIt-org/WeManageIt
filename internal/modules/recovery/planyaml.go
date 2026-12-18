@@ -28,11 +28,12 @@ type PlanFile struct {
 	Variables    []Variable    `yaml:"variables"`
 	Environments []Environment `yaml:"environments"`
 	Stages       []Stage       `yaml:"stages"`
+	ParallelRuns bool          `yaml:"parallelRuns,omitempty"`
 }
 
 // ExportYAML writes a plan as YAML.
 func ExportYAML(name, description string, d Definition) ([]byte, error) {
-	f := PlanFile{Kind: planKind, Name: name, Description: description, Variables: d.Variables, Environments: d.Environments, Stages: d.Stages}
+	f := PlanFile{Kind: planKind, Name: name, Description: description, Variables: d.Variables, Environments: d.Environments, Stages: d.Stages, ParallelRuns: d.ParallelRuns}
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
@@ -75,7 +76,7 @@ func ImportYAML(raw []byte) (PlanFile, error) {
 	if f.Kind != planKind {
 		return PlanFile{}, planErr("The file is not a WeManageIt recovery plan (kind %s)", planKind)
 	}
-	d := Definition{Variables: f.Variables, Environments: f.Environments, Stages: f.Stages}
+	d := Definition{Variables: f.Variables, Environments: f.Environments, Stages: f.Stages, ParallelRuns: f.ParallelRuns}
 	if err := normalize(&d); err != nil {
 		return PlanFile{}, err
 	}

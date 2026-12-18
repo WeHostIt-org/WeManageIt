@@ -131,6 +131,8 @@ export const alertTypes: [string, string][] = [
   ["recovery_rpo_breach", "Recovery RPO missed"],
   ["recovery_untested", "Recovery not restore-tested"],
   ["iac_drift_detected", "Infrastructure drift detected"],
+  ["remote_break_glass", "Remote Access break-glass"],
+  ["recovery_drill_failed", "Recovery drill did not succeed"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],

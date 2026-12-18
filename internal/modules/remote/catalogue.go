@@ -30,11 +30,9 @@ func (m *Module) catalogue(ctx context.Context, u platform.User) (Catalogue, err
 	if err != nil {
 		return out, err
 	}
-	var grants map[string]bool
-	if u.Role != "admin" {
-		if grants, err = m.grants(ctx, u); err != nil {
-			return out, err
-		}
+	g, err := m.gateFor(ctx, u)
+	if err != nil {
+		return out, err
 	}
 	stars := m.favourites(ctx, u.ID)
 	all := make([]Connection, 0, len(order)+len(saved))
@@ -51,22 +49,13 @@ func (m *Module) catalogue(ctx context.Context, u platform.User) (Catalogue, err
 		}
 		all = append(all, c)
 	}
-	reach := map[string]bool{}
 	shown := map[string]bool{}
 	for _, c := range all {
-		if u.Role != "admin" {
-			if !granted(grants, folders, c) {
-				continue
-			}
-			ok, seen := reach[c.EnvironmentID]
-			if !seen {
-				ok = m.reaches(ctx, u, c.EnvironmentID)
-				reach[c.EnvironmentID] = ok
-			}
-			if !ok {
-				continue
-			}
+		v := g.judge(ctx, m, c)
+		if !v.Visible {
+			continue
 		}
+		withVerdict(&c, v)
 		finish(&c, servers)
 		c.Favourite = stars[c.ID]
 		forViewer(&c, u)
@@ -92,6 +81,21 @@ func (m *Module) catalogue(ctx context.Context, u platform.User) (Catalogue, err
 	}
 	out.Folders = append(out.Folders, own...)
 	return out, nil
+}
+
+// withVerdict adds what the person may do with a connection to its entry.
+func withVerdict(c *Connection, v verdict) {
+	c.Access, c.AccessNote = "open", ""
+	if !v.Open {
+		c.Access, c.AccessNote = "closed", v.Why
+		if v.Request {
+			c.Access = "request"
+		}
+	}
+	c.CanRequest, c.CanBreakGlass = v.Request, v.BreakGlass
+	if v.Grant != nil {
+		c.GrantUntil, c.BreakGlassActive = v.Grant.ExpiresAt, v.Grant.BreakGlass
+	}
 }
 
 func (m *Module) favourites(ctx context.Context, userID string) map[string]bool {
@@ -125,15 +129,17 @@ func (m *Module) visible(w http.ResponseWriter, r *http.Request) (Connection, bo
 	ctx := r.Context()
 	u := person(r)
 	c, err := m.one(ctx, r.PathValue("id"))
-	if err == nil && u.Role != "admin" {
-		folders, ferr := m.folders(ctx)
-		grants, gerr := m.grants(ctx, u)
-		if ferr != nil || gerr != nil {
+	if err == nil {
+		g, gerr := m.gateFor(ctx, u)
+		if gerr != nil {
 			platform.Error(w, 500, "Could not load the connection")
 			return c, false
 		}
-		if !m.mayConnect(ctx, u, c, grants, folders) {
+		v := g.judge(ctx, m, c)
+		if !v.Visible {
 			err = pgx.ErrNoRows
+		} else {
+			withVerdict(&c, v)
 		}
 	}
 	if err != nil {
@@ -231,6 +237,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the connection")
 		return
 	}
+	m.forgetGates()
 	if c, ok := m.visible(w, r); ok {
 		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 200, c)
@@ -282,6 +289,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not remove the connection")
 		return
 	}
+	m.forgetGates()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

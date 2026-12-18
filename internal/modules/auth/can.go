@@ -39,6 +39,8 @@ func (m *Module) can(r *http.Request, method, path string, body []byte) bool {
 		probe.Body = io.NopCloser(bytes.NewReader(body))
 		probe.ContentLength = int64(len(body))
 	}
+	// A probe asks for no step-up and uses up no proof.
+	probe = probe.WithContext(context.WithValue(probe.Context(), canProbe{}, true))
 	allowed := false
 	m.authorize(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		allowed = roleRank(platform.CurrentUser(r).Role) >= roleRank(neededRole(r.Context(), m, op, r))
@@ -56,7 +58,9 @@ func (m *Module) UserCan(ctx context.Context, userID, method, path string, body 
 	if !ok {
 		return false
 	}
-	ctx = platform.WithUser(platform.WithoutDelegation(ctx), u)
+	// The person alone: no delegation, and not the caps of a run whose
+	// cap is being checked (which would ask again, without end).
+	ctx = platform.WithUser(platform.WithoutRunCaps(platform.WithoutDelegation(ctx)), u)
 	r, err := http.NewRequestWithContext(ctx, method, path, nil)
 	if err != nil {
 		return false
@@ -95,6 +99,9 @@ func (m *Module) CanReadPath(r *http.Request, path string) bool {
 	}
 	return false
 }
+
+// canProbe marks a request Can makes up to ask authorize.
+type canProbe struct{}
 
 type discard struct{ header http.Header }
 

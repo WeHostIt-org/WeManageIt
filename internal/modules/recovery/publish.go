@@ -301,8 +301,9 @@ func (m *Module) publishPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := p.PublishedVersion + 1
-	if _, err := tx.Exec(ctx, `INSERT INTO recovery_plan_versions(tenant_id,plan_id,version,definition,change_note,published_by,published_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		pc.t, p.ID, next, raw, in.ChangeNote, pc.u.Username, m.now()); err != nil {
+	hash, sig := m.sealVersion(p.ID, next, raw)
+	if _, err := tx.Exec(ctx, `INSERT INTO recovery_plan_versions(tenant_id,plan_id,version,definition,change_note,published_by,published_at,definition_hash,signature)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, pc.t, p.ID, next, raw, in.ChangeNote, pc.u.Username, m.now(), hash, sig); err != nil {
 		platform.Error(w, 500, "Could not publish the plan")
 		return
 	}
@@ -455,8 +456,9 @@ func (m *Module) Resolved(ctx context.Context, planID, approvalID, state, respon
 	}
 	if state == "approved" {
 		next := p.PublishedVersion + 1
-		if _, err := tx.Exec(ctx, `INSERT INTO recovery_plan_versions(tenant_id,plan_id,version,definition,change_note,published_by,approved_by,published_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t, p.ID, next, raw, p.Pending.Note, p.Pending.By, responder, m.now()); err != nil {
+		hash, sig := m.sealVersion(p.ID, next, raw)
+		if _, err := tx.Exec(ctx, `INSERT INTO recovery_plan_versions(tenant_id,plan_id,version,definition,change_note,published_by,approved_by,published_at,definition_hash,signature)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, t, p.ID, next, raw, p.Pending.Note, p.Pending.By, responder, m.now(), hash, sig); err != nil {
 			return
 		}
 		if _, err := tx.Exec(ctx, `UPDATE recovery_plans SET published_version=$3,pending_definition=NULL,pending_note='',pending_by='',pending_by_id='',pending_approval=NULL,pending_hash='',

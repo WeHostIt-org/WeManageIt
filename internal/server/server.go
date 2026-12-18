@@ -1549,7 +1549,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.PrincipalsChecked, a.Permits, agentModule.Jump
+	// Break-glass needs a recent sign-in in a browser or desktop session.
+	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
 	remoteModule.Register(route("remote", private))
 	// Infrastructure as code: plans run in disposable containers on the
@@ -1593,6 +1595,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		containerModule.RecordingRequired = remoteModule.RequiredOn
 		kubernetesModule.RecordingRequired = remoteModule.RequiredOn
 		pluginModule.RecordingRequired = remoteModule.RequiredOn
+		// The access policies of a Server's own connection hold every way
+		// onto it: those that cannot keep their controls are refused.
+		containerModule.WayIn, kubernetesModule.WayIn, pluginModule.WayIn = remoteModule.WayIn, remoteModule.WayIn, remoteModule.WayIn
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -1632,6 +1637,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	// Remote Access's access requests are answered here (RA3), and a
+	// break-glass use raises a critical alert.
+	remoteModule.RegisterApprovals(approvalModule)
+	remoteModule.Notify = alertModule.Notify
 	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
 		var s actions.Schema
 		if err := json.Unmarshal(form, &s); err != nil {
@@ -1678,6 +1687,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	lead("ai", func(ctx context.Context) error {
 		go aiModule.WatchFlowsNotice(ctx)
+		// The assistant's retention and turns a stopped replica left running.
+		go aiModule.WatchAssistant(ctx)
 		// Unused OAuth clients, spent codes and tokens, and old grants.
 		go aiModule.SweepOAuth(ctx)
 		return nil
@@ -1692,6 +1703,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		flowModule.AIGate = ai.FlowGate{M: aiModule}
 		a.AITokens = aiModule.VerifyToken
 		aiModule.Approvals = approvalModule
+		aiModule.CloseApprovals = approvalModule.Close
 		approvalModule.RegisterKind(ai.ApprovalKind, approvals.Kind{Permit: aiModule.PermitApproval, StepUp: true, Resolved: aiModule.ApprovalResolved})
 		ai.ValidDomain = mcp.ValidDomain
 	}
@@ -2039,15 +2051,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	mcpModule := &mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
+	mcpModule := &mcp.Module{API: auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
 		Can: a.Can, ActiveUser: a.ActiveUser, Docs: docsSource(webDir)}
 	if has("ai") {
 		mcpModule.AI = aiModule
 		aiModule.Execute = mcpModule.Execute
+		// The built-in assistant (AI3) uses the same tool layer as AI clients.
+		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	// Docs live blocks, linked assets and Runbooks made from pages read and
+	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
+	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
+	docsModule.UserCan = a.UserCan
+	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -2713,10 +2732,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
+		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	recoveryModule.Register(route("recovery", private))
-	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
+	lead("recovery", func(ctx context.Context) error {
+		recoveryModule.Start(ctx)
+		recoveryModule.StartEngine(ctx)
+		return nil
+	})
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

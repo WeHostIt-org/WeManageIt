@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // removeRestored removes a directory the agent restored or unpacked into.
@@ -70,4 +72,33 @@ func insideWithoutLinks(root, p string) bool {
 	}
 	real, err := filepath.EvalSymlinks(p)
 	return err == nil && real == filepath.Join(base, rel)
+}
+
+// restoreTestPrefix names the agent's restore test directories.
+const restoreTestPrefix = "restore-test-"
+
+// sweepRestoreTests removes restore test directories an earlier test left
+// in the agent's state directory: only directories with the agent's own
+// prefix, owned by the agent's user, not links, and older than minAge (a
+// test running now is younger). Each goes as removeRestored removes it.
+func sweepRestoreTests(stateDir string, minAge time.Duration) []string {
+	entries, err := os.ReadDir(stateDir)
+	if err != nil {
+		return nil
+	}
+	removed := []string{}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), restoreTestPrefix) || e.Type()&fs.ModeSymlink != 0 || !e.IsDir() {
+			continue
+		}
+		p := filepath.Join(stateDir, e.Name())
+		info, err := os.Lstat(p)
+		if err != nil || !info.IsDir() || time.Since(info.ModTime()) < minAge || !ownedBySelf(info) {
+			continue
+		}
+		if removeRestored(p) == nil {
+			removed = append(removed, p)
+		}
+	}
+	return removed
 }

@@ -20,6 +20,8 @@ func TestClassify(t *testing.T) {
 		"backup.run":              None,
 		"procedure.run":           Automation,
 		"checkout.anything":       Automation,
+		"iac.plan":                None,
+		"iac.apply":               Deploys,
 		"something.unknown":       Other,
 	} {
 		if got := Classify(kind); got != want {

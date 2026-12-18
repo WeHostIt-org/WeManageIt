@@ -1,7 +1,8 @@
 // Recovery plans (docs/RECOVERY.md#recovery-plans): build plans of stages
 // and steps that reuse Actions, Procedures, Flows, Runbooks and backup
 // restores, check them with a dry run, and publish versions (with an
-// Approval where the settings ask for one). Nothing here runs a plan.
+// Approval where the settings ask for one). Start Run opens a run of the
+// published version (RecoveryRuns.tsx shows it).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Archive,
@@ -12,8 +13,10 @@ import {
   FileUp,
   GitCompare,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
+  FlaskConical,
   ShieldCheck,
   Trash2,
   Upload,
@@ -35,8 +38,11 @@ import {
   changeText,
   cleanStep,
   emptyDefinition,
+  isDestructive,
   issueTone,
   itemKind,
+  mayBeDestructive,
+  retryable,
   moveStage,
   moveStep,
   newID,
@@ -64,6 +70,9 @@ import {
   type VersionInfo,
 } from "./planModel";
 import { kindLabel } from "./model";
+import StartRun from "./StartRun";
+import StartDrill from "./StartDrill";
+import { runsLink } from "./runModel";
 import "./recovery.css";
 
 function planFromHash() {
@@ -593,6 +602,8 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
       null,
     ),
     [publishing, setPublishing] = useState(false),
+    [starting, setStarting] = useState(false),
+    [drilling, setDrilling] = useState(false),
     [drag, setDrag] = useState<Drag>(null);
   const canEdit = !!plan?.canEdit;
   const { catalog } = useCatalog(canEdit);
@@ -614,7 +625,7 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
     void load();
   }, [load]);
   useLive(["api:/recovery*"], load, {
-    dirty: () => dirty || editing !== null || publishing,
+    dirty: () => dirty || editing !== null || publishing || starting,
   });
   const change = (d: Definition) => {
     setDraft(d);
@@ -748,6 +759,23 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
             </button>
           </>
         )}
+        {plan.publishedVersion > 0 && !plan.archived && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setStarting(true)}
+          >
+            <Play size={16} aria-hidden="true" /> Start Run
+          </button>
+        )}
+        {plan.publishedVersion > 0 && !plan.archived && (
+          <button type="button" onClick={() => setDrilling(true)}>
+            <FlaskConical size={16} aria-hidden="true" /> Start Drill
+          </button>
+        )}
+        <a className="button" href={runsLink()}>
+          Runs
+        </a>
         <button
           type="button"
           onClick={() =>
@@ -873,6 +901,61 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
                   }
                 />
               </Field>
+            )}
+            {canEdit && (
+              <div className="form-grid">
+                <Field
+                  label="Stage Owner"
+                  hint="User name told when a step of this stage waits for a person."
+                >
+                  <input
+                    maxLength={100}
+                    autoComplete="off"
+                    value={st.owner ?? ""}
+                    onChange={(e) =>
+                      change({
+                        ...draft,
+                        stages: draft.stages.map((x, i) =>
+                          i === si
+                            ? { ...x, owner: e.target.value || undefined }
+                            : x,
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!st.rollback}
+                    onChange={(e) =>
+                      change({
+                        ...draft,
+                        stages: draft.stages.map((x, i) =>
+                          i === si
+                            ? { ...x, rollback: e.target.checked || undefined }
+                            : x,
+                        ),
+                      })
+                    }
+                  />{" "}
+                  Rollback Stage
+                  <small className="help-text">
+                    Runs only when someone rolls a run back. Rollback stages
+                    come last.
+                  </small>
+                </label>
+              </div>
+            )}
+            {!canEdit && (st.owner || st.rollback) && (
+              <p className="muted">
+                {[
+                  st.rollback && "Rollback stage",
+                  st.owner && "Owner: " + st.owner,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
             )}
             <ol
               className="recovery-plan-steps"
@@ -1053,6 +1136,21 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
           </button>
         )}
       </div>
+      {canEdit && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!draft.parallelRuns}
+            onChange={(e) =>
+              change({ ...draft, parallelRuns: e.target.checked || undefined })
+            }
+          />{" "}
+          Allow Parallel Runs
+          <small className="help-text">
+            By default a plan has one active run at a time.
+          </small>
+        </label>
+      )}
       <Variables draft={draft} canEdit={canEdit} onChange={change} />
       <DryRun plan={plan} draft={draft} dirty={dirty} />
       <Suggestions
@@ -1088,6 +1186,20 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
             });
             setEditing(null);
           }}
+        />
+      )}
+      {starting && (
+        <StartRun
+          planID={plan.id}
+          planName={plan.name}
+          onClose={() => setStarting(false)}
+        />
+      )}
+      {drilling && (
+        <StartDrill
+          planID={plan.id}
+          planName={plan.name}
+          onClose={() => setDrilling(false)}
         />
       )}
       {publishing && (
@@ -1156,6 +1268,10 @@ function StepSummary({
       "Waits for " + s.dependsOn.map((d) => stepTitle(draft, d)).join(", "),
     );
   if (s.optional) parts.push("Optional");
+  if (s.owner) parts.push("Owner: " + s.owner);
+  if (s.retries) parts.push(`Retries ${s.retries}`);
+  if (s.when) parts.push("Runs when " + s.when);
+  if (isDestructive(s)) parts.push("Destructive");
   return parts.length ? (
     <div className="muted recovery-wrap">{parts.join(" · ")}</div>
   ) : null;
@@ -1396,7 +1512,10 @@ function StepEditor({
           </fieldset>
         )}
         {s.type !== "wait" && (
-          <Field label="Instructions" required={s.type === "manual"}>
+          <Field
+            label={s.type === "notify" ? "Message" : "Instructions"}
+            required={["manual", "approval", "notify"].includes(s.type)}
+          >
             <textarea
               maxLength={10000}
               rows={4}
@@ -1465,6 +1584,97 @@ function StepEditor({
             A failure of this step does not stop the plan.
           </small>
         </label>
+        <Field
+          label="Owner"
+          hint="User name of the person who does or answers this step and is told when it waits. Empty takes the stage's owner."
+        >
+          <input
+            maxLength={100}
+            autoComplete="off"
+            value={s.owner ?? ""}
+            onChange={(e) => set({ owner: e.target.value })}
+          />
+        </Field>
+        {retryable.includes(s.type) && (
+          <Field
+            label="Retries"
+            hint="How many more times a failed step is tried, 0 to 5."
+          >
+            <input
+              type="number"
+              min={0}
+              max={5}
+              value={s.retries ?? 0}
+              onChange={(e) => set({ retries: Number(e.target.value) })}
+            />
+          </Field>
+        )}
+        <Field
+          label="Runs When"
+          hint="Empty runs it when what it waits for succeeded. Use always, failed, or a test such as vars.site == b."
+        >
+          <input
+            maxLength={250}
+            autoComplete="off"
+            value={s.when ?? ""}
+            onChange={(e) => set({ when: e.target.value })}
+          />
+        </Field>
+        {s.type === "restore" && (
+          <fieldset className="recovery-choice">
+            <legend>Restore Mode</legend>
+            <label className="check">
+              <input
+                type="radio"
+                name="restore-mode"
+                checked={s.restoreMode !== "replace"}
+                onChange={() => set({ restoreMode: "" })}
+              />{" "}
+              Next to the original
+              <small className="help-text">
+                Restores into a new directory; nothing is overwritten.
+              </small>
+            </label>
+            <label className="check">
+              <input
+                type="radio"
+                name="restore-mode"
+                checked={s.restoreMode === "replace"}
+                onChange={() => set({ restoreMode: "replace" })}
+              />{" "}
+              Replace the original
+              <small className="help-text">
+                Takes a safety backup first, then overwrites the original files.
+                Starting the run needs the plan name typed and a recent sign-in.
+              </small>
+            </label>
+          </fieldset>
+        )}
+        {mayBeDestructive.includes(s.type) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!s.destructive}
+              onChange={(e) => set({ destructive: e.target.checked })}
+            />{" "}
+            Destructive
+            <small className="help-text">
+              It overwrites or removes something that cannot be undone.
+            </small>
+          </label>
+        )}
+        {isDestructive(s) && (
+          <Field
+            label="What It Replaces"
+            hint="Shown to whoever starts the run before they confirm."
+          >
+            <input
+              maxLength={500}
+              value={s.replaces ?? ""}
+              onChange={(e) => set({ replaces: e.target.value })}
+            />
+          </Field>
+        )}
         {[
           ...problems,
           ...unknown.map((v) => `Variable ${v} is not defined in the plan.`),

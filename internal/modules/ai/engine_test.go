@@ -241,3 +241,24 @@ func TestScrubHidesKeys(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// The assistant and AI clients never propose or take an act on recovery runs
+// or drills, whatever the rules allow: people start, approve and decide them.
+func TestDecideRecoveryRunsAndDrillsArePeopleOnly(t *testing.T) {
+	for _, node := range []string{"backup-recovery/recovery-runs", "backup-recovery/recovery-drills"} {
+		for _, capability := range []string{"act", "propose"} {
+			rules := []Rule{{Layer: "instance", Node: "backup-recovery", Capability: capability, Effect: "allow"}, {Layer: "instance", Node: node, Capability: capability, Effect: "allow"}}
+			if d := decide(Question{UserID: "u1", Node: node, Capability: capability}, rules, allowFacts()); d.Allowed || !strings.Contains(d.Reason, "people only") {
+				t.Errorf("%s %s: %+v", node, capability, d)
+			}
+		}
+		rules := []Rule{{Layer: "instance", Node: node, Capability: "read.state", Effect: "allow"}}
+		if d := decide(Question{UserID: "u1", Node: node, Capability: "read.state"}, rules, allowFacts()); !d.Allowed {
+			t.Errorf("%s may still be read: %+v", node, d)
+		}
+	}
+	rules := []Rule{{Layer: "instance", Node: "backup-recovery/recovery-plans", Capability: "propose", Effect: "allow"}}
+	if d := decide(Question{UserID: "u1", Node: "backup-recovery/recovery-plans", Capability: "propose"}, rules, allowFacts()); !d.Allowed {
+		t.Errorf("plans may still be proposed: %+v", d)
+	}
+}

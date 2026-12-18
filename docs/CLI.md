@@ -206,6 +206,17 @@ wmi recordings export <recording> -o session.cast
 
 - **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
 - **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
+
+```sh
+wmi access requests                 # your access requests and break-glass uses
+wmi access request "Orders database" --reason "Rotate the payment keys" --minutes 60
+wmi access break-glass "Orders database" --reason "Payments are down and the on-call lead is away"  # points you to the browser
+wmi access cancel <request>         # withdraw it, or end its access early
+wmi access policies --json          # administrators
+```
+
+- **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** does not give break-glass access: break-glass needs a recent sign-in in a browser or the desktop app, so the command points you there. Break-glass is audited, raises a critical alert and waits for a review.
+
 ## Infrastructure as code
 
 ```sh

@@ -158,6 +158,14 @@ Terminals (Ctrl+] detaches and leaves the session running):
                               Check a recording's hash chain against the audit trail
   recordings export <recording> [-o FILE]
                               Save a recording as asciicast v2 (audited)
+  access requests [--all] [--json]
+                              Your access requests and break-glass uses
+  access request <connection> --reason TEXT [--minutes N]
+                              Ask for time-boxed access (answered in Approvals)
+  access break-glass <connection> --reason TEXT
+                              Emergency access where a policy allows it (audited, alerts)
+  access cancel <request>     Withdraw a request, or end its access early
+  access policies [--json]    Access policies (administrators)
 
 Infrastructure as code (docs/IAC.md; plans never apply):
   iac projects [--json]       Projects you may see, with their environments
@@ -313,6 +321,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.connect(ctx, args[1:])
 	case "connections":
 		err = c.connections(ctx, args[1:])
+	case "access":
+		err = c.access(ctx, args[1:])
 	case "sessions":
 		err = c.remoteSessions(ctx, args[1:])
 	case "recordings", "recording":
