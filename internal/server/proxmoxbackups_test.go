@@ -163,7 +163,7 @@ func TestProxmoxBackups(t *testing.T) {
 	defer mu.Unlock()
 	want := []string{
 		"vzdump 100 nfs-backups snapshot",
-		"restore " + volid + " as 9001 on local-lvm unique=1",
+		"restore " + volid + " as 990000 on local-lvm unique=1",
 		"delete 990000 purge=1&destroy-unreferenced-disks=1",
 		"refused 990000",
 		"restore " + volid + " as 990000 on local-lvm unique=1",
