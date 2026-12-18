@@ -49,3 +49,9 @@ func chmodDir(p string, mode fs.FileMode, dev uint64, checkDev bool) error {
 	}
 	return f.Chmod(mode)
 }
+
+// ownedBySelf reports whether the agent's own user owns a file.
+func ownedBySelf(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Getuid()
+}

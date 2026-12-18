@@ -17485,6 +17485,223 @@ impl Client {
         self.call("GET", &crate::path("/api/recovery/plans/{id}/diff", &[("id", id)]), query, None).await
     }
 
+    /// Preview starting a recovery run.
+    ///
+    /// What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+    ///
+    /// `GET /api/recovery/plans/{id}/run-preview` · requires administrator.
+    pub async fn preview_starting_recovery_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/run-preview", &[("id", id)]), query, None).await
+    }
+
+    /// Start a recovery run.
+    ///
+    /// Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+    ///
+    /// `POST /api/recovery/plans/{id}/runs` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStartRun` in the OpenAPI contract.
+    pub async fn start_recovery_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List recovery runs.
+    ///
+    /// Newest first. plan filters to one plan, active=true to runs that are not over, kind to live runs or drills. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/runs` · requires administrator.
+    pub async fn list_recovery_runs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/runs", query, None).await
+    }
+
+    /// Read a recovery run.
+    ///
+    /// The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. kind is live or drill; a drill also has drillTarget, cleanup (pending, cleaned or leftovers), leftovers and results (each service's measured RTO and RPO against its objectives, counted only when every step naming it succeeded by its own work and a restore test of it passed; a check that only shows the agent answers does not count, with the method). Each step has retriedBy apart from doneBy. recordProblem is set when the run's append-only record was changed, removed or numbered out of order in the database. Drills are worked by holders of recovery.run or recovery.drill; holders of only recovery.drill read drills, not live runs. 404 for a run of a plan that refers to anything the caller may not see.
+    ///
+    /// `GET /api/recovery/runs/{id}` · requires administrator.
+    pub async fn read_recovery_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// List drill targets.
+    ///
+    /// Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/drill-targets` · requires administrator.
+    pub async fn list_drill_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/drill-targets", query, None).await
+    }
+
+    /// Create a drill target.
+    ///
+    /// name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
+    ///
+    /// `POST /api/recovery/drill-targets` · requires administrator.
+    ///
+    /// Body schema: `RecoveryDrillTargetInput` in the OpenAPI contract.
+    pub async fn create_drill_target<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/drill-targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a drill target.
+    ///
+    /// As creating, with the target's version; a changed version answers 409. Administrators only; AI principals are refused. Audited.
+    ///
+    /// `PUT /api/recovery/drill-targets/{id}` · requires administrator.
+    ///
+    /// Body schema: `RecoveryDrillTargetInput` in the OpenAPI contract.
+    pub async fn change_drill_target<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/recovery/drill-targets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List drill schedules.
+    ///
+    /// Schedules of plans the caller may see: plan, target, environment, everyDays, nextAt, runAs (the person each drill runs as), enabled and pausedReason (why Core paused it). Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/drill-schedules` · requires administrator.
+    pub async fn list_drill_schedules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/drill-schedules", query, None).await
+    }
+
+    /// Create a drill schedule.
+    ///
+    /// Starts a drill of the plan's published version on the target every everyDays (1 to 366) days from nextAt (within a year; default everyDays from now), as the caller: each time their account and recovery.drill right are checked again, and a schedule whose person lost either, or whose drill cannot start, is paused with the reason. An enabled schedule must be able to start now. Administrators and holders of recovery.drill. Audited as recovery.drill.schedule.save.
+    ///
+    /// `POST /api/recovery/drill-schedules` · requires administrator.
+    ///
+    /// Body schema: `RecoveryDrillScheduleInput` in the OpenAPI contract.
+    pub async fn create_drill_schedule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/drill-schedules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a drill schedule.
+    ///
+    /// As creating, with the schedule's version; saving makes it run as the caller and clears pausedReason. The caller must see the plan the schedule drills now (404 otherwise) as well as the new one; enabling a schedule of a plan with restore steps needs a recent sign-in. Audited.
+    ///
+    /// `PUT /api/recovery/drill-schedules/{id}` · requires administrator.
+    ///
+    /// Body schema: `RecoveryDrillScheduleInput` in the OpenAPI contract.
+    pub async fn change_drill_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/recovery/drill-schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a recovery drill.
+    ///
+    /// What a drill of the plan's published version on target (and environment) involves: version and hash to send back, problems (steps a drill cannot run: Actions, Procedures, Flows, Runbooks and destructive steps; a target whose isolation cannot be shown), isolation (what was checked), the backups its restores restore onto the target, notify steps it does not send, notes (that the target receives the repositories' credentials, and whether the policies' variables and check hooks run there), needsSignIn and activeDrill (a drill under way on the target's Server the caller may see). Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/plans/{id}/drill-preview` · requires administrator.
+    pub async fn preview_recovery_drill(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/drill-preview", &[("id", id)]), query, None).await
+    }
+
+    /// Start a recovery drill.
+    ///
+    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+    ///
+    /// `POST /api/recovery/plans/{id}/drills` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStartDrill` in the OpenAPI contract.
+    pub async fn start_recovery_drill<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/drills", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List drill results.
+    ///
+    /// Newest first, each service's measured times per drill against its objectives: counted (false with why when a step was skipped, failed or marked done by a person, or nothing verified the service), rtoSeconds, rpoSeconds, rtoWithin, rpoWithin and method, how they were measured. plan filters; limit 1 to 500 (default 200). Drills of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/drill-results` · requires administrator.
+    pub async fn list_drill_results(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/drill-results", query, None).await
+    }
+
+    /// Pause a recovery run.
+    ///
+    /// No new step starts; running steps finish. 409 unless the run is running or needs someone. Works the same in rollback mode. Holders of recovery.run. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/pause` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunAction` in the OpenAPI contract.
+    pub async fn pause_recovery_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/pause", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resume a recovery run.
+    ///
+    /// Goes on in the run's stored mode: the plan, or its rollback. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/resume` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunAction` in the OpenAPI contract.
+    pub async fn resume_recovery_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/resume", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a recovery run.
+    ///
+    /// reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running or starting and asked to stop (it may have partly run or started), whether it could be stopped, and what never started. Stops the steps of both the plan and its rollback, through the delegation that started them. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/cancel` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunAction` in the OpenAPI contract.
+    pub async fn cancel_recovery_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/cancel", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Roll back a recovery run.
+    ///
+    /// Runs the plan's rollback stages after a run failed, needs someone, finished with skipped steps or was cancelled; steps not yet started are cancelled and the run's mode becomes rollback. 409 while a step still runs or started work that could not be stopped. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/rollback` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunAction` in the OpenAPI contract.
+    pub async fn roll_back_recovery_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/rollback", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Complete a manual recovery step.
+    ///
+    /// outcome is done or failed, with an optional note. Only the step's owner (or its stage's owner) or an administrator; a step without an owner, anyone who may run plans. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/steps/{step}/complete` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStepChoice` in the OpenAPI contract.
+    pub async fn complete_manual_recovery_step<B: Serialize + ?Sized>(&self, id: &str, step: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/steps/{step}/complete", &[("id", id), ("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Skip a recovery step.
+    ///
+    /// note is the reason, required. For a step of the run's mode that is pending, failed, cancelled or waits for a decision. An approval step is never skipped by the person who started the run: only an administrator or a holder of recovery.approve, with a recent sign-in. A manual step with a named owner is skipped only by that owner, an approver or an administrator. Steps the engine skipped because of a failure are looked at again. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/steps/{step}/skip` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStepChoice` in the OpenAPI contract.
+    pub async fn skip_recovery_step<B: Serialize + ?Sized>(&self, id: &str, step: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/steps/{step}/skip", &[("id", id), ("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Retry a recovery step.
+    ///
+    /// Runs a failed or cancelled step again (an approval step asks for a new Approval); steps the engine skipped because of the failure are looked at again. 409 while work the run started could not be stopped. A destructive step needs its title in confirm and a recent sign-in. Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/steps/{step}/retry` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStepChoice` in the OpenAPI contract.
+    pub async fn retry_recovery_step<B: Serialize + ?Sized>(&self, id: &str, step: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/steps/{step}/retry", &[("id", id), ("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Decide about an interrupted recovery step.
+    ///
+    /// For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in; done on an approval step follows the skip rules). Audited.
+    ///
+    /// `POST /api/recovery/runs/{id}/steps/{step}/decide` · requires administrator.
+    ///
+    /// Body schema: `RecoveryStepChoice` in the OpenAPI contract.
+    pub async fn decide_about_interrupted_recovery_step<B: Serialize + ?Sized>(&self, id: &str, step: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/runs/{id}/steps/{step}/decide", &[("id", id), ("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List what plan steps may refer to.
     ///
     /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.

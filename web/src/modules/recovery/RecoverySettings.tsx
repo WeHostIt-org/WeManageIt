@@ -147,7 +147,7 @@ export default function RecoverySettings({
           </fieldset>
           {view.approvals && (
             <fieldset className="recovery-fieldset">
-              <legend>Publishing Plans</legend>
+              <legend>Approvals</legend>
               <label className="check">
                 <input
                   type="checkbox"
@@ -158,7 +158,17 @@ export default function RecoverySettings({
                 />{" "}
                 Ask for an Approval to Publish a Plan
               </label>
-              {s.publishApproval && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={s.runApproval}
+                  onChange={(e) =>
+                    setS({ ...s, runApproval: e.target.checked })
+                  }
+                />{" "}
+                Ask for an Approval to Start a Run
+              </label>
+              {(s.publishApproval || s.runApproval) && (
                 <>
                   <Field
                     label="Approver Groups"
@@ -193,9 +203,81 @@ export default function RecoverySettings({
               <p className="help-text">
                 Approvers need the Recovery approval right or to be an
                 administrator, and must see everything the plan refers to.
+                Nobody approves a run they started. Break-glass starts a run
+                without its Approval.
               </p>
             </fieldset>
           )}
+          <fieldset className="recovery-fieldset">
+            <legend>Runs</legend>
+            <Field
+              label="Most Active Runs"
+              hint="Runs that are not over, across all plans. 1 to 200."
+            >
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={s.maxActiveRuns}
+                onChange={(e) =>
+                  setS({ ...s, maxActiveRuns: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={s.notifyRuns}
+                onChange={(e) => setS({ ...s, notifyRuns: e.target.checked })}
+              />{" "}
+              Send Run Notifications
+            </label>
+            <p className="help-text">
+              Notifications say a run started, needs someone, waits for a step
+              owner or ended. They name no plan, step or service; notify steps
+              send their own message.
+            </p>
+          </fieldset>
+          <fieldset className="recovery-fieldset">
+            <legend>Drills</legend>
+            <Field
+              label="Drill Tag"
+              hint="Only a Server with this tag can be a drill target. Letters, digits, dots, dashes and underscores."
+            >
+              <input
+                maxLength={100}
+                value={s.drillTag}
+                onChange={(e) => setS({ ...s, drillTag: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Longest Drill"
+              hint="Minutes a drill may run before it stops and is cleaned up. 10 to 2880."
+            >
+              <input
+                type="number"
+                min={10}
+                max={2880}
+                value={s.maxDrillMinutes}
+                onChange={(e) =>
+                  setS({ ...s, maxDrillMinutes: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={s.notifyDrills}
+                onChange={(e) => setS({ ...s, notifyDrills: e.target.checked })}
+              />{" "}
+              Send Drill Notifications
+            </label>
+            <p className="help-text">
+              Notifications say a drill did not succeed, left something on its
+              target, or a schedule was paused. A failed drill also raises an
+              alert.
+            </p>
+          </fieldset>
           <fieldset className="recovery-fieldset">
             <legend>Sites of Backup Locations</legend>
             {view.locations.length === 0 ? (

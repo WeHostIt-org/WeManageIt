@@ -60,6 +60,10 @@ Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-appro
 
 When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, numbered `CHG-<n>`, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
 
+## Recovery runs
+
+Where the [Recovery settings](RECOVERY.md#settings) ask for one, starting a recovery run waits here (kind `recovery-run`), and so does each approval step of a running plan (kind `recovery-step`). Their titles and descriptions name nothing from the plan, since whoever lists Approvals may not see it: the approver opens the run, which shows its details once Recovery checked they may see it. Both need a recent sign-in, go to the Recovery **Approver Groups** (or any approver), and are answered only by an administrator or a holder of `recovery.approve` who may see the whole plan, never by whoever started the run. Rejecting a start, or letting it expire, ends the run as **Not Approved**; a step whose Approval is rejected, cancelled or expired fails, and retrying it asks for a new Approval. A break-glass start skips the start Approval and is recorded.
+
 ## Teleport access requests
 
 With a [Teleport](TELEPORT.md#access-requests-in-approvals) cluster connected and **Access Requests** on, each pending Teleport access request waits here as a **Teleport access request**, until the request expires. Answering it approves or denies the request in Teleport.

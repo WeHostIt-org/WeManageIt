@@ -23,3 +23,6 @@ func makeDirWritableMode(p string, mode fs.FileMode) error {
 	}
 	return os.Chmod(p, mode)
 }
+
+// ownedBySelf is true on Windows: the state directory is the agent's own.
+func ownedBySelf(fs.FileInfo) bool { return true }

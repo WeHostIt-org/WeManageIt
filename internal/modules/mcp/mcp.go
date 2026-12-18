@@ -494,6 +494,11 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions")
 		}
 	}
+	// Recovery runs and drills are started, approved and decided by people
+	// only; Recovery refuses AI clients itself too.
+	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && method != "GET" && recoveryWorkPath(path) {
+		return errors.New("AI clients cannot start, approve or decide recovery runs or drills")
+	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
 	// A change a freeze refuses says why, as it does to a person.
@@ -1037,6 +1042,17 @@ func personOnly(path string) bool {
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
 		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
+}
+
+// recoveryWorkPath says whether an API path starts, works or schedules a
+// recovery run or drill, or sets a Server apart as a drill target.
+func recoveryWorkPath(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	if !strings.HasPrefix(p, "/api/recovery/") {
+		return false
+	}
+	return strings.HasPrefix(p, "/api/recovery/runs/") || strings.HasPrefix(p, "/api/recovery/drill-schedules") || strings.HasPrefix(p, "/api/recovery/drill-targets") ||
+		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills")))
 }
 
 // sessionPath says whether an API path opens an interactive session.

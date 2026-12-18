@@ -348,6 +348,21 @@ func (m *Module) Cancel(ctx context.Context, u platform.User, id string) (Job, e
 	if u.Role != "admin" {
 		return Job{}, errors.New("Only administrators can cancel executions")
 	}
+	return m.cancelJob(ctx, u, id, false)
+}
+
+// ErrNotStarter is a cancel by someone other than the person an execution
+// was queued for.
+var ErrNotStarter = errors.New("Only the person the execution was queued for can stop it this way")
+
+// CancelStarted stops an execution under the delegation that queued it:
+// the person it was queued for (raised by a permission or right, as when
+// it started) may stop it, without being an administrator.
+func (m *Module) CancelStarted(ctx context.Context, u platform.User, id string) (Job, error) {
+	return m.cancelJob(ctx, u, id, true)
+}
+
+func (m *Module) cancelJob(ctx context.Context, u platform.User, id string, starter bool) (Job, error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return Job{}, err
@@ -356,6 +371,12 @@ func (m *Module) Cancel(ctx context.Context, u platform.User, id string) (Job, e
 	j, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM jobs WHERE id=$1 FOR UPDATE`, id))
 	if err != nil {
 		return j, err
+	}
+	if starter && u.Role != "admin" {
+		var actor string
+		if err := tx.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id=$1`, id).Scan(&actor); err != nil || actor != u.ID || u.ID == "" {
+			return j, ErrNotStarter
+		}
 	}
 	if j.State != "pending" && j.State != "running" {
 		return j, ErrFinished

@@ -11,7 +11,9 @@ export type StepType =
   | "runbook"
   | "restore"
   | "check"
-  | "wait";
+  | "wait"
+  | "approval"
+  | "notify";
 
 export type Step = {
   id: string;
@@ -28,15 +30,28 @@ export type Step = {
   timeoutMinutes?: number;
   dependsOn?: string[];
   optional?: boolean;
+  owner?: string;
+  retries?: number;
+  when?: string;
+  restoreMode?: "" | "alongside" | "replace";
+  destructive?: boolean;
+  replaces?: string;
 };
 
-export type Stage = { id: string; name: string; steps: Step[] };
+export type Stage = {
+  id: string;
+  name: string;
+  steps: Step[];
+  owner?: string;
+  rollback?: boolean;
+};
 export type Variable = { name: string; value: string; description?: string };
 export type Environment = { name: string; values: Record<string, string> };
 export type Definition = {
   variables: Variable[];
   environments: Environment[];
   stages: Stage[];
+  parallelRuns?: boolean;
 };
 
 export type RefView = { name: string; missing?: boolean; usable: boolean };
@@ -135,6 +150,8 @@ export const stepTypeLabels: Record<StepType, string> = {
   restore: "Restore",
   check: "Check",
   wait: "Wait",
+  approval: "Approval",
+  notify: "Notify",
 };
 
 // stepFields says which fields each step type takes (the server refuses
@@ -148,7 +165,35 @@ export const stepFields: Record<StepType, string[]> = {
   restore: ["service", "target", "backup", "credential"],
   check: ["service", "target"],
   wait: ["minutes"],
+  approval: ["service", "target", "instructions"],
+  notify: ["service", "target", "instructions"],
 };
+
+// retryable step types take retries: their failure is known.
+export const retryable: StepType[] = [
+  "action",
+  "procedure",
+  "flow",
+  "restore",
+  "check",
+  "notify",
+];
+
+// mayBeDestructive step types may be marked destructive; a restore is when
+// it replaces the original.
+export const mayBeDestructive: StepType[] = [
+  "action",
+  "procedure",
+  "flow",
+  "runbook",
+  "manual",
+];
+
+export function isDestructive(s: Step) {
+  return s.type === "restore"
+    ? s.restoreMode === "replace"
+    : !!s.destructive && mayBeDestructive.includes(s.type);
+}
 
 // itemKind is the reference kind of a step's item.
 export function itemKind(type: StepType) {
@@ -175,6 +220,15 @@ export function cleanStep(s: Step): Step {
   if (s.timeoutMinutes) out.timeoutMinutes = s.timeoutMinutes;
   if (s.dependsOn?.length) out.dependsOn = [...s.dependsOn];
   if (s.optional) out.optional = true;
+  if (s.owner?.trim()) out.owner = s.owner.trim();
+  if (s.retries && retryable.includes(s.type)) out.retries = s.retries;
+  if (s.when?.trim()) out.when = s.when.trim();
+  if (s.type === "restore" && s.restoreMode === "replace")
+    out.restoreMode = "replace";
+  if (s.destructive && mayBeDestructive.includes(s.type))
+    out.destructive = true;
+  if (isDestructive(out) && s.replaces?.trim())
+    out.replaces = s.replaces.trim();
   return out;
 }
 
@@ -353,6 +407,24 @@ export function stepProblems(s: Step) {
     out.push("A check step needs a service or a Server.");
   if (s.type === "wait" && !((s.minutes ?? 0) >= 1 && (s.minutes ?? 0) <= 1440))
     out.push("A wait step waits 1 to 1440 minutes.");
+  if (s.type === "approval" && !s.instructions?.trim())
+    out.push("Say what is approved in the instructions.");
+  if (s.type === "notify" && !s.instructions?.trim())
+    out.push("A notify step needs a message.");
+  if ((s.instructions?.length ?? 0) > 2000 && s.type === "notify")
+    out.push("A message is up to 2000 characters.");
+  if (s.owner && !/^[A-Za-z0-9._@+-]{1,100}$/.test(s.owner.trim()))
+    out.push("An owner is a user name.");
+  if ((s.retries ?? 0) < 0 || (s.retries ?? 0) > 5)
+    out.push("Retry 0 to 5 times.");
+  if (
+    s.when?.trim() &&
+    !["always", "failed"].includes(s.when.trim()) &&
+    !/^vars\.[A-Za-z_][A-Za-z0-9_]{0,39}\s*(==|!=)\s*.{0,200}$/.test(
+      s.when.trim(),
+    )
+  )
+    out.push("A condition is always, failed or a test such as vars.site == b.");
   return out;
 }
 

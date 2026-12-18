@@ -272,6 +272,7 @@ import {
   LifeBuoy,
   ListChecks,
   ListOrdered,
+  PlayCircle,
 } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
@@ -527,6 +528,8 @@ const RecoveryObjectives = lazy(
   () => import("./modules/recovery/RecoveryObjectives"),
 );
 const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
+const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
+const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -2308,6 +2311,8 @@ export default function App() {
           ["Recovery", LifeBuoy],
           ["Recovery objectives", ListChecks],
           ["Recovery plans", ListOrdered],
+          ["Recovery runs", PlayCircle],
+          ["Recovery drills", FlaskConical],
         ] as typeof nav)
       : []),
     ...(admin
@@ -3497,6 +3502,12 @@ export default function App() {
                   (admin || recoveryAccess) && <RecoveryObjectives />}
                 {page === "Recovery plans" && (admin || recoveryAccess) && (
                   <RecoveryPlans />
+                )}
+                {page === "Recovery runs" && (admin || recoveryAccess) && (
+                  <RecoveryRuns />
+                )}
+                {page === "Recovery drills" && (admin || recoveryAccess) && (
+                  <RecoveryDrills />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

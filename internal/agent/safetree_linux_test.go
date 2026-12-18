@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // A restored tree is removed without changing anything its links point at:
@@ -95,5 +96,38 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Stale restore test directories are swept: only the agent's own names,
+// only real directories it owns, only old ones, and never through a link.
+func TestStaleRestoreTestDirectoriesAreSweptSafely(t *testing.T) {
+	state := t.TempDir()
+	outside := t.TempDir()
+	keep := filepath.Join(outside, "keep")
+	must(t, os.WriteFile(keep, []byte("keep"), 0o600))
+	old := filepath.Join(state, "restore-test-old")
+	must(t, os.MkdirAll(filepath.Join(old, "root"), 0o700))
+	must(t, os.Symlink(keep, filepath.Join(old, "link")))
+	must(t, os.Chmod(filepath.Join(old, "root"), 0o500))
+	young := filepath.Join(state, "restore-test-young")
+	must(t, os.Mkdir(young, 0o700))
+	other := filepath.Join(state, "backups")
+	must(t, os.Mkdir(other, 0o700))
+	must(t, os.Symlink(outside, filepath.Join(state, "restore-test-link")))
+	past := time.Now().Add(-2 * time.Hour)
+	must(t, os.Chtimes(old, past, past))
+	must(t, os.Chtimes(other, past, past))
+	removed := sweepRestoreTests(state, time.Hour)
+	if len(removed) != 1 || removed[0] != old {
+		t.Fatalf("removed %v", removed)
+	}
+	for _, p := range []string{young, other, keep, filepath.Join(state, "restore-test-link")} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Fatalf("%s is gone: %v", p, err)
+		}
+	}
+	if info, _ := os.Stat(keep); info.Mode().Perm() != 0o600 {
+		t.Fatalf("a file outside changed to %v", info.Mode().Perm())
 	}
 }

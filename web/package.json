@@ -51,6 +51,8 @@
     "test:backup-policies": "node tests/backup-policies.mjs",
     "test:recovery": "node tests/recovery.mjs",
     "test:recovery-plans": "node tests/recovery-plans.mjs",
+    "test:recovery-runs": "node tests/recovery-runs.mjs",
+    "test:recovery-drills": "node tests/recovery-drills.mjs",
     "test:vulnerabilities": "node tests/vulnerabilities.mjs",
     "test:live-updates": "node tests/live-updates.mjs",
     "test:observe-live": "node tests/observe-live.mjs",

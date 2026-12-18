@@ -2732,10 +2732,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
+		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	recoveryModule.Register(route("recovery", private))
-	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
+	lead("recovery", func(ctx context.Context) error {
+		recoveryModule.Start(ctx)
+		recoveryModule.StartEngine(ctx)
+		return nil
+	})
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.
