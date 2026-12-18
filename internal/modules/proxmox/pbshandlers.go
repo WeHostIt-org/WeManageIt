@@ -480,7 +480,12 @@ func pbsPruneDatastore(ctx context.Context, c *pbsClient, a pbsArgs) (any, error
 	}
 	dry := a.dry("dryRun")
 	k["dry-run"] = dry
-	upid, err := c.write(ctx, "POST", p+"/prune-datastore", withNS(k, a.s("ns")))
+	// A dry run changes nothing: it is a read.
+	send := c.write
+	if dry {
+		send = c.call
+	}
+	upid, err := send(ctx, "POST", p+"/prune-datastore", withNS(k, a.s("ns")))
 	if err != nil {
 		return nil, err
 	}
@@ -3082,8 +3087,13 @@ var pbsHandlers = map[string]pbsHandler{
 func pbsWrites(name string, a pbsArgs) bool {
 	h := pbsHandlers[name]
 	if name == "apiConsole" {
-		m := strings.ToUpper(a.s("method"))
-		return m != "" && m != "GET"
+		method, _ := consoleTarget(a)
+		return method != "GET"
+	}
+	// A prune's dry run changes nothing, so it is a read: no Allow
+	// changes, no Change Calendar.
+	if h.DryRun != "" && a.dry(h.DryRun) {
+		return false
 	}
 	return h.Write
 }

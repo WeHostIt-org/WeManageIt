@@ -4,10 +4,6 @@ package proxmox
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +21,6 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/probe"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -75,6 +70,13 @@ type Module struct {
 	Hooks     map[string]StepHook
 	HostRun   func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
 	HostAgent func(ctx context.Context, serverID string) bool
+	// CanExecute says whether a person may run things on a Server, for a
+	// backup server reached through its agent. ScopeOf and ExplicitScopes
+	// check an API key's scopes against a route the request did not come
+	// in on (the retired plugin's call route).
+	CanExecute     func(ctx context.Context, userID, kind, id string) bool
+	ScopeOf        func(method, path string) string
+	ExplicitScopes []string
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -324,6 +326,32 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	address := u.Scheme + "://" + u.Host
 	id := r.PathValue("id")
 	version := 1
+	// A new address or pin drops the saved secret, so a token is never sent
+	// somewhere it was not entered for; it needs a recent sign-in and is
+	// audited with the old and new values.
+	changes := map[string]any{"url": address, "fingerprint": in.Fingerprint, "tokenId": in.TokenID}
+	if id != "" {
+		var oldURL, oldPin, oldToken string
+		if m.DB.QueryRow(r.Context(), `SELECT url,fingerprint,token_id FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&oldURL, &oldPin, &oldToken) != nil {
+			platform.Error(w, 404, "Integration not found")
+			return
+		}
+		changes = map[string]any{}
+		for _, c := range [][3]string{{"url", oldURL, address}, {"fingerprint", oldPin, in.Fingerprint}, {"tokenId", oldToken, in.TokenID}} {
+			if c[1] != c[2] {
+				changes[c[0]] = map[string]string{"old": c[1], "new": c[2]}
+			}
+		}
+		if oldURL != address || oldPin != in.Fingerprint {
+			if in.TokenSecret == "" {
+				platform.Error(w, 400, "The address or the fingerprint changed: enter the token's secret again")
+				return
+			}
+			if m.Recent != nil && !m.Recent(w, r) {
+				return
+			}
+		}
+	}
 	if id == "" {
 		if in.TokenSecret == "" {
 			platform.Error(w, 400, "Enter the token's secret")
@@ -352,7 +380,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the integration")
 		return
 	}
-	platform.Audit(m.DB, r, "proxmox.save", id, "success")
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.save", id, "success", map[string]any{"changes": changes}))
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
 
@@ -365,6 +393,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Integration not found")
 		return
 	}
+	forgetTransport("pve:" + r.PathValue("id"))
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -386,25 +415,11 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if fingerprint != "" {
-		// A self-signed cluster is trusted by its pinned certificate alone.
-		tlsConfig.InsecureSkipVerify = true
-		tlsConfig.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
-				return errors.New("no certificate")
-			}
-			sum := sha256.Sum256(raw[0])
-			if hex.EncodeToString(sum[:]) != fingerprint {
-				return errors.New("The cluster's certificate does not match the pinned fingerprint")
-			}
-			return nil
-		}
-	}
 	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
-		// Every connection passes the outbound address guard: the address
-		// an administrator typed may be private, cloud metadata never.
-		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig, DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext}}}, name, nil
+		// Every connection passes the outbound address guard (transport.go):
+		// the address an administrator typed may be private, cloud
+		// metadata never.
+		http: &http.Client{Timeout: 30 * time.Second, Transport: sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint")}}, name, nil
 }
 
 // Delete removes something through an API path, reading the answer's

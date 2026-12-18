@@ -70,6 +70,47 @@ test("confirmFor asks to type what a destructive change removes", () => {
   assert.equal(confirmFor(undefined, {}), "");
 });
 
+test("confirmFor names the datastore, the namespace and the console call", () => {
+  const forget = {
+    name: "forgetSnapshot",
+    label: "Forget",
+    write: true,
+    confirm: "snapshot",
+  };
+  assert.equal(
+    confirmFor(forget, { snapshot: "vm/100/x", store: "store1" }),
+    "vm/100/x in store1",
+  );
+  assert.equal(
+    confirmFor(forget, { snapshot: "vm/100/x", store: "store1", ns: "a/b" }),
+    "vm/100/x in store1/a/b",
+  );
+  const prune = {
+    name: "pruneDatastore",
+    label: "Prune",
+    write: true,
+    confirm: "store",
+    dryRun: "dryRun",
+  };
+  assert.equal(
+    confirmFor(prune, { store: "store1", ns: "team", dryRun: false }),
+    "store1/team",
+  );
+  const ns = {
+    name: "deleteNamespace",
+    label: "Delete",
+    write: true,
+    confirm: "ns",
+  };
+  assert.equal(confirmFor(ns, { store: "store1", ns: "team" }), "store1/team");
+  const console = { name: "apiConsole", label: "API", write: true };
+  assert.equal(confirmFor(console, { method: "get", path: "/version" }), "");
+  assert.equal(
+    confirmFor(console, { method: "delete", path: "/api2/json/admin/gc" }),
+    "DELETE /admin/gc",
+  );
+});
+
 test("values from the backup server are shown as text", () => {
   assert.equal(bytes(0), "0 B");
   assert.equal(bytes(1536), "1.5 KiB");

@@ -112,6 +112,40 @@ func TestEveryModuleIsServed(t *testing.T) {
 	}
 }
 
+// TestRecoveryServesProxmoxBackups: WeRecoverIt serves Proxmox Backup
+// Server and the clusters' vzdump backups without the Proxmox area, so its
+// contract, API key scopes and CLI name them.
+func TestRecoveryServesProxmoxBackups(t *testing.T) {
+	e := edition.MustGet(edition.Backup)
+	paths := SpecificationFor(e)["paths"].(schema)
+	for _, p := range []string{"/api/proxmox-pbs", "/api/proxmox-pbs/{id}/call/{handler}", "/api/proxmox-pbs-handlers", "/api/proxmox-pbs-migration",
+		"/api/proxmox", "/api/proxmox/{id}/inventory", "/api/proxmox/{id}/backups", "/api/proxmox/{id}/backups/restore", "/api/proxmox/{id}/pbs-protection"} {
+		if _, ok := paths[p]; !ok {
+			t.Errorf("WeRecoverIt lacks %s", p)
+		}
+	}
+	for _, p := range []string{"/api/proxmox/{id}/discover", "/api/proxmox/{id}/guests/{vmid}/power", "/api/proxmox/{id}/status"} {
+		if _, ok := paths[p]; ok {
+			t.Errorf("WeRecoverIt serves %s", p)
+		}
+	}
+	if servedBy(e, "POST", "/api/proxmox") || servedBy(e, "PUT", "/api/proxmox/{id}") {
+		t.Error("WeRecoverIt adds or changes clusters")
+	}
+	found := false
+	for _, op := range OperationsFor(e) {
+		if op.Path == "/api/proxmox-pbs/{id}/call/{handler}" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("WeRecoverIt's client operations lack the backup server call")
+	}
+	if !ValidScopeFor(e)(ScopeOf("POST", "/api/proxmox-pbs/{id}/call/{handler}")) {
+		t.Error("WeRecoverIt's keys cannot be scoped to Proxmox Backup Server")
+	}
+}
+
 func TestEditionContracts(t *testing.T) {
 	full := edition.MustGet(edition.Full)
 	// The full edition's contract is the catalog's, unchanged.
@@ -140,12 +174,12 @@ func TestEditionContracts(t *testing.T) {
 			t.Errorf("%s lacks /api/auth/status", id)
 		}
 		for _, op := range AuthOperationsFor(e) {
-			if !e.Has(ModuleOf(op.Method, op.Path)) {
+			if !servedBy(e, op.Method, op.Path) {
 				t.Errorf("%s: operation %s %s", id, op.Method, op.Path)
 			}
 		}
 		for _, op := range OperationsFor(e) {
-			if !e.Has(ModuleOf(op.Method, op.Path)) {
+			if !servedBy(e, op.Method, op.Path) {
 				t.Errorf("%s: client operation %s %s", id, op.Method, op.Path)
 			}
 		}

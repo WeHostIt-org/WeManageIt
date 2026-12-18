@@ -69,16 +69,20 @@ func pbsAlertKey(event, conn, key string) string {
 }
 
 // pbsHealth reads what changed since the last poll (epoch seconds; 0 is an
-// hour ago) and returns the events and the next cursor.
-func pbsHealth(ctx context.Context, c *pbsClient, since int64, now time.Time) ([]pbsEvent, int64) {
+// hour ago) and returns the events and the next cursor. complete is false
+// when any read failed: the cursor then stays where it was, so nothing
+// between is missed.
+func pbsHealth(ctx context.Context, c *pbsClient, since int64, now time.Time) (events []pbsEvent, next int64, complete bool) {
 	unix := now.Unix()
 	if since <= 0 {
 		since = unix - 3600
 	}
-	events := []pbsEvent{}
+	events = []pbsEvent{}
+	complete = true
 	list := func(p string, params map[string]any) []row {
 		rows, err := c.list(ctx, p, params)
 		if err != nil {
+			complete = false
 			return nil
 		}
 		return rows
@@ -118,7 +122,20 @@ func pbsHealth(ctx context.Context, c *pbsClient, since int64, now time.Time) ([
 	}
 	// Backups clients sent: a failed one raises for its group, the next
 	// good one resolves.
-	tasks := list(pbsNode+"/tasks", map[string]any{"since": since, "typefilter": "backup", "limit": 500})
+	// Every task since the cursor, 500 a page.
+	var tasks []row
+	for start := 0; start < 20*taskPage; start += taskPage {
+		page := list(pbsNode+"/tasks", map[string]any{"since": since, "typefilter": "backup", "limit": taskPage, "start": start})
+		tasks = append(tasks, page...)
+		if len(page) < taskPage {
+			break
+		}
+		if start+taskPage >= 20*taskPage {
+			// More than 10,000 backups since the last poll: the rest are
+			// read next time.
+			complete = false
+		}
+	}
 	for i := len(tasks) - 1; i >= 0; i-- {
 		t := tasks[i]
 		state := taskState(t)
@@ -202,11 +219,20 @@ func pbsHealth(ctx context.Context, c *pbsClient, since int64, now time.Time) ([
 		}
 		events = append(events, e)
 	}
-	if len(events) > 100 {
-		events = events[:100]
+	if len(events) > maxHealthEvents {
+		events = events[:maxHealthEvents]
+		complete = false
 	}
-	return events, unix - 60
+	return events, unix - 60, complete
 }
+
+// taskPage is how many tasks one read asks for; maxHealthEvents bounds
+// one poll's events (each is recorded once, so a later poll that reads
+// them again adds nothing).
+const (
+	taskPage        = 500
+	maxHealthEvents = 2000
+)
 
 func okOr(failed bool) string {
 	if failed {
@@ -330,9 +356,13 @@ func (m *Module) pollOne(ctx context.Context, id, name string, since int64) {
 		// The version answers first, so an unreachable server is one
 		// error rather than an empty poll.
 		if _, err = c.object(pollCtx, "/version", nil); err == nil {
-			events, next := pbsHealth(pollCtx, c, since, m.now())
+			events, next, complete := pbsHealth(pollCtx, c, since, m.now())
 			m.recordPBS(context.WithoutCancel(ctx), id, name, "health", events)
-			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_pbs_servers SET poll_since=$2 WHERE id::text=$1`, id, next)
+			// The cursor moves only past a complete read.
+			if complete {
+				_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_pbs_servers SET poll_since=$2 WHERE id::text=$1`, id, next)
+			}
+			m.cacheProtection(pollCtx, c)
 		}
 	}
 	if err != nil {
@@ -362,7 +392,30 @@ func (m *Module) PBSWebhook(w http.ResponseWriter, r *http.Request, source, conn
 	m.pbsNotification(w, r, conn)
 }
 
+// hookSlots caps how many notifications are taken at once; more wait for
+// none and are answered 429, so PBS sends them again.
+var hookSlots = make(chan struct{}, 16)
+
+// bearer reads an Authorization header's bearer token: the word in any
+// case, spaces around it trimmed.
+func bearer(header string) (string, bool) {
+	scheme, token, ok := strings.Cut(strings.TrimSpace(header), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	token = strings.TrimSpace(token)
+	return token, token != ""
+}
+
 func (m *Module) pbsNotification(w http.ResponseWriter, r *http.Request, id string) {
+	select {
+	case hookSlots <- struct{}{}:
+		defer func() { <-hookSlots }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 429, "Too many notifications at once; send it again shortly")
+		return
+	}
 	notFound := func() { platform.Error(w, 404, "Not found") }
 	if !uuidPattern.MatchString(id) {
 		notFound()
@@ -383,7 +436,7 @@ func (m *Module) pbsNotification(w http.ResponseWriter, r *http.Request, id stri
 		platform.Error(w, 413, "Webhook bodies are up to 1 MiB")
 		return
 	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	got, ok := bearer(r.Header.Get("Authorization"))
 	if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
 		_, _ = m.DB.Exec(context.WithoutCancel(r.Context()), `UPDATE proxmox_pbs_servers SET webhook_rejected=webhook_rejected+1 WHERE id::text=$1`, id)
 		platform.Error(w, 401, "The request is not signed with this webhook's secret")

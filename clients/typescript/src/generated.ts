@@ -1232,10 +1232,10 @@ export type ProxmoxPBSCallResult = { result: unknown; };
 export type ProxmoxPBSCarried = { carried: number; lines: string[] | null; };
 export type ProxmoxPBSEvent = { at: string; data: unknown; id: string; key: string; label: string; message: string; outcome: string; resolve: boolean; source: string; title: string; type: string; };
 export type ProxmoxPBSHandler = { confirm: string; dryRun: string; label: string; name: string; recent: boolean; write: boolean; };
-export type ProxmoxPBSInput = { allowChanges?: boolean; clusterId?: string; fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; viaServer?: string; };
+export type ProxmoxPBSInput = { allowChanges?: boolean; clusterId?: string; clusterNs?: string; clusterStore?: string; fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; viaServer?: string; };
 export type ProxmoxPBSMigration = { fromCore: number; fromPlugin: number; legacyServers: number; pluginConnections: number; pluginInstalled: boolean; servers: number; waiting: number; };
-export type ProxmoxPBSProtection = { groups: ({ group: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; problems: string[] | null; };
-export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
+export type ProxmoxPBSProtection = { groups: ({ group: string; kind: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; links: ({ covers: string; ns: string; readAt: string | null; server: string; store: string; })[] | null; problems: string[] | null; };
+export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; clusterNs: string; clusterStore: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
 export type ProxmoxPBSWebhookSecret = { body: string; path: string; secret: string; };
 export type ProxmoxPowerInput = { action: string; confirm?: string; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
@@ -3959,7 +3959,7 @@ export interface Operations {
   addProxmoxCluster(body: ProxmoxInput): Promise<IDVersion>;
   /**
    * Update a Proxmox cluster.
-   * Current version required. An empty tokenSecret keeps the saved one.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
    * `PUT /api/proxmox/{id}` · requires administrator.
    */
   updateProxmoxCluster(id: string, body: ProxmoxInput): Promise<IDVersion>;
@@ -4102,13 +4102,13 @@ export interface Operations {
   listProxmoxBackupServers(query?: Query): Promise<ProxmoxPBSServer[]>;
   /**
    * Add a Proxmox Backup Server.
-   * url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent.
+   * url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent the caller may run things on (not with fingerprint). allowChanges or viaServer need a recent sign-in.
    * `POST /api/proxmox-pbs` · requires administrator.
    */
   addProxmoxBackupServer(body: ProxmoxPBSInput): Promise<IDVersion>;
   /**
    * Update a Proxmox Backup Server.
-   * Current version required. An empty tokenSecret keeps the saved one.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url, viaServer or fingerprint changes: then the secret must be entered again (400). Those changes and turning allowChanges on need a recent sign-in and are audited with old and new values. viaServer must be a Server the caller may run things on, and cannot be combined with fingerprint. clusterStore and clusterNs name the datastore and namespace the linked cluster backs up to. Never raised by permissions or rights.
    * `PUT /api/proxmox-pbs/{id}` · requires administrator.
    */
   updateProxmoxBackupServer(id: string, body: ProxmoxPBSInput): Promise<IDVersion>;
@@ -4126,7 +4126,7 @@ export interface Operations {
   testProxmoxBackupServer(id: string): Promise<Message>;
   /**
    * Run a Proxmox Backup Server operation.
-   * handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm, the value of the handler's confirm input; access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
+   * handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm: the value of the handler's confirm input, followed by ' in <store>' or ' in <store>/<ns>' when it is inside a datastore (pruneDatastore: <store> or <store>/<ns>; deleteNamespace: <store>/<ns>), and for apiConsole changes METHOD path; the API console never changes the token WeManageIt uses or its user (403). Prune dry runs are reads. Downloads (downloadFile, downloadPath, taskLogFile, report) are audited with store, snapshot, path and size, never contents. Access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
    * `POST /api/proxmox-pbs/{id}/call/{handler}` · requires administrator.
    */
   runProxmoxBackupServerOperation(id: string, handler: string, body: ProxmoxPBSCall): Promise<ProxmoxPBSCallResult>;
@@ -4156,13 +4156,13 @@ export interface Operations {
   readProxmoxBackupServerCarryOver(query?: Query): Promise<ProxmoxPBSMigration>;
   /**
    * Carry Proxmox Backup Servers over.
-   * Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are. Core also does this when it starts.
+   * Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are, and a server carried over once is never carried over again, even after it is removed. Core also does this once, the first time it starts with the built-in.
    * `POST /api/proxmox-pbs-migration` · requires administrator.
    */
   carryProxmoxBackupServersOver(): Promise<ProxmoxPBSCarried>;
   /**
    * Read which guests a backup server protects.
-   * The vm/<vmid> and ct/<vmid> backup groups on the backup servers linked to the cluster, with their snapshot count and latest backup; problems lists servers that could not be read.
+   * The cluster's own guests' backup groups (vm/<vmid> for virtual machines, ct/<vmid> for containers) on the backup servers linked to it, in the datastore and namespace each link names (links), as the last health poll read them, with their snapshot count and latest backup; problems lists servers that could not be read.
    * `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
    */
   readWhichGuestsBackupServerProtects(id: string, query?: Query): Promise<ProxmoxPBSProtection>;

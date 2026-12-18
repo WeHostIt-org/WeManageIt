@@ -126886,6 +126886,12 @@
           "clusterId": {
             "type": "string"
           },
+          "clusterNs": {
+            "type": "string"
+          },
+          "clusterStore": {
+            "type": "string"
+          },
           "fingerprint": {
             "type": "string"
           },
@@ -126954,6 +126960,9 @@
                     "group": {
                       "type": "string"
                     },
+                    "kind": {
+                      "type": "string"
+                    },
                     "last": {
                       "anyOf": [
                         {
@@ -126982,6 +126991,45 @@
                     },
                     "vmid": {
                       "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "covers": {
+                      "type": "string"
+                    },
+                    "ns": {
+                      "type": "string"
+                    },
+                    "readAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "store": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -127044,6 +127092,12 @@
             ]
           },
           "clusterId": {
+            "type": "string"
+          },
+          "clusterNs": {
+            "type": "string"
+          },
+          "clusterStore": {
             "type": "string"
           },
           "fingerprint": {
@@ -396866,7 +396920,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent.",
+        "description": "url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent the caller may run things on (not with fingerprint). allowChanges or viaServer need a recent sign-in.",
         "operationId": "post_api_proxmox_pbs",
         "parameters": [
           {
@@ -397254,7 +397308,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are. Core also does this when it starts.",
+        "description": "Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are, and a server carried over once is never carried over again, even after it is removed. Core also does this once, the first time it starts with the built-in.",
         "operationId": "post_api_proxmox_pbs_migration",
         "parameters": [
           {
@@ -397527,7 +397581,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required. An empty tokenSecret keeps the saved one.",
+        "description": "Current version required. An empty tokenSecret keeps the saved one, unless url, viaServer or fingerprint changes: then the secret must be entered again (400). Those changes and turning allowChanges on need a recent sign-in and are audited with old and new values. viaServer must be a Server the caller may run things on, and cannot be combined with fingerprint. clusterStore and clusterNs name the datastore and namespace the linked cluster backs up to. Never raised by permissions or rights.",
         "operationId": "put_api_proxmox_pbs_id_",
         "parameters": [
           {
@@ -397679,7 +397733,7 @@
     },
     "/api/proxmox-pbs/{id}/call/{handler}": {
       "post": {
-        "description": "handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.\u003chandler\u003e; destructive ones need confirm, the value of the handler's confirm input; access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.",
+        "description": "handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.\u003chandler\u003e; destructive ones need confirm: the value of the handler's confirm input, followed by ' in \u003cstore\u003e' or ' in \u003cstore\u003e/\u003cns\u003e' when it is inside a datastore (pruneDatastore: \u003cstore\u003e or \u003cstore\u003e/\u003cns\u003e; deleteNamespace: \u003cstore\u003e/\u003cns\u003e), and for apiConsole changes METHOD path; the API console never changes the token WeManageIt uses or its user (403). Prune dry runs are reads. Downloads (downloadFile, downloadPath, taskLogFile, report) are audited with store, snapshot, path and size, never contents. Access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.",
         "operationId": "post_api_proxmox_pbs_id_call_handler_",
         "parameters": [
           {
@@ -398974,7 +399028,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required. An empty tokenSecret keeps the saved one.",
+        "description": "Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.",
         "operationId": "put_api_proxmox_id_",
         "parameters": [
           {
@@ -401288,7 +401342,7 @@
     },
     "/api/proxmox/{id}/pbs-protection": {
       "get": {
-        "description": "The vm/\u003cvmid\u003e and ct/\u003cvmid\u003e backup groups on the backup servers linked to the cluster, with their snapshot count and latest backup; problems lists servers that could not be read.",
+        "description": "The cluster's own guests' backup groups (vm/\u003cvmid\u003e for virtual machines, ct/\u003cvmid\u003e for containers) on the backup servers linked to it, in the datastore and namespace each link names (links), as the last health poll read them, with their snapshot count and latest backup; problems lists servers that could not be read.",
         "operationId": "get_api_proxmox_id_pbs_protection",
         "parameters": [
           {
