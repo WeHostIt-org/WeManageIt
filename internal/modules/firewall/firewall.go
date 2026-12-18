@@ -138,7 +138,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -160,6 +160,8 @@ const (
 // Module is Firewall Management.
 type Module struct {
 	DB *pgxpool.Pool
+	// paths keeps Network Paths evaluations single-flight.
+	paths pathRun
 	// State reads a Server's firewall through its agent.
 	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
 	// CanRead checks a person's read access to a Server.

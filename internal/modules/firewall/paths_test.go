@@ -29,8 +29,8 @@ func row(t *testing.T, rows []PathRow, port int) PathRow {
 func TestPathClasses(t *testing.T) {
 	f := pathFixture(
 		agentprotocol.ListeningSocket{Proto: "tcp", Address: "127.0.0.1", Port: 5432},
-		agentprotocol.ListeningSocket{Proto: "tcp", Address: "0.0.0.0", Port: 8080, Container: "app"},
-		agentprotocol.ListeningSocket{Proto: "tcp", Address: "0.0.0.0", Port: 9000, Container: "admin"},
+		agentprotocol.ListeningSocket{Proto: "tcp", Address: "172.18.0.5", Port: 8080, Container: "app"},
+		agentprotocol.ListeningSocket{Proto: "tcp", Address: "172.18.0.6", Port: 9000, Container: "admin"},
 		agentprotocol.ListeningSocket{Proto: "tcp", Address: "100.64.0.5", Port: 22},
 		agentprotocol.ListeningSocket{Proto: "tcp", Address: "0.0.0.0", Port: 3000},
 		agentprotocol.ListeningSocket{Proto: "tcp", Address: "10.0.0.4", Port: 6379},
@@ -114,5 +114,72 @@ func TestPathFindings(t *testing.T) {
 	// no_outbound: a guest whose bridges lack an uplink; unknown is not one.
 	if !noOutbound(EgressRow{Kind: "proxmox-guest", Path: "internal"}) || noOutbound(EgressRow{Kind: "proxmox-guest", Path: "unknown"}) || noOutbound(EgressRow{Kind: "agent", Path: "internal"}) {
 		t.Error("noOutbound")
+	}
+}
+
+// TestRoutePerPort (PX6 review): a proxy route lifts only the socket the
+// outside cannot reach directly. A port the routed container also
+// publishes on the host is a direct path and keeps docker_bypass,
+// public_not_proxied and private_exposed.
+func TestRoutePerPort(t *testing.T) {
+	env := "11111111-1111-1111-1111-111111111111"
+	f := pathFixture(
+		agentprotocol.ListeningSocket{Proto: "tcp", Address: "172.18.0.5", Port: 8080, Container: "app"},
+		agentprotocol.ListeningSocket{Proto: "tcp", Address: "0.0.0.0", Port: 8443, Container: "app"},
+	)
+	f.ingress["app"] = IngressRoute{Level: "unauthenticated", Detail: "app.example.com"}
+	f.published = []agentprotocol.PublishedPort{{Container: "app", HostPort: 8443, Port: 8443, Proto: "tcp"}}
+	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}}
+	rows := classify(f, in)
+	if r := row(t, rows, 8080); r.Class != ClassProxyPublic {
+		t.Errorf("routed port %+v", r)
+	}
+	r := row(t, rows, 8443)
+	if r.Class != ClassDirect || !slices.Contains(r.Findings, "docker_bypass") {
+		t.Errorf("published port of a routed container %+v", r)
+	}
+	for _, c := range []struct{ intent, finding string }{{"public", "public_not_proxied"}, {"private", "private_exposed"}} {
+		in.intents = map[string]Intent{"server:" + env: {Scope: "server", Target: env, Intent: c.intent}}
+		if r := row(t, classify(f, in), 8443); !slices.Contains(r.Findings, c.finding) {
+			t.Errorf("%s suppressed by the route: %+v", c.finding, r)
+		}
+	}
+}
+
+// TestPublishedPortsDirect (PX6 review): a port Docker publishes on one
+// public address is flagged, and a published port makes a row and its
+// finding without a listening socket, even when the sockets were not read.
+func TestPublishedPortsDirect(t *testing.T) {
+	in := pathInput{private: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}, intents: map[string]Intent{}, tags: map[string][]string{}}
+	f := pathFixture()
+	f.listenOK = false
+	f.published = []agentprotocol.PublishedPort{
+		{Container: "db", HostIP: "203.0.113.10", HostPort: 5432, Port: 5432, Proto: "tcp"},
+		{Container: "cache", HostIP: "10.0.0.4", HostPort: 6379, Port: 6379, Proto: "tcp"},
+		{Container: "web", HostPort: 8081, Port: 80},
+	}
+	rows := classify(f, in)
+	if r := row(t, rows, 5432); r.Class != ClassDirect || !slices.Contains(r.Findings, "docker_bypass") {
+		t.Errorf("specific public address %+v", r)
+	}
+	if r := row(t, rows, 6379); slices.Contains(r.Findings, "docker_bypass") {
+		t.Errorf("private address %+v", r)
+	}
+	if r := row(t, rows, 8081); !slices.Contains(r.Findings, "docker_bypass") || r.Proto != "tcp" {
+		t.Errorf("all addresses %+v", r)
+	}
+	// Without a public address of its own, a port on every address is not one.
+	f.owned = nil
+	if r := row(t, classify(f, in), 8081); slices.Contains(r.Findings, "docker_bypass") {
+		t.Errorf("no public address %+v", r)
+	}
+}
+
+// TestTagIntentCase: tags match intents whatever their case.
+func TestTagIntentCase(t *testing.T) {
+	env := "11111111-1111-1111-1111-111111111111"
+	in := pathInput{intents: map[string]Intent{"tag:production": {Scope: "tag", Target: "production", Intent: "mesh"}}, tags: map[string][]string{env: {"Production"}}}
+	if i, by := in.declared(env, "tcp", 22); i != "mesh" || by != "tag:production" {
+		t.Errorf("%s %s", i, by)
 	}
 }

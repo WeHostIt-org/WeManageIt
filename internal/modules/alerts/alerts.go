@@ -901,16 +901,31 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			out = kept
 		}
 	}
-	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read")))
+	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read"), platform.CurrentUser(r).Role == "admin"))
 }
 
 // permissionKinds maps alert resource kinds to permission kinds.
 var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "swarm": "swarm", "monitor": "uptime-monitor"}
 
+// AdminOnlyKinds are resource kinds of alerts about no Server that only
+// administrators see: Proxmox clusters and backup servers, and Network
+// Paths findings without a Server (a guest with no outbound path).
+var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true}
+
 // scoped keeps the alerts about resources reach allows: the server an
 // alert names, and the stack, swarm or monitor it is about. Alerts about
-// no resource (Core itself) stay.
-func scoped(list []Alert, reach platform.Reach) []Alert {
+// no resource (Core itself) stay; those of AdminOnlyKinds stay only for
+// administrators.
+func scoped(list []Alert, reach platform.Reach, admin bool) []Alert {
+	if !admin {
+		kept := []Alert{}
+		for _, a := range list {
+			if !AdminOnlyKinds[a.ResourceKind] {
+				kept = append(kept, a)
+			}
+		}
+		list = kept
+	}
 	if platform.Everything(reach) {
 		return list
 	}

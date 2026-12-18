@@ -718,7 +718,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if !raise {
 			return alertModule.Resolve(ctx, key, message)
 		}
-		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message})
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message, ResourceKind: "proxmox-backup-server"})
 	}
 	// Backup servers poll with the cluster work, or with recovery in an
 	// edition without the Proxmox page.

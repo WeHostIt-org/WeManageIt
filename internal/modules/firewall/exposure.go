@@ -925,7 +925,9 @@ func (m *Module) evaluateAll(ctx context.Context) {
 			slog.WarnContext(ctx, "Firewall: evaluating exposure failed", "server_id", f.env, "error", err)
 		}
 	}
-	m.evaluatePaths(ctx)
+	if m.pathsStart() {
+		m.pathsLoop(ctx)
+	}
 }
 
 type findingState struct {

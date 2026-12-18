@@ -29,9 +29,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,6 +57,21 @@ CREATE TABLE fw_path_findings(
  accepted_by text NOT NULL DEFAULT '', accepted_at timestamptz, first_seen timestamptz NOT NULL, last_seen timestamptz NOT NULL);
 INSERT INTO module_migrations VALUES('firewall',11);`
 
+// schemaPathsReview (PX6 review): findings can be stale (their Server or
+// source gave no complete data) and acceptances expire and remember what
+// was accepted; both unique keys include the tenant.
+const schemaPathsReview = `
+ALTER TABLE fw_path_findings ADD COLUMN stale boolean NOT NULL DEFAULT false;
+ALTER TABLE fw_path_findings ADD COLUMN accept_until timestamptz;
+ALTER TABLE fw_path_findings ADD COLUMN accepted_detail text NOT NULL DEFAULT '';
+ALTER TABLE fw_path_findings ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE fw_path_intents ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE fw_path_findings DROP CONSTRAINT IF EXISTS fw_path_findings_key_key;
+ALTER TABLE fw_path_intents DROP CONSTRAINT IF EXISTS fw_path_intents_scope_target_key;
+CREATE UNIQUE INDEX fw_path_findings_tenant_key ON fw_path_findings(tenant_id,key);
+CREATE UNIQUE INDEX fw_path_intents_tenant_target ON fw_path_intents(tenant_id,scope,target);
+INSERT INTO module_migrations VALUES('firewall',12);`
+
 // Path classes.
 const (
 	ClassProxyPublic = "proxy-public"
@@ -71,9 +88,20 @@ const (
 type PathSettings struct {
 	MeshRanges    []string `json:"meshRanges"`
 	PrivateRanges []string `json:"privateRanges"`
-	Alerts        bool     `json:"alerts"`
-	Version       int      `json:"version"`
+	// Alerts is off until an administrator turns it on, so enabling or
+	// upgrading never floods the alert list with one alert per guest.
+	Alerts bool `json:"alerts"`
+	// AcceptDays is how long an acceptance lasts (1 to 730 days).
+	AcceptDays int `json:"acceptDays"`
+	Version    int `json:"version"`
 }
+
+const (
+	defaultAcceptDays = 90
+	maxIntents        = 2000
+	// recheckCoolDown is the pause between two Check Now requests.
+	recheckCoolDown = time.Minute
+)
 
 // Intent is a declared intent.
 type Intent struct {
@@ -143,8 +171,13 @@ type PathFinding struct {
 	Reason        string     `json:"reason"`
 	AcceptedBy    string     `json:"acceptedBy"`
 	AcceptedAt    *time.Time `json:"acceptedAt"`
-	FirstSeen     time.Time  `json:"firstSeen"`
-	LastSeen      time.Time  `json:"lastSeen"`
+	// AcceptUntil is when an acceptance runs out and the finding reopens.
+	AcceptUntil *time.Time `json:"acceptUntil"`
+	// Stale: the Server or source gave no complete data in the last round,
+	// so the finding is kept as it was.
+	Stale     bool      `json:"stale"`
+	FirstSeen time.Time `json:"firstSeen"`
+	LastSeen  time.Time `json:"lastSeen"`
 }
 
 // PathsView is the Network Paths page.
@@ -170,7 +203,7 @@ func (m *Module) registerPaths(mux *http.ServeMux) {
 }
 
 func (m *Module) pathSettings(ctx context.Context) PathSettings {
-	s := PathSettings{MeshRanges: []string{}, PrivateRanges: []string{}, Alerts: true}
+	s := PathSettings{MeshRanges: []string{}, PrivateRanges: []string{}, AcceptDays: defaultAcceptDays}
 	var raw []byte
 	var v int
 	if m.DB.QueryRow(ctx, `SELECT settings,version FROM fw_path_settings ORDER BY id LIMIT 1`).Scan(&raw, &v) == nil {
@@ -182,6 +215,9 @@ func (m *Module) pathSettings(ctx context.Context) PathSettings {
 	}
 	if s.PrivateRanges == nil {
 		s.PrivateRanges = []string{}
+	}
+	if s.AcceptDays < 1 {
+		s.AcceptDays = defaultAcceptDays
 	}
 	return s
 }
@@ -223,6 +259,13 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "At most 100 ranges")
 		return
 	}
+	if in.AcceptDays == 0 {
+		in.AcceptDays = defaultAcceptDays
+	}
+	if in.AcceptDays < 1 || in.AcceptDays > 730 {
+		platform.Error(w, 400, "Acceptances last 1 to 730 days")
+		return
+	}
 	for _, l := range [][]string{in.MeshRanges, in.PrivateRanges} {
 		if _, err := parseRanges(l); err != nil {
 			platform.Error(w, 400, err.Error())
@@ -253,7 +296,7 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.settings", "paths", "success", old, in)
-	m.evaluatePaths(context.WithoutCancel(ctx))
+	m.kickPaths()
 	platform.JSON(w, 200, m.pathSettings(ctx))
 }
 
@@ -274,6 +317,27 @@ func (m *Module) readIntents(ctx context.Context) ([]Intent, error) {
 	return out, rows.Err()
 }
 
+// tagIntent is the intent a Server's tags give it (the first tag by name
+// that has one), or "".
+func (m *Module) tagIntent(ctx context.Context, env string) string {
+	var tags []string
+	if m.DB.QueryRow(ctx, `SELECT COALESCE(tags,'{}') FROM environments WHERE id::text=$1`, env).Scan(&tags) != nil {
+		return ""
+	}
+	all, err := m.readIntents(ctx)
+	if err != nil {
+		return ""
+	}
+	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{env: tags}}
+	for _, i := range all {
+		in.intents[i.Scope+":"+i.Target] = i
+	}
+	if i, by := in.declaredByTag(env); by != "" {
+		return i
+	}
+	return ""
+}
+
 // serviceTarget is a service intent's target: "<server>/<proto>/<port>".
 func serviceTarget(env, proto string, port int) string {
 	return env + "/" + proto + "/" + strconv.Itoa(port)
@@ -290,6 +354,7 @@ func (m *Module) saveIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Note = strings.TrimSpace(in.Note)
+	in.Target = strings.ToLower(strings.TrimSpace(in.Target))
 	if !intents[in.Intent] || len(in.Note) > 200 {
 		platform.Error(w, 400, "Choose public, private, mesh or internal, with a note of at most 200 characters")
 		return
@@ -323,7 +388,23 @@ func (m *Module) saveIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var before Intent
-	_ = m.DB.QueryRow(ctx, `SELECT intent,note FROM fw_path_intents WHERE scope=$1 AND target=$2`, in.Scope, in.Target).Scan(&before.Intent, &before.Note)
+	exists := m.DB.QueryRow(ctx, `SELECT intent,note FROM fw_path_intents WHERE scope=$1 AND target=$2`, in.Scope, in.Target).Scan(&before.Intent, &before.Note) == nil
+	if !exists {
+		var n int
+		if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_path_intents`).Scan(&n); err != nil || n >= maxIntents {
+			platform.Error(w, 400, fmt.Sprintf("At most %d intents; remove some first", maxIntents))
+			return
+		}
+	}
+	// Turning a Server or service public against an administrator's tag
+	// intent needs a reason, as accepting a finding does.
+	if in.Scope != "tag" && in.Intent == "public" && len(in.Note) < 5 {
+		env, _, _ := strings.Cut(in.Target, "/")
+		if tag := m.tagIntent(ctx, env); tag != "" && tag != "public" {
+			platform.Error(w, 400, "A tag intent from an administrator says "+tag+"; give a note of 5 to 200 characters to declare it public")
+			return
+		}
+	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())
  ON CONFLICT(scope,target) DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`,
 		uuid.NewString(), in.Scope, in.Target, in.Intent, in.Note, u.Username); err != nil {
@@ -331,7 +412,7 @@ func (m *Module) saveIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.intent", in.Scope+":"+in.Target, "success", before, in)
-	m.evaluatePaths(context.WithoutCancel(ctx))
+	m.kickPaths()
 	list, _ := m.readIntents(ctx)
 	platform.JSON(w, 200, list)
 }
@@ -357,7 +438,7 @@ func (m *Module) deleteIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.intent.remove", i.Scope+":"+i.Target, "success", i, nil)
-	m.evaluatePaths(context.WithoutCancel(ctx))
+	m.kickPaths()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -386,17 +467,37 @@ func (in pathInput) declared(env, proto string, port int) (string, string) {
 	if i, ok := in.intents["server:"+env]; ok {
 		return i.Intent, "server"
 	}
-	tags := append([]string(nil), in.tags[env]...)
+	if i, by := in.declaredByTag(env); by != "" {
+		return i, by
+	}
+	return "undeclared", ""
+}
+
+// declaredByTag is the intent of the first of a Server's tags (by name,
+// case ignored) that has one.
+func (in pathInput) declaredByTag(env string) (string, string) {
+	tags := []string{}
+	for _, t := range in.tags[env] {
+		tags = append(tags, strings.ToLower(t))
+	}
 	sort.Strings(tags)
 	for _, t := range tags {
 		if i, ok := in.intents["tag:"+t]; ok {
 			return i.Intent, "tag:" + t
 		}
 	}
-	return "undeclared", ""
+	return "", ""
 }
 
 // classify gives each socket of a Server its path, and the findings.
+//
+// A proxy route belongs to a container, not to a port (no source says which
+// port it reaches), so it only lifts a socket the outside cannot reach
+// directly: one on a private, mesh or container address. A port the
+// container also publishes on the host, or binds on a public address, is a
+// direct path whatever routes the container has, and keeps its findings.
+// Docker's published ports make rows of their own when no listening socket
+// was reported for them, so a bypass shows without one.
 func classify(f *facts, in pathInput) []PathRow {
 	out := []PathRow{}
 	publicOwned := []string{}
@@ -409,46 +510,75 @@ func classify(f *facts, in pathInput) []PathRow {
 	for _, p := range f.published {
 		published[strings.ToLower(firstNonEmptyStr(p.Proto, "tcp"))+"/"+strconv.Itoa(p.HostPort)] = p
 	}
+	sockets := []agentprotocol.ListeningSocket{}
+	if f.listenOK {
+		sockets = append(sockets, f.sockets...)
+	}
+	covered := map[string]bool{}
+	for _, s := range sockets {
+		covered[strings.ToLower(firstNonEmptyStr(s.Proto, "tcp"))+"/"+strconv.Itoa(s.Port)] = true
+	}
+	synthetic := map[int]bool{}
+	for _, p := range f.published {
+		proto := strings.ToLower(firstNonEmptyStr(p.Proto, "tcp"))
+		if p.HostPort < 1 || covered[proto+"/"+strconv.Itoa(p.HostPort)] {
+			continue
+		}
+		covered[proto+"/"+strconv.Itoa(p.HostPort)] = true
+		synthetic[len(sockets)] = true
+		sockets = append(sockets, agentprotocol.ListeningSocket{Proto: proto, Address: firstNonEmptyStr(p.HostIP, "0.0.0.0"), Port: p.HostPort, Container: p.Container})
+	}
 	seen := map[string]bool{}
-	for _, s := range f.sockets {
+	for i, s := range sockets {
 		proto := strings.ToLower(firstNonEmptyStr(s.Proto, "tcp"))
 		key := proto + "/" + s.Address + "/" + strconv.Itoa(s.Port)
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		row := PathRow{EnvironmentID: f.env, Server: f.name, Proto: proto, Port: s.Port, Address: s.Address, Process: s.Process, Container: s.Container,
-			Configured: []string{}, Observed: []string{"Listening on " + s.Address + ":" + strconv.Itoa(s.Port)}, Findings: []string{}, LastSeen: f.checkedAt, Auth: "none"}
-		addr, err := netip.ParseAddr(s.Address)
-		route, routed := f.ingress[s.Container]
-		for _, why := range f.declaredPort(proto, s.Port) {
-			row.Configured = append(row.Configured, why)
+		observed := "Listening on " + s.Address + ":" + strconv.Itoa(s.Port)
+		if synthetic[i] {
+			observed = "Docker publishes " + s.Address + ":" + strconv.Itoa(s.Port) + "; no listening socket was reported for it"
 		}
-		if p, ok := published[proto+"/"+strconv.Itoa(s.Port)]; ok {
-			row.Configured = append(row.Configured, "Docker publishes it from "+p.Container)
+		row := PathRow{EnvironmentID: f.env, Server: f.name, Proto: proto, Port: s.Port, Address: s.Address, Process: s.Process, Container: s.Container,
+			Configured: []string{}, Observed: []string{observed}, Findings: []string{}, LastSeen: f.checkedAt, Auth: "none"}
+		addr, err := netip.ParseAddr(s.Address)
+		if err == nil {
+			addr = addr.Unmap()
+		}
+		route, routed := f.ingress[s.Container]
+		row.Configured = append(row.Configured, f.declaredPort(proto, s.Port)...)
+		pub, isPublished := published[proto+"/"+strconv.Itoa(s.Port)]
+		if isPublished {
+			row.Configured = append(row.Configured, "Docker publishes it from "+pub.Container)
 		}
 		if routed {
-			row.Configured = append(row.Configured, "Proxy route ("+route.Level+"): "+route.Detail)
+			row.Configured = append(row.Configured, "Proxy route ("+route.Level+") for the container: "+route.Detail)
 		}
 		for _, r := range f.routers {
 			if r.Container != "" && r.Container == s.Container {
 				row.Configured = append(row.Configured, "Traefik router "+r.Name+" for "+strings.Join(r.Hosts, ", "))
 			}
 		}
+		public := err == nil && !addr.IsUnspecified() && (slices.Contains(publicOwned, addr.String()) || exposedBind(addr.String()) && !inRanges(addr, in.private) && !inRanges(addr, in.mesh))
+		routedHere := false
 		switch {
 		case err != nil || addr.IsLoopback():
 			row.Class = ClassTunnel
-		case routed && route.Level == "unauthenticated":
-			row.Class = ClassProxyPublic
-		case routed:
-			row.Class, row.Auth = ClassProxyAuth, route.Level
 		case f.proxy && proto == "tcp" && (s.Port == 80 || s.Port == 443) && (addr.IsUnspecified() || len(publicOwned) > 0):
 			row.Class = ClassProxyPublic
 			row.Observed = append(row.Observed, "The proxy's front door")
+		case addr.IsUnspecified() && len(publicOwned) > 0 || public:
+			row.Class = ClassDirect
+			if routed {
+				row.Observed = append(row.Observed, "Reachable directly, not only through the container's proxy route")
+			}
+		case routed && route.Level == "unauthenticated":
+			row.Class, routedHere = ClassProxyPublic, true
+		case routed:
+			row.Class, row.Auth, routedHere = ClassProxyAuth, route.Level, true
 		case inRanges(addr, in.mesh):
 			row.Class = ClassMesh
-		case (addr.IsUnspecified() || exposedBind(s.Address) && !inRanges(addr, in.private)) && len(publicOwned) > 0:
-			row.Class = ClassDirect
 		default:
 			row.Class = ClassInternal
 		}
@@ -479,10 +609,10 @@ func classify(f *facts, in pathInput) []PathRow {
 				row.Findings = append(row.Findings, "class_mismatch")
 			}
 		}
-		if row.Class == ClassDirect && row.Declared != "public" && !routed && strings.HasSuffix(row.Firewall, ": open") {
+		if row.Class == ClassDirect && row.Declared != "public" && !routedHere && strings.HasSuffix(row.Firewall, ": open") {
 			row.Findings = append(row.Findings, "public_no_route")
 		}
-		if p, ok := published[proto+"/"+strconv.Itoa(s.Port)]; ok && (p.HostIP == "" || p.HostIP == "0.0.0.0" || p.HostIP == "::") && len(publicOwned) > 0 && row.Class != ClassProxyPublic {
+		if isPublished && row.Class != ClassProxyPublic && publishedExposed(pub, publicOwned, in) {
 			row.Findings = append(row.Findings, "docker_bypass")
 		}
 		out = append(out, row)
@@ -496,6 +626,23 @@ func classify(f *facts, in pathInput) []PathRow {
 	return out
 }
 
+// publishedExposed reports a Docker published port the outside reaches:
+// on every address while the Server has a public address of its own, or
+// on one public address (the Server's own or any other).
+func publishedExposed(p agentprotocol.PublishedPort, publicOwned []string, in pathInput) bool {
+	if p.HostIP == "" {
+		return len(publicOwned) > 0
+	}
+	a, err := netip.ParseAddr(p.HostIP)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	if a.IsUnspecified() {
+		return len(publicOwned) > 0
+	}
+	return slices.Contains(publicOwned, a.String()) || exposedBind(a.String()) && !inRanges(a, in.private) && !inRanges(a, in.mesh)
+}
 func firstNonEmptyStr(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -514,20 +661,20 @@ var findingTitles = map[string]string{
 	"no_outbound":        "A guest with no outbound path",
 }
 
-// buildPaths computes the view for the facts given.
-func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []EgressRow, []PathSource, PathSettings, error) {
-	s := m.pathSettings(ctx)
+// buildPaths computes the view for the facts given; guestsOK says the
+// Proxmox guests were read completely.
+func (m *Module) buildPaths(ctx context.Context, list []*facts) (paths []PathRow, egress []EgressRow, sources []PathSource, s PathSettings, guestsOK bool, err error) {
+	s = m.pathSettings(ctx)
 	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}}
-	var err error
 	if in.mesh, err = parseRanges(s.MeshRanges); err != nil {
-		return nil, nil, nil, s, err
+		return nil, nil, nil, s, false, err
 	}
 	if in.private, err = parseRanges(s.PrivateRanges); err != nil {
-		return nil, nil, nil, s, err
+		return nil, nil, nil, s, false, err
 	}
 	all, err := m.readIntents(ctx)
 	if err != nil {
-		return nil, nil, nil, s, err
+		return nil, nil, nil, s, false, err
 	}
 	for _, i := range all {
 		in.intents[i.Scope+":"+i.Target] = i
@@ -537,18 +684,16 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []Eg
 			var id string
 			var tags []string
 			if rows.Scan(&id, &tags) == nil {
-				in.tags[id] = tags
+				in.tags[strings.ToLower(id)] = tags
 			}
 		}
 		rows.Close()
 	}
-	paths := []PathRow{}
+	paths = []PathRow{}
 	for _, f := range list {
-		if f.listenOK {
-			paths = append(paths, classify(f, in)...)
-		}
+		paths = append(paths, classify(f, in)...)
 	}
-	egress := []EgressRow{}
+	egress = []EgressRow{}
 	if m.Peers != nil {
 		if peers, err := m.Peers(ctx, peerWindow); err == nil {
 			agents := map[string]*facts{}
@@ -580,7 +725,7 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []Eg
 			}
 		}
 	}
-	sources := []PathSource{
+	sources = []PathSource{
 		{Name: "Agents", Available: len(list) > 0, Note: "Listening sockets, interface addresses and where each agent connects from."},
 		{Name: "Proxy routes", Available: m.Ingress != nil, Note: "Routes and their authentication, from plugins that report exposure evidence."},
 		{Name: "Mesh", Available: len(in.mesh) > 0, Note: "Set the mesh ranges below. Mesh peers, routes and access rules are not read: no connected source reports them."},
@@ -590,6 +735,7 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []Eg
 	}
 	if m.GuestEgress != nil {
 		if guests, err := m.GuestEgress(ctx); err == nil {
+			guestsOK = true
 			for _, g := range guests {
 				detail := fmt.Sprintf("%s guest %d on %s, bridges %s", g.Cluster, g.VMID, g.Node, strings.Join(g.Bridges, ", "))
 				if !g.Firewall {
@@ -598,26 +744,84 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) ([]PathRow, []Eg
 				egress = append(egress, EgressRow{Kind: "proxmox-guest", EnvironmentID: g.EnvironmentID, Name: g.Name, Path: g.Egress, Detail: detail})
 			}
 		} else {
-			sources[len(sources)-1].Note = "Could not read the guests: " + err.Error()
+			sources[len(sources)-1].Note = "Could not read the guests this round; their findings stay as they were."
 		}
 	}
 	sort.Slice(egress, func(i, j int) bool { return egress[i].Name < egress[j].Name })
-	return paths, egress, sources, s, nil
+	return paths, egress, sources, s, guestsOK, nil
 }
 
 // noOutbound is a Proxmox guest whose bridges all lack a physical port.
 // A guest whose bridges could not be read ("unknown") is not one.
 func noOutbound(e EgressRow) bool { return e.Kind == "proxmox-guest" && e.Path == "internal" }
 
+// pathRun keeps evaluations single-flight and off the request path: one
+// runs at a time, and a request while one runs makes one more run after it.
+type pathRun struct {
+	mu             sync.Mutex
+	running, again bool
+}
+
+// kickPaths evaluates the paths in the background.
+func (m *Module) kickPaths() {
+	if m.pathsStart() {
+		go m.pathsLoop(context.Background())
+	}
+}
+
+func (m *Module) pathsStart() bool {
+	m.paths.mu.Lock()
+	defer m.paths.mu.Unlock()
+	if m.paths.running {
+		m.paths.again = true
+		return false
+	}
+	m.paths.running = true
+	return true
+}
+
+func (m *Module) pathsLoop(ctx context.Context) {
+	for {
+		m.evaluatePaths(ctx)
+		m.paths.mu.Lock()
+		if !m.paths.again || ctx.Err() != nil {
+			m.paths.running, m.paths.again = false, false
+			m.paths.mu.Unlock()
+			return
+		}
+		m.paths.again = false
+		m.paths.mu.Unlock()
+	}
+}
+
+// PathsIdle reports whether no evaluation runs or waits (for tests).
+func (m *Module) PathsIdle() bool {
+	m.paths.mu.Lock()
+	defer m.paths.mu.Unlock()
+	return !m.paths.running
+}
+
 // evaluatePaths stores the findings and raises or resolves their alerts.
+// A finding that is gone resolves only when its Server's sockets (or, for
+// a guest with no outbound path, the Proxmox guests) were read completely
+// this round; otherwise it stays as it is and is marked stale, an
+// acceptance included. An accepted finding reopens when what it shows
+// changes (its class, address, intent or configuration) or when the
+// acceptance expires.
 func (m *Module) evaluatePaths(ctx context.Context) {
 	list, err := m.gather(ctx, nil)
 	if err != nil {
 		return
 	}
-	paths, egress, _, s, err := m.buildPaths(ctx, list)
+	paths, egress, _, s, guestsOK, err := m.buildPaths(ctx, list)
 	if err != nil {
 		return
+	}
+	complete := map[string]bool{}
+	for _, f := range list {
+		if f.listenOK {
+			complete[f.env] = true
+		}
 	}
 	now := m.now().UTC()
 	type draft struct{ env, server, kind, title, detail string }
@@ -644,12 +848,13 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 			}
 		}
 	}
-	existing := map[string]PathFinding{}
-	if rows, err := m.DB.Query(ctx, `SELECT id::text,key,status FROM fw_path_findings WHERE status<>'resolved'`); err == nil {
+	type stored struct{ id, env, kind string }
+	existing := map[string]stored{}
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,key,COALESCE(environment_id::text,''),kind FROM fw_path_findings WHERE status<>'resolved'`); err == nil {
 		for rows.Next() {
-			var f PathFinding
+			var f stored
 			var key string
-			if rows.Scan(&f.ID, &key, &f.Status) == nil {
+			if rows.Scan(&f.id, &key, &f.env, &f.kind) == nil {
 				existing[key] = f
 			}
 		}
@@ -662,11 +867,21 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		}
 		var id, status string
 		if err := m.DB.QueryRow(ctx, `INSERT INTO fw_path_findings(id,key,environment_id,kind,title,detail,status,first_seen,last_seen) VALUES($1,$2,$3,$4,$5,$6,'open',$7,$7)
- ON CONFLICT(key) DO UPDATE SET title=EXCLUDED.title,detail=EXCLUDED.detail,last_seen=EXCLUDED.last_seen,
+ ON CONFLICT(tenant_id,key) DO UPDATE SET title=EXCLUDED.title,detail=EXCLUDED.detail,last_seen=EXCLUDED.last_seen,stale=false,
  status=CASE WHEN fw_path_findings.status='resolved' THEN 'open' ELSE fw_path_findings.status END,
  first_seen=CASE WHEN fw_path_findings.status='resolved' THEN EXCLUDED.first_seen ELSE fw_path_findings.first_seen END
  RETURNING id::text,status`, uuid.NewString(), key, env, d.kind, d.title, d.detail, now).Scan(&id, &status); err != nil {
 			continue
+		}
+		if status == "accepted" {
+			// What was accepted changed, or the acceptance ran out.
+			tag, err := m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='open',reason='',accepted_by='',accepted_at=NULL,accept_until=NULL
+ WHERE id::text=$1 AND status='accepted' AND (accepted_detail<>detail OR accept_until IS NULL OR accept_until<$2)`, id, now)
+			if err == nil && tag.RowsAffected() == 1 {
+				status = "open"
+				_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "WeManageIt", Action: "firewall.paths.finding.reopen", Resource: id, Outcome: "success",
+					Details: map[string]any{"before": map[string]string{"status": "accepted"}, "after": map[string]string{"status": "open"}}})
+			}
 		}
 		m.alertPath(ctx, id, d.env, d.server, d.title, d.detail, s.Alerts && status == "open")
 	}
@@ -674,8 +889,13 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		if _, ok := found[key]; ok {
 			continue
 		}
-		_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='resolved' WHERE id::text=$1`, f.ID)
-		m.alertPath(ctx, f.ID, "", "", "", "", false)
+		sound := f.kind == "no_outbound" && guestsOK || f.kind != "no_outbound" && f.env != "" && complete[f.env]
+		if !sound {
+			_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET stale=true WHERE id::text=$1`, f.id)
+			continue
+		}
+		_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='resolved',stale=false WHERE id::text=$1`, f.id)
+		m.alertPath(ctx, f.id, "", "", "", "", false)
 	}
 }
 
@@ -694,12 +914,15 @@ func (m *Module) alertPath(ctx context.Context, id, env, server, title, detail s
 	e := alerts.Event{Key: key, Type: alerts.NetworkPath, Level: "warning", Title: title + " on " + server, Message: detail, Details: map[string]string{"finding": id}}
 	if uuidLike(env) {
 		e.EnvironmentID, e.ResourceKind, e.ResourceID, e.ResourceName = env, "environment", env, server
+	} else {
+		// No Server: administrators only (alerts.AdminOnlyKinds).
+		e.ResourceKind, e.ResourceName = "network-path", server
 	}
 	_ = m.Raise(ctx, e)
 }
 
 func (m *Module) pathFindings(ctx context.Context, visible func(string) bool) ([]PathFinding, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,COALESCE(environment_id::text,''),kind,title,detail,status,reason,accepted_by,accepted_at,first_seen,last_seen
+	rows, err := m.DB.Query(ctx, `SELECT id::text,COALESCE(environment_id::text,''),kind,title,detail,status,reason,accepted_by,accepted_at,accept_until,stale,first_seen,last_seen
  FROM fw_path_findings WHERE status<>'resolved' ORDER BY last_seen DESC LIMIT 2000`)
 	if err != nil {
 		return nil, err
@@ -708,7 +931,7 @@ func (m *Module) pathFindings(ctx context.Context, visible func(string) bool) ([
 	out := []PathFinding{}
 	for rows.Next() {
 		var f PathFinding
-		if err := rows.Scan(&f.ID, &f.EnvironmentID, &f.Kind, &f.Title, &f.Detail, &f.Status, &f.Reason, &f.AcceptedBy, &f.AcceptedAt, &f.FirstSeen, &f.LastSeen); err != nil {
+		if err := rows.Scan(&f.ID, &f.EnvironmentID, &f.Kind, &f.Title, &f.Detail, &f.Status, &f.Reason, &f.AcceptedBy, &f.AcceptedAt, &f.AcceptUntil, &f.Stale, &f.FirstSeen, &f.LastSeen); err != nil {
 			return nil, err
 		}
 		if f.EnvironmentID != "" && !visible(f.EnvironmentID) || f.EnvironmentID == "" && !visible("") {
@@ -727,7 +950,7 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the paths")
 		return
 	}
-	paths, egress, sources, s, err := m.buildPaths(ctx, list)
+	paths, egress, sources, s, _, err := m.buildPaths(ctx, list)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the paths")
 		return
@@ -755,7 +978,7 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !admin {
-		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts}
+		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts, AcceptDays: s.AcceptDays}
 	}
 	view := PathsView{Paths: paths, Egress: eg, Findings: findings, Intents: shown, Sources: sources, Settings: s, MayReview: m.mayReview(ctx, u)}
 	switch r.URL.Query().Get("format") {
@@ -809,7 +1032,8 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 	var server string
 	err := m.DB.QueryRow(ctx, `SELECT f.id::text,COALESCE(f.environment_id::text,''),f.title,f.detail,f.status,COALESCE(e.name,'') FROM fw_path_findings f LEFT JOIN environments e ON e.id=f.environment_id WHERE f.id::text=$1`,
 		r.PathValue("id")).Scan(&f.ID, &f.EnvironmentID, &f.Title, &f.Detail, &f.Status, &server)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (f.EnvironmentID == "" && u.Role != "admin" || f.EnvironmentID != "" && !m.visibleTo(ctx, u)(f.EnvironmentID)) {
+	// A resolved finding is history: it can be neither accepted nor reopened.
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (f.Status == "resolved" || f.EnvironmentID == "" && u.Role != "admin" || f.EnvironmentID != "" && !m.visibleTo(ctx, u)(f.EnvironmentID)) {
 		platform.Error(w, 404, "Finding not found")
 		return
 	}
@@ -822,9 +1046,11 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Status == "accepted" {
-		_, err = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='accepted',reason=$2,accepted_by=$3,accepted_at=now() WHERE id::text=$1`, f.ID, in.Reason, u.Username)
+		days := m.pathSettings(ctx).AcceptDays
+		_, err = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='accepted',reason=$2,accepted_by=$3,accepted_at=now(),accept_until=now()+make_interval(days=>$4),accepted_detail=detail
+ WHERE id::text=$1 AND status<>'resolved'`, f.ID, in.Reason, u.Username, days)
 	} else {
-		_, err = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='open',reason='',accepted_by='',accepted_at=NULL WHERE id::text=$1`, f.ID)
+		_, err = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='open',reason='',accepted_by='',accepted_at=NULL,accept_until=NULL WHERE id::text=$1 AND status<>'resolved'`, f.ID)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the finding")
