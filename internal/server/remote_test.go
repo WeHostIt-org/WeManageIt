@@ -100,7 +100,7 @@ func TestRemoteAccess(t *testing.T) {
 	rdp := map[string]any{}
 	f.decode(f.call(f.admin, "POST", "/api/remote/connections", map[string]any{"name": "Office Desktop", "environmentId": agentEnv, "protocol": "rdp",
 		"host": "10.20.0.15", "folderId": folder["id"]}, 201), &rdp)
-	if rdp["port"] != float64(3389) || rdp["launchable"] != false || saved["launchable"] != true {
+	if rdp["port"] != float64(3389) || rdp["launchable"] != true || saved["launchable"] != true {
 		t.Fatalf("saved %+v %+v", saved, rdp)
 	}
 	f.call(f.admin, "PUT", "/api/remote/connections/server:"+agentEnv, map[string]any{"name": "x", "environmentId": agentEnv}, 400)
@@ -151,8 +151,8 @@ func TestRemoteAccess(t *testing.T) {
 	f.call(f.viewer, "POST", "/api/terminals", auto, 404)
 	// A launch must name the connection's own server.
 	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": saved["id"], "environmentId": agentEnv, "target": "container", "container": "web"}, 400)
-	// RDP is catalogued, not launchable yet.
-	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": rdp["id"], "environmentId": agentEnv, "target": "server"}, 400)
+	// RDP opens through the graphical gateway, which is not set up here.
+	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": rdp["id"], "environmentId": agentEnv, "target": "server"}, 409)
 	// A launch may not log in as anyone but the connection's own login.
 	asRoot := map[string]any{"connectionId": saved["id"], "environmentId": agentEnv, "target": "server", "login": "root"}
 	if body := f.call(f.viewer, "POST", "/api/terminals", asRoot, 400); !bytes.Contains(body, []byte("its own login")) {

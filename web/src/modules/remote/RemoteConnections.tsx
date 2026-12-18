@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FolderPlus,
   KeyRound,
+  Monitor,
   Play,
   Plus,
   RotateCcw,
@@ -70,6 +71,13 @@ import {
 import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
+const GraphicalView = lazy(() => import("./GraphicalView"));
+const GatewaySettings = lazy(() => import("./GatewaySettings"));
+
+/** graphical says whether a connection opens a desktop (RDP or VNC
+ * through the graphical gateway) rather than a terminal. */
+const graphical = (c: RemoteConnection) =>
+  c.protocol === "rdp" || c.protocol === "vnc";
 
 /** opens says whether the person may open a connection now: access
  * policies may ask for an approved request first, or close it outside its
@@ -88,6 +96,8 @@ type Pane = {
   detail?: string;
   // recorded: the session is recorded; the pane says so.
   recorded?: boolean;
+  // graphical: a desktop, shown once in this tab.
+  graphical?: boolean;
 };
 
 /** RemoteConnections is Remote Access's catalogue and launcher: every
@@ -111,6 +121,7 @@ export default function RemoteConnections({
     [editing, setEditing] = useState<RemoteConnection | "new" | null>(null),
     [folderEdit, setFolderEdit] = useState<RemoteFolder | "new" | null>(null),
     [access, setAccess] = useState(false),
+    [gateway, setGateway] = useState(false),
     [highlight, setHighlight] = useState(""),
     [asking, setAsking] = useState<{
       connection: RemoteConnection;
@@ -187,10 +198,22 @@ export default function RemoteConnections({
       return;
     }
     try {
-      const t = await api<{ id: string; name: string; recorded?: boolean }>(
+      const t = await api<{
+        id: string;
+        name: string;
+        recorded?: boolean;
+        graphical?: string;
+      }>(
         "/terminals",
         "POST",
-        launchRequest(c),
+        graphical(c)
+          ? {
+              ...launchRequest(c),
+              // The desktop's size: Core keeps it within its limits.
+              width: Math.max(640, Math.min(window.innerWidth - 64, 3840)),
+              height: Math.max(480, Math.min(window.innerHeight - 220, 2160)),
+            }
+          : launchRequest(c),
       );
       setPanes((list) => [
         ...list,
@@ -201,6 +224,7 @@ export default function RemoteConnections({
           attempt: 0,
           state: "connecting",
           recorded: t.recorded,
+          graphical: !!t.graphical,
         },
       ]);
       setError("");
@@ -267,6 +291,12 @@ export default function RemoteConnections({
                 <ShieldCheck size={16} />
                 Connect Access
               </button>
+              {admin && (
+                <button onClick={() => setGateway(true)}>
+                  <Monitor size={16} />
+                  Graphical Gateway
+                </button>
+              )}
               <button onClick={() => setFolderEdit("new")}>
                 <FolderPlus size={16} />
                 New Folder
@@ -550,8 +580,10 @@ export default function RemoteConnections({
                                   ? [
                                       {
                                         label: "Open In Terminals",
-                                        disabled: !c.launchable,
-                                        reason: c.reason,
+                                        disabled: !c.launchable || graphical(c),
+                                        reason: graphical(c)
+                                          ? "Desktops open here only"
+                                          : c.reason,
                                         onSelect: () =>
                                           onOpenInTerminals(launchRequest(c)),
                                       },
@@ -597,9 +629,11 @@ export default function RemoteConnections({
                   {p.state === "connected" && "Connected"}
                   {p.state === "connecting" && "Connecting…"}
                   {p.state === "ended" && "Session ended"}
-                  {p.state === "closed" && (p.detail || "Disconnected")}
+                  {p.state === "closed" &&
+                    !p.graphical &&
+                    (p.detail || "Disconnected")}
                 </span>
-                {p.state === "closed" && (
+                {p.state === "closed" && !p.graphical && (
                   <button
                     onClick={() =>
                       setPanes((list) =>
@@ -615,17 +649,33 @@ export default function RemoteConnections({
                     Reconnect
                   </button>
                 )}
-                <button
-                  onClick={() =>
-                    setPanes((list) =>
-                      list.filter((x) => x.terminal !== p.terminal),
-                    )
-                  }
-                  aria-label={"Detach from " + p.name}
-                >
-                  <ExternalLink size={16} aria-hidden="true" />
-                  Detach
-                </button>
+                {p.graphical ? (
+                  p.state !== "connected" && (
+                    <button
+                      onClick={() =>
+                        setPanes((list) =>
+                          list.filter((x) => x.terminal !== p.terminal),
+                        )
+                      }
+                      aria-label={"Close " + p.name}
+                    >
+                      <X size={16} aria-hidden="true" />
+                      Close
+                    </button>
+                  )
+                ) : (
+                  <button
+                    onClick={() =>
+                      setPanes((list) =>
+                        list.filter((x) => x.terminal !== p.terminal),
+                      )
+                    }
+                    aria-label={"Detach from " + p.name}
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />
+                    Detach
+                  </button>
+                )}
                 <button className="danger" onClick={() => void endSession(p)}>
                   <X size={16} />
                   End Session
@@ -636,17 +686,35 @@ export default function RemoteConnections({
                   <div className="terminal-host loading">Loading terminal…</div>
                 }
               >
-                <TerminalView
-                  id={p.terminal}
-                  attempt={p.attempt}
-                  onState={(state, detail) =>
-                    setPanes((list) =>
-                      list.map((x) =>
-                        x.terminal === p.terminal ? { ...x, state, detail } : x,
-                      ),
-                    )
-                  }
-                />
+                {p.graphical ? (
+                  <GraphicalView
+                    id={p.terminal}
+                    name={p.name}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                ) : (
+                  <TerminalView
+                    id={p.terminal}
+                    attempt={p.attempt}
+                    onState={(state, detail) =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, state, detail }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                )}
               </Suspense>
             </div>
           ))}
@@ -655,6 +723,12 @@ export default function RemoteConnections({
             Terminals. It ends after the idle timeout with nobody attached, or
             when Core restarts.
           </p>
+          {panes.some((p) => p.graphical) && (
+            <p className="help-text terminal-hint">
+              A desktop opens in this tab only. Leaving the page or closing the
+              tab ends its session; open the connection again to continue.
+            </p>
+          )}
         </section>
       )}
       {editing && cat && (
@@ -690,6 +764,11 @@ export default function RemoteConnections({
       )}
       {access && cat && (
         <AccessDialog cat={cat} onClose={() => setAccess(false)} />
+      )}
+      {gateway && (
+        <Suspense fallback={null}>
+          <GatewaySettings onClose={() => setGateway(false)} />
+        </Suspense>
       )}
       {asking && (
         <AccessAsk
@@ -739,8 +818,13 @@ function ConnectionDialog({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const chosen = servers.find((s) => s.id === server);
-  const needsCredential =
-    through === "host" && (protocol === "ssh" || protocol === "sftp");
+  // A desktop (RDP or VNC) signs in with a Remote Desktop Credential,
+  // which VNC may go without.
+  const desktop = protocol === "rdp" || protocol === "vnc",
+    kind = desktop ? "remote_desktop" : "ssh",
+    kindLabel = desktop ? "Remote Desktop Credential" : "SSH Credential",
+    optional = protocol === "vnc";
+  const needsCredential = through === "host" && protocol !== "telnet";
   useEffect(() => {
     if (!needsCredential || workspaces.length) return;
     api<Workspace[]>("/workspaces")
@@ -761,17 +845,17 @@ function ConnectionDialog({
     )
       .then((list) => {
         if (!live) return;
-        const ssh = list.filter((c) => c.type === "ssh");
-        setCredentials(ssh);
+        const fit = list.filter((c) => c.type === kind);
+        setCredentials(fit);
         setCredential((c) =>
-          ssh.some((x) => x.id === c) ? c : (ssh[0]?.id ?? ""),
+          fit.some((x) => x.id === c) ? c : optional ? "" : (fit[0]?.id ?? ""),
         );
       })
       .catch((e) => live && (setCredentials([]), setError(message(e))));
     return () => {
       live = false;
     };
-  }, [workspace, needsCredential]);
+  }, [workspace, needsCredential, kind, optional]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -788,7 +872,7 @@ function ConnectionDialog({
           host: host ? String(f.get("host") || "").trim() : "",
           port: host ? Number(f.get("port") || 0) : 0,
           login: host ? "" : String(f.get("login") || "").trim(),
-          workspace: needsCredential ? workspace : "",
+          workspace: needsCredential && credential ? workspace : "",
           credential: needsCredential ? credential : "",
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
@@ -899,7 +983,7 @@ function ConnectionDialog({
                 {protocols.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
-                    {p.id !== "ssh" ? " (Catalogue Only)" : ""}
+                    {p.id === "telnet" ? " (Catalogue Only)" : ""}
                   </option>
                 ))}
               </select>
@@ -948,12 +1032,12 @@ function ConnectionDialog({
               <>
                 <Field
                   label="Workspace"
-                  hint="The workspace whose SSH Credential logs in."
+                  hint={`The workspace whose ${kindLabel} signs in.`}
                 >
                   <select
                     value={workspace}
                     onChange={(e) => setWorkspace(e.target.value)}
-                    required
+                    required={!optional}
                   >
                     {!workspace && <option value="">Choose a Workspace</option>}
                     {workspaces.map((w) => (
@@ -964,24 +1048,27 @@ function ConnectionDialog({
                   </select>
                 </Field>
                 <Field
-                  label="SSH Credential"
+                  label={kindLabel}
                   keepHint={credentials?.length === 0}
                   hint={
                     credentials && credentials.length === 0
-                      ? "No SSH Credentials in this workspace yet. Add one under Connections, Credentials."
-                      : "Logs in as its user. Its allowed hosts and pinned host keys apply, and each person launching needs use access to it."
+                      ? `No ${kindLabel}s in this workspace yet. Add one under Connections, Credentials.`
+                      : desktop
+                        ? "Signs in to the desktop. Core gives it to the graphical gateway only, never to the browser; its allowed hosts apply, and each person launching needs use access to it."
+                        : "Logs in as its user. Its allowed hosts and pinned host keys apply, and each person launching needs use access to it."
                   }
                 >
                   <select
                     value={credential}
                     onChange={(e) => setCredential(e.target.value)}
-                    required
-                    disabled={!credentials?.length}
+                    required={!optional}
+                    disabled={!credentials?.length && !optional}
                   >
+                    {optional && <option value="">No Credential</option>}
                     {credentials === null ? (
                       <option value="">Loading…</option>
                     ) : credentials.length === 0 ? (
-                      <option value="">No SSH Credentials</option>
+                      !optional && <option value="">No {kindLabel}s</option>
                     ) : (
                       credentials.map((c) => (
                         <option key={c.id} value={c.id}>

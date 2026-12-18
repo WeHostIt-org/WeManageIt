@@ -286,13 +286,13 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 			return errors.New("The Credential must be an SSH Credential")
 		}
 	} else if in.Protocol == "rdp" || in.Protocol == "vnc" {
-		// A Remote Desktop Credential: required for RDP, optional for a VNC
-		// server that takes no password.
-		if in.Credential == "" && in.Workspace == "" && in.Protocol == "vnc" {
+		// A Remote Desktop Credential, which an RDP launch needs; a VNC
+		// server may take none.
+		if in.Credential == "" && in.Workspace == "" {
 			return nil
 		}
 		if in.Credential == "" || in.Workspace == "" {
-			return errors.New("Choose a Remote Desktop Credential for this host")
+			return errors.New("Choose a Remote Desktop Credential from the workspace")
 		}
 		var kind string
 		if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`+m.ownedBy(ctx, "connection_resources", "", 3), in.Credential, in.Workspace, int64(tenant.Of(ctx))).Scan(&kind) != nil {

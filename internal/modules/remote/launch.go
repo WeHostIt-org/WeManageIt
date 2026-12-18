@@ -75,6 +75,14 @@ func (m *Module) resolve(ctx context.Context, u platform.User, id string, live b
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
+	if terminals.Graphical(c.Protocol) && !live {
+		if _, _, err := m.gateway(ctx); err != nil {
+			return t, &terminals.RemoteError{Status: 409, Message: err.Error()}
+		}
+		if c.Protocol == "rdp" && c.Credential == "" {
+			return t, &terminals.RemoteError{Status: 409, Message: "The connection has no Remote Desktop Credential; an administrator chooses one"}
+		}
+	}
 	if _, ok := m.agentServer(ctx, c.EnvironmentID); !ok {
 		return t, &terminals.RemoteError{Status: 409, Message: "The connection's server is gone or no longer agent-managed"}
 	}

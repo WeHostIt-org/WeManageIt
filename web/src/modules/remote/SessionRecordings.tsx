@@ -46,6 +46,7 @@ import { formatBytes, formatTime, parseCast, type Cast } from "./replay";
 import "./remote.css";
 
 const ReplayPlayer = lazy(() => import("./ReplayPlayer"));
+const GraphicalReplay = lazy(() => import("./GraphicalReplay"));
 
 /** SessionRecordings lists the recordings the person may watch and plays
  * them. Watching is a right of its own (Watch access); every replay and
@@ -389,7 +390,11 @@ function Player({
         <p className="muted">Loading recording…</p>
       ) : (
         <Suspense fallback={<p className="muted">Loading player…</p>}>
-          <ReplayPlayer cast={cast} />
+          {recording.protocol === "rdp" || recording.protocol === "vnc" ? (
+            <GraphicalReplay cast={cast} />
+          ) : (
+            <ReplayPlayer cast={cast} />
+          )}
         </Suspense>
       )}
     </section>
