@@ -38,10 +38,29 @@ func ObserveDigest(body []byte) string {
 
 // Poll is the body of a poll. Observe is the digest of the collection
 // configuration the agent runs; agents predating observability leave it
-// empty and are never sent one.
+// empty and are never sent one. Instance identifies the agent process (a
+// new one each start), and Capabilities what it supports (SafeReoffer);
+// older agents send neither.
 type Poll struct {
-	Mode    string
-	Observe string `json:",omitempty"`
+	Mode         string
+	Observe      string   `json:",omitempty"`
+	Instance     string   `json:",omitempty"`
+	Capabilities []string `json:",omitempty"`
+}
+
+// SafeReoffer is the capability of an agent that may be offered a task
+// again: it keeps the IDs of the tasks it accepted on disk (and refuses a
+// task whose ID it cannot save), and starts nothing before Core has
+// confirmed its first lease of the task, so a task Core has not confirmed
+// never ran. Core offers a task again only to agents that report it.
+const SafeReoffer = "safe-reoffer"
+
+// Lease is the body of a lease renewal. The first one Core answers 200
+// confirms the task to Instance (the process that took it); a lease from
+// any other process of the agent is answered 410.
+type Lease struct {
+	ID       string
+	Instance string `json:",omitempty"`
 }
 
 // OwnerLabel is the label an agent puts on the logs and metrics of a tenant's
