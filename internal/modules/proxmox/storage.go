@@ -613,7 +613,7 @@ var (
 	hostOrAddress = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.:-]{0,252})$`)
 	absPath       = regexp.MustCompile(`^/[A-Za-z0-9_./-]{0,250}$`)
 	plainName     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@/-]{0,100}$`)
-	pbsUser       = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9_.-]{1,64}(![A-Za-z0-9_.-]{1,64})?$`)
+	pbsStoreUser  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9_.-]{1,64}(![A-Za-z0-9_.-]{1,64})?$`)
 	fingerprintRe = regexp.MustCompile(`^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$`)
 )
 
@@ -677,7 +677,7 @@ func storageForm(in StorageInput) (url.Values, error) {
 		err = need(plainName.MatchString(in.Pool), "Give the ZFS pool or dataset")
 		f.Set("pool", in.Pool)
 	case "pbs":
-		err = need(hostOrAddress.MatchString(in.Server) && plainName.MatchString(in.Datastore) && pbsUser.MatchString(in.Username) && in.Password != "" &&
+		err = need(hostOrAddress.MatchString(in.Server) && plainName.MatchString(in.Datastore) && pbsStoreUser.MatchString(in.Username) && in.Password != "" &&
 			(in.Fingerprint == "" || fingerprintRe.MatchString(in.Fingerprint)) && (in.Namespace == "" || plainName.MatchString(in.Namespace)),
 			"Give the backup server, datastore, user (user@realm!token or user@realm), its password or token secret and the certificate fingerprint")
 		f.Set("server", in.Server)
