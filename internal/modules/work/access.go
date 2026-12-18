@@ -16,7 +16,7 @@ import (
 // Permissions are what a person may do in a project. Browse is needed for
 // everything else: without it the project and its issues do not exist for
 // them.
-var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "administer"}
+var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "sprints", "administer"}
 
 func knownPermission(p string) bool { return slices.Contains(Permissions, p) }
 

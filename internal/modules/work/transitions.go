@@ -481,6 +481,9 @@ func (m *Module) apply(ctx context.Context, r *http.Request, v Viewer, can Can, 
 			if err := historyTx(ctx, tx, x.id, v, "status", from.Name, to.Name); err != nil {
 				return err
 			}
+			if err := enteredTx(ctx, tx, x.id, x.projectID, from.ID, to.ID); err != nil {
+				return err
+			}
 		}
 		if s.resolution != resolution {
 			if err := historyTx(ctx, tx, x.id, v, "resolution", s.resolution, resolution); err != nil {
@@ -759,6 +762,12 @@ func (m *Module) newIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p projectR
 	id := platform.ID()
 	if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,status_id,workflow_id,reporter_id,reporter_name,search)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,setweight(to_tsvector('simple',$5||' '||$7),'A'))`, t, id, p.ID, number, key, typeID, summary, def.Initial, wf, v.UserID, v.Name); err != nil {
+		return "", err
+	}
+	if err := enteredTx(ctx, tx, id, p.ID, "", def.Initial); err != nil {
+		return "", err
+	}
+	if err := rankLastTx(ctx, tx, p.ID, id); err != nil {
 		return "", err
 	}
 	return key, historyTx(ctx, tx, id, v, "created", "", key)

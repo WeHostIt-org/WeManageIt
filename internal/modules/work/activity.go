@@ -950,7 +950,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
 		var is IssueRow
 		err := row.Scan(&l.ID, &l.TypeID, &l.Direction, &l.Label, &is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel,
 			&is.StatusID, &is.StatusName, &is.StatusCategory, &is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID,
-			&is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
+			&is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
 		if is.Labels == nil {
 			is.Labels = []string{}
 		}

@@ -45,7 +45,8 @@ import (
 var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
 	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
-	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions"}
+	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
+	"work_boards", "work_sprints", "work_sprint_events", "work_status_log"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -381,6 +382,74 @@ CREATE INDEX work_issues_workflow ON work_issues(tenant_id,workflow_id,status_id
 CREATE INDEX work_pending_issue ON work_pending_transitions(tenant_id,issue_id,state);
 CREATE INDEX work_pending_approval ON work_pending_transitions(approval_id);
 INSERT INTO module_migrations VALUES('work',2);`
+// schemaV4 adds boards, the backlog and sprints (WK3): issues get a rank
+// (fractional, compared byte by byte), estimates in story points and
+// T-shirt sizes, and a sprint. work_sprint_events records what happens to
+// a sprint's scope and work after it starts, for burndown and the sprint
+// report; work_status_log records every status an issue enters, for flow
+// reports.
+const schemaV4 = `
+CREATE TABLE work_boards(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ kind text NOT NULL CHECK(kind IN ('kanban','scrum')),
+ config jsonb NOT NULL DEFAULT '{}',
+ archived boolean NOT NULL DEFAULT false,
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sprints(
+ id uuid PRIMARY KEY,
+ board_id uuid NOT NULL REFERENCES work_boards(id) ON DELETE RESTRICT,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ goal text NOT NULL DEFAULT '' CHECK(length(goal)<=1000),
+ state text NOT NULL DEFAULT 'future' CHECK(state IN ('future','active','closed')),
+ starts_on date,
+ ends_on date,
+ capacity numeric(10,2) CHECK(capacity IS NULL OR capacity BETWEEN 0 AND 100000),
+ position integer NOT NULL DEFAULT 0,
+ started_at timestamptz,
+ completed_at timestamptz,
+ report jsonb,
+ retro jsonb NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_sprint_events(
+ id bigserial PRIMARY KEY,
+ sprint_id uuid NOT NULL REFERENCES work_sprints(id) ON DELETE RESTRICT,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('commit','added','removed','done','reopened','estimate')),
+ points numeric(10,2) NOT NULL DEFAULT 0,
+ minutes integer NOT NULL DEFAULT 0,
+ tshirt numeric(10,2) NOT NULL DEFAULT 0,
+ at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_status_log(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ from_status uuid,
+ to_status uuid NOT NULL,
+ at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE work_issues ADD COLUMN rank text NOT NULL DEFAULT '' CHECK(length(rank)<=128),
+ ADD COLUMN story_points numeric(7,2) CHECK(story_points IS NULL OR story_points BETWEEN 0 AND 10000),
+ ADD COLUMN size text NOT NULL DEFAULT '' CHECK(size IN ('','xs','s','m','l','xl','xxl')),
+ ADD COLUMN sprint_id uuid REFERENCES work_sprints(id) ON DELETE RESTRICT;
+UPDATE work_issues SET rank='h'||lpad(number::text,12,'0');`
+
+const indexesV4 = `
+CREATE UNIQUE INDEX work_boards_name ON work_boards(tenant_id,project_id,lower(name));
+CREATE INDEX work_sprints_board ON work_sprints(tenant_id,board_id,state,position);
+CREATE UNIQUE INDEX work_sprints_active ON work_sprints(tenant_id,board_id) WHERE state='active';
+CREATE INDEX work_sprint_events_sprint ON work_sprint_events(tenant_id,sprint_id,at);
+CREATE INDEX work_status_log_project ON work_status_log(tenant_id,project_id,at);
+CREATE INDEX work_status_log_issue ON work_status_log(tenant_id,issue_id,at);
+CREATE INDEX work_issues_rank ON work_issues(tenant_id,project_id,rank COLLATE "C") WHERE deleted_at IS NULL;
+CREATE INDEX work_issues_sprint ON work_issues(tenant_id,sprint_id) WHERE sprint_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('work',4);`
 
 // schemaV3 binds a waiting transition to what was asked for (workflow
 // version, transition, statuses and issue revision), allows one open
@@ -494,6 +563,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV4 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=4)`).Scan(&appliedV4); err != nil {
+		return nil, err
+	}
+	if !appliedV4 {
+		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -519,6 +597,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV3 {
 		if _, err = tx.Exec(ctx, indexesV3); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV4 {
+		if _, err = tx.Exec(ctx, indexesV4); err != nil {
 			return nil, err
 		}
 	}

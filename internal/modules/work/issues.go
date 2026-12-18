@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 var (
 	Priorities  = []string{"highest", "high", "medium", "low", "lowest"}
 	Resolutions = []string{"done", "wont_do", "duplicate", "cannot_reproduce"}
+	// Sizes are T-shirt estimates, smallest first.
+	Sizes = []string{"xs", "s", "m", "l", "xl", "xxl"}
 )
 
 // IssueRow is an issue in a list.
@@ -41,6 +44,10 @@ type IssueRow struct {
 	Labels         []string   `json:"labels"`
 	DueDate        *string    `json:"dueDate"`
 	ParentID       string     `json:"parentId"`
+	StoryPoints    *float64   `json:"storyPoints"`
+	Size           string     `json:"size"`
+	SprintID       string     `json:"sprintId"`
+	Rank           string     `json:"rank"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
@@ -91,8 +98,9 @@ type IssueInput struct {
 }
 
 // IssueUpdate changes the fields it names, from the issue's current
-// revision. An empty dueDate, assigneeId or parentId clears it; an
-// estimate of -1 clears it; a null custom field value clears it.
+// revision. An empty dueDate, assigneeId, parentId or size clears it; an
+// estimate or storyPoints of -1 clears it; a null custom field value
+// clears it.
 type IssueUpdate struct {
 	Revision           int                        `json:"revision"`
 	TypeID             *string                    `json:"typeId"`
@@ -109,6 +117,8 @@ type IssueUpdate struct {
 	OriginalEstimate   *int                       `json:"originalEstimate"`
 	RemainingEstimate  *int                       `json:"remainingEstimate"`
 	ParentID           *string                    `json:"parentId"`
+	StoryPoints        *float64                   `json:"storyPoints"`
+	Size               *string                    `json:"size"`
 	Fields             map[string]json.RawMessage `json:"fields"`
 }
 
@@ -150,14 +160,15 @@ type MyWork struct {
 }
 
 const rowColumns = `i.id::text,i.key,i.project_id::text,i.summary,i.type_id::text,t.name,t.icon,t.level,i.status_id::text,s.name,s.category,i.resolution,i.priority,
- i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.created_at,i.updated_at,i.deleted_at`
+ i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.story_points::float8,i.size,COALESCE(i.sprint_id::text,''),i.rank,
+ i.created_at,i.updated_at,i.deleted_at`
 
 const rowJoins = ` FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
 
 func scanRow(row pgx.Row) (IssueRow, error) {
 	var x IssueRow
 	err := row.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeID, &x.TypeName, &x.TypeIcon, &x.TypeLevel, &x.StatusID, &x.StatusName, &x.StatusCategory,
-		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
+		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
 	if x.Labels == nil {
 		x.Labels = []string{}
 	}
@@ -353,7 +364,7 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
-		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
+		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
 		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt)
 	if err != nil {
@@ -700,6 +711,12 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		if err := historyTx(ctx, tx, id, v, "created", "", key); err != nil {
 			return err
 		}
+		if err := enteredTx(ctx, tx, id, p.ID, "", start); err != nil {
+			return err
+		}
+		if err := rankLastTx(ctx, tx, p.ID, id); err != nil {
+			return err
+		}
 		return platform.AuditTx(ctx, tx, r, "work.issue.create", key, "success", nil, map[string]any{"summary": c.summary, "type": c.typeName, "fields": len(values)})
 	})
 	if err != nil {
@@ -825,7 +842,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	onlyAssign := in.AssigneeID != nil && in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.ReporterID == nil && in.Labels == nil &&
 		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.DueDate == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
-		in.ParentID == nil && len(in.Fields) == 0
+		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && len(in.Fields) == 0
 	if !onlyAssign && !can["edit"] && !(len(in.Fields) > 0 && can["administer"]) {
 		platform.Error(w, 403, "You may not edit issues in this project")
 		return
@@ -1027,6 +1044,29 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			changes = append(changes, change{"parent", cur.ParentID, deref(parent)})
 		}
 	}
+	if in.StoryPoints != nil {
+		var pts *float64
+		if *in.StoryPoints != -1 {
+			if *in.StoryPoints < 0 || *in.StoryPoints > 10000 {
+				platform.Error(w, 400, "storyPoints is 0 to 10000, or -1 to clear it")
+				return
+			}
+			n := math.Round(*in.StoryPoints*100) / 100
+			pts = &n
+		}
+		if floatString(pts) != floatString(cur.StoryPoints) {
+			set("story_points", pts)
+			changes = append(changes, change{"storyPoints", floatString(cur.StoryPoints), floatString(pts)})
+		}
+	}
+	if in.Size != nil && *in.Size != cur.Size {
+		if !slices.Contains(Sizes, *in.Size) && *in.Size != "" {
+			platform.Error(w, 400, "size must be one of "+strings.Join(Sizes, ", ")+", or empty")
+			return
+		}
+		set("size", *in.Size)
+		changes = append(changes, change{"size", cur.Size, *in.Size})
+	}
 	values, fields, err := m.fieldValues(ctx, r, p, typeID, can, in.Fields, false)
 	if err != nil {
 		fail(w, err, "Issue")
@@ -1114,6 +1154,11 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// A changed estimate of an issue in a started sprint changes the
+		// sprint's remaining work.
+		if err := estimateChangedTx(ctx, tx, x.id, cur); err != nil {
+			return err
+		}
 		// A new type may follow another workflow.
 		if typeID != cur.TypeID {
 			if err := placeTx(ctx, tx, v, x.id); err != nil {
@@ -1159,6 +1204,13 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func floatString(n *float64) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*n, 'f', -1, 64)
 }
 
 func intString(n *int) string {

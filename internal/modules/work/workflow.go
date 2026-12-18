@@ -438,6 +438,13 @@ func moveStatusTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, from, to st
 		tenantOf(ctx), issueID, to, toCategory); err != nil {
 		return err
 	}
+	var projectID string
+	if err := tx.QueryRow(ctx, `SELECT project_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), issueID).Scan(&projectID); err != nil {
+		return err
+	}
+	if err := enteredTx(ctx, tx, issueID, projectID, from, to); err != nil {
+		return err
+	}
 	return historyTx(ctx, tx, issueID, v, "status", fromName, toName)
 }
 
