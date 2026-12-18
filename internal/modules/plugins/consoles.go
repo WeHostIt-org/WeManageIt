@@ -482,8 +482,9 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	// The open handler names the host, so only an address the connection
 	// names, or a port the console declares (and the administrator
-	// consented to), may be dialled: a console is not a tunnel to any port.
-	if err := c.Reaches(target, e.Plugin.Manifest.NamedURLs(e.Values)); err != nil {
+	// consented to) and the connection lists (API 13), may be dialled: a
+	// console is not a tunnel to any port.
+	if err := c.Reaches(target, e.Plugin.Manifest.NamedURLs(e.Values), e.Values); err != nil {
 		fail("The plugin's console address is not allowed: " + err.Error())
 		return
 	}

@@ -50,6 +50,11 @@ type Console struct {
 	// reaches only an address the connection names, on its port. They are
 	// part of the console's grants, so adding one asks consent again.
 	Ports []int `json:"ports,omitempty"`
+	// PortsField names a text field of the connection listing, comma
+	// separated, which of Ports this connection's console may use (API 13):
+	// Core refuses any other port on a host other than the connection's
+	// own addresses.
+	PortsField string `json:"portsField,omitempty"`
 }
 
 // defaultPort is a ws, wss, http or https address's port.
@@ -73,7 +78,7 @@ func defaultPort(u *url.URL) int {
 // Reaches says whether a console may dial target: an address the
 // connection names (own), on that address's port, or any host on a port
 // the console declares. Core still applies its dialer's address rules.
-func (c Console) Reaches(target *url.URL, own []string) error {
+func (c Console) Reaches(target *url.URL, own []string, values map[string]string) error {
 	if target == nil || target.Hostname() == "" {
 		return fmt.Errorf("the console's address names no host")
 	}
@@ -87,8 +92,15 @@ func (c Console) Reaches(target *url.URL, own []string) error {
 			return nil
 		}
 	}
+	listed, err := c.ListedPorts(values)
+	if err != nil {
+		return err
+	}
 	for _, p := range c.Ports {
 		if p == port {
+			if listed != nil && !listed[port] {
+				return fmt.Errorf("the console's address uses port %d, which this connection's console ports do not list", port)
+			}
 			return nil
 		}
 	}
