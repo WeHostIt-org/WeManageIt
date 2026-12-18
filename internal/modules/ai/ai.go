@@ -16,6 +16,7 @@ package ai
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -105,7 +106,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -181,10 +182,19 @@ type Module struct {
 	// InstallOllama installs the Ollama add-on on a Server as the request's
 	// administrator and answers the installation's ID.
 	InstallOllama func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error)
+	// ServerAddresses says whether a Server is the host Core runs on and
+	// which addresses WeManageIt knows it has (its agent's connection, the
+	// interface addresses it reported, its Docker endpoint's address).
+	ServerAddresses func(ctx context.Context, environmentID string) (coreHost bool, addrs []netip.Addr, err error)
+	// pulls cancels this replica's model pulls by claim.
+	pulls sync.Map
 	// ModelsSync waits for model pulls and EvalSync for evaluation runs
 	// (tests).
 	ModelsSync, EvalSync bool
-	SendDigest           func(ctx context.Context, alerterID, key, title, text string) error
+	// EvalBeat is how often a running evaluation case renews its run's
+	// heartbeat (30 seconds; tests shorten it).
+	EvalBeat   time.Duration
+	SendDigest func(ctx context.Context, alerterID, key, title, text string) error
 	// KnowledgeSync indexes the Knowledge store before answering (tests).
 	KnowledgeSync bool
 	// CloseApprovals cancels a request's waiting Approval (approvals.Close).

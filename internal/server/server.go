@@ -2093,6 +2093,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return id, nil
 		}
+		aiModule.ServerAddresses = aiServerAddresses(db, agentModule)
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.

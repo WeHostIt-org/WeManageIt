@@ -12,11 +12,14 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -82,7 +85,16 @@ type Eval struct {
 	CreatedBy string     `json:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`
-	LastRun   *EvalRun   `json:"lastRun"`
+	// LastRun is the reader's own last run (an administrator's: anyone's).
+	LastRun *EvalRun `json:"lastRun"`
+	// Hash names this version of the definition. A CI job pins it, or the
+	// version, so a changed evaluation, or a deleted one recreated under
+	// its name, is refused rather than run.
+	Hash string `json:"hash"`
+	// CanEdit says the reader may change or delete it: its creator or an
+	// administrator.
+	CanEdit     bool `json:"canEdit"`
+	createdByID string
 }
 
 // EvalInput creates or changes an evaluation.
@@ -127,6 +139,9 @@ type EvalRun struct {
 	Tokens     int64        `json:"tokens"`
 	Results    []EvalResult `json:"results"`
 	Error      string       `json:"error"`
+	// EvalVersion and EvalHash are the definition the run used.
+	EvalVersion int    `json:"evalVersion"`
+	EvalHash    string `json:"evalHash"`
 }
 
 func (m *Module) registerEvals(mux *http.ServeMux) {
@@ -166,8 +181,35 @@ func targetTitle(target string) (string, bool) {
 	return "", false
 }
 
-func (m *Module) evals(ctx context.Context, id string) ([]Eval, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,target,provider,model,cases,max_tokens,version,created_by,created_at,updated_at FROM ai_evals
+// evalReader is who reads evaluations: their own runs, or everyone's for
+// an administrator.
+type evalReader struct {
+	userID string
+	admin  bool
+}
+
+func readerOf(r *http.Request) evalReader {
+	return evalReader{userID: platform.CurrentUser(r).ID, admin: realAdmin(r)}
+}
+
+// runsFor is whose runs the reader sees: ” for everyone's.
+func (v evalReader) runsFor() string {
+	if v.admin {
+		return ""
+	}
+	return v.userID
+}
+
+// evalHash names a definition: the evaluation itself (its ID, so one
+// recreated under the same name differs) and everything a run uses.
+func evalHash(e Eval) string {
+	cases, _ := json.Marshal(e.Cases)
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%s\x00%s\x00%s\x00%d\x00%s", e.ID, e.Version, e.Target, e.Provider, e.Model, e.MaxTokens, cases)))
+	return hex.EncodeToString(sum[:8])
+}
+
+func (m *Module) evals(ctx context.Context, id string, v evalReader) ([]Eval, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,target,provider,model,cases,max_tokens,version,created_by,created_by_id,created_at,updated_at FROM ai_evals
  WHERE tenant_id=$1 AND ($2='' OR id::text=$2) ORDER BY name LIMIT 200`, tid(ctx), id)
 	if err != nil {
 		return nil, err
@@ -177,7 +219,7 @@ func (m *Module) evals(ctx context.Context, id string) ([]Eval, error) {
 	for rows.Next() {
 		var e Eval
 		var cases []byte
-		if err := rows.Scan(&e.ID, &e.Name, &e.Target, &e.Provider, &e.Model, &cases, &e.MaxTokens, &e.Version, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Name, &e.Target, &e.Provider, &e.Model, &cases, &e.MaxTokens, &e.Version, &e.CreatedBy, &e.createdByID, &e.CreatedAt, &e.UpdatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(cases, &e.Cases)
@@ -185,11 +227,13 @@ func (m *Module) evals(ctx context.Context, id string) ([]Eval, error) {
 			e.Cases = []EvalCase{}
 		}
 		e.Title, _ = targetTitle(e.Target)
+		e.Hash = evalHash(e)
+		e.CanEdit = v.admin || (e.createdByID != "" && e.createdByID == v.userID)
 		out = append(out, e)
 	}
 	rows.Close()
 	for i := range out {
-		if runs, err := m.runsOf(ctx, out[i].ID, 1); err == nil && len(runs) == 1 {
+		if runs, err := m.runsOf(ctx, out[i].ID, 1, v.runsFor()); err == nil && len(runs) == 1 {
 			out[i].LastRun = &runs[0]
 		}
 	}
@@ -200,7 +244,7 @@ func (m *Module) listEvals(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.evalManager(w, r); !ok {
 		return
 	}
-	list, err := m.evals(r.Context(), "")
+	list, err := m.evals(r.Context(), "", readerOf(r))
 	if err != nil {
 		platform.Error(w, 500, "Could not read the evaluations")
 		return
@@ -328,12 +372,15 @@ func (m *Module) saveEval(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = newID()
-		if _, err := m.DB.Exec(ctx, `INSERT INTO ai_evals(id,tenant_id,name,target,provider,model,cases,max_tokens,created_by) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			id, tid(ctx), in.Name, in.Target, in.Provider, in.Model, string(cases), in.MaxTokens, u.Username); err != nil {
+		if _, err := m.DB.Exec(ctx, `INSERT INTO ai_evals(id,tenant_id,name,target,provider,model,cases,max_tokens,created_by,created_by_id) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			id, tid(ctx), in.Name, in.Target, in.Provider, in.Model, string(cases), in.MaxTokens, u.Username, u.ID); err != nil {
 			platform.Error(w, 409, "An evaluation has that name already")
 			return
 		}
 	} else {
+		if !m.mayChangeEval(w, r, id) {
+			return
+		}
 		tag, err := m.DB.Exec(ctx, `UPDATE ai_evals SET name=$4,target=$5,provider=$6,model=$7,cases=$8,max_tokens=$9,version=version+1,updated_at=now()
  WHERE tenant_id=$1 AND id::text=$2 AND version=$3`, tid(ctx), id, in.Version, in.Name, in.Target, in.Provider, in.Model, string(cases), in.MaxTokens)
 		if err != nil {
@@ -346,30 +393,67 @@ func (m *Module) saveEval(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, action, "ai/evals/"+id, "success", nil, map[string]any{"name": in.Name, "target": in.Target, "cases": len(in.Cases)})
-	list, _ := m.evals(ctx, id)
+	list, _ := m.evals(ctx, id, readerOf(r))
 	if len(list) == 1 {
 		platform.JSON(w, 200, list[0])
 	}
+}
+
+// mayChangeEval says the person may change or delete an evaluation: its
+// creator or an administrator. An evaluation's checks are an oracle on the
+// data of whoever runs it, so nobody else may rewrite one that others run.
+func (m *Module) mayChangeEval(w http.ResponseWriter, r *http.Request, id string) bool {
+	ctx := r.Context()
+	var by string
+	if err := m.DB.QueryRow(ctx, `SELECT created_by_id FROM ai_evals WHERE tenant_id=$1 AND id::text=$2`, tid(ctx), id).Scan(&by); err != nil {
+		platform.Error(w, 404, "No such evaluation")
+		return false
+	}
+	if realAdmin(r) || (by != "" && by == platform.CurrentUser(r).ID) {
+		return true
+	}
+	platform.Error(w, 403, "Only the evaluation's creator or an administrator may change or delete it")
+	return false
 }
 
 func (m *Module) removeEval(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.evalManager(w, r); !ok {
 		return
 	}
+	id := r.PathValue("id")
+	if !m.mayChangeEval(w, r, id) {
+		return
+	}
 	ctx := r.Context()
-	tag, err := m.DB.Exec(ctx, `DELETE FROM ai_evals WHERE tenant_id=$1 AND id::text=$2`, tid(ctx), r.PathValue("id"))
+	// The evaluation and its runs go together; one recreated under the
+	// name starts with none.
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not delete the evaluation")
+		return
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM ai_evals WHERE tenant_id=$1 AND id::text=$2`, tid(ctx), id)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "No such evaluation")
 		return
 	}
-	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_eval_runs WHERE tenant_id=$1 AND eval_id::text=$2`, tid(ctx), r.PathValue("id"))
-	_ = platform.AuditTx(ctx, m.DB, r, "ai.eval.delete", "ai/evals/"+r.PathValue("id"), "success", nil, nil)
+	if _, err := tx.Exec(ctx, `DELETE FROM ai_eval_runs WHERE tenant_id=$1 AND eval_id::text=$2`, tid(ctx), id); err != nil {
+		platform.Error(w, 500, "Could not delete the evaluation")
+		return
+	}
+	if err := platform.AuditTx(ctx, tx, r, "ai.eval.delete", "ai/evals/"+id, "success", nil, nil); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not delete the evaluation")
+		return
+	}
 	w.WriteHeader(204)
 }
 
-func (m *Module) runsOf(ctx context.Context, evalID string, n int) ([]EvalRun, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,eval_id::text,username,state,started_at,finished_at,passed,failed,tokens,results,error FROM ai_eval_runs
- WHERE tenant_id=$1 AND ($2='' OR eval_id::text=$2) ORDER BY started_at DESC LIMIT $3`, tid(ctx), evalID, n)
+// runsOf reads an evaluation's runs, newest first; with userID, only that
+// person's.
+func (m *Module) runsOf(ctx context.Context, evalID string, n int, userID string) ([]EvalRun, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,eval_id::text,username,state,started_at,finished_at,passed,failed,tokens,results,error,eval_version,eval_hash FROM ai_eval_runs
+ WHERE tenant_id=$1 AND ($2='' OR eval_id::text=$2) AND ($4='' OR user_id=$4) ORDER BY started_at DESC LIMIT $3`, tid(ctx), evalID, n, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +462,7 @@ func (m *Module) runsOf(ctx context.Context, evalID string, n int) ([]EvalRun, e
 	for rows.Next() {
 		var x EvalRun
 		var results []byte
-		if err := rows.Scan(&x.ID, &x.EvalID, &x.RunAs, &x.State, &x.StartedAt, &x.FinishedAt, &x.Passed, &x.Failed, &x.Tokens, &results, &x.Error); err != nil {
+		if err := rows.Scan(&x.ID, &x.EvalID, &x.RunAs, &x.State, &x.StartedAt, &x.FinishedAt, &x.Passed, &x.Failed, &x.Tokens, &results, &x.Error, &x.EvalVersion, &x.EvalHash); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(results, &x.Results)
@@ -394,7 +478,9 @@ func (m *Module) evalRuns(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.evalManager(w, r); !ok {
 		return
 	}
-	runs, err := m.runsOf(r.Context(), r.PathValue("id"), evalRunsKept)
+	// A run's results are about the data of whoever ran it: they are theirs
+	// and administrators'.
+	runs, err := m.runsOf(r.Context(), r.PathValue("id"), evalRunsKept, readerOf(r).runsFor())
 	if err != nil {
 		platform.Error(w, 500, "Could not read the runs")
 		return
@@ -402,24 +488,33 @@ func (m *Module) evalRuns(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, runs)
 }
 
+// runByID reads one run the reader may see.
+func (m *Module) runByID(ctx context.Context, runID string, v evalReader) (EvalRun, bool) {
+	var x EvalRun
+	var results []byte
+	err := m.DB.QueryRow(ctx, `SELECT id::text,eval_id::text,username,state,started_at,finished_at,passed,failed,tokens,results,error,eval_version,eval_hash FROM ai_eval_runs
+ WHERE tenant_id=$1 AND id::text=$2 AND ($3='' OR user_id=$3)`, tid(ctx), runID, v.runsFor()).
+		Scan(&x.ID, &x.EvalID, &x.RunAs, &x.State, &x.StartedAt, &x.FinishedAt, &x.Passed, &x.Failed, &x.Tokens, &results, &x.Error, &x.EvalVersion, &x.EvalHash)
+	if err != nil {
+		return x, false
+	}
+	_ = json.Unmarshal(results, &x.Results)
+	if x.Results == nil {
+		x.Results = []EvalResult{}
+	}
+	return x, true
+}
+
 func (m *Module) evalRun(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.evalManager(w, r); !ok {
 		return
 	}
-	ctx := r.Context()
-	var evalID string
-	if m.DB.QueryRow(ctx, `SELECT eval_id::text FROM ai_eval_runs WHERE tenant_id=$1 AND id::text=$2`, tid(ctx), r.PathValue("run")).Scan(&evalID) != nil {
+	x, ok := m.runByID(r.Context(), r.PathValue("run"), readerOf(r))
+	if !ok {
 		platform.Error(w, 404, "No such run")
 		return
 	}
-	runs, _ := m.runsOf(ctx, evalID, evalRunsKept)
-	for _, x := range runs {
-		if x.ID == r.PathValue("run") {
-			platform.JSON(w, 200, x)
-			return
-		}
-	}
-	platform.Error(w, 404, "No such run")
+	platform.JSON(w, 200, x)
 }
 
 // runEvalHTTP starts a run as the person who asks. With wait=1 it answers
@@ -430,12 +525,22 @@ func (m *Module) runEvalHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	list, err := m.evals(ctx, r.PathValue("id"))
+	list, err := m.evals(ctx, r.PathValue("id"), readerOf(r))
 	if err != nil || len(list) != 1 {
 		platform.Error(w, 404, "No such evaluation")
 		return
 	}
 	e := list[0]
+	// A pinned run (CI) runs only the definition it was pinned to.
+	q := r.URL.Query()
+	if v := q.Get("version"); v != "" && v != strconv.Itoa(e.Version) {
+		platform.Error(w, 409, fmt.Sprintf("The evaluation is at version %d now, not %s; review it and pin the new version", e.Version, clip(v, 20)))
+		return
+	}
+	if h := q.Get("hash"); h != "" && !strings.EqualFold(h, e.Hash) {
+		platform.Error(w, 409, "The evaluation's definition is not the one pinned; review it and pin its new hash")
+		return
+	}
 	if m.killed(ctx) {
 		platform.Error(w, 403, "The AI kill switch is on")
 		return
@@ -458,14 +563,17 @@ func (m *Module) runEvalHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 		}
 	}
-	runs, _ := m.runsOf(ctx, e.ID, 1)
+	// This request's own run, never another's that started meanwhile.
+	x, ok := m.runByID(ctx, runID, evalReader{userID: u.ID})
+	if !ok {
+		platform.Error(w, 404, "No such run")
+		return
+	}
 	status := 202
-	if len(runs) == 1 && runs[0].State != "running" {
+	if x.State != "running" {
 		status = 200
 	}
-	if len(runs) == 1 {
-		platform.JSON(w, status, runs[0])
-	}
+	platform.JSON(w, status, x)
 }
 
 // startEvalRun records a run, one at a time per person and at most
@@ -493,7 +601,14 @@ func (m *Module) startEvalRun(ctx context.Context, u platform.User, e Eval) (str
 		return "", statusError{429, fmt.Sprintf("This evaluation ran %d times in the last hour, the most allowed", hour)}
 	}
 	id := newID()
-	if _, err := tx.Exec(ctx, `INSERT INTO ai_eval_runs(id,tenant_id,eval_id,user_id,username) VALUES($1::uuid,$2,$3::uuid,$4,$5)`, id, tid(ctx), e.ID, u.ID, u.Username); err != nil {
+	// The run pins the definition it runs, and only while it is still the
+	// evaluation's.
+	tag, err := tx.Exec(ctx, `INSERT INTO ai_eval_runs(id,tenant_id,eval_id,user_id,username,eval_version,eval_hash)
+ SELECT $1::uuid,$2,$3::uuid,$4,$5,$6,$7 FROM ai_evals WHERE tenant_id=$2 AND id=$3::uuid AND version=$6`, id, tid(ctx), e.ID, u.ID, u.Username, e.Version, e.Hash)
+	if err == nil && tag.RowsAffected() == 0 {
+		return "", statusError{409, "The evaluation changed as the run started; open it again"}
+	}
+	if err != nil {
 		return "", statusError{500, "Could not start the run"}
 	}
 	_, _ = tx.Exec(ctx, `DELETE FROM ai_eval_runs WHERE tenant_id=$1 AND eval_id::text=$2 AND id NOT IN (SELECT id FROM ai_eval_runs WHERE tenant_id=$1 AND eval_id::text=$2 ORDER BY started_at DESC LIMIT $3)`,
@@ -533,7 +648,7 @@ func (m *Module) runEval(ctx context.Context, u platform.User, e Eval, runID str
 			save("stopped", "The run reached its token budget")
 			return
 		}
-		res := m.runCase(ctx, u, e, c, int64(e.MaxTokens)-tokens)
+		res := m.withHeartbeat(ctx, runID, func() EvalResult { return m.runCase(ctx, u, e, c, int64(e.MaxTokens)-tokens) })
 		tokens += res.Tokens
 		results = append(results, res)
 		if res.Passed {
@@ -548,6 +663,38 @@ func (m *Module) runEval(ctx context.Context, u platform.User, e Eval, runID str
 		state = "failed"
 	}
 	save(state, "")
+}
+
+// evalBeat is how often a running case says its run is alive; a run not
+// heard from for five minutes is taken as stopped.
+const evalBeat = 30 * time.Second
+
+// withHeartbeat runs one case, keeping its run's heartbeat while it runs
+// (a case may take up to five minutes).
+func (m *Module) withHeartbeat(ctx context.Context, runID string, run func() EvalResult) EvalResult {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		beat := evalBeat
+		if m.EvalBeat > 0 {
+			beat = m.EvalBeat
+		}
+		t := time.NewTicker(beat)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_, _ = m.DB.Exec(ctx, `UPDATE ai_eval_runs SET heartbeat_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='running'`, tid(ctx), runID)
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	return run()
 }
 
 // evalModel picks the run's provider and model: the evaluation's, or the
