@@ -750,6 +750,7 @@ export type FlowVectorStoreArchive = { store: string; workspaceId: string; };
 export type FlowVectorStoreArchived = { chunks: number; id: string; name: string; };
 export type FlowVectorStores = { canArchive: boolean; pgvector: { available: boolean; halfVec: boolean; iterativeScan: boolean; reason: string; schema: string; version: string; }; stores: ({ chunks: number; createdAt: string; createdBy: string; description: string; dimensions: number; documents: number; id: string; indexed: boolean; model: string; name: string; provider: string; updatedAt: string; workspaceId: string; })[] | null; workspaceId: string; };
 export type FlowVersion = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; kind: string; note: string; savedAt: string; savedBy: string; version: number; };
+export type FlowWorkRule = { audit: ({ action: string; actor: string; at: string; outcome: string; })[] | null; description: string; disabled: boolean; events: string[] | null; id: string; name: string; operations: string[] | null; scheduled: boolean; updatedAt: string; updatedBy: string; workspaceId: string; };
 export type FlowWorkspaceEvaluation = { allowed: string[] | null; cases: number; checks: ({ field: string; kind: string; value: unknown; weight: number; })[] | null; description: string; flowId: string; flowName: string; id: string; judge: { credential: string; model: string; } | null; lastRun: { costUsd: number | null; done: number; error: string; evaluationId: string; finishedAt: string | null; flowId: string; id: string; passed: number; results: ({ caseId: string; caseName: string; checks: ({ detail: string; field: string; kind: string; score: number; })[] | null; durationMs: number; error: string; expected: unknown; jobId: string; output: unknown; passed: boolean; score: number; state: string; })[] | null; score: number | null; startedAt: string; startedBy: string; state: string; target: string; total: number; version: number; } | null; name: string; passMark: number; target: string; updatedAt: string; updatedBy: string; workspaceId: string; };
 export type Fork = { changes: ({ conflict: boolean; diff: string; fork: string; kind: string; name: string; parent: string; })[] | null; createdAt: string; createdBy: string; forkId: string; parentId: string; parentName: string; };
 export type ForkCreated = { changes: Record<string, unknown>; id: string; };
@@ -1325,16 +1326,60 @@ export type ProviderMigrationResult = { id: string; items: Record<string, unknow
 export type ProviderRenamePlan = { applied: boolean; renames: ({ claim: string; from: string; reason: string; to: string; userId: string; })[] | null; skipped: ({ claim: string; from: string; reason: string; to: string; userId: string; })[] | null; };
 export type ProviderRoute = { id: string; kind: string; name: string; };
 export type ProviderTestInput = { password?: string; staged?: boolean; username?: string; };
+export type ProxmoxAddressInput = { address?: string; guest?: string; integration?: string; note?: string; vmid?: number; };
+export type ProxmoxAddressList = { addresses: ({ address: string; createdAt: string; createdBy: string; guest: string; id: string; integration: string; networkId: string; note: string; source: string; vmid: number; })[] | null; network: { bridge: string; cidr: string; dns: string[] | null; free: number; gateway: string; id: string; name: string; pools: string[] | null; reserved: string[] | null; searchDomain: string; updatedAt: string; used: number; version: number; vlan: number; }; nextFree: string; };
+export type ProxmoxAddressRecord = { address: string; createdAt: string; createdBy: string; guest: string; id: string; integration: string; networkId: string; note: string; source: string; vmid: number; };
+export type ProxmoxAdoptInput = { apply?: boolean; confirm?: string; dryRun?: boolean; only?: number[] | null; profile?: string; };
+export type ProxmoxAdoptResult = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exit: number; output: string; script: string; };
 export type ProxmoxApproval = { approval: string; };
+export type ProxmoxApproverDecision = { approve?: boolean; };
+export type ProxmoxApproverState = { deleteApprover: boolean; };
 export type ProxmoxBackupInput = { mode?: string; storage: string; vmid: number; };
 export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; node: string; notes: string; protected: boolean; size: number; storage: string; verification: string; verifiedAt: string | null; verifiedBy: string; vmid: number; volid: string; })[] | null; errors: string[] | null; records: ({ consistency: string; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; mode: string; node: string; requestedBy: string; status: string; storage: string; targetVmid: number; type: string; vmid: number; volid: string; })[] | null; };
-export type ProxmoxGuest = { current: string; errors: string[] | null; guest: { configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; smbiosUuid: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; }; haState: string; ips: string[] | null; lock: string; operations: ({ action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; })[] | null; qmpStatus: string; server: { id: string; name: string; } | null; snapshots: ({ description: string; name: string; parent: string; ram: boolean; takenAt: string | null; })[] | null; status: string; uptime: number; };
+export type ProxmoxBootstrap = { command: string; expiresAt: string; id: string; url: string; };
+export type ProxmoxBootstrapInput = { checksOnly?: boolean; guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; integration?: string; only?: number[] | null; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; };
+export type ProxmoxBootstrapState = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; expiresAt: string; fetchedAt: string | null; guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; id: string; };
+export type ProxmoxBreakGlass = { password: string; };
+export type ProxmoxBreakGlassInput = { reason?: string; };
+export type ProxmoxChecklist = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
+export type ProxmoxCleanupResult = { removed: number; results: string[] | null; };
+export type ProxmoxCloneInput = { full?: boolean; name?: string; storage?: string; target?: string; vmid?: number; };
+export type ProxmoxConfigInput = { confirm?: string; delete?: string[] | null; digest: string; set?: Record<string, string> | null; };
+export type ProxmoxConsole = { note: string; path: string; terminal: unknown; };
+export type ProxmoxConsoleInput = { cols?: number; path?: string; rows?: number; };
+export type ProxmoxContentDelete = { confirm?: string; volid?: string; };
+export type ProxmoxContentItem = { content: string; created: string | null; format: string; notes: string; protected: boolean; removable: boolean; size: number; vmid: number; volid: string; };
+export type ProxmoxConvertInput = { confirm: string; };
+export type ProxmoxCreateGuestInput = { bridge?: string; confirm?: string; cores?: number; disk?: number; iso?: string; kind: string; memory?: number; name?: string; node: string; osType?: string; sshKeys?: string; start?: boolean; storage?: string; template?: string; vlan?: number; vmid?: number; };
+export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
+export type ProxmoxCreatePlan = { actions: string[] | null; address: string; gateway: string; kind: string; missing: string[] | null; name: string; node: string; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; warnings: string[] | null; };
+export type ProxmoxDecision = { approve?: boolean; note?: string; };
+export type ProxmoxDecommissionInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; remove?: string[] | null; };
+export type ProxmoxDeleteInput = { confirm: string; destroyUnreferencedDisks?: boolean; purge?: boolean; };
+export type ProxmoxDiskInput = { disk: string; size?: string; storage?: string; };
+export type ProxmoxDownloadInput = { checksum: string; checksumAlgorithm?: string; content: string; filename?: string; url: string; };
+export type ProxmoxDryRun = { guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; missing: string[] | null; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; values: Record<string, unknown> | null; };
+export type ProxmoxDryRunInput = { guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; };
+export type ProxmoxFirewallChangeInput = { addMissing?: boolean; comment?: string; confirm?: string; digest?: string; name?: string; op: string; options?: Record<string, string> | null; pos?: number; required?: ({ iface?: string; name?: string; port?: number; proto?: string; source?: string; })[] | null; rule?: { action?: string; comment?: string; dest?: string; dport?: string; enable?: boolean; iface?: string; log?: string; macro?: string; proto?: string; source?: string; sport?: string; type?: string; }; scope: string; value?: string; windowSeconds?: number; };
+export type ProxmoxFirewallLevel = { aliases: ({ cidr: string; comment: string; name: string; })[] | null; digest: string; groups: string[] | null; guard: string; ipsets: ({ comment: string; entries: string[] | null; name: string; })[] | null; options: Record<string, string> | null; pending: { id: string; until: string; } | null; rules: ({ action: string; comment: string; dest: string; dport: string; enable: boolean; iface: string; log: string; macro: string; pos: number; proto: string; source: string; sport: string; type: string; })[] | null; scope: string; };
+export type ProxmoxGuest = { current: string; errors: string[] | null; guest: { configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; }; haState: string; ips: string[] | null; lock: string; operations: ({ action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; })[] | null; qmpStatus: string; server: { id: string; name: string; } | null; snapshots: ({ description: string; name: string; parent: string; ram: boolean; takenAt: string | null; })[] | null; status: string; uptime: number; };
+export type ProxmoxGuestConfig = { created: string; digest: string; disks: ({ key: string; media: string; size: string; storage: string; unused: boolean; volume: string; })[] | null; entries: ({ delete: boolean; editable: boolean; key: string; pending: string; secret: boolean; value: string; })[] | null; name: string; pending: string[] | null; protected: boolean; };
+export type ProxmoxGuestNetwork = { bridge?: string; cidr?: string; dns?: string[] | null; free?: number; gateway?: string; id?: string; name?: string; pools?: string[] | null; reserved?: string[] | null; searchDomain?: string; updatedAt?: string; used?: number; version?: number; vlan?: number; };
+export type ProxmoxGuestSettings = { approverOffAt?: string | null; approverOffBy?: string; chainAlert?: number; cleanup?: boolean; cleanupHour?: number; consoleFallback?: boolean; deleteApprover?: boolean; keepManualDays?: number; keepNames?: string[] | null; keepOtherDays?: number; keepUpdateDays?: number; oldAlert?: boolean; oldDays?: number; orphanAlert?: boolean; proxmoxConsole?: boolean; version?: number; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
-export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; smbiosUuid: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
+export type ProxmoxInterfaceInput = { autostart?: boolean | null; bondMode?: string; cidr?: string; comments?: string | null; gateway?: string; iface?: string; mtu?: number; ports?: string[] | null; riskConfirm?: string; type?: string; vlanAware?: boolean | null; vlanDevice?: string; vlanId?: number; };
+export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; onBoot: boolean; smbiosUuid: string; startup: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; localResources: string[] | null; nodes: ({ allowed: boolean; name: string; reason: string; })[] | null; running: boolean; };
 export type ProxmoxMigrateInput = { target: string; };
+export type ProxmoxNATStatus = { forwarding: boolean; masquerade: boolean; source: string; unavailable: string; };
+export type ProxmoxNetworkConfirm = { confirm?: string; riskConfirm?: string; };
+export type ProxmoxNodeNetwork = { changes: string; interfaces: ({ active: boolean; autostart: boolean; bondMode: string; cidr: string; cidr6: string; comments: string; gateway: string; gateway6: string; iface: string; management: boolean; method: string; mtu: number; pending: string; ports: string[] | null; type: string; vlanAware: boolean; vlanDevice: string; vlanId: number; })[] | null; managementIp: string; managementUnknown: boolean; pending: boolean; };
+export type ProxmoxNodeStorage = { active: boolean; avail: number; content: string[] | null; enabled: boolean; shared: boolean; storage: string; total: number; type: string; used: number; };
+export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
+export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
+export type ProxmoxOrphans = { items: ({ detail: string; id: string; key: string; kind: string; label: string; removable: boolean; source: string; vmid: number; })[] | null; skipped: string[] | null; };
 export type ProxmoxOverview = { busy: Record<string, string> | null; error: string; failures: number; polledAt: string | null; servers: Record<string, { id: string; name: string; }> | null; status: { capabilities: Record<string, { allowed: boolean; partial: boolean; privilege: string; }> | null; checkedAt: string; ha: { manager: string; quorum: string; resources: ({ node: string; sid: string; state: string; vmid: number; })[] | null; }; name: string; nodes: ({ cpu: number; ip: string; kernel: string; load: number; maxCpu: number; maxMem: number; mem: number; name: string; online: boolean; rootTotal: number; rootUsed: number; uptime: number; version: string; })[] | null; quorate: boolean; standalone: boolean; version: string; } | null; };
 export type ProxmoxPBSCall = { args?: Record<string, unknown> | null; confirm?: string; };
 export type ProxmoxPBSCallResult = { result: unknown; };
@@ -1346,16 +1391,43 @@ export type ProxmoxPBSMigration = { fromCore: number; fromPlugin: number; legacy
 export type ProxmoxPBSProtection = { groups: ({ group: string; kind: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; links: ({ covers: string; ns: string; readAt: string | null; server: string; store: string; })[] | null; problems: string[] | null; };
 export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; clusterNs: string; clusterStore: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
 export type ProxmoxPBSWebhookSecret = { body: string; path: string; secret: string; };
+export type ProxmoxPending = { message: string; status: string; };
 export type ProxmoxPowerInput = { action: string; confirm?: string; };
+export type ProxmoxProfile = { description?: string; id?: string; includes?: string[] | null; name?: string; steps?: ({ step?: string; values?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; })[] | null; updatedAt?: string; updatedBy?: string; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
+export type ProxmoxProfileDiff = { lines: ({ op: string; text: string; })[] | null; };
+export type ProxmoxProfileImport = { preview?: boolean; replace?: boolean; versions?: Record<string, number> | null; yaml?: string; };
+export type ProxmoxProfileVersion = { profile: { description: string; id: string; includes: string[] | null; name: string; steps: ({ step: string; values: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; })[] | null; updatedAt: string; updatedBy: string; variables: ({ name: string; sealed: string; secret: boolean; set: boolean; value: string; })[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
+export type ProxmoxProvision = { createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; name: string; node: string; requestedBy: string; status: string; vmid: number; };
+export type ProxmoxProvisionSettings = { coreAddress?: string; coreUrl?: string; driftAlerts?: boolean; namingPattern?: string; nodeServers?: Record<string, string> | null; privateDownloads?: boolean; snippetDir?: string; snippetStorage?: string; unmanagedAlerts?: boolean; variables?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; version?: number; };
+export type ProxmoxRebootInput = { backupHours?: number; confirm?: string; dryRun?: boolean; reason?: string; updates?: boolean; };
+export type ProxmoxRebootPlan = { blockers: string[] | null; checks: string[] | null; ha: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; node: string; problems: string[] | null; shutdown: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; start: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; updates: boolean; };
+export type ProxmoxRemoveStorage = { confirm?: string; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
+export type ProxmoxSDN = { pending: boolean; subnets: (Record<string, unknown> | null)[] | null; vnets: (Record<string, unknown> | null)[] | null; zones: (Record<string, unknown> | null)[] | null; };
+export type ProxmoxSimpleNetwork = { cidr?: string; dhcpEnd?: string; dhcpStart?: string; gateway?: string; snat?: boolean; vnet?: string; zone?: string; };
 export type ProxmoxSnapshotChange = { confirm: string; start?: boolean; };
+export type ProxmoxSnapshotCleanup = { confirm?: string; dryRun?: boolean; snapshots?: ({ name?: string; vmid?: number; })[] | null; };
 export type ProxmoxSnapshotInput = { description?: string; name: string; ram?: boolean; };
+export type ProxmoxSnapshotList = { errors: string[] | null; lastRun: { at: string; evidence: string; failed: number; kept: number; removed: number; requestedBy: string; trigger: string; } | null; snapshots: ({ ageDays: number; chain: number; description: string; due: boolean; guest: string; keep: string; kind: string; name: string; node: string; owner: string; ram: boolean; removeAt: string | null; reviewed: boolean; rolledBack: boolean; takenAt: string | null; type: string; vmid: number; })[] | null; };
+export type ProxmoxSnapshotReview = { name?: string; vmid?: number; };
+export type ProxmoxStartInput = { dependsOn?: ({ dependsOn?: number; vmid?: number; waitSeconds?: number; })[] | null; down?: number; onBoot?: boolean; order?: number; up?: number; };
+export type ProxmoxStartOrder = { guests: ({ dependsOn: ({ dependsOn: number; vmid: number; waitSeconds: number; })[] | null; down: number; name: string; node: string; onBoot: boolean; order: number; plannedDown: boolean; status: string; type: string; up: number; vmid: number; })[] | null; maintenance: ({ node: string; operation: string; reason: string; startedAt: string; until: string; })[] | null; };
+export type ProxmoxStep = { apply?: string; available?: boolean; check?: string; description?: string; hook?: string; id?: string; kind?: string; name?: string; os?: string[] | null; params?: ({ default?: string; hint?: string; label?: string; name?: string; options?: string[] | null; required?: boolean; type?: string; })[] | null; reason?: string; roles?: string[] | null; runsOn?: string; template?: string; updatedAt?: string; updatedBy?: string; version?: number; };
+export type ProxmoxStorageDefinition = { content: string[] | null; datastore: string; disabled: boolean; export: string; guests: number[] | null; nodes: string[] | null; path: string; pool: string; server: string; share: string; shared: boolean; storage: string; thinpool: string; type: string; vgname: string; };
+export type ProxmoxStorageInput = { content?: string[] | null; datastore?: string; domain?: string; export?: string; fingerprint?: string; namespace?: string; nodes?: string[] | null; password?: string; path?: string; pool?: string; server?: string; share?: string; storage?: string; thinpool?: string; type?: string; username?: string; vgname?: string; };
+export type ProxmoxTask = { ended: string | null; id: string; node: string; running: boolean; started: string | null; status: string; type: string; upid: string; user: string; };
+export type ProxmoxTaskLog = { log: string; };
+export type ProxmoxTemplate = { ageDays: number; builtAt: string; builtBy: string; checksum: string; id: string; imageUrl: string; jobId: string; name: string; node: string; status: string; storage: string; vmid: number; };
+export type ProxmoxTemplateInput = { bridge?: string; checksum?: string; checksumAlgorithm?: string; imageStorage?: string; imageUrl?: string; memoryMiB?: number; name?: string; node?: string; storage?: string; vmid?: number; };
+export type ProxmoxUnmanagedGuest = { name: string; node: string; type: string; vmid: number; };
 export type ProxmoxUpdateDecision = { approve: boolean; note?: string; };
 export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; approvedBy: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; guest: string; healthUrl: string; id: string; integrationId: string; method: string; node: string; note: string; reboot: string; rollback: boolean; runs: ({ createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; planId: string; report: { approval: string; gate: string; health: string[] | null; healthy: boolean; message: string; output: string; rebooted: boolean; recovered: boolean; rolledBack: boolean; seconds: number; snapshot: string; upgraded: boolean; }; requestedBy: string; startedAt: string | null; status: string; })[] | null; type: string; vmid: number; };
 export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: string; method: string; reboot?: string; rollback?: boolean | null; vmid: number; };
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type ProxmoxUploadResult = { task: string; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
+export type ProxmoxWaiting = { operation: string; status: string; };
 export type PruneCount = { pruned: number; };
 export type Queue = { at: string; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; pools: ({ dedicated: string; kind: string; lost: number; name: string; oldestSeconds: number; paused: boolean; pending: number; running: number; slots: number; tags: string[] | null; workers: number; })[] | null; tags: ({ oldestSeconds: number; pending: number; tag: string; })[] | null; unserved: string[] | null; waiting: number; waitingSeconds: number; };
 export type QueueHistory = { bucketSeconds: number; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; from: string; pools: ({ name: string; points: ({ at: string; oldestSeconds: number; pending: number; running: number; slots: number; })[] | null; })[] | null; range: string; to: string; };
@@ -1879,45 +1951,89 @@ export type WebsiteReport = { baseImages: string[] | null; build: string; ci: st
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; checkUrl: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; previewDockerfile: string; previewEnvironmentId: string; previewPort: number; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; checkUrl?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; previewDockerfile?: string; previewEnvironmentId?: string; previewPort?: number; repositoryId: string; version?: number; };
+export type WorkAlertIntake = { actorId?: string; enabled?: boolean; labels?: string[] | null; minLevel?: string; onCallSchedule?: string; resolveTransition?: string; sources?: string[] | null; typeId?: string; types?: string[] | null; };
 export type WorkAttachment = { contentType: string; createdAt: string; createdBy: string; createdByName: string; id: string; issueId: string; name: string; sha256: string; size: number; };
+export type WorkBacklog = { backlog: { items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; limit: number; offset: number; total: number; }; epics: ({ done: number; estimate: number; id: string; key: string; open: number; summary: string; })[] | null; sprints: ({ boardId: string; capacity: number | null; completedAt: string | null; done: number; endsOn: string | null; estimate: number; goal: string; id: string; issues: number; items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; name: string; projectId: string; report: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; retro: { actions: string; toImprove: string; updatedAt: string | null; updatedBy: string; wentWell: string; }; startedAt: string | null; startsOn: string | null; state: string; version: number; })[] | null; unit: string; };
+export type WorkBoard = { archived: boolean; canEdit: boolean; canPlan: boolean; config: { cardFields: string[] | null; columns: ({ max: number; min: number; name: string; statusIds: string[] | null; })[] | null; doneDays: number; estimation: string; filter: string; lanes: ({ name: string; wql: string; })[] | null; quickFilters: ({ field: string; name: string; value: string; })[] | null; swimlane: string; typeIds: string[] | null; }; id: string; kind: string; name: string; projectId: string; projectKey: string; updatedAt: string; version: number; };
+export type WorkBoardInput = { archived?: boolean; config?: { cardFields?: string[] | null; columns?: ({ max?: number; min?: number; name?: string; statusIds?: string[] | null; })[] | null; doneDays?: number; estimation?: string; filter?: string; lanes?: ({ name?: string; wql?: string; })[] | null; quickFilters?: ({ field?: string; name?: string; value?: string; })[] | null; swimlane?: string; typeIds?: string[] | null; } | null; kind?: string; name?: string; projectId?: string; version?: number; };
+export type WorkBoardView = { board: { archived: boolean; canEdit: boolean; canPlan: boolean; config: { cardFields: string[] | null; columns: ({ max: number; min: number; name: string; statusIds: string[] | null; })[] | null; doneDays: number; estimation: string; filter: string; lanes: ({ name: string; wql: string; })[] | null; quickFilters: ({ field: string; name: string; value: string; })[] | null; swimlane: string; typeIds: string[] | null; }; id: string; kind: string; name: string; projectId: string; projectKey: string; updatedAt: string; version: number; }; broken: string[] | null; cards: ({ assigneeId: string; assigneeName: string; componentIds: string[] | null; dueDate: string | null; epicId: string; epicKey: string; epicSummary: string; id: string; key: string; labels: string[] | null; lane: number; originalEstimate: number | null; priority: string; rank: string; revision: number; size: string; statusCategory: string; statusId: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeName: string; updatedAt: string; })[] | null; columns: ({ count: number; max: number; min: number; name: string; over: boolean; statusIds: string[] | null; under: boolean; })[] | null; me: string; sprint: { boardId: string; capacity: number | null; completedAt: string | null; done: number; endsOn: string | null; estimate: number; goal: string; id: string; issues: number; name: string; projectId: string; report: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; retro: { actions: string; toImprove: string; updatedAt: string | null; updatedBy: string; wentWell: string; }; startedAt: string | null; startsOn: string | null; state: string; version: number; } | null; truncated: boolean; };
+export type WorkBulkInput = { addLabels?: string[] | null; assigneeId?: string | null; keys?: string[] | null; priority?: string; removeLabels?: string[] | null; wql?: string; };
+export type WorkBulkResult = { changed: string[] | null; failed: ({ key: string; message: string; })[] | null; };
 export type WorkChange = { actorId: string; actorName: string; at: string; field: string; from: string; to: string; };
 export type WorkComment = { authorId: string; authorName: string; body: string; canEdit: boolean; createdAt: string; editedAt: string | null; id: string; issueId: string; reactions: ({ count: number; emoji: string; mine: boolean; })[] | null; visibility: string; };
 export type WorkCommentInput = { body: string; visibility?: string; };
 export type WorkComponent = { archived: boolean; description: string; id: string; leadId: string; leadName: string; name: string; projectId: string; };
 export type WorkComponentInput = { archived?: boolean; description?: string; leadId?: string; name: string; };
+export type WorkDashboard = { description: string; gadgets: ({ boardId: string; chart: string; days: number; field: string; filterId: string; id: string; kind: string; limit: number; title: string; wql: string; yField: string; })[] | null; id: string; mine: boolean; name: string; ownerId: string; ownerName: string; shares: ({ id: string; kind: string; })[] | null; updatedAt: string; version: number; };
+export type WorkDashboardInput = { description?: string; gadgets?: ({ boardId?: string; chart?: string; days?: number; field?: string; filterId?: string; id?: string; kind?: string; limit?: number; title?: string; wql?: string; yField?: string; })[] | null; name: string; shares?: ({ id?: string; kind?: string; })[] | null; version?: number; };
+export type WorkDraftInput = { definition: { initial?: string; statuses?: string[] | null; transitions?: ({ actions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; approval?: { allowSelf?: boolean; groups?: string[] | null; hours?: number; roles?: string[] | null; } | null; conditions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; from?: string[] | null; global?: boolean; id?: string; name?: string; to?: string; validators?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; roles?: string[] | null; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; })[] | null; }; version: number; };
+export type WorkEmailIn = { allowUnauthenticated?: boolean; authservIds?: string[] | null; enabled?: boolean; senders?: string[] | null; typeId?: string; };
+export type WorkEmailMessage = { from?: string; headers?: Record<string, string> | null; messageId?: string; subject?: string; text?: string; };
+export type WorkEmailResult = { issue: string; reason: string; result: string; };
 export type WorkField = { archived: boolean; default: unknown; description: string; editAccess: string; id: string; name: string; options: ({ children: ({ disabled: boolean; id: string; value: string; })[]; disabled: boolean; id: string; value: string; })[] | null; position: number; projectIds: string[] | null; required: boolean; type: string; typeIds: string[] | null; validation: { max: number | null; maxLength: number; min: number | null; }; version: number; viewAccess: string; };
 export type WorkFieldInput = { archived?: boolean; default?: unknown; description?: string; editAccess?: string; name: string; options?: ({ children?: ({ disabled?: boolean; id?: string; value?: string; })[]; disabled?: boolean; id?: string; value?: string; })[] | null; position?: number; projectIds?: string[] | null; required?: boolean; type: string; typeIds?: string[] | null; validation?: { max?: number | null; maxLength?: number; min?: number | null; }; version?: number; viewAccess?: string; };
+export type WorkFilter = { description: string; id: string; mine: boolean; name: string; ownerId: string; ownerName: string; shares: ({ id: string; kind: string; })[] | null; subscription: { every: string; lastSentAt: string | null; nextAt: string; onlyChanges: boolean; } | null; updatedAt: string; version: number; wql: string; };
+export type WorkFilterInput = { description?: string; name: string; shares?: ({ id?: string; kind?: string; })[] | null; version?: number; wql: string; };
+export type WorkGadgetData = { activity: ({ actorName: string; at: string; field: string; from: string; key: string; summary: string; to: string; })[] | null; assets: ({ available: boolean; health: string; id: string; key: string; kind: string; location: string; name: string; open: number; state: string; })[] | null; bars: ({ label: string; values: number[] | null; })[] | null; categories: string[] | null; caveat: string; cells: (number[] | null)[] | null; items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; kind: string; note: string; report: { bars: ({ label: string; values: number[] | null; })[] | null; categories: string[] | null; kind: string; note: string; series: ({ label: string; points: ({ at: string; value: number; })[] | null; })[] | null; sprint: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; sprintId: string; unit: string; } | null; rows: string[] | null; series: ({ label: string; points: ({ at: string; value: number; })[] | null; })[] | null; total: number; };
+export type WorkHook = { actorId: string; createdAt: string; createdBy: string; enabled: boolean; endpoint: string; events: string[] | null; id: string; kind: string; lastDeliveryAt: string | null; lastStatus: string; name: string; secret: string; url: string; };
+export type WorkHookDelivery = { action?: string; body?: string; description?: string; issue?: string; labels?: string[] | null; priority?: string; summary?: string; typeId?: string; };
+export type WorkHookInput = { actorId?: string; enabled?: boolean; events?: string[] | null; kind: string; name: string; rotate?: boolean; url?: string; };
+export type WorkHookResult = { result: string; };
 export type WorkInfrastructure = { alerts: ({ id: number; level: string; resolvedAt: string | null; resourceName: string; startedAt: string; title: string; })[] | null; assets: ({ available: boolean; health: string; id: string; key: string; kind: string; location: string; name: string; state: string; })[] | null; deployments: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; development: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; runbooks: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; };
-export type WorkIssue = { affectedVersionIds: string[] | null; archived: boolean; assigneeId: string; assigneeName: string; can: string[] | null; children: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; componentIds: string[] | null; createdAt: string; deletedAt: string | null; description: string; dueDate: string | null; fields: Record<string, unknown> | null; fixVersionIds: string[] | null; id: string; key: string; labels: string[] | null; originalEstimate: number | null; parent: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; } | null; parentId: string; priority: string; projectId: string; projectKey: string; remainingEstimate: number | null; reporterId: string; reporterName: string; resolution: string; resolvedAt: string | null; revision: number; statusCategory: string; statusId: string; statusName: string; summary: string; timeSpent: number; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; voted: boolean; votes: number; watching: boolean; };
+export type WorkIssue = { affectedVersionIds: string[] | null; archived: boolean; assigneeId: string; assigneeName: string; can: string[] | null; children: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; componentIds: string[] | null; createdAt: string; deletedAt: string | null; description: string; dueDate: string | null; fields: Record<string, unknown> | null; fixVersionIds: string[] | null; id: string; key: string; labels: string[] | null; originalEstimate: number | null; parent: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; } | null; parentId: string; priority: string; projectId: string; projectKey: string; rank: string; remainingEstimate: number | null; reporterId: string; reporterName: string; resolution: string; resolvedAt: string | null; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; timeSpent: number; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; voted: boolean; votes: number; watching: boolean; };
 export type WorkIssueInput = { affectedVersionIds?: string[] | null; assigneeId?: string; componentIds?: string[] | null; description?: string; dueDate?: string | null; fields?: Record<string, unknown> | null; fixVersionIds?: string[] | null; labels?: string[] | null; originalEstimate?: number | null; parentId?: string; priority?: string; projectId: string; summary: string; typeId: string; };
-export type WorkIssuePage = { items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; limit: number; offset: number; total: number; };
+export type WorkIssuePage = { items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; limit: number; offset: number; total: number; };
+export type WorkIssueRow = { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; };
 export type WorkIssueType = { archived: boolean; description: string; icon: string; id: string; level: number; name: string; position: number; };
 export type WorkIssueTypeInput = { archived?: boolean; description?: string; icon?: string; level: number; name: string; position?: number; };
-export type WorkIssueUpdate = { affectedVersionIds?: string[] | null | null; assigneeId?: string | null; componentIds?: string[] | null | null; description?: string | null; dueDate?: string | null; fields?: Record<string, unknown> | null; fixVersionIds?: string[] | null | null; labels?: string[] | null | null; originalEstimate?: number | null; parentId?: string | null; priority?: string | null; remainingEstimate?: number | null; reporterId?: string | null; revision: number; summary?: string | null; typeId?: string | null; };
-export type WorkLink = { direction: string; id: string; issue: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; }; label: string; typeId: string; };
+export type WorkIssueUpdate = { affectedVersionIds?: string[] | null | null; assigneeId?: string | null; componentIds?: string[] | null | null; description?: string | null; dueDate?: string | null; fields?: Record<string, unknown> | null; fixVersionIds?: string[] | null | null; labels?: string[] | null | null; originalEstimate?: number | null; parentId?: string | null; priority?: string | null; remainingEstimate?: number | null; reporterId?: string | null; revision: number; size?: string | null; storyPoints?: number | null; summary?: string | null; typeId?: string | null; };
+export type WorkLink = { direction: string; id: string; issue: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; }; label: string; typeId: string; };
 export type WorkLinkInput = { direction?: string; issueId: string; typeId: string; };
 export type WorkLinkType = { archived: boolean; id: string; inward: string; name: string; outward: string; };
 export type WorkLinkTypeInput = { archived?: boolean; inward: string; name: string; outward: string; };
-export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
+export type WorkMoveInput = { after?: string; before?: string; column?: number; issue: string; revision?: number; };
+export type WorkMuteInput = { muted?: boolean; };
+export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
+export type WorkNotifyRulesInput = { rules: Record<string, string[] | null> | null; };
+export type WorkPending = { approvalId: string; createdAt: string; decidedAt: string | null; decidedBy: string; id: string; message: string; requestedBy: string; requestedName: string; state: string; toId: string; transition: string; transitionName: string; };
 export type WorkPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
 export type WorkProject = { archivedAt: string | null; can: string[] | null; category: string; createdAt: string; description: string; icon: string; id: string; issueTypeIds: string[] | null; key: string; leadId: string; leadName: string; name: string; open: number; template: string; total: number; updatedAt: string; version: number; };
 export type WorkProjectInput = { category?: string; description?: string; icon?: string; issueTypeIds?: string[] | null; key?: string; leadId?: string; name: string; template?: string; version?: number; };
+export type WorkProjectNotifications = { canEdit: boolean; defaults: Record<string, string[] | null> | null; muted: boolean; rules: Record<string, string[] | null> | null; };
+export type WorkProjectWorkflows = { default: string; types?: ({ typeId?: string; workflowId?: string; })[] | null; };
+export type WorkPublishInput = { note?: string; statusMap?: Record<string, string> | null; version: number; };
+export type WorkRankInput = { after?: string; before?: string; };
 export type WorkReactionInput = { emoji: string; };
 export type WorkRef = { available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; };
 export type WorkRefInput = { kind: string; ref: string; title?: string; url?: string; };
+export type WorkReleaseNotes = { issues: number; markdown: string; project: string; version: string; };
+export type WorkReport = { bars: ({ label: string; values: number[] | null; })[] | null; categories: string[] | null; kind: string; note: string; series: ({ label: string; points: ({ at: string; value: number; })[] | null; })[] | null; sprint: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; sprintId: string; unit: string; };
+export type WorkRetroInput = { actions?: string; toImprove?: string; version: number; wentWell?: string; };
 export type WorkRules = { fingerprint: string; permissions: string[] | null; rules: ({ deny: boolean; id: string; permissions: string[] | null; principalId: string; principalKind: string; principalName: string; })[] | null; };
 export type WorkRulesInput = { fingerprint: string; rules: ({ deny?: boolean; id?: string; permissions?: string[] | null; principalId?: string; principalKind?: string; principalName?: string; })[] | null; };
 export type WorkScreen = { explicit: boolean; fields: string[] | null; kind: string; projectId: string; typeId: string; };
 export type WorkScreenInput = { fields: string[] | null; kind: string; projectId?: string; typeId?: string; };
+export type WorkSearchInput = { limit?: number; offset?: number; wql?: string; };
 export type WorkSettings = { attachmentTypes: string[] | null; canAdminister: boolean; canCreateProjects: boolean; createRole: string; maxAttachmentMb: number; maxLevel: number; updatedAt: string; updatedBy: string; version: number; };
 export type WorkSettingsInput = { attachmentTypes: string[] | null; createRole: string; maxAttachmentMb: number; maxLevel: number; version: number; };
+export type WorkSimulateInput = { draft?: boolean; path: string[] | null; };
+export type WorkSimulatedStep = { from: string; notes: string[] | null; ok: boolean; to: string; transition: string; };
+export type WorkSprint = { boardId: string; capacity: number | null; completedAt: string | null; done: number; endsOn: string | null; estimate: number; goal: string; id: string; issues: number; name: string; projectId: string; report: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; retro: { actions: string; toImprove: string; updatedAt: string | null; updatedBy: string; wentWell: string; }; startedAt: string | null; startsOn: string | null; state: string; version: number; };
+export type WorkSprintComplete = { carryTo?: string; version?: number; };
+export type WorkSprintInput = { capacity?: number | null; endsOn?: string | null; goal?: string; name?: string; startsOn?: string | null; version?: number; };
+export type WorkSprintIssues = { add?: string[] | null; remove?: string[] | null; };
 export type WorkStatus = { archived: boolean; category: string; id: string; name: string; position: number; };
 export type WorkStatusInput = { archived?: boolean; category: string; name: string; position?: number; };
-export type WorkTransitionInput = { resolution?: string; revision: number; statusId: string; };
+export type WorkSubscriptionInput = { every: string; onlyChanges?: boolean; };
+export type WorkTransitionInput = { comment?: string; fields?: Record<string, unknown> | null; resolution?: string; revision?: number; statusId?: string; transition?: string; };
+export type WorkTransitions = { pending: ({ approvalId: string; createdAt: string; decidedAt: string | null; decidedBy: string; id: string; message: string; requestedBy: string; requestedName: string; state: string; toId: string; transition: string; transitionName: string; })[] | null; transitions: ({ approval: boolean; id: string; missing: string[] | null; name: string; toCategory: string; toId: string; toName: string; })[] | null; };
 export type WorkVersion = { archived: boolean; description: string; id: string; name: string; projectId: string; releaseDate: string | null; released: boolean; startDate: string | null; };
 export type WorkVersionInput = { archived?: boolean; description?: string; name: string; releaseDate?: string | null; released?: boolean; startDate?: string | null; };
+export type WorkWQLSuggestion = { from: number; items: ({ label: string; value: string; })[] | null; kind: string; to: number; };
 export type WorkWatcher = { name: string; userId: string; };
 export type WorkWatcherInput = { userId?: string; };
+export type WorkWorkflow = { archived: boolean; builtin: string; counts: Record<string, number> | null; definition: { initial: string; statuses: string[] | null; transitions: ({ actions: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; approval: { allowSelf: boolean; groups: string[] | null; hours: number; roles: string[] | null; } | null; conditions: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; from: string[] | null; global: boolean; id: string; name: string; to: string; validators: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; })[] | null; }; description: string; draft: { initial: string; statuses: string[] | null; transitions: ({ actions: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; approval: { allowSelf: boolean; groups: string[] | null; hours: number; roles: string[] | null; } | null; conditions: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; from: string[] | null; global: boolean; id: string; name: string; to: string; validators: ({ category: string; class: string; direction: string; field: string; fields: string[] | null; flowId: string; groups: string[] | null; linkTypeId: string; op: string; permissions: string[] | null; recipients: string[] | null; roles: string[] | null; text: string; to: string; type: string; typeId: string; url: string; value: string; visibility: string; })[] | null; })[] | null; } | null; draftAt: string | null; draftBy: string; id: string; issues: number; name: string; projects: number; published: number; updatedAt: string; version: number; versions: ({ moved: number; note: string; number: number; publishedAt: string; publishedBy: string; })[] | null; };
+export type WorkWorkflowInput = { archived?: boolean; copyFrom?: string; description?: string; name: string; version?: number; };
 export type WorkWorklog = { createdAt: string; id: string; issueId: string; minutes: number; note: string; startedAt: string; userId: string; userName: string; };
 export type WorkWorklogInput = { minutes: number; note?: string; startedAt?: string | null; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
@@ -4229,6 +4345,156 @@ export interface Operations {
    */
   deleteProxmoxSnapshot(id: string, vmid: string, snapshot: string, body: ProxmoxSnapshotChange): Promise<Job>;
   /**
+   * Read Proxmox guest-management settings.
+   * A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.
+   * `GET /api/proxmox-guests/settings` · requires administrator.
+   */
+  readProxmoxGuestManagementSettings(query?: Query): Promise<ProxmoxGuestSettings>;
+  /**
+   * Save Proxmox guest-management settings.
+   * version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
+   * `PUT /api/proxmox-guests/settings` · requires administrator.
+   */
+  saveProxmoxGuestManagementSettings(body: ProxmoxGuestSettings): Promise<Version>;
+  /**
+   * Decide a request to turn the second administrator off.
+   * Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.
+   * `POST /api/proxmox-guests/settings/approver-off` · requires administrator.
+   */
+  decideRequestToTurnSecondAdministratorOff(body: ProxmoxApproverDecision): Promise<ProxmoxApproverState>;
+  /**
+   * Create a Proxmox guest from scratch.
+   * A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.
+   * `POST /api/proxmox/{id}/guests` · requires administrator.
+   */
+  createProxmoxGuestFromScratch(id: string, body: ProxmoxCreateGuestInput): Promise<Job>;
+  /**
+   * Read a Proxmox guest's configuration.
+   * Settings with pending changes, which need a restart, disks, protection and the digest to edit against. Secret values (cloud-init password) are never returned.
+   * `GET /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+   */
+  readProxmoxGuestSConfiguration(id: string, vmid: string, query?: Query): Promise<ProxmoxGuestConfig>;
+  /**
+   * Change a Proxmox guest's configuration.
+   * set and delete a listed setting each (CPU, memory, ballooning, disks, NICs, boot, CD/ISO, cloud-init, tags, description, start on boot, agent, protection; containers: resources, mount points, features, DNS). Refused when Proxmox's digest changed. Detaching or deleting a disk needs confirm, a recent sign-in and the Change Calendar. One operation at a time per guest.
+   * `PUT /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+   */
+  changeProxmoxGuestSConfiguration(id: string, vmid: string, body: ProxmoxConfigInput): Promise<Job>;
+  /**
+   * Grow a Proxmox guest disk.
+   * size is the new size or +increment in G; disks only grow.
+   * `POST /api/proxmox/{id}/guests/{vmid}/disks/resize` · requires administrator.
+   */
+  growProxmoxGuestDisk(id: string, vmid: string, body: ProxmoxDiskInput): Promise<Job>;
+  /**
+   * Move a Proxmox guest disk to other storage.
+   * storage is the target storage, on the guest's node.
+   * `POST /api/proxmox/{id}/guests/{vmid}/disks/move` · requires administrator.
+   */
+  moveProxmoxGuestDiskToOtherStorage(id: string, vmid: string, body: ProxmoxDiskInput): Promise<Job>;
+  /**
+   * Clone a Proxmox guest or template.
+   * Full or linked clone to a node and storage; the next free ID when none is given. Needs the Change Calendar.
+   * `POST /api/proxmox/{id}/guests/{vmid}/clone` · requires administrator.
+   */
+  cloneProxmoxGuestOrTemplate(id: string, vmid: string, body: ProxmoxCloneInput): Promise<Job>;
+  /**
+   * Convert a Proxmox guest to a template.
+   * The guest must be stopped; confirm is its name. A template becomes a guest again only by cloning it.
+   * `POST /api/proxmox/{id}/guests/{vmid}/convert` · requires administrator.
+   */
+  convertProxmoxGuestToTemplate(id: string, vmid: string, body: ProxmoxConvertInput): Promise<Job>;
+  /**
+   * Delete a Proxmox guest.
+   * confirm is the guest's name; it must be stopped and not protected. Needs a recent sign-in and the Change Calendar. With a second administrator on, answers 202 with status approval until another administrator decides. Never raised by rights or delegation.
+   * `DELETE /api/proxmox/{id}/guests/{vmid}` · requires administrator.
+   */
+  deleteProxmoxGuest(id: string, vmid: string, body: ProxmoxDeleteInput): Promise<Job>;
+  /**
+   * Approve or reject a waiting Proxmox operation.
+   * Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/operations/{operation}/decision` · requires administrator.
+   */
+  approveOrRejectWaitingProxmoxOperation(id: string, operation: string, body: ProxmoxDecision): Promise<Job>;
+  /**
+   * List Proxmox tasks.
+   * Every node's recent tasks, newest first; node, vmid and errors=1 filter.
+   * `GET /api/proxmox/{id}/tasks` · requires administrator.
+   */
+  listProxmoxTasks(id: string, query?: Query): Promise<ProxmoxTask[]>;
+  /**
+   * Read a Proxmox task's log.
+   * node and upid name the task.
+   * `GET /api/proxmox/{id}/tasks/log` · requires administrator.
+   */
+  readProxmoxTaskSLog(id: string, query?: Query): Promise<ProxmoxTaskLog>;
+  /**
+   * List a Proxmox cluster's snapshots.
+   * Every guest's snapshots with age, kind (update, manual or other), chain length, whether retention removes it and why it is kept, and recent clean-ups.
+   * `GET /api/proxmox/{id}/snapshots` · requires administrator.
+   */
+  listProxmoxClusterSSnapshots(id: string, query?: Query): Promise<ProxmoxSnapshotList>;
+  /**
+   * Clean up Proxmox snapshots.
+   * dryRun previews what retention removes. Otherwise confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Protected snapshots, named ones and those after a rollback not yet reviewed are kept; each deletion is recorded.
+   * `POST /api/proxmox/{id}/snapshots/cleanup` · requires administrator.
+   */
+  cleanUpProxmoxSnapshots(id: string, body: ProxmoxSnapshotCleanup): Promise<Job>;
+  /**
+   * Mark a snapshot kept after a rollback as reviewed.
+   * After this, retention may remove it.
+   * `POST /api/proxmox/{id}/snapshots/review` · requires administrator.
+   */
+  markSnapshotKeptAfterRollbackAsReviewed(id: string, body: ProxmoxSnapshotReview): Promise<OK>;
+  /**
+   * Open a Proxmox guest console.
+   * Opens Proxmox's terminal through Core (the token never reaches the browser), or the host agent's pct enter or qm terminal when path is agent or Proxmox refuses and the fallback is on. The answer is a terminal session to attach to and says which path is in use. Needs a recent sign-in; audited as proxmox.console.open. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/guests/{vmid}/console` · requires administrator.
+   */
+  openProxmoxGuestConsole(id: string, vmid: string, body: ProxmoxConsoleInput): Promise<ProxmoxConsole>;
+  /**
+   * Read a Proxmox cluster's start order.
+   * Guests in start order with start on boot, order, delays and dependencies, and nodes in maintenance.
+   * `GET /api/proxmox/{id}/start-order` · requires administrator.
+   */
+  readProxmoxClusterSStartOrder(id: string, query?: Query): Promise<ProxmoxStartOrder>;
+  /**
+   * Set a Proxmox guest's start order and dependencies.
+   * Writes start on boot and startup to Proxmox; dependencies (another guest, waiting 10 to 3600 seconds) stay in WeManageIt. A cycle is refused.
+   * `PUT /api/proxmox/{id}/guests/{vmid}/start-order` · requires administrator.
+   */
+  setProxmoxGuestSStartOrderAndDependencies(id: string, vmid: string, body: ProxmoxStartInput): Promise<Job>;
+  /**
+   * Plan a Proxmox node reboot.
+   * dryRun answers the plan: checks, guests to shut down and start in order. Otherwise confirm is the node's name; needs a recent sign-in, the Change Calendar (or a reason of 10 characters or more) and a second administrator; problems found need a reason. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/nodes/{node}/reboot` · requires administrator.
+   */
+  planProxmoxNodeReboot(id: string, node: string, body: ProxmoxRebootInput): Promise<Job>;
+  /**
+   * List what refers to a Proxmox guest.
+   * Each connected source's items, and the sources not connected.
+   * `GET /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+   */
+  listWhatRefersToProxmoxGuest(id: string, vmid: string, query?: Query): Promise<ProxmoxChecklist>;
+  /**
+   * Decommission a Proxmox guest.
+   * Deletes the guest with every check of DELETE, then removes the items listed in remove and records each result. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+   */
+  decommissionProxmoxGuest(id: string, vmid: string, body: ProxmoxDecommissionInput): Promise<Job>;
+  /**
+   * List records whose Proxmox guest is gone.
+   * From each source with an orphan scan.
+   * `GET /api/proxmox/{id}/orphans` · requires administrator.
+   */
+  listRecordsWhoseProxmoxGuestIsGone(id: string, query?: Query): Promise<ProxmoxOrphans>;
+  /**
+   * Clean up reviewed orphans.
+   * confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Only what the scan still finds is removed. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/orphans/cleanup` · requires administrator.
+   */
+  cleanUpReviewedOrphans(id: string, body: ProxmoxOrphanCleanup): Promise<ProxmoxCleanupResult>;
+  /**
    * List Proxmox backups.
    * Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
    * `GET /api/proxmox/{id}/backups` · requires administrator.
@@ -4359,6 +4625,317 @@ export interface Operations {
    * `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
    */
   readWhichGuestsBackupServerProtects(id: string, query?: Query): Promise<ProxmoxPBSProtection>;
+  /**
+   * Read Proxmox provisioning settings.
+   * The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.
+   * `GET /api/proxmox-provisioning/settings` · requires administrator.
+   */
+  readProxmoxProvisioningSettings(query?: Query): Promise<ProxmoxProvisionSettings>;
+  /**
+   * Update Proxmox provisioning settings.
+   * Current version required. Audited as proxmox.provisioning.settings.
+   * `PUT /api/proxmox-provisioning/settings` · requires administrator.
+   */
+  updateProxmoxProvisioningSettings(body: ProxmoxProvisionSettings): Promise<Version>;
+  /**
+   * List the provisioning Step Library.
+   * Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.
+   * `GET /api/proxmox-provisioning/steps` · requires administrator.
+   */
+  listProvisioningStepLibrary(query?: Query): Promise<ProxmoxStep[]>;
+  /**
+   * Add a provisioning step.
+   * Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.
+   * `POST /api/proxmox-provisioning/steps` · requires administrator.
+   */
+  addProvisioningStep(body: ProxmoxStep): Promise<ID>;
+  /**
+   * Update a provisioning step.
+   * Current version required and a recent sign-in. An empty secret keeps the saved one.
+   * `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
+   */
+  updateProvisioningStep(step: string, body: ProxmoxStep): Promise<ID>;
+  /**
+   * Remove a provisioning step.
+   * 409 while a profile uses it.
+   * `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
+   */
+  removeProvisioningStep(step: string): Promise<OK>;
+  /**
+   * List blank provisioning step templates.
+   * Starting points for custom steps, with placeholders and nothing filled in.
+   * `GET /api/proxmox-provisioning/step-templates` · requires administrator.
+   */
+  listBlankProvisioningStepTemplates(query?: Query): Promise<ProxmoxStep[]>;
+  /**
+   * List provisioning profiles.
+   * Each profile, its steps in order, its variables (secret values left out) and its version.
+   * `GET /api/proxmox-provisioning/profiles` · requires administrator.
+   */
+  listProvisioningProfiles(query?: Query): Promise<ProxmoxProfile[]>;
+  /**
+   * Add a provisioning profile.
+   * Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.
+   * `POST /api/proxmox-provisioning/profiles` · requires administrator.
+   */
+  addProvisioningProfile(body: ProxmoxProfile): Promise<ID>;
+  /**
+   * Update a provisioning profile.
+   * Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.
+   * `PUT /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+   */
+  updateProvisioningProfile(profile: string, body: ProxmoxProfile): Promise<ID>;
+  /**
+   * Remove a provisioning profile.
+   * Its versions are kept for the record.
+   * `DELETE /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+   */
+  removeProvisioningProfile(profile: string): Promise<OK>;
+  /**
+   * List a provisioning profile's versions.
+   * Newest first, with who saved each and when.
+   * `GET /api/proxmox-provisioning/profiles/{profile}/versions` · requires administrator.
+   */
+  listProvisioningProfileSVersions(profile: string, query?: Query): Promise<ProxmoxProfileVersion[]>;
+  /**
+   * Compare a provisioning profile with a change.
+   * Line by line, as YAML, secrets masked; nothing is saved.
+   * `POST /api/proxmox-provisioning/profiles/{profile}/diff` · requires administrator.
+   */
+  compareProvisioningProfileWithChange(profile: string, body: ProxmoxProfile): Promise<ProxmoxProfileDiff>;
+  /**
+   * Dry-run a provisioning profile.
+   * Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.
+   * `POST /api/proxmox-provisioning/profiles/{profile}/dry-run` · requires administrator.
+   */
+  dryRunProvisioningProfile(profile: string, body: ProxmoxDryRunInput): Promise<ProxmoxDryRun>;
+  /**
+   * Import a provisioning profile.
+   * Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.
+   * `POST /api/proxmox-provisioning/import` · requires administrator.
+   */
+  importProvisioningProfile(body: ProxmoxProfileImport): Promise<ID>;
+  /**
+   * Make a bootstrap script for a server.
+   * A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.
+   * `POST /api/proxmox-provisioning/bootstrap` · requires administrator.
+   */
+  makeBootstrapScriptForServer(body: ProxmoxBootstrapInput): Promise<ProxmoxBootstrap>;
+  /**
+   * Read a bootstrap's progress.
+   * Whether the script was fetched and each step it reported.
+   * `GET /api/proxmox-provisioning/bootstrap/{token}` · requires administrator.
+   */
+  readBootstrapSProgress(token: string, query?: Query): Promise<ProxmoxBootstrapState>;
+  /**
+   * List guest networks.
+   * The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.
+   * `GET /api/proxmox-provisioning/networks` · requires administrator.
+   */
+  listGuestNetworks(query?: Query): Promise<ProxmoxGuestNetwork[]>;
+  /**
+   * Add a guest network.
+   * Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.
+   * `POST /api/proxmox-provisioning/networks` · requires administrator.
+   */
+  addGuestNetwork(body: ProxmoxGuestNetwork): Promise<ID>;
+  /**
+   * Update a guest network.
+   * Current version required; refused when a recorded address would fall outside it.
+   * `PUT /api/proxmox-provisioning/networks/{network}` · requires administrator.
+   */
+  updateGuestNetwork(network: string, body: ProxmoxGuestNetwork): Promise<ID>;
+  /**
+   * Remove a guest network.
+   * 409 while addresses are recorded in it.
+   * `DELETE /api/proxmox-provisioning/networks/{network}` · requires administrator.
+   */
+  removeGuestNetwork(network: string): Promise<OK>;
+  /**
+   * List a guest network's addresses.
+   * Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.
+   * `GET /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+   */
+  listGuestNetworkSAddresses(network: string, query?: Query): Promise<ProxmoxAddressList>;
+  /**
+   * Record a guest address.
+   * A given address, or the next free one from a pool; 409 when it is taken or reserved.
+   * `POST /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+   */
+  recordGuestAddress(network: string, body: ProxmoxAddressInput): Promise<ProxmoxAddressRecord>;
+  /**
+   * Release a guest address.
+   * `DELETE /api/proxmox-provisioning/networks/{network}/addresses/{address}` · requires administrator.
+   */
+  releaseGuestAddress(network: string, address: string): Promise<OK>;
+  /**
+   * Create a Proxmox guest from a profile.
+   * dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+   * `POST /api/proxmox/{id}/provision` · requires administrator.
+   */
+  createProxmoxGuestFromProfile(id: string, body: ProxmoxCreateInput): Promise<Job>;
+  /**
+   * List Proxmox guest creations.
+   * The 50 latest, newest first, with each step's result.
+   * `GET /api/proxmox/{id}/provisions` · requires administrator.
+   */
+  listProxmoxGuestCreations(id: string, query?: Query): Promise<ProxmoxProvision[]>;
+  /**
+   * List Proxmox templates.
+   * Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.
+   * `GET /api/proxmox/{id}/templates` · requires administrator.
+   */
+  listProxmoxTemplates(id: string, query?: Query): Promise<ProxmoxTemplate[]>;
+  /**
+   * Build a Proxmox template.
+   * Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.
+   * `POST /api/proxmox/{id}/templates` · requires administrator.
+   */
+  buildProxmoxTemplate(id: string, body: ProxmoxTemplateInput): Promise<Job>;
+  /**
+   * Read a Proxmox guest's onboarding checklist.
+   * Its profile, each step's check as last reported, and drift.
+   * `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
+   */
+  readProxmoxGuestSOnboardingChecklist(id: string, vmid: string, query?: Query): Promise<ProxmoxOnboarding>;
+  /**
+   * Adopt a Proxmox guest.
+   * dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+   * `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
+   */
+  adoptProxmoxGuest(id: string, vmid: string, body: ProxmoxAdoptInput): Promise<ProxmoxAdoptResult>;
+  /**
+   * List a Proxmox node's storage.
+   * Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.
+   * `GET /api/proxmox/{id}/nodes/{node}/storage` · requires administrator.
+   */
+  listProxmoxNodeSStorage(id: string, node: string, query?: Query): Promise<ProxmoxNodeStorage[]>;
+  /**
+   * List a Proxmox storage's content.
+   * ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.
+   * `GET /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+   */
+  listProxmoxStorageSContent(id: string, node: string, storage: string, query?: Query): Promise<ProxmoxContentItem[]>;
+  /**
+   * Download a file to Proxmox storage from a URL.
+   * Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.
+   * `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/download` · requires administrator.
+   */
+  downloadFileToProxmoxStorageFromURL(id: string, node: string, storage: string, body: ProxmoxDownloadInput): Promise<Job>;
+  /**
+   * Upload a file to Proxmox storage.
+   * The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.
+   * `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/upload` · requires administrator.
+   */
+  uploadFileToProxmoxStorage(id: string, node: string, storage: string): Promise<ProxmoxUploadResult>;
+  /**
+   * Delete a file from Proxmox storage.
+   * Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.
+   * `DELETE /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+   */
+  deleteFileFromProxmoxStorage(id: string, node: string, storage: string, body: ProxmoxContentDelete): Promise<OK>;
+  /**
+   * List Proxmox storage definitions.
+   * The cluster's storage definitions with type, content, nodes and target; secrets are never returned.
+   * `GET /api/proxmox/{id}/storage-definitions` · requires administrator.
+   */
+  listProxmoxStorageDefinitions(id: string, query?: Query): Promise<ProxmoxStorageDefinition[]>;
+  /**
+   * Add a Proxmox storage definition.
+   * Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.
+   * `POST /api/proxmox/{id}/storage-definitions` · requires administrator.
+   */
+  addProxmoxStorageDefinition(id: string, body: ProxmoxStorageInput): Promise<OK>;
+  /**
+   * Remove a Proxmox storage definition.
+   * Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.
+   * `DELETE /api/proxmox/{id}/storage-definitions/{storage}` · requires administrator.
+   */
+  removeProxmoxStorageDefinition(id: string, storage: string, body: ProxmoxRemoveStorage): Promise<OK>;
+  /**
+   * Read a Proxmox node's network.
+   * Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.
+   * `GET /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+   */
+  readProxmoxNodeSNetwork(id: string, node: string, query?: Query): Promise<ProxmoxNodeNetwork>;
+  /**
+   * Add a Proxmox node interface.
+   * A bridge, bond or VLAN, staged as a pending change until applied.
+   * `POST /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+   */
+  addProxmoxNodeInterface(id: string, node: string, body: ProxmoxInterfaceInput): Promise<ProxmoxPending>;
+  /**
+   * Change a Proxmox node interface.
+   * Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.
+   * `PUT /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+   */
+  changeProxmoxNodeInterface(id: string, node: string, iface: string, body: ProxmoxInterfaceInput): Promise<ProxmoxPending>;
+  /**
+   * Remove a Proxmox node interface.
+   * Typed confirmation; staged until applied. Refused for the management path's interface.
+   * `DELETE /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+   */
+  removeProxmoxNodeInterface(id: string, node: string, iface: string, body: ProxmoxNetworkConfirm): Promise<ProxmoxPending>;
+  /**
+   * Apply a Proxmox node's pending network changes.
+   * Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/nodes/{node}/network/apply` · requires administrator.
+   */
+  applyProxmoxNodeSPendingNetworkChanges(id: string, node: string, body: ProxmoxNetworkConfirm): Promise<OK>;
+  /**
+   * Revert a Proxmox node's pending network changes.
+   * Drops every pending change on the node.
+   * `POST /api/proxmox/{id}/nodes/{node}/network/revert` · requires administrator.
+   */
+  revertProxmoxNodeSPendingNetworkChanges(id: string, node: string): Promise<OK>;
+  /**
+   * Check a Proxmox node's outbound NAT.
+   * IP forwarding and masquerade rules, read through the agent of the Server set for the node.
+   * `GET /api/proxmox/{id}/nodes/{node}/nat` · requires administrator.
+   */
+  checkProxmoxNodeSOutboundNAT(id: string, node: string, query?: Query): Promise<ProxmoxNATStatus>;
+  /**
+   * Read Proxmox SDN.
+   * Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.
+   * `GET /api/proxmox/{id}/sdn` · requires administrator.
+   */
+  readProxmoxSDN(id: string, query?: Query): Promise<ProxmoxSDN>;
+  /**
+   * Create a Proxmox Simple zone for internal guests.
+   * A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.
+   * `POST /api/proxmox/{id}/sdn/simple` · requires administrator.
+   */
+  createProxmoxSimpleZoneForInternalGuests(id: string, body: ProxmoxSimpleNetwork): Promise<ProxmoxPending>;
+  /**
+   * Apply Proxmox SDN.
+   * Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/sdn/apply` · requires administrator.
+   */
+  applyProxmoxSDN(id: string, body: ProxmoxNetworkConfirm): Promise<OK>;
+  /**
+   * Read a Proxmox firewall level.
+   * ?scope=datacenter, node:<node>, guest:<vmid> or group:<name>: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.
+   * `GET /api/proxmox/{id}/firewall` · requires administrator.
+   */
+  readProxmoxFirewallLevel(id: string, query?: Query): Promise<ProxmoxFirewallLevel>;
+  /**
+   * Change the Proxmox firewall.
+   * Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+   * `POST /api/proxmox/{id}/firewall/change` · requires administrator.
+   */
+  changeProxmoxFirewall(id: string, body: ProxmoxFirewallChangeInput): Promise<Job>;
+  /**
+   * List unmanaged Proxmox guests.
+   * Guests (not templates) that no profile created or adopted.
+   * `GET /api/proxmox/{id}/unmanaged` · requires administrator.
+   */
+  listUnmanagedProxmoxGuests(id: string, query?: Query): Promise<ProxmoxUnmanagedGuest[]>;
+  /**
+   * Reveal a Proxmox guest's break-glass password.
+   * Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
+   * `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
+   */
+  revealProxmoxGuestSBreakGlassPassword(id: string, vmid: string, body: ProxmoxBreakGlassInput): Promise<ProxmoxBreakGlass>;
   /**
    * Check pending package updates.
    * Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
@@ -11308,7 +11885,7 @@ export interface Operations {
   changeIssue(issue: string, body: WorkIssueUpdate): Promise<WorkIssue>;
   /**
    * Change an issue's status.
-   * Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+   * Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
    * `POST /api/work/issues/{issue}/transition` · requires any role.
    */
   changeIssueSStatus(issue: string, body: WorkTransitionInput): Promise<WorkIssue>;
@@ -11474,6 +12051,377 @@ export interface Operations {
    * `GET /api/work/issues/{issue}/infrastructure` · requires any role.
    */
   readIssueSInfrastructurePanel(issue: string, query?: Query): Promise<WorkInfrastructure>;
+  /**
+   * List an issue's transitions.
+   * Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:<id>, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.
+   * `GET /api/work/issues/{issue}/transitions` · requires any role.
+   */
+  listIssueSTransitions(issue: string, query?: Query): Promise<WorkTransitions>;
+  /**
+   * Withdraw a waiting status change.
+   * The person who asked or a project administrator. Closes its approval.
+   * `POST /api/work/pending/{id}/cancel` · requires any role.
+   */
+  withdrawWaitingStatusChange(id: string): Promise<unknown>;
+  /**
+   * List workflows.
+   * Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+   * `GET /api/work/workflows` · requires any role.
+   */
+  listWorkflows(query?: Query): Promise<WorkWorkflow[]>;
+  /**
+   * Create a workflow.
+   * Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+   * `POST /api/work/workflows` · requires administrator.
+   */
+  createWorkflow(body: WorkWorkflowInput): Promise<WorkWorkflow>;
+  /**
+   * Read a workflow.
+   * Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+   * `GET /api/work/workflows/{id}` · requires administrator.
+   */
+  readWorkflow(id: string, query?: Query): Promise<WorkWorkflow>;
+  /**
+   * Change a workflow's name or archive it.
+   * Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+   * `PUT /api/work/workflows/{id}` · requires administrator.
+   */
+  changeWorkflowSNameOrArchiveIt(id: string, body: WorkWorkflowInput): Promise<WorkWorkflow>;
+  /**
+   * Save a workflow's draft.
+   * Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+   * `PUT /api/work/workflows/{id}/draft` · requires administrator.
+   */
+  saveWorkflowSDraft(id: string, body: WorkDraftInput): Promise<WorkWorkflow>;
+  /**
+   * Discard a workflow's draft.
+   * Administrators. Only for a workflow already published.
+   * `POST /api/work/workflows/{id}/discard` · requires administrator.
+   */
+  discardWorkflowSDraft(id: string): Promise<WorkWorkflow>;
+  /**
+   * Publish a workflow's draft.
+   * Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+   * `POST /api/work/workflows/{id}/publish` · requires administrator.
+   */
+  publishWorkflowSDraft(id: string, body: WorkPublishInput): Promise<WorkWorkflow>;
+  /**
+   * Simulate a path through a workflow.
+   * Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+   * `POST /api/work/workflows/{id}/simulate` · requires administrator.
+   */
+  simulatePathThroughWorkflow(id: string, body: WorkSimulateInput): Promise<WorkSimulatedStep[]>;
+  /**
+   * Export a workflow as Markdown.
+   * Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+   * `GET /api/work/workflows/{id}/export` · requires administrator.
+   */
+  exportWorkflowAsMarkdown(id: string, query?: Query): Promise<DocsMarkdown>;
+  /**
+   * Read a project's workflows.
+   * Browse permission. default, and the issue types with their own workflow.
+   * `GET /api/work/projects/{project}/workflows` · requires any role.
+   */
+  readProjectSWorkflows(project: string, query?: Query): Promise<WorkProjectWorkflows>;
+  /**
+   * Choose a project's workflows.
+   * Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+   * `PUT /api/work/projects/{project}/workflows` · requires any role.
+   */
+  chooseProjectSWorkflows(project: string, body: WorkProjectWorkflows): Promise<WorkProjectWorkflows>;
+  /**
+   * List boards.
+   * The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+   * `GET /api/work/boards` · requires any role.
+   */
+  listBoards(query?: Query): Promise<WorkBoard[]>;
+  /**
+   * Create a board.
+   * Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+   * `POST /api/work/boards` · requires any role.
+   */
+  createBoard(body: WorkBoardInput): Promise<WorkBoard>;
+  /**
+   * Read a board.
+   * Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+   * `GET /api/work/boards/{id}` · requires any role.
+   */
+  readBoard(id: string, query?: Query): Promise<WorkBoard>;
+  /**
+   * Change a board.
+   * Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+   * `PUT /api/work/boards/{id}` · requires any role.
+   */
+  changeBoard(id: string, body: WorkBoardInput): Promise<WorkBoard>;
+  /**
+   * Read a board's cards.
+   * Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+   * `GET /api/work/boards/{id}/cards` · requires any role.
+   */
+  readBoardSCards(id: string, query?: Query): Promise<WorkBoardView>;
+  /**
+   * Move a card.
+   * Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+   * `POST /api/work/boards/{id}/move` · requires any role.
+   */
+  moveCard(id: string, body: WorkMoveInput): Promise<unknown>;
+  /**
+   * List a board's sprints.
+   * Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+   * `GET /api/work/boards/{id}/sprints` · requires any role.
+   */
+  listBoardSSprints(id: string, query?: Query): Promise<WorkSprint[]>;
+  /**
+   * Create a sprint.
+   * Manage Sprints permission (or project administrators), scrum boards only.
+   * `POST /api/work/boards/{id}/sprints` · requires any role.
+   */
+  createSprint(id: string, body: WorkSprintInput): Promise<WorkSprint>;
+  /**
+   * Read a board's backlog.
+   * Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+   * `GET /api/work/boards/{id}/backlog` · requires any role.
+   */
+  readBoardSBacklog(id: string, query?: Query): Promise<WorkBacklog>;
+  /**
+   * Read a board report.
+   * Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+   * `GET /api/work/boards/{id}/reports/{kind}` · requires any role.
+   */
+  readBoardReport(id: string, kind: string, query?: Query): Promise<WorkReport>;
+  /**
+   * Read a sprint.
+   * Browse permission. An active sprint comes with its report so far.
+   * `GET /api/work/sprints/{id}` · requires any role.
+   */
+  readSprint(id: string, query?: Query): Promise<WorkSprint>;
+  /**
+   * Change a sprint.
+   * Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+   * `PUT /api/work/sprints/{id}` · requires any role.
+   */
+  changeSprint(id: string, body: WorkSprintInput): Promise<WorkSprint>;
+  /**
+   * Start a sprint.
+   * Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+   * `POST /api/work/sprints/{id}/start` · requires any role.
+   */
+  startSprint(id: string, body: WorkSprintInput): Promise<WorkSprint>;
+  /**
+   * Complete a sprint.
+   * Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+   * `POST /api/work/sprints/{id}/complete` · requires any role.
+   */
+  completeSprint(id: string, body: WorkSprintComplete): Promise<WorkSprint>;
+  /**
+   * Add issues to a sprint or take them out.
+   * Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
+   * `POST /api/work/sprints/{id}/issues` · requires any role.
+   */
+  addIssuesToSprintOrTakeThemOut(id: string, body: WorkSprintIssues): Promise<WorkSprint>;
+  /**
+   * Write a sprint retrospective.
+   * Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+   * `PUT /api/work/sprints/{id}/retro` · requires any role.
+   */
+  writeSprintRetrospective(id: string, body: WorkRetroInput): Promise<WorkSprint>;
+  /**
+   * Rank an issue.
+   * Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
+   * `POST /api/work/issues/{issue}/rank` · requires any role.
+   */
+  rankIssue(issue: string, body: WorkRankInput): Promise<unknown>;
+  /**
+   * Search issues with WQL.
+   * wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+   * `GET /api/work/search` · requires any role.
+   */
+  searchIssuesWithWQL(query?: Query): Promise<WorkIssuePage>;
+  /**
+   * Search issues with WQL (body).
+   * As GET, for long queries.
+   * `POST /api/work/search` · requires any role.
+   */
+  searchIssuesWithWQLBody(body: WorkSearchInput): Promise<WorkIssuePage>;
+  /**
+   * Export a search.
+   * format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+   * `GET /api/work/search/export` · requires any role.
+   */
+  exportSearch(query?: Query): Promise<WorkIssueRow[]>;
+  /**
+   * Suggest what comes next in a query.
+   * q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+   * `GET /api/work/wql/suggest` · requires any role.
+   */
+  suggestWhatComesNextInQuery(query?: Query): Promise<WorkWQLSuggestion>;
+  /**
+   * Find issues for Ctrl+K.
+   * q (a key or words, two characters or more). At most 8 issues the caller may browse.
+   * `GET /api/work/quick` · requires any role.
+   */
+  findIssuesForCtrlK(query?: Query): Promise<WorkIssueRow[]>;
+  /**
+   * Change issues in bulk.
+   * keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+   * `POST /api/work/bulk` · requires any role.
+   */
+  changeIssuesInBulk(body: WorkBulkInput): Promise<WorkBulkResult>;
+  /**
+   * Read a project's notification rules.
+   * Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+   * `GET /api/work/projects/{project}/notifications` · requires any role.
+   */
+  readProjectSNotificationRules(project: string, query?: Query): Promise<WorkProjectNotifications>;
+  /**
+   * Change a project's notification rules.
+   * Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+   * `PUT /api/work/projects/{project}/notifications` · requires any role.
+   */
+  changeProjectSNotificationRules(project: string, body: WorkNotifyRulesInput): Promise<WorkProjectNotifications>;
+  /**
+   * Read a project's alert intake.
+   * Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+   * `GET /api/work/projects/{project}/alert-intake` · requires any role.
+   */
+  readProjectSAlertIntake(project: string, query?: Query): Promise<WorkAlertIntake>;
+  /**
+   * Change a project's alert intake.
+   * Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+   * `PUT /api/work/projects/{project}/alert-intake` · requires any role.
+   */
+  changeProjectSAlertIntake(project: string, body: WorkAlertIntake): Promise<WorkAlertIntake>;
+  /**
+   * List a project's webhooks.
+   * Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+   * `GET /api/work/projects/{project}/hooks` · requires any role.
+   */
+  listProjectSWebhooks(project: string, query?: Query): Promise<WorkHook[]>;
+  /**
+   * Add a webhook.
+   * Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+   * `POST /api/work/projects/{project}/hooks` · requires any role.
+   */
+  addWebhook(project: string, body: WorkHookInput): Promise<WorkHook>;
+  /**
+   * Change a webhook.
+   * Project administrators. rotate makes a new secret, answered once. Audited.
+   * `PUT /api/work/projects/{project}/hooks/{id}` · requires any role.
+   */
+  changeWebhook(project: string, id: string, body: WorkHookInput): Promise<WorkHook>;
+  /**
+   * Remove a webhook.
+   * Project administrators. Audited as work.hook.delete.
+   * `DELETE /api/work/projects/{project}/hooks/{id}` · requires any role.
+   */
+  removeWebhook(project: string, id: string): Promise<unknown>;
+  /**
+   * Read a project's email in.
+   * Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
+   * `GET /api/work/projects/{project}/email-in` · requires any role.
+   */
+  readProjectSEmailIn(project: string, query?: Query): Promise<WorkEmailIn>;
+  /**
+   * Change a project's email in.
+   * Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
+   * `PUT /api/work/projects/{project}/email-in` · requires any role.
+   */
+  changeProjectSEmailIn(project: string, body: WorkEmailIn): Promise<WorkEmailIn>;
+  /**
+   * Take an email into a project.
+   * Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
+   * `POST /api/work/projects/{project}/email` · requires any role.
+   */
+  takeEmailIntoProject(project: string, body: WorkEmailMessage): Promise<WorkEmailResult>;
+  /**
+   * Read a version's release notes.
+   * Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+   * `GET /api/work/versions/{id}/notes` · requires any role.
+   */
+  readVersionSReleaseNotes(id: string, query?: Query): Promise<WorkReleaseNotes>;
+  /**
+   * Mute or unmute a project.
+   * Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+   * `PUT /api/work/projects/{project}/mute` · requires any role.
+   */
+  muteOrUnmuteProject(project: string, body: WorkMuteInput): Promise<WorkProjectNotifications>;
+  /**
+   * List saved filters.
+   * The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+   * `GET /api/work/filters` · requires any role.
+   */
+  listSavedFilters(query?: Query): Promise<WorkFilter[]>;
+  /**
+   * Save a filter.
+   * name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+   * `POST /api/work/filters` · requires any role.
+   */
+  saveFilter(body: WorkFilterInput): Promise<WorkFilter>;
+  /**
+   * Read a saved filter.
+   * The owner and those it is shared with; 404 for others.
+   * `GET /api/work/filters/{id}` · requires any role.
+   */
+  readSavedFilter(id: string, query?: Query): Promise<WorkFilter>;
+  /**
+   * Change a saved filter.
+   * The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+   * `PUT /api/work/filters/{id}` · requires any role.
+   */
+  changeSavedFilter(id: string, body: WorkFilterInput): Promise<WorkFilter>;
+  /**
+   * Remove a saved filter.
+   * The owner only. Its subscriptions end.
+   * `DELETE /api/work/filters/{id}` · requires any role.
+   */
+  removeSavedFilter(id: string): Promise<unknown>;
+  /**
+   * Subscribe to a saved filter.
+   * every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+   * `PUT /api/work/filters/{id}/subscription` · requires any role.
+   */
+  subscribeToSavedFilter(id: string, body: WorkSubscriptionInput): Promise<WorkFilter>;
+  /**
+   * Unsubscribe from a saved filter.
+   * `DELETE /api/work/filters/{id}/subscription` · requires any role.
+   */
+  unsubscribeFromSavedFilter(id: string): Promise<unknown>;
+  /**
+   * List dashboards.
+   * The caller's own dashboards and those shared with them.
+   * `GET /api/work/dashboards` · requires any role.
+   */
+  listDashboards(query?: Query): Promise<WorkDashboard[]>;
+  /**
+   * Create a dashboard.
+   * name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+   * `POST /api/work/dashboards` · requires any role.
+   */
+  createDashboard2(body: WorkDashboardInput): Promise<WorkDashboard>;
+  /**
+   * Read a dashboard.
+   * The owner and those it is shared with; 404 for others.
+   * `GET /api/work/dashboards/{id}` · requires any role.
+   */
+  readDashboard2(id: string, query?: Query): Promise<WorkDashboard>;
+  /**
+   * Change a dashboard.
+   * The owner only. version required, 409 when it changed.
+   * `PUT /api/work/dashboards/{id}` · requires any role.
+   */
+  changeDashboard(id: string, body: WorkDashboardInput): Promise<WorkDashboard>;
+  /**
+   * Remove a dashboard.
+   * The owner only.
+   * `DELETE /api/work/dashboards/{id}` · requires any role.
+   */
+  removeDashboard(id: string): Promise<unknown>;
+  /**
+   * Read a gadget's data.
+   * Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+   * `GET /api/work/dashboards/{id}/gadgets/{gadget}` · requires any role.
+   */
+  readGadgetSData(id: string, gadget: string, query?: Query): Promise<WorkGadgetData>;
   /**
    * List Runbook runs.
    * runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
@@ -11659,6 +12607,12 @@ export interface Operations {
    * `GET /api/flows/languages` · requires administrator.
    */
   listFlowStepLanguages(query?: Query): Promise<FlowLanguage[]>;
+  /**
+   * List Work automation rules.
+   * Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+   * `GET /api/flows/work-rules` · requires administrator.
+   */
+  listWorkAutomationRules(query?: Query): Promise<FlowWorkRule[]>;
   /**
    * Summarize Flow insights.
    * Workspace members see the Flows they may read. Production runs that ended in a period (24h, 7d the default, or 30d) and the period before it: runs by state, average running time (time waiting for an Approval is left out) and time saved, in total and for each Flow that ran. Each retry attempt is a run; tests are not counted. workspace filters by workspace ID. Counted hourly, so a period starts on the hour.
@@ -16376,11 +17330,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
   addFileConnection: ["POST","/api/file-connections",[],true],
+  addGuestNetwork: ["POST","/api/proxmox-provisioning/networks",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addImageOrFileToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
   addInfrastructureAsCodePolicy: ["POST","/api/iac/policies",[],true],
   addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
   addIssueType: ["POST","/api/work/issue-types",[],true],
+  addIssuesToSprintOrTakeThemOut: ["POST","/api/work/sprints/{id}/issues",["id"],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
   addLinkType: ["POST","/api/work/link-types",[],true],
   addLocalModelServer: ["POST","/api/ai/model-servers",[],true],
@@ -16396,8 +17352,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProfileTarget: ["POST","/api/observe/profiles/targets",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProviderConnection: ["POST","/api/cloud/providers",[],true],
+  addProvisioningProfile: ["POST","/api/proxmox-provisioning/profiles",[],true],
+  addProvisioningStep: ["POST","/api/proxmox-provisioning/steps",[],true],
   addProxmoxBackupServer: ["POST","/api/proxmox-pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
+  addProxmoxNodeInterface: ["POST","/api/proxmox/{id}/nodes/{node}/network",["id","node"],true],
+  addProxmoxStorageDefinition: ["POST","/api/proxmox/{id}/storage-definitions",["id"],true],
   addReference: ["POST","/api/work/issues/{issue}/refs",["issue"],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteConnectionToYourFavourites: ["PUT","/api/remote/connections/{id}/favourite",["id"],false],
@@ -16414,7 +17374,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
   addVersion: ["POST","/api/work/projects/{project}/versions",["project"],true],
+  addWebhook: ["POST","/api/work/projects/{project}/hooks",["project"],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
+  adoptProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/adopt",["id","vmid"],true],
   adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
   allowNetworkForPlans: ["POST","/api/iac/networks",[],true],
   allowOrStopChangesOnCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}/writes",["id"],true],
@@ -16431,6 +17393,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyPluginImport: ["POST","/api/plugins/{id}/imports/{imp}/{importId}/apply",["id","imp","importId"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyProvisioningBundle: ["POST","/api/observe/provisioning/apply",[],true],
+  applyProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/apply",["id","node"],true],
+  applyProxmoxSDN: ["POST","/api/proxmox/{id}/sdn/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
@@ -16440,6 +17404,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
+  approveOrRejectWaitingProxmoxOperation: ["POST","/api/proxmox/{id}/operations/{operation}/decision",["id","operation"],true],
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveRunnerImage: ["POST","/api/iac/runner-images/{id}/approve",["id"],false],
@@ -16501,6 +17466,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseSSHServerFolder: ["GET","/api/ssh-servers/{id}/files",["id"],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
   buildFirewallReport: ["GET","/api/firewall/reports/{kind}",["kind"],false],
+  buildProxmoxTemplate: ["POST","/api/proxmox/{id}/templates",["id"],true],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelAccessRequest: ["POST","/api/remote/requests/{id}/cancel",["id"],true],
@@ -16530,6 +17496,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
   changeAssistantSettings: ["PUT","/api/ai/assistant/settings",[],true],
   changeBillingSettings: ["PUT","/api/tenancy/billing",[],true],
+  changeBoard: ["PUT","/api/work/boards/{id}",["id"],true],
   changeCase: ["PATCH","/api/cases/{id}",["id"],true],
   changeCloudPool: ["PUT","/api/cloud/pools/{id}",["id"],true],
   changeCloudSettings: ["PUT","/api/cloud/settings",[],true],
@@ -16541,6 +17508,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
   changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
   changeCustomField: ["PUT","/api/work/fields/{id}",["id"],true],
+  changeDashboard: ["PUT","/api/work/dashboards/{id}",["id"],true],
   changeDashboardPlaylist: ["PUT","/api/dashboard-playlists/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
@@ -16573,6 +17541,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeIssue: ["PUT","/api/work/issues/{issue}",["issue"],true],
   changeIssueSStatus: ["POST","/api/work/issues/{issue}/transition",["issue"],true],
   changeIssueType: ["PUT","/api/work/issue-types/{id}",["id"],true],
+  changeIssuesInBulk: ["POST","/api/work/bulk",[],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
@@ -16591,15 +17560,22 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePlan: ["PUT","/api/tenancy/plans/{plan}",["plan"],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
+  changeProjectSAlertIntake: ["PUT","/api/work/projects/{project}/alert-intake",["project"],true],
+  changeProjectSEmailIn: ["PUT","/api/work/projects/{project}/email-in",["project"],true],
+  changeProjectSNotificationRules: ["PUT","/api/work/projects/{project}/notifications",["project"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeProviderConnection: ["PUT","/api/cloud/providers/{id}",["id"],true],
   changeProviderSAIPolicy: ["PUT","/api/ai/policy/providers/{provider}",["provider"],true],
+  changeProxmoxFirewall: ["POST","/api/proxmox/{id}/firewall/change",["id"],true],
+  changeProxmoxGuestSConfiguration: ["PUT","/api/proxmox/{id}/guests/{vmid}/config",["id","vmid"],true],
   changeProxmoxGuestSPowerState: ["POST","/api/proxmox/{id}/guests/{vmid}/power",["id","vmid"],true],
+  changeProxmoxNodeInterface: ["PUT","/api/proxmox/{id}/nodes/{node}/network/{iface}",["id","node","iface"],true],
   changeRecoveryObjectives: ["PUT","/api/recovery/objectives",[],true],
   changeRecoveryPlanSDraft: ["PUT","/api/recovery/plans/{id}",["id"],true],
   changeRecoverySettings: ["PUT","/api/recovery/settings",[],true],
   changeReportSchedule: ["PUT","/api/firewall/reports/schedules/{id}",["id"],true],
   changeSSHServerFileOrFolder: ["POST","/api/ssh-servers/{id}/files/change",["id"],true],
+  changeSavedFilter: ["PUT","/api/work/filters/{id}",["id"],true],
   changeSavedHunt: ["PUT","/api/firewall/hunts/{id}",["id"],true],
   changeSavedHunt2: ["PUT","/api/hunt/queries/{id}",["id"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
@@ -16609,6 +17585,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSeveralAssets: ["PUT","/api/inventory/bulk",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeShareUser: ["PUT","/api/share-users/{id}",["id"],true],
+  changeSprint: ["PUT","/api/work/sprints/{id}",["id"],true],
   changeStatus: ["PUT","/api/work/statuses/{id}",["id"],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -16620,10 +17597,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
   changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
+  changeWebhook: ["PUT","/api/work/projects/{project}/hooks/{id}",["project","id"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   changeWorkProject: ["PUT","/api/work/projects/{project}",["project"],true],
   changeWorkSettings: ["PUT","/api/work/settings",[],true],
+  changeWorkflowSNameOrArchiveIt: ["PUT","/api/work/workflows/{id}",["id"],true],
   changeYourAssistantPreferences: ["PUT","/api/ai/assistant/prefs",[],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
@@ -16641,6 +17620,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkProxmoxNodeSOutboundNAT: ["GET","/api/proxmox/{id}/nodes/{node}/nat",["id","node"],false],
   checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
   checkSessionRecordingSIntegrity: ["GET","/api/remote/recordings/{id}/verify",["id"],false],
@@ -16652,6 +17632,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
   chooseHowFlowsAICallsAreDecided: ["POST","/api/ai/policy/flows",[],true],
+  chooseProjectSWorkflows: ["PUT","/api/work/projects/{project}/workflows",["project"],true],
   chooseServerSAssessment: ["PUT","/api/environments/{id}/assessment",["id"],true],
   chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
   chooseWhatIsCollectedOnServer: ["PUT","/api/environments/{id}/firewall/collect",["id"],true],
@@ -16659,11 +17640,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseWherePluginAppears: ["PUT","/api/plugins/{id}/area",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
+  cleanUpProxmoxSnapshots: ["POST","/api/proxmox/{id}/snapshots/cleanup",["id"],true],
+  cleanUpReviewedOrphans: ["POST","/api/proxmox/{id}/orphans/cleanup",["id"],true],
   clearAIConversation: ["POST","/api/flows/{id}/ai-sessions/clear",["id"],true],
   clearAllYourConversations: ["POST","/api/ai/assistant/clear",[],false],
   clearConversation: ["POST","/api/ai/assistant/conversations/{id}/clear",["id"],false],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
   clearYourRecentDocsSearches: ["DELETE","/api/docs/recent-searches",[],false],
+  cloneProxmoxGuestOrTemplate: ["POST","/api/proxmox/{id}/guests/{vmid}/clone",["id","vmid"],true],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
@@ -16672,9 +17656,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
+  compareProvisioningProfileWithChange: ["POST","/api/proxmox-provisioning/profiles/{profile}/diff",["profile"],true],
   compareTwoRangesOfProfiles: ["POST","/api/observe/profiles/diff",[],true],
   compareTwoVersionsOfRecoveryPlan: ["GET","/api/recovery/plans/{id}/diff",["id"],false],
   completeManualRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/complete",["id","step"],true],
+  completeSprint: ["POST","/api/work/sprints/{id}/complete",["id"],true],
   complianceOfOneAsset: ["GET","/api/compliance/assets/{asset}",["asset"],false],
   complianceOverview: ["GET","/api/compliance/overview",[],false],
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
@@ -16692,6 +17678,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   convertFleetsPolicy: ["POST","/api/compliance/policies/convert",[],true],
   convertFlowToGraph: ["POST","/api/flows/{id}/convert",["id"],true],
   convertOpenFlowDefinitionToGraph: ["POST","/api/flows/convert",[],true],
+  convertProxmoxGuestToTemplate: ["POST","/api/proxmox/{id}/guests/{vmid}/convert",["id","vmid"],true],
   convertRepositoryDeploymentToGitStack: ["POST","/api/git/repositories/{id}/convert",["id"],true],
   convertSigmaRule: ["POST","/api/detections/sigma",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
@@ -16710,6 +17697,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAzureConnection: ["POST","/api/aci/connections",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
   createBaseline: ["POST","/api/compliance/baselines",[],true],
+  createBoard: ["POST","/api/work/boards",[],true],
   createBuilder: ["POST","/api/builders",[],true],
   createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
@@ -16721,6 +17709,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createContainerRegistry: ["POST","/api/registries",[],true],
   createCorrelation: ["POST","/api/observe/correlations",[],true],
   createDashboard: ["POST","/api/dashboards",[],true],
+  createDashboard2: ["POST","/api/work/dashboards",[],true],
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
@@ -16777,6 +17766,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createPolicy: ["POST","/api/compliance/policies",[],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createProject: ["POST","/api/inventory/projects",[],true],
+  createProxmoxGuestFromProfile: ["POST","/api/proxmox/{id}/provision",["id"],true],
+  createProxmoxGuestFromScratch: ["POST","/api/proxmox/{id}/guests",["id"],true],
+  createProxmoxSimpleZoneForInternalGuests: ["POST","/api/proxmox/{id}/sdn/simple",["id"],true],
   createRecoveryPlan: ["POST","/api/recovery/plans",[],true],
   createRemoteConnectionFolder: ["POST","/api/remote/folders",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
@@ -16796,6 +17788,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createShareUser: ["POST","/api/share-users",[],true],
   createSilence: ["POST","/api/observe/silences",[],true],
   createSnapshot: ["POST","/api/observe/snapshots",[],true],
+  createSprint: ["POST","/api/work/boards/{id}/sprints",["id"],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
@@ -16812,13 +17805,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkProject: ["POST","/api/work/projects",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
+  createWorkflow: ["POST","/api/work/workflows",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
   decideAboutInterruptedRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/decide",["id","step"],true],
+  decideRequestToTurnSecondAdministratorOff: ["POST","/api/proxmox-guests/settings/approver-off",[],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
   declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
   declineOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/deny",["id"],false],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
+  decommissionProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],true],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteActionItem: ["DELETE","/api/incidents/{id}/action-items/{item}",["id","item"],false],
   deleteAdmissionPolicy: ["DELETE","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],false],
@@ -16852,6 +17848,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
   deleteEscalationPolicy: ["DELETE","/api/escalation-policies/{id}",["id"],false],
   deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
+  deleteFileFromProxmoxStorage: ["DELETE","/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",["id","node","storage"],true],
   deleteFleetDeployment: ["DELETE","/api/fleets/deployments/{id}",["id"],false],
   deleteFlow: ["DELETE","/api/flows/{id}",["id"],true],
   deleteFolder: ["DELETE","/api/workspaces/{id}/folders/{folder}",["id","folder"],true],
@@ -16882,6 +17879,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deletePolicy: ["DELETE","/api/compliance/policies/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteProject: ["DELETE","/api/inventory/projects/{id}",["id"],false],
+  deleteProxmoxGuest: ["DELETE","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],true],
   deleteProxmoxSnapshot: ["DELETE","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}",["id","vmid","snapshot"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -16934,6 +17932,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discardStatusPageSDesignDraft: ["DELETE","/api/uptime/pages/{id}/design/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
+  discardWorkflowSDraft: ["POST","/api/work/workflows/{id}/discard",["id"],false],
   discardYourDraftOfPage: ["DELETE","/api/docs/pages/{id}/draft",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
   disconnectOAuth2Credential: ["POST","/api/credentials/{id}/oauth/disconnect",["id"],false],
@@ -16949,6 +17948,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadDocsPage: ["GET","/api/docs/pages/{id}/export",["id"],false],
   downloadFileOfCase: ["GET","/api/cases/{id}/uploads/{item}",["id","item"],false],
+  downloadFileToProxmoxStorageFromURL: ["POST","/api/proxmox/{id}/nodes/{node}/storage/{storage}/download",["id","node","storage"],true],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadGeoIPDatabasesNow: ["POST","/api/firewall/geoip/update",[],false],
@@ -16965,6 +17965,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
   drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
   dryRunPlan: ["POST","/api/compliance/plans/{id}/dry-run",["id"],false],
+  dryRunProvisioningProfile: ["POST","/api/proxmox-provisioning/profiles/{profile}/dry-run",["profile"],true],
   dryRunRecoveryPlan: ["POST","/api/recovery/plans/{id}/validate",["id"],true],
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
@@ -16997,14 +17998,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
+  exportSearch: ["GET","/api/work/search/export",[],false],
   exportServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}/export",["id"],false],
   exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
   exportTenant: ["GET","/api/tenants/{id}/export",["id"],false],
   exportUsageForBilling: ["GET","/api/tenancy/billing/usage",[],false],
+  exportWorkflowAsMarkdown: ["GET","/api/work/workflows/{id}/export",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
   findDirectoryAccount: ["GET","/api/share-users/directory",[],false],
+  findIssuesForCtrlK: ["GET","/api/work/quick",[],false],
   findPageByItsPath: ["GET","/api/docs/spaces/{space}/resolve",["space"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   finishHostUpload: ["POST","/api/environments/{id}/host/files/uploads/{upload}/commit",["id","upload"],true],
@@ -17026,6 +18030,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   grantConnectAccess: ["POST","/api/remote/access",[],true],
+  growProxmoxGuestDisk: ["POST","/api/proxmox/{id}/guests/{vmid}/disks/resize",["id","vmid"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   huntSecurityEvents: ["GET","/api/firewall/hunt",[],false],
   importAIPermissionRules: ["POST","/api/ai/permissions/import",[],true],
@@ -17037,6 +18042,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importManualAssetsFromCSV: ["POST","/api/inventory/import",[],true],
   importOrReplaceCustomFramework: ["PUT","/api/compliance/frameworks/{id}",["id"],true],
+  importProvisioningProfile: ["POST","/api/proxmox-provisioning/import",[],true],
   importRecoveryPlanFromRunbook: ["POST","/api/recovery/plans/import-runbook",[],true],
   importRecoveryPlanFromYAML: ["POST","/api/recovery/plans/import",[],true],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
@@ -17130,7 +18136,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBenchmarkAssignments: ["GET","/api/compliance/assignments",[],false],
   listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
   listBillingLinks: ["GET","/api/tenancy/billing/links",[],false],
+  listBlankProvisioningStepTemplates: ["GET","/api/proxmox-provisioning/step-templates",[],false],
   listBlockedAddressesAcrossSources: ["GET","/api/firewall/blocks",[],false],
+  listBoardSSprints: ["GET","/api/work/boards/{id}/sprints",["id"],false],
+  listBoards: ["GET","/api/work/boards",[],false],
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
@@ -17174,6 +18183,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
   listDashboardWidgets: ["GET","/api/dashboards/widgets",[],false],
+  listDashboards: ["GET","/api/work/dashboards",[],false],
   listDashboardsUsingLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}/connections",["uid"],false],
   listDataSourceKinds: ["GET","/api/observe/datasource-kinds",[],false],
   listDataSources: ["GET","/api/observe/datasources",[],false],
@@ -17262,6 +18272,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGrafanaMigrations: ["GET","/api/observe/migrations",[],false],
   listGraphNodeTypes: ["GET","/api/flows/node-types",[],false],
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
+  listGuestNetworkSAddresses: ["GET","/api/proxmox-provisioning/networks/{network}/addresses",["network"],false],
+  listGuestNetworks: ["GET","/api/proxmox-provisioning/networks",[],false],
   listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
   listHTTPRoutes: ["GET","/api/http-routes",[],false],
   listHeldSnapshots: ["GET","/api/backup-holds",[],false],
@@ -17297,6 +18309,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIssueSFiles: ["GET","/api/work/issues/{issue}/attachments",["issue"],false],
   listIssueSLinks: ["GET","/api/work/issues/{issue}/links",["issue"],false],
   listIssueSReferences: ["GET","/api/work/issues/{issue}/refs",["issue"],false],
+  listIssueSTransitions: ["GET","/api/work/issues/{issue}/transitions",["issue"],false],
   listIssueSWatchers: ["GET","/api/work/issues/{issue}/watchers",["issue"],false],
   listIssueSWorkLogs: ["GET","/api/work/issues/{issue}/worklogs",["issue"],false],
   listIssueTypes: ["GET","/api/work/issue-types",[],false],
@@ -17368,6 +18381,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProfileTypes: ["GET","/api/observe/profiles/types",[],false],
   listProjectSComponents: ["GET","/api/work/projects/{project}/components",["project"],false],
   listProjectSVersions: ["GET","/api/work/projects/{project}/versions",["project"],false],
+  listProjectSWebhooks: ["GET","/api/work/projects/{project}/hooks",["project"],false],
   listProjects: ["GET","/api/inventory/projects",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProposals: ["GET","/api/incidents/{id}/proposals",["id"],false],
@@ -17375,14 +18389,25 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProviderConnections: ["GET","/api/cloud/providers",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
   listProviderSRecords: ["GET","/api/recovery/cutover-providers/{id}/records",["id"],false],
+  listProvisioningProfileSVersions: ["GET","/api/proxmox-provisioning/profiles/{profile}/versions",["profile"],false],
+  listProvisioningProfiles: ["GET","/api/proxmox-provisioning/profiles",[],false],
+  listProvisioningStepLibrary: ["GET","/api/proxmox-provisioning/steps",[],false],
   listProxmoxBackupServerOperations: ["GET","/api/proxmox-pbs-handlers",[],false],
   listProxmoxBackupServerSEvents: ["GET","/api/proxmox-pbs/{id}/events",["id"],false],
   listProxmoxBackupServers: ["GET","/api/proxmox-pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
+  listProxmoxClusterSSnapshots: ["GET","/api/proxmox/{id}/snapshots",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
+  listProxmoxGuestCreations: ["GET","/api/proxmox/{id}/provisions",["id"],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
+  listProxmoxNodeSStorage: ["GET","/api/proxmox/{id}/nodes/{node}/storage",["id","node"],false],
+  listProxmoxStorageDefinitions: ["GET","/api/proxmox/{id}/storage-definitions",["id"],false],
+  listProxmoxStorageSContent: ["GET","/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",["id","node","storage"],false],
+  listProxmoxTasks: ["GET","/api/proxmox/{id}/tasks",["id"],false],
+  listProxmoxTemplates: ["GET","/api/proxmox/{id}/templates",["id"],false],
   listPublicDashboardLinks: ["GET","/api/observe/public-dashboards",[],false],
   listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
+  listRecordsWhoseProxmoxGuestIsGone: ["GET","/api/proxmox/{id}/orphans",["id"],false],
   listRecoveryPlanSVersions: ["GET","/api/recovery/plans/{id}/versions",["id"],false],
   listRecoveryPlans: ["GET","/api/recovery/plans",[],false],
   listRecoveryRuns: ["GET","/api/recovery/runs",[],false],
@@ -17411,6 +18436,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
   listSSHServers: ["GET","/api/ssh-servers",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listSavedFilters: ["GET","/api/work/filters",[],false],
   listSavedHunts: ["GET","/api/firewall/hunts",[],false],
   listSavedHunts2: ["GET","/api/hunt/queries",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
@@ -17491,6 +18517,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrafficFlowRecords: ["GET","/api/firewall/traffic/flows",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listUnmanagedProxmoxGuests: ["GET","/api/proxmox/{id}/unmanaged",["id"],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
@@ -17507,12 +18534,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatCostsAndBudgetsCanName: ["GET","/api/costs/options",[],false],
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
+  listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhoRightsCanApplyTo: ["GET","/api/docs/principals",[],false],
+  listWorkAutomationRules: ["GET","/api/flows/work-rules",[],false],
   listWorkProjects: ["GET","/api/work/projects",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
+  listWorkflows: ["GET","/api/work/workflows",[],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaceSAIEvaluations: ["GET","/api/flows/ai/evaluations",[],false],
@@ -17540,6 +18570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lookUpImageSDigest: ["POST","/api/iac/runner-images/digest",[],true],
   mCPServerStream: ["GET","/api/mcp",[],false],
   makeAIKey: ["POST","/api/me/ai/keys",[],true],
+  makeBootstrapScriptForServer: ["POST","/api/proxmox-provisioning/bootstrap",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makeFolderInFilesSession: ["POST","/api/remote/files/{terminal}/folders",["terminal"],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
@@ -17563,6 +18594,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
   markNotificationUnread: ["POST","/api/notifications/{id}/unread",["id"],false],
   markSecretFinding: ["POST","/api/secret-scanning/findings/{id}/status",["id"],true],
+  markSnapshotKeptAfterRollbackAsReviewed: ["POST","/api/proxmox/{id}/snapshots/review",["id"],true],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   measureModelSTokensPerSecond: ["POST","/api/ai/model-servers/{id}/speed",["id"],true],
@@ -17571,6 +18603,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
+  moveCard: ["POST","/api/work/boards/{id}/move",["id"],true],
   moveDocsPageToTrash: ["DELETE","/api/docs/pages/{id}",["id"],false],
   moveDocsSpaceToTrash: ["DELETE","/api/docs/spaces/{space}",["space"],true],
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
@@ -17581,15 +18614,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveNotificationRouteToTrash: ["DELETE","/api/notify/routes/{id}",["id"],false],
   moveNotificationTemplateToTrash: ["DELETE","/api/notify/templates/{id}",["id"],false],
   moveOrReorderDocsPage: ["POST","/api/docs/pages/{id}/move",["id"],true],
+  moveProxmoxGuestDiskToOtherStorage: ["POST","/api/proxmox/{id}/guests/{vmid}/disks/move",["id","vmid"],true],
   moveQuickAccessEntry: ["POST","/api/me/quick-access/items/{id}/move",["id"],true],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
   moveWhatUsesRepositoryToAnother: ["POST","/api/git/repository-moves",[],true],
   moveWorkload: ["POST","/api/moves",[],true],
+  muteOrUnmuteProject: ["PUT","/api/work/projects/{project}/mute",["project"],true],
   muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
   offerServerToTenants: ["PUT","/api/tenancy/nodes/{id}",["id"],true],
   openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
+  openProxmoxGuestConsole: ["POST","/api/proxmox/{id}/guests/{vmid}/console",["id","vmid"],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
   openSecurityCase: ["POST","/api/cases",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
@@ -17610,6 +18646,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planInstanceConfiguration: ["POST","/api/instance/config/plan",[],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
+  planProxmoxNodeReboot: ["POST","/api/proxmox/{id}/nodes/{node}/reboot",["id","node"],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewAIClientTools: ["GET","/api/mcp/tools",[],false],
   previewAIPermissionChanges: ["POST","/api/ai/permissions/preview",[],true],
@@ -17674,6 +18711,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   publishRunbookSDraft: ["POST","/api/runbooks/{id}/publish",["id"],true],
   publishStatusPageSDesignDraft: ["POST","/api/uptime/pages/{id}/design/publish",["id"],true],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
+  publishWorkflowSDraft: ["POST","/api/work/workflows/{id}/publish",["id"],true],
   pullModelOntoOllamaServer: ["POST","/api/ai/model-servers/{id}/pull",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -17691,6 +18729,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
+  rankIssue: ["POST","/api/work/issues/{issue}/rank",["issue"],true],
   rankServersByRisk: ["GET","/api/assessments/risk",[],false],
   readAIClients: ["GET","/api/ai/access",[],false],
   readAIKillSwitchState: ["GET","/api/ai/status",[],false],
@@ -17729,6 +18768,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
   readBandwidthLimits: ["GET","/api/backup-limits",[],false],
   readBillingSettings: ["GET","/api/tenancy/billing",[],false],
+  readBoard: ["GET","/api/work/boards/{id}",["id"],false],
+  readBoardReport: ["GET","/api/work/boards/{id}/reports/{kind}",["id","kind"],false],
+  readBoardSBacklog: ["GET","/api/work/boards/{id}/backlog",["id"],false],
+  readBoardSCards: ["GET","/api/work/boards/{id}/cards",["id"],false],
+  readBootstrapSProgress: ["GET","/api/proxmox-provisioning/bootstrap/{token}",["token"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCaptureSManifest: ["GET","/api/backup-snapshots/{id}/manifest",["id"],false],
@@ -17769,6 +18813,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDailyUsage: ["GET","/api/tenancy/usage/daily",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
+  readDashboard2: ["GET","/api/work/dashboards/{id}",["id"],false],
   readDashboardPlaylist: ["GET","/api/dashboard-playlists/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
@@ -17841,6 +18886,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFolderPermissions: ["GET","/api/dashboard-folders/{id}/permissions",["id"],false],
   readFramework: ["GET","/api/compliance/frameworks/{id}",["id"],false],
   readFreezeWindow: ["GET","/api/changes/freezes/{id}",["id"],false],
+  readGadgetSData: ["GET","/api/work/dashboards/{id}/gadgets/{gadget}",["id","gadget"],false],
   readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGitStackSCommitsAndFiles: ["GET","/api/stacks/{id}/git",["id"],false],
@@ -17940,7 +18986,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readProfileTotalsOverTime: ["POST","/api/observe/profiles/series",[],true],
   readProfilingStatus: ["GET","/api/observe/profiles/status",[],false],
+  readProjectSAlertIntake: ["GET","/api/work/projects/{project}/alert-intake",["project"],false],
+  readProjectSEmailIn: ["GET","/api/work/projects/{project}/email-in",["project"],false],
+  readProjectSNotificationRules: ["GET","/api/work/projects/{project}/notifications",["project"],false],
   readProjectSRights: ["GET","/api/work/projects/{project}/rules",["project"],false],
+  readProjectSWorkflows: ["GET","/api/work/projects/{project}/workflows",["project"],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProviderAccountNow: ["POST","/api/cloud/providers/{id}/refresh",["id"],false],
@@ -17948,7 +18998,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProxmoxBackupServerCarryOver: ["GET","/api/proxmox-pbs-migration",[],false],
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
+  readProxmoxClusterSStartOrder: ["GET","/api/proxmox/{id}/start-order",["id"],false],
+  readProxmoxFirewallLevel: ["GET","/api/proxmox/{id}/firewall",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],
+  readProxmoxGuestManagementSettings: ["GET","/api/proxmox-guests/settings",[],false],
+  readProxmoxGuestSConfiguration: ["GET","/api/proxmox/{id}/guests/{vmid}/config",["id","vmid"],false],
+  readProxmoxGuestSOnboardingChecklist: ["GET","/api/proxmox/{id}/guests/{vmid}/onboarding",["id","vmid"],false],
+  readProxmoxNodeSNetwork: ["GET","/api/proxmox/{id}/nodes/{node}/network",["id","node"],false],
+  readProxmoxProvisioningSettings: ["GET","/api/proxmox-provisioning/settings",[],false],
+  readProxmoxSDN: ["GET","/api/proxmox/{id}/sdn",["id"],false],
+  readProxmoxTaskSLog: ["GET","/api/proxmox/{id}/tasks/log",["id"],false],
   readQuarterlyRecoveryReport: ["GET","/api/recovery/reports/quarter",[],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
   readRecordingSettings: ["GET","/api/remote/recording-settings",[],false],
@@ -17979,6 +19038,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSLO: ["GET","/api/observe/slos/{id}",["id"],false],
   readSLOSReport: ["GET","/api/observe/slos/{id}/report",["id"],false],
   readSSHServer: ["GET","/api/ssh-servers/{id}",["id"],false],
+  readSavedFilter: ["GET","/api/work/filters/{id}",["id"],false],
   readScan: ["GET","/api/compliance/scans/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
@@ -18030,6 +19090,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSpaceSPageTree: ["GET","/api/docs/spaces/{space}/tree",["space"],false],
   readSpaceSPublicSite: ["GET","/api/docs/spaces/{space}/site",["space"],false],
   readSpaceSRights: ["GET","/api/docs/spaces/{space}/permissions",["space"],false],
+  readSprint: ["GET","/api/work/sprints/{id}",["id"],false],
   readStackSCosts: ["GET","/api/costs/stacks/{id}",["id"],false],
   readStackSLatestPullImagesResult: ["GET","/api/stacks/{id}/pull",["id"],false],
   readStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}",["id"],false],
@@ -18072,6 +19133,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
   readVantagePoints: ["GET","/api/uptime/vantage",[],false],
   readVersionOfRecoveryPlan: ["GET","/api/recovery/plans/{id}/versions/{version}",["id","version"],false],
+  readVersionSReleaseNotes: ["GET","/api/work/versions/{id}/notes",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
@@ -18100,6 +19162,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkProject: ["GET","/api/work/projects/{project}",["project"],false],
   readWorkSettings: ["GET","/api/work/settings",[],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
+  readWorkflow: ["GET","/api/work/workflows/{id}",["id"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
   readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
@@ -18126,6 +19189,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   reconcileDrift: ["POST","/api/iac/drift/{id}/reconcile",["id"],false],
   recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
+  recordGuestAddress: ["POST","/api/proxmox-provisioning/networks/{network}/addresses",["network"],true],
   recordOpenedResult: ["POST","/api/search/recent",[],true],
   recordQuarterlyReportAsComplianceEvidence: ["POST","/api/recovery/reports/quarter/evidence",[],true],
   recordResponseOnCase: ["POST","/api/cases/{id}/responses",["id"],true],
@@ -18137,6 +19201,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
   rejectApplicationDeployment: ["POST","/api/templates/deployments/{id}/reject",["id"],true],
   relayPluginRequestThroughAgent: ["POST","/api/plugin-runtime/relay",[],true],
+  releaseGuestAddress: ["DELETE","/api/proxmox-provisioning/networks/{network}/addresses/{address}",["network","address"],false],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeAccessPolicy: ["DELETE","/api/remote/policies/{id}",["id"],false],
@@ -18149,6 +19214,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
   removeComment: ["DELETE","/api/work/comments/{id}",["id"],false],
   removeCrowdSecConnection: ["DELETE","/api/crowdsec/connections/{id}",["id"],false],
+  removeDashboard: ["DELETE","/api/work/dashboards/{id}",["id"],false],
   removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
@@ -18162,6 +19228,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeGatekeeper: ["DELETE","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
   removeGlobalOrGroupAIKey: ["POST","/api/ai/keys/{id}/remove",["id"],false],
+  removeGuestNetwork: ["DELETE","/api/proxmox-provisioning/networks/{network}",["network"],false],
   removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeInfrastructureAsCodePolicy: ["DELETE","/api/iac/policies/{id}",["id"],false],
@@ -18181,8 +19248,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
   removeProfileTarget: ["DELETE","/api/observe/profiles/targets/{id}",["id"],false],
+  removeProvisioningProfile: ["DELETE","/api/proxmox-provisioning/profiles/{profile}",["profile"],false],
+  removeProvisioningStep: ["DELETE","/api/proxmox-provisioning/steps/{step}",["step"],false],
   removeProxmoxBackupServer: ["DELETE","/api/proxmox-pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
+  removeProxmoxNodeInterface: ["DELETE","/api/proxmox/{id}/nodes/{node}/network/{iface}",["id","node","iface"],true],
+  removeProxmoxStorageDefinition: ["DELETE","/api/proxmox/{id}/storage-definitions/{storage}",["id","storage"],true],
   removeQuickAccessEntry: ["DELETE","/api/me/quick-access/items/{id}",["id"],false],
   removeReference: ["DELETE","/api/work/issues/{issue}/refs",["issue"],false],
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
@@ -18195,6 +19266,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeSSHCertificatesFromServer: ["DELETE","/api/servers/{id}/ssh",["id"],false],
   removeSSHLoginRule: ["DELETE","/api/ssh-logins/{id}",["id"],false],
   removeSSHServer: ["DELETE","/api/ssh-servers/{id}",["id"],false],
+  removeSavedFilter: ["DELETE","/api/work/filters/{id}",["id"],false],
   removeSessionRecording: ["DELETE","/api/remote/recordings/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStateToken: ["DELETE","/api/iac/state-tokens/{id}",["id"],false],
@@ -18210,6 +19282,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
+  removeWebhook: ["DELETE","/api/work/projects/{project}/hooks/{id}",["project","id"],false],
   removeWorkLog: ["DELETE","/api/work/worklogs/{id}",["id"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   renameQuickAccessEntry: ["PUT","/api/me/quick-access/items/{id}",["id"],true],
@@ -18282,8 +19355,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
   retryRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/retry",["id","step"],true],
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
+  revealProxmoxGuestSBreakGlassPassword: ["POST","/api/proxmox/{id}/guests/{vmid}/break-glass",["id","vmid"],true],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   revertCutoverStep: ["POST","/api/recovery/runs/{id}/steps/{step}/revert",["id","step"],true],
+  revertProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/revert",["id","node"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewBreakGlassUse: ["POST","/api/remote/requests/{id}/review",["id"],true],
   reviewMergeRequestPlanSCommit: ["GET","/api/iac/runs/{id}/review",["id"],false],
@@ -18381,6 +19456,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
   saveFileIntegritySettings: ["PUT","/api/fim/settings",[],true],
+  saveFilter: ["POST","/api/work/filters",[],true],
   saveFirewallSettings: ["PUT","/api/firewall/settings",[],true],
   saveFlowAsTemplate: ["POST","/api/flow-templates",[],true],
   saveFlowSettings: ["PUT","/api/flows/settings",[],true],
@@ -18401,6 +19477,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
+  saveProxmoxGuestManagementSettings: ["PUT","/api/proxmox-guests/settings",[],true],
   saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveRecordingSettings: ["PUT","/api/remote/recording-settings",[],true],
@@ -18421,6 +19498,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
   saveWebsiteDraft: ["PUT","/api/websites/sites/{id}/draft",["id"],true],
+  saveWorkflowSDraft: ["PUT","/api/work/workflows/{id}/draft",["id"],true],
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   saveYourDateAndTimeSettings: ["PUT","/api/me/datetime",[],true],
@@ -18443,6 +19521,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchEverything: ["GET","/api/search",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchIndexStatus: ["GET","/api/search/status",[],false],
+  searchIssuesWithWQL: ["GET","/api/work/search",[],false],
+  searchIssuesWithWQLBody: ["POST","/api/work/search",[],true],
   searchKnowledgeStoreByMeaning: ["GET","/api/ai/knowledge/search",[],false],
   searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
   searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
@@ -18486,6 +19566,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setPodSecurityLevels: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",["id","ns"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
   setProjectSRights: ["PUT","/api/work/projects/{project}/rules",["project"],true],
+  setProxmoxGuestSStartOrderAndDependencies: ["PUT","/api/proxmox/{id}/guests/{vmid}/start-order",["id","vmid"],true],
   setRemediationPlanSSubstitutionsAndOverride: ["PUT","/api/vulnerabilities/plans/{id}/amendment",["id"],true],
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setRunWithoutApproval: ["PUT","/api/actions/{id}/host-waiver",["id"],true],
@@ -18511,6 +19592,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   shareSessionRecording: ["POST","/api/remote/recordings/{id}/shares",["id"],true],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
+  simulatePathThroughWorkflow: ["POST","/api/work/workflows/{id}/simulate",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   simulateRoutes: ["POST","/api/notify/routes/simulate",[],true],
   skipRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/skip",["id","step"],true],
@@ -18527,6 +19609,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startRecoveryDrill: ["POST","/api/recovery/plans/{id}/drills",["id"],true],
   startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
+  startSprint: ["POST","/api/work/sprints/{id}/start",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
   stopAllowingNetworkForPlans: ["DELETE","/api/iac/networks/{id}",["id"],false],
@@ -18540,11 +19623,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopWatchingPage: ["DELETE","/api/docs/pages/{id}/watch",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   streamLivePanels: ["POST","/api/observe/stream",[],true],
+  subscribeToSavedFilter: ["PUT","/api/work/filters/{id}/subscription",["id"],true],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
   suggestRunbooks: ["GET","/api/runbooks/suggest",[],false],
   suggestStackCommands: ["GET","/api/stacks/{id}/commands",["id"],false],
   suggestStepDependencies: ["GET","/api/recovery/plans/{id}/suggestions",["id"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
+  suggestWhatComesNextInQuery: ["GET","/api/work/wql/suggest",[],false],
   summarizeExecutionQueue: ["GET","/api/jobs/summary",[],false],
   summarizeFlowInsights: ["GET","/api/flows/insights",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
@@ -18558,6 +19643,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   takeBackYourVote: ["DELETE","/api/work/issues/{issue}/vote",["issue"],false],
+  takeEmailIntoProject: ["POST","/api/work/projects/{project}/email",["project"],true],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   takePageOffItsSpaceSPublicSite: ["POST","/api/docs/pages/{id}/unpublish",["id"],false],
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
@@ -18614,6 +19700,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   unlinkDocsPageFromAsset: ["DELETE","/api/docs/pages/{id}/services/{asset}",["id","asset"],false],
   unlockState: ["POST","/api/iac/environments/{id}/state/unlock",["id"],false],
   unsealOpenBao: ["POST","/api/addons/openbao/installations/{installation}/unseal",["installation"],true],
+  unsubscribeFromSavedFilter: ["DELETE","/api/work/filters/{id}/subscription",["id"],false],
   updateAccessPolicy: ["PUT","/api/remote/policies/{id}",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
@@ -18660,6 +19747,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGovernancePolicy: ["PUT","/api/fleets/policies/{id}",["id"],true],
   updateGroup: ["PUT","/api/workspaces/{id}/groups/{group}",["id","group"],true],
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
+  updateGuestNetwork: ["PUT","/api/proxmox-provisioning/networks/{network}",["network"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateInboundIntegration: ["PUT","/api/incident-integrations/{id}",["id"],true],
@@ -18678,8 +19766,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProfileTarget: ["PUT","/api/observe/profiles/targets/{id}",["id"],true],
   updateProject: ["PUT","/api/inventory/projects/{id}",["id"],true],
+  updateProvisioningProfile: ["PUT","/api/proxmox-provisioning/profiles/{profile}",["profile"],true],
+  updateProvisioningStep: ["PUT","/api/proxmox-provisioning/steps/{step}",["step"],true],
   updateProxmoxBackupServer: ["PUT","/api/proxmox-pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
+  updateProxmoxProvisioningSettings: ["PUT","/api/proxmox-provisioning/settings",[],true],
   updateRemoteConnection: ["PUT","/api/remote/connections/{id}",["id"],true],
   updateRemoteConnectionFolder: ["PUT","/api/remote/folders/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
@@ -18725,6 +19816,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
   uploadFileInFilesSession: ["PUT","/api/remote/files/{terminal}/upload",["terminal"],true],
   uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
+  uploadFileToProxmoxStorage: ["POST","/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload",["id","node","storage"],false],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
   uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],
@@ -18746,8 +19838,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
   withdrawPublishWaitingForApproval: ["POST","/api/recovery/plans/{id}/withdraw",["id"],true],
+  withdrawWaitingStatusChange: ["POST","/api/work/pending/{id}/cancel",["id"],false],
   withholdSectionsFromTenant: ["PUT","/api/tenants/{id}/sections",["id"],true],
   writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
+  writeSprintRetrospective: ["PUT","/api/work/sprints/{id}/retro",["id"],true],
   writeTelemetry: ["POST","/api/observe/write",[],true],
   yourOnCall: ["GET","/api/me/oncall",[],false],
 };
