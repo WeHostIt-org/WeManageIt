@@ -20,6 +20,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"wemanageit/internal/tenancy/workload"
+
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/crowdsecconf"
 )
@@ -107,8 +109,13 @@ func (e *csEngine) identity() string {
 // crowdsecImage reports whether a container is CrowdSec itself: its image
 // is CrowdSec's own (crowdsecurity/crowdsec, from any registry, any tag) or
 // it carries the label wemanageit.crowdsec=true. Bouncer images, whose
-// names often contain "crowdsec", never match.
-func crowdsecImage(image string, labels map[string]string) bool {
+// names often contain "crowdsec", never match, and neither does a
+// tenant's container (workload.LabelsUntrusted): its labels may say anything,
+// and the agent runs cscli in the container it picks.
+func crowdsecImage(image string, labels map[string]string, name string) bool {
+	if workload.LabelsUntrusted(labels, name) {
+		return false
+	}
 	if strings.EqualFold(labels["wemanageit.crowdsec"], "true") {
 		return true
 	}
@@ -142,7 +149,11 @@ func (c *Client) crowdsecContainer(ctx context.Context) (id, name string, ok boo
 		return "", "", false
 	}
 	for _, ct := range list {
-		if !crowdsecImage(ct.Image, ct.Labels) || !fullContainerID(ct.ID) {
+		first := ""
+		if len(ct.Names) > 0 {
+			first = strings.TrimPrefix(ct.Names[0], "/")
+		}
+		if !crowdsecImage(ct.Image, ct.Labels, first) || !fullContainerID(ct.ID) {
 			continue
 		}
 		id, name = ct.ID, ct.ID[:12]

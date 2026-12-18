@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"wemanageit/internal/tenancy/workload"
 
 	"wemanageit/internal/agentprotocol"
 )
@@ -234,12 +235,16 @@ func TestCrowdSecImage(t *testing.T) {
 		"example/crowdsec-nginx-bouncer":                     false,
 		"registry.example:5000/crowdsecurity/crowdsec:1.6.4": true,
 	} {
-		if got := crowdsecImage(image, nil); got != want {
+		if got := crowdsecImage(image, nil, "crowdsec"); got != want {
 			t.Fatalf("%s: %v", image, got)
 		}
 	}
-	if !crowdsecImage("example/custom", map[string]string{"wemanageit.crowdsec": "true"}) {
+	if !crowdsecImage("example/custom", map[string]string{"wemanageit.crowdsec": "true"}, "crowdsec") {
 		t.Fatal("label not honoured")
+	}
+	// A tenant's container is never CrowdSec, whatever its image or labels.
+	if crowdsecImage("crowdsecurity/crowdsec", nil, "t12-shop-1") || crowdsecImage("example/custom", map[string]string{"wemanageit.crowdsec": "true", workload.Label: "12"}, "crowdsec") {
+		t.Fatal("a tenant container was taken for CrowdSec")
 	}
 }
 
