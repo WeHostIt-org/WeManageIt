@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -32,9 +34,23 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	var mu sync.Mutex
 	calls := []string{}
 	// The firewall as Proxmox keeps it, per level.
-	fwOptions := map[string]string{"/cluster/firewall": `{"enable":0,"policy_in":"DROP","policy_out":"ACCEPT"}`, "/nodes/pve1/firewall": `{"enable":1}`,
-		"/nodes/pve1/qemu/100/firewall": `{"enable":0}`}
+	fwOptions := map[string]string{"/cluster/firewall": `"enable":0,"policy_in":"DROP","policy_out":"ACCEPT"`, "/nodes/pve1/firewall": `"enable":1`,
+		"/nodes/pve2/firewall": `"enable":1`, "/nodes/pve1/qemu/100/firewall": `"enable":0`}
 	fwRules := map[string][]string{"/cluster/firewall": {`{"pos":0,"type":"in","action":"SSH(ACCEPT)","macro":"SSH","enable":1}`}}
+	// Proxmox's digest per file: each change must name the current one.
+	fwDigest := map[string]int{}
+	fwFile := func(base string) string {
+		if strings.HasPrefix(base, "/cluster/firewall") {
+			return "/cluster/firewall"
+		}
+		return base
+	}
+	digestOf := func(base string) string { return fmt.Sprintf("%040x", fwDigest[fwFile(base)]+1) }
+	staleDigest := 0
+	// The pending network change and the address pve2 is reached on.
+	netDiff := "--- /etc/network/interfaces\n+++ /etc/network/interfaces.new\n@@ -9,2 +9,3 @@\n iface vmbr1 inet manual\n+\tcomments lab\n"
+	pve2IP := "10.0.0.12"
+	var probeListener net.Listener
 	data := func(w http.ResponseWriter, v any) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
 		p := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -45,9 +61,20 @@ func TestProxmoxInfrastructure(t *testing.T) {
 			calls = append(calls, r.Method+" "+p+" "+r.Form.Encode())
 		}
 		fwBase := strings.TrimSuffix(strings.TrimSuffix(p, "/options"), "/rules")
+		if strings.Contains(p, "/firewall") && r.Method != "GET" {
+			if d := r.Form.Get("digest"); d != "" && d != digestOf(fwBase) {
+				http.Error(w, `{"data":null}`, 400)
+				staleDigest++
+				return true
+			}
+			fwDigest[fwFile(fwBase)]++
+			if probeListener != nil {
+				probeListener.Close()
+			}
+		}
 		switch {
 		case p == "/cluster/status":
-			data(w, `[{"type":"cluster","name":"lab","nodes":2,"quorate":1},{"type":"node","name":"pve1","online":1,"ip":"10.0.0.11"},{"type":"node","name":"pve2","online":1,"ip":"10.0.0.12"}]`)
+			data(w, `[{"type":"cluster","name":"lab","nodes":2,"quorate":1},{"type":"node","name":"pve1","online":1,"ip":"10.0.0.11"},{"type":"node","name":"pve2","online":1,"ip":"`+pve2IP+`"}]`)
 		case p == "/nodes/pve1/storage":
 			data(w, `[{"storage":"local","type":"dir","content":"iso,vztmpl,backup","active":1,"enabled":1,"used":1000,"avail":9000,"total":10000},{"storage":"bad name;","type":"dir"}]`)
 		case p == "/nodes/pve1/storage/nfs-backups/content" && r.Method == "GET":
@@ -60,17 +87,20 @@ func TestProxmoxInfrastructure(t *testing.T) {
 		case p == "/storage" && r.Method == "POST":
 			data(w, `null`)
 		case p == "/nodes/pve1/network" && r.Method == "GET":
-			data(w, `[{"iface":"vmbr0","type":"bridge","cidr":"10.0.0.11/24","bridge_ports":"eno1","active":1},{"iface":"eno1","type":"eth","active":1},
- {"iface":"vmbr1","type":"bridge","bridge_ports":"","active":1,"pending":{"comments":"lab"}}]`)
+			// As the real API: the pending configuration as data, the diff in
+			// the envelope's changes attribute.
+			b, _ := json.Marshal(netDiff)
+			fmt.Fprintf(w, `{"data":[{"iface":"vmbr0","type":"bridge","cidr":"10.0.0.11/24","bridge_ports":"eno1","active":1},{"iface":"eno1","type":"eth","active":1},
+ {"iface":"vmbr1","type":"bridge","bridge_ports":"","active":1,"comments":"lab"}],"changes":%s}`, b)
 		case strings.HasPrefix(p, "/nodes/pve1/network"):
 			data(w, `null`)
 		case strings.HasSuffix(p, "/firewall/groups") && r.Method == "GET", strings.HasSuffix(p, "/firewall/ipset") && r.Method == "GET",
 			strings.HasSuffix(p, "/firewall/aliases") && r.Method == "GET":
 			data(w, `[]`)
 		case strings.HasSuffix(p, "/firewall/options") && r.Method == "GET":
-			data(w, fwOptions[fwBase])
+			data(w, "{"+fwOptions[fwBase]+`,"digest":"`+digestOf(fwBase)+`"}`)
 		case strings.HasSuffix(p, "/firewall/options") && r.Method == "PUT":
-			fwOptions[fwBase] = fmt.Sprintf(`{"enable":%s,"policy_in":"DROP"}`, r.Form.Get("enable"))
+			fwOptions[fwBase] = fmt.Sprintf(`"enable":%s,"policy_in":"DROP"`, r.Form.Get("enable"))
 			data(w, `null`)
 		case strings.HasSuffix(p, "/firewall/rules") && r.Method == "GET":
 			data(w, "["+strings.Join(fwRules[fwBase], ",")+"]")
@@ -121,20 +151,20 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	// Network: the management bridge and its port are marked; changing
 	// them needs the node's name; apply needs it too when a pending
 	// change touches the path.
-	var net struct {
+	var nw struct {
 		Pending    bool
 		Interfaces []struct {
 			Iface      string
 			Management bool
 		}
 	}
-	f.decode(f.call(admin, "GET", base+"/nodes/pve1/network", nil, 200), &net)
+	f.decode(f.call(admin, "GET", base+"/nodes/pve1/network", nil, 200), &nw)
 	marked := map[string]bool{}
-	for _, it := range net.Interfaces {
+	for _, it := range nw.Interfaces {
 		marked[it.Iface] = it.Management
 	}
-	if !net.Pending || !marked["vmbr0"] || !marked["eno1"] || marked["vmbr1"] {
-		t.Fatalf("network %+v", net)
+	if !nw.Pending || !marked["vmbr0"] || !marked["eno1"] || marked["vmbr1"] {
+		t.Fatalf("network %+v", nw)
 	}
 	f.call(admin, "PUT", base+"/nodes/pve1/network/vmbr0", map[string]any{"type": "bridge", "mtu": 9000}, 409)
 	f.call(admin, "PUT", base+"/nodes/pve1/network/vmbr0", map[string]any{"type": "bridge", "mtu": 9000, "riskConfirm": "pve1"}, 200)
@@ -142,6 +172,13 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	f.call(admin, "DELETE", base+"/nodes/pve1/network/vmbr0", map[string]any{"confirm": "vmbr0", "riskConfirm": "pve1"}, 409)
 	f.call(admin, "POST", base+"/nodes/pve1/network/apply", map[string]any{"confirm": "wrong"}, 400)
 	f.call(admin, "POST", base+"/nodes/pve1/network/apply", map[string]any{"confirm": "pve1"}, 200)
+	// PX4 review: the diff Proxmox sends names what changes; a change to the
+	// management bridge's running address asks for the risk confirmation.
+	mu.Lock()
+	netDiff = "--- /etc/network/interfaces\n+++ /etc/network/interfaces.new\n@@ -3,4 +3,4 @@\n iface vmbr0 inet static\n-\taddress 10.0.0.11/24\n+\taddress 10.0.0.21/24\n \tbridge-ports eno1\n"
+	mu.Unlock()
+	f.call(admin, "POST", base+"/nodes/pve1/network/apply", map[string]any{"confirm": "pve1"}, 409)
+	f.call(admin, "POST", base+"/nodes/pve1/network/apply", map[string]any{"confirm": "pve1", "riskConfirm": "pve1"}, 200)
 	f.call(admin, "POST", base+"/nodes/pve1/network/revert", nil, 200)
 	if j := joined(); !strings.Contains(j, "PUT /nodes/pve1/network/vmbr0") || !strings.Contains(j, "PUT /nodes/pve1/network ") || !strings.Contains(j, "DELETE /nodes/pve1/network ") {
 		t.Fatalf("network calls:\n%s", j)
@@ -155,6 +192,8 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	var agentMu sync.Mutex
 	scripts := []string{}
 	confirmFails := false
+	outcome := "waiting\n"
+	f.app.Proxmox.ProbeTimeout = 300 * time.Millisecond
 	f.app.Proxmox.HostRun = func(ctx context.Context, server, script string, timeout int) (int, string, error) {
 		agentMu.Lock()
 		defer agentMu.Unlock()
@@ -169,7 +208,9 @@ func TestProxmoxInfrastructure(t *testing.T) {
 				return 0, "", fmt.Errorf("agent offline")
 			}
 			return 0, "confirmed\n", nil
-		case strings.Contains(script, "echo restored"):
+		case strings.Contains(script, ".outcome\" ]; then cat"):
+			return 0, outcome, nil
+		case strings.Contains(script, "/restore.sh\"; else"):
 			return 0, "restored\n", nil
 		}
 		return 0, "", nil
@@ -228,12 +269,38 @@ func TestProxmoxInfrastructure(t *testing.T) {
 		t.Fatalf("change %s", status)
 	}
 
-	// A stale digest changes nothing.
+	// Each step named Proxmox's own digest, and no step was stale.
+	if !strings.Contains(j, "digest=") || staleDigest != 0 {
+		t.Fatalf("digests (%d stale):\n%s", staleDigest, j)
+	}
+	// Only the touched file is saved (PX4 review), and Core proved the
+	// change with new connections, saying what it could not check.
+	if !strings.Contains(order, "f=/etc/pve/firewall/cluster.fw") || strings.Contains(order, "/etc/pve/firewall/.") {
+		t.Fatalf("arm script:\n%s", order)
+	}
+	var evidence string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT evidence FROM proxmox_firewall_changes WHERE integration_id::text=$1 ORDER BY created_at DESC LIMIT 1`, cluster).Scan(&evidence)
+	if !strings.Contains(evidence, "Proxmox's API") || !strings.Contains(evidence, "Not proved from Core") || !strings.Contains(evidence, "10.0.0.12:8006") {
+		t.Fatalf("evidence %q", evidence)
+	}
+
+	// A stale digest, or none, changes nothing.
 	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest,
 		"rule": map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "443", "enable": true}}, 409)
-	// When the agent cannot confirm, the change is left to its timer.
-	confirmFails = true
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule",
+		"rule": map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "443", "enable": true}}, 400)
 	f.decode(f.call(admin, "GET", base+"/firewall?scope=datacenter", nil, 200), &lvl)
+	// An inbound DROP needs the datacenter typed; one that would cut SSH is
+	// refused outright; a comment with a line break is refused.
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest,
+		"rule": map[string]any{"type": "in", "action": "DROP", "proto": "tcp", "dport": "23", "enable": true}}, 400)
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest, "confirm": "lab",
+		"rule": map[string]any{"type": "in", "action": "DROP", "enable": true}}, 409)
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-ipset", "digest": lvl.Digest, "name": "admins", "comment": "a\nb"}, 400)
+
+	// When the agent cannot confirm, the change is left to its timer, and
+	// no other guarded change starts until it has settled.
+	confirmFails = true
 	f.decode(f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest,
 		"rule": map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "443", "enable": true}}, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "failed" {
@@ -244,10 +311,46 @@ func TestProxmoxInfrastructure(t *testing.T) {
 		t.Fatalf("unconfirmed change %s", status)
 	}
 	confirmFails = false
+	f.decode(f.call(admin, "GET", base+"/firewall?scope=datacenter", nil, 200), &lvl)
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest,
+		"rule": map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "444", "enable": true}}, 409)
+	// Once the window ended, the agent says how it went.
+	outcome = "restored\n"
+	f.app.Proxmox.DB.Exec(f.ctx, `UPDATE proxmox_firewall_changes SET until=now()-interval '10 minutes' WHERE integration_id::text=$1`, cluster)
+	f.app.Proxmox.SettleFirewall(f.ctx, cluster)
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT status FROM proxmox_firewall_changes WHERE integration_id::text=$1 ORDER BY created_at DESC LIMIT 1`, cluster).Scan(&status)
+	if status != "rolled-back" {
+		t.Fatalf("settled change %s", status)
+	}
+
+	// A change that cuts a new connection Core could open before is rolled
+	// back: pve2 is reached on a port that closes with the change.
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	pve2IP, probeListener = "127.0.0.1", probe
+	mu.Unlock()
+	port := probe.Addr().(*net.TCPAddr).Port
+	f.decode(f.call(admin, "GET", base+"/firewall?scope=datacenter", nil, 200), &lvl)
+	f.decode(f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "datacenter", "op": "add-rule", "digest": lvl.Digest,
+		"required": []map[string]any{{"name": "SSH", "proto": "tcp", "port": 22}, {"name": "Web interface", "proto": "tcp", "port": 8006}, {"name": "Probe", "proto": "tcp", "port": port}},
+		"rule":     map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "445", "enable": true}}, 202), &job)
+	if j := waitJob(t, f.call, admin, job.ID); j.State != "failed" {
+		t.Fatalf("cut change %+v", j)
+	}
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT status,evidence FROM proxmox_firewall_changes WHERE integration_id::text=$1 ORDER BY created_at DESC LIMIT 1`, cluster).Scan(&status, &evidence)
+	if status != "rolled-back" || !strings.Contains(evidence, fmt.Sprintf("127.0.0.1:%d", port)) {
+		t.Fatalf("cut change %s %q", status, evidence)
+	}
+	mu.Lock()
+	probeListener = nil
+	mu.Unlock()
 
 	// A guest's change needs no agent; a forward rule there is refused.
 	f.decode(f.call(admin, "GET", base+"/firewall?scope=guest:100", nil, 200), &lvl)
-	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "add-rule", "rule": map[string]any{"type": "forward", "action": "DROP"}}, 400)
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "add-rule", "digest": lvl.Digest, "rule": map[string]any{"type": "forward", "action": "DROP"}}, 400)
 	f.decode(f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "add-rule", "digest": lvl.Digest,
 		"rule": map[string]any{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "80", "enable": true}}, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "succeeded" {

@@ -30,7 +30,12 @@ type pveFirewall struct {
 	LogLevel map[string]string
 	Aliases  map[string]string
 	IPSets   map[string][]string
+	// Truncated says reading stopped at pveMaxRules rules.
+	Truncated bool
 }
+
+// pveMaxRules is the most rules read, groups expanded included.
+const pveMaxRules = 5000
 
 type pveLevel struct {
 	Scope   string
@@ -122,6 +127,9 @@ func pveRuleOf(r pveRule, scope, chain string) agentprotocol.FirewallRule {
 		out.Direction = "forward"
 	case "GROUP":
 		out.Action, out.Target = "group", fs[1]
+		if r.disabled {
+			out.State, out.Expressed = "disabled", false
+		}
 		return out
 	default:
 		out.Action, out.Expressed = "unknown", false
@@ -203,14 +211,23 @@ func parsePVEFirewall(cluster, host string, guests map[int]string) pveFirewall {
 			res.LogLevel[scope] = l
 		}
 		for _, r := range f.rules {
+			if len(res.Rules) >= pveMaxRules {
+				res.Truncated = true
+				return
+			}
 			nr := pveRuleOf(r, scope, "RULES")
 			if nr.Action == "group" && !r.disabled {
 				g := strings.ToLower(nr.Target)
 				for _, gr := range dc.groups[g] {
+					if len(res.Rules) >= pveMaxRules {
+						res.Truncated = true
+						return
+					}
 					res.Rules = append(res.Rules, pveRuleOf(gr, scope, "group "+g))
 				}
 				continue
 			}
+			// A disabled group reference stays one rule, marked disabled.
 			res.Rules = append(res.Rules, nr)
 		}
 	}
@@ -264,7 +281,8 @@ func readPVEFirewall(ctx context.Context, h hostSources, res *agentprotocol.Fire
 	}
 	host := ""
 	if name, ok := h.file("etc/hostname", 256); ok {
-		if n := strings.TrimSpace(name); hostLabel.MatchString(n) {
+		// Proxmox names the node by the host name's first label.
+		if n, _, _ := strings.Cut(strings.TrimSpace(name), "."); hostLabel.MatchString(n) {
 			host, _ = h.file("etc/pve/nodes/"+n+"/host.fw", 4<<20)
 		}
 	}
@@ -284,6 +302,8 @@ func readPVEFirewall(ctx context.Context, h hostSources, res *agentprotocol.Fire
 	e.State = agentprotocol.FirewallOK
 	if !p.Enabled {
 		e.State, e.Message = agentprotocol.FirewallInactive, "The Proxmox VE firewall is off at the datacenter level"
+	} else if p.Truncated {
+		e.Message = "Only the first 5000 rules were read"
 	} else if len(p.LogLevel) == 0 {
 		e.Message = "Logging is off: set log_level_in (for example info) on a level to see dropped traffic"
 	}

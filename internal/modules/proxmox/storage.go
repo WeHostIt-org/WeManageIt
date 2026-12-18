@@ -15,6 +15,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -270,13 +271,16 @@ func (m *Module) storageDownload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give the file's checksum, as its publisher lists it")
 		return
 	}
-	// Proxmox fetches the file, not Core; still, it is never sent to a
-	// metadata address or the node itself.
-	if err := checkDownloadHost(r.Context(), u.Hostname()); err != nil {
+	// Proxmox fetches the file, not Core, and the node resolves the name
+	// itself; still, it is never sent to a metadata, loopback or link-local
+	// address, the cluster's own addresses, or (unless the provisioning
+	// settings allow private sources) a private address.
+	ctx, cluster := r.Context(), r.PathValue("id")
+	set, _ := m.provisionSettings(ctx)
+	if err := checkDownloadHost(ctx, u.Hostname(), set.PrivateDownloads, m.clusterAddresses(ctx, cluster)); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	ctx, cluster := r.Context(), r.PathValue("id")
 	node, storage := r.PathValue("node"), r.PathValue("storage")
 	u0 := platform.CurrentUser(r)
 	if m.ChangeGate != nil {
@@ -288,13 +292,15 @@ func (m *Module) storageDownload(w http.ResponseWriter, r *http.Request) {
 	j, err := m.Jobs.Enqueue(ctx, u0, "proxmox.storage-download", "proxmox-storage:"+cluster+":"+node+":"+storage, "Download "+in.Filename+" to "+storage+" on "+node,
 		downloadJob{Integration: cluster, Node: node, Storage: storage, Input: in})
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.storage.download", cluster+"/"+node+"/"+storage, map[bool]string{true: "success", false: "failure"}[err == nil],
-		map[string]any{"url": in.URL, "file": in.Filename, "content": in.Content}))
+		map[string]any{"url": maskURL(in.URL), "file": in.Filename, "content": in.Content}))
 	jobs.Accepted(w, j, err)
 }
 
-// checkDownloadHost refuses a download from a cloud metadata address or
-// the node's own loopback or link.
-func checkDownloadHost(ctx context.Context, host string) error {
+// checkDownloadHost refuses a download from a cloud metadata, loopback or
+// link-local address, from one of the cluster's own addresses, and from a
+// private address unless allowPrivate. The node resolves the name itself
+// when it downloads, so this is a check of what Core resolves now.
+func checkDownloadHost(ctx context.Context, host string, allowPrivate bool, own []netip.Addr) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
@@ -302,11 +308,58 @@ func checkDownloadHost(ctx context.Context, host string) error {
 		return errors.New("Could not resolve " + host)
 	}
 	for _, a := range addrs {
-		if probe.IsMetadata(a) || probe.IsLocal(a) {
+		a = a.Unmap()
+		switch {
+		case probe.IsMetadata(a) || probe.IsLocal(a) || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsUnspecified() || a.IsMulticast():
 			return errors.New(host + " is not an address Proxmox may download from")
+		case slices.Contains(own, a):
+			return errors.New(host + " is one of the cluster's own addresses")
+		case a.IsPrivate() && !allowPrivate:
+			return errors.New(host + " is a private address; allow private download sources in the provisioning settings to use a local mirror")
 		}
 	}
 	return nil
+}
+
+// clusterAddresses are the nodes' addresses and the cluster's API host.
+func (m *Module) clusterAddresses(ctx context.Context, cluster string) []netip.Addr {
+	out := []netip.Addr{}
+	var address string
+	if m.DB.QueryRow(ctx, `SELECT url FROM proxmox_integrations WHERE id::text=$1`, cluster).Scan(&address) == nil {
+		if u, err := url.Parse(address); err == nil {
+			if a, err := netip.ParseAddr(u.Hostname()); err == nil {
+				out = append(out, a.Unmap())
+			}
+		}
+	}
+	if c, _, err := m.Connect(ctx, cluster); err == nil {
+		var status []struct {
+			Type string `json:"type"`
+			IP   string `json:"ip"`
+		}
+		if c.Get(ctx, "/cluster/status", &status) == nil {
+			for _, s := range status {
+				if a, err := netip.ParseAddr(s.IP); err == nil && s.Type == "node" {
+					out = append(out, a.Unmap())
+				}
+			}
+		}
+	}
+	return out
+}
+
+// maskURL hides a URL's query string and fragment, which may carry a
+// token, for audit entries and job output.
+func maskURL(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return "(an address)"
+	}
+	masked := u.Scheme + "://" + u.Host + u.Path
+	if u.RawQuery != "" || u.Fragment != "" {
+		masked += "?…"
+	}
+	return masked
 }
 
 func (m *Module) runStorageDownload(ctx context.Context, raw json.RawMessage, out io.Writer) error {
@@ -328,7 +381,7 @@ func (m *Module) runStorageDownload(ctx context.Context, raw json.RawMessage, ou
 	if err := c.Post(ctx, fmt.Sprintf("/nodes/%s/storage/%s/download-url", url.PathEscape(j.Node), url.PathEscape(j.Storage)), form, &upid); err != nil {
 		return errors.New("Proxmox refused the download: " + err.Error())
 	}
-	note("Downloading %s to %s:%s/%s on %s, checked against its %s checksum.", j.Input.URL, j.Storage, j.Input.Content, j.Input.Filename, j.Node, j.Input.ChecksumAlgorithm)
+	note("Downloading %s to %s:%s/%s on %s, checked against its %s checksum.", maskURL(j.Input.URL), j.Storage, j.Input.Content, j.Input.Filename, j.Node, j.Input.ChecksumAlgorithm)
 	poll := m.Poll
 	if poll == 0 {
 		poll = 2 * time.Second
@@ -374,8 +427,14 @@ func (m *Module) storageUpload(w http.ResponseWriter, r *http.Request) {
 	if sum != "" {
 		fields["checksum"], fields["checksum-algorithm"] = sum, algorithm
 	}
-	upid, err := c.upload(ctx, fmt.Sprintf("/nodes/%s/storage/%s/upload", url.PathEscape(node), url.PathEscape(storage)), fields, file,
-		http.MaxBytesReader(w, r.Body, maxUpload))
+	// The server's own timeouts would cut a long upload off; each chunk
+	// moves the read and write deadlines on instead, so a stalled upload
+	// still ends, and the whole upload ends after uploadLimit.
+	uctx, cancel := context.WithTimeout(ctx, uploadLimit)
+	defer cancel()
+	body := &rollingReader{r: http.MaxBytesReader(w, r.Body, maxUpload), rc: http.NewResponseController(w), idle: uploadIdle}
+	body.extend()
+	upid, err := c.upload(uctx, fmt.Sprintf("/nodes/%s/storage/%s/upload", url.PathEscape(node), url.PathEscape(storage)), fields, file, body)
 	audit := map[string]any{"file": file, "content": content}
 	if err != nil {
 		audit["error"] = err.Error()
@@ -385,6 +444,35 @@ func (m *Module) storageUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.storage.upload", cluster+"/"+node+"/"+storage, "success", audit))
 	platform.JSON(w, 200, map[string]string{"task": upid})
+}
+
+// uploadIdle is how long an upload may stall; uploadLimit how long it may
+// take in all.
+var (
+	uploadIdle  = 2 * time.Minute
+	uploadLimit = 12 * time.Hour
+)
+
+// rollingReader moves the request's read and write deadlines on with each
+// chunk it reads.
+type rollingReader struct {
+	r    io.Reader
+	rc   *http.ResponseController
+	idle time.Duration
+	last time.Time
+}
+
+func (b *rollingReader) extend() {
+	if now := time.Now(); now.Sub(b.last) > b.idle/8 {
+		_ = b.rc.SetReadDeadline(now.Add(b.idle))
+		_ = b.rc.SetWriteDeadline(now.Add(b.idle))
+		b.last = now
+	}
+}
+
+func (b *rollingReader) Read(p []byte) (int, error) {
+	b.extend()
+	return b.r.Read(p)
 }
 
 // upload sends a file to Proxmox as multipart form data, streaming it.
@@ -617,6 +705,25 @@ var (
 	fingerprintRe = regexp.MustCompile(`^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$`)
 )
 
+// systemDirs hold the node's own system; a directory storage there could
+// fill or overwrite it.
+var systemDirs = []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/log", "/var/lib/dpkg", "/var/lib/pve-cluster"}
+
+// systemPath says a path is / itself, a top directory of the system
+// (/var, /home, /tmp and the like) or inside a system directory.
+func systemPath(p string) bool {
+	p = strings.TrimRight(p, "/")
+	if p == "" || slices.Contains([]string{"/var", "/var/lib", "/home", "/tmp", "/opt", "/srv", "/mnt", "/media"}, p) {
+		return true
+	}
+	for _, d := range systemDirs {
+		if p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // storageForm checks a storage definition and builds Proxmox's form.
 func storageForm(in StorageInput) (url.Values, error) {
 	f := url.Values{"storage": {in.Storage}, "type": {in.Type}}
@@ -652,6 +759,9 @@ func storageForm(in StorageInput) (url.Values, error) {
 	switch in.Type {
 	case "dir":
 		err = need(absPath.MatchString(in.Path) && !strings.Contains(in.Path, ".."), "Give the directory's absolute path")
+		if err == nil && systemPath(in.Path) {
+			err = errors.New(in.Path + " is a system directory; give a directory for storage, such as /srv/backups or /mnt/data")
+		}
 		f.Set("path", in.Path)
 	case "nfs":
 		err = need(hostOrAddress.MatchString(in.Server) && absPath.MatchString(in.Export), "Give the NFS server and its export path")
@@ -764,13 +874,12 @@ func (m *Module) removeStorage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Discover the cluster first")
 		return
 	}
-	var users []string
-	for _, s := range inv.Storage {
-		if s.Name == storage {
-			for _, g := range s.Guests {
-				users = append(users, strconv.Itoa(g))
-			}
-		}
+	// Which guests use the storage comes from a fresh read of its content on
+	// every node, not from the last discovery.
+	users, err := m.storageUsers(ctx, cluster, inv, storage)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
 	}
 	if len(users) > 0 {
 		platform.Error(w, 409, storage+" holds disks of guests "+strings.Join(users, ", ")+"; move them first")
@@ -802,6 +911,52 @@ func (m *Module) removeStorage(w http.ResponseWriter, r *http.Request) {
 	}
 	m.repoll(cluster)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// storageUsers reads which guests have volumes on a storage, from each
+// online node's view of its content now.
+func (m *Module) storageUsers(ctx context.Context, cluster string, inv Inventory, storage string) ([]string, error) {
+	c, _, err := m.Connect(ctx, cluster)
+	if err != nil {
+		return nil, err
+	}
+	users, read := []string{}, 0
+	for _, n := range inv.Nodes {
+		if n.Status != "online" || !nodeName.MatchString(n.Name) {
+			continue
+		}
+		var on []struct {
+			Storage string `json:"storage"`
+		}
+		if c.Get(ctx, "/nodes/"+url.PathEscape(n.Name)+"/storage", &on) != nil {
+			continue
+		}
+		if !slices.ContainsFunc(on, func(s struct {
+			Storage string `json:"storage"`
+		}) bool {
+			return s.Storage == storage
+		}) {
+			read++
+			continue
+		}
+		var content []struct {
+			VMID number `json:"vmid"`
+		}
+		if err := c.Get(ctx, "/nodes/"+url.PathEscape(n.Name)+"/storage/"+url.PathEscape(storage)+"/content", &content); err != nil {
+			return nil, errors.New("Could not read " + storage + " on " + n.Name + " to check no guest uses it; try again when it is reachable")
+		}
+		read++
+		for _, v := range content {
+			if id := strconv.Itoa(int(v.VMID)); v.VMID > 0 && !slices.Contains(users, id) {
+				users = append(users, id)
+			}
+		}
+	}
+	if read == 0 {
+		return nil, errors.New("No node could be read to check no guest uses " + storage)
+	}
+	slices.Sort(users)
+	return users, nil
 }
 
 // repoll reads the cluster again in the background after a change.

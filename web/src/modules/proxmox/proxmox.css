@@ -73,6 +73,17 @@
   padding: var(--space-8) var(--panel-pad);
   color: var(--secondary);
 }
+.px-diff {
+  padding: 0 var(--panel-pad) var(--space-8);
+}
+.px-diff pre {
+  margin: var(--space-8) 0 0;
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail);
+}
 .px-wrap {
   overflow-wrap: anywhere;
 }

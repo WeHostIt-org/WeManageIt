@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"wemanageit/internal/platform"
 )
@@ -59,10 +61,21 @@ type Interface struct {
 }
 
 // NodeNetwork is a node's interfaces and whether changes wait to apply.
+// Interfaces are the pending configuration when changes wait (Proxmox
+// answers with interfaces.new), and Changes is Proxmox's diff of the
+// running configuration against it. ManagementUnknown says no interface
+// could be marked as the management path, so every change asks for the
+// risk confirmation.
 type NodeNetwork struct {
-	Interfaces   []Interface `json:"interfaces"`
-	Pending      bool        `json:"pending"`
-	ManagementIP string      `json:"managementIp"`
+	Interfaces        []Interface `json:"interfaces"`
+	Pending           bool        `json:"pending"`
+	Changes           string      `json:"changes,omitempty"`
+	ManagementIP      string      `json:"managementIp"`
+	ManagementUnknown bool        `json:"managementUnknown"`
+	// management are the names on the management path in the running or
+	// the pending configuration; changed are those the diff touches.
+	management map[string]bool
+	changed    map[string]bool
 }
 
 var (
@@ -71,13 +84,12 @@ var (
 	bondModes  = []string{"balance-rr", "active-backup", "balance-xor", "broadcast", "802.3ad", "balance-tlb", "balance-alb"}
 )
 
-func (m *Module) readNetwork(ctx context.Context, c *Client, node string) (NodeNetwork, error) {
-	out := NodeNetwork{Interfaces: []Interface{}}
-	var raw []map[string]any
-	if err := c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/network", &raw); err != nil {
-		return out, err
-	}
-	// The node's management address is the one the cluster knows it by.
+// managementAddresses are the addresses the node is reached on: the one
+// the cluster knows it by, and the host of WeManageIt's own connection
+// when that is this node.
+func managementAddresses(ctx context.Context, c *Client, node string) (string, []netip.Addr) {
+	addrs := []netip.Addr{}
+	known := ""
 	var status []struct {
 		Type string `json:"type"`
 		Name string `json:"name"`
@@ -85,13 +97,166 @@ func (m *Module) readNetwork(ctx context.Context, c *Client, node string) (NodeN
 	}
 	if c.Get(ctx, "/cluster/status", &status) == nil {
 		for _, s := range status {
-			if s.Type == "node" && s.Name == node {
-				if _, err := netip.ParseAddr(s.IP); err == nil {
-					out.ManagementIP = s.IP
+			if a, err := netip.ParseAddr(s.IP); err == nil && s.Type == "node" && s.Name == node {
+				known = a.Unmap().String()
+				addrs = append(addrs, a.Unmap())
+			}
+		}
+	}
+	if u, err := url.Parse(c.base); err == nil {
+		host := u.Hostname()
+		if a, err := netip.ParseAddr(host); err == nil {
+			addrs = append(addrs, a.Unmap())
+		} else if host != "" {
+			rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if list, err := net.DefaultResolver.LookupNetIP(rctx, "ip", host); err == nil {
+				for _, a := range list {
+					addrs = append(addrs, a.Unmap())
+				}
+			}
+			cancel()
+		}
+	}
+	return known, addrs
+}
+
+// parseInterfacesText reads interface stanzas from /etc/network/interfaces
+// text: names, addresses and what each sits on.
+func parseInterfacesText(text string) []Interface {
+	out := []Interface{}
+	cur := -1
+	for _, l := range strings.Split(text, "\n") {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		switch f[0] {
+		case "iface":
+			cur = -1
+			if len(f) < 2 || !ifaceName.MatchString(f[1]) {
+				continue
+			}
+			cur = slices.IndexFunc(out, func(it Interface) bool { return it.Iface == f[1] })
+			if cur < 0 {
+				out = append(out, Interface{Iface: f[1], Ports: []string{}})
+				cur = len(out) - 1
+			}
+		case "auto", "allow-hotplug", "source", "source-directory":
+			cur = -1
+		case "address":
+			if cur >= 0 && len(f) > 1 {
+				if pfx, err := netip.ParsePrefix(f[1]); err == nil {
+					if pfx.Addr().Is4() {
+						out[cur].CIDR = pfx.String()
+					} else {
+						out[cur].CIDR6 = pfx.String()
+					}
+				} else if a, err := netip.ParseAddr(f[1]); err == nil {
+					if a.Is4() {
+						out[cur].CIDR = a.String() + "/32"
+					} else {
+						out[cur].CIDR6 = a.String() + "/128"
+					}
+				}
+			}
+		case "bridge-ports", "bridge_ports", "bond-slaves", "slaves":
+			if cur >= 0 {
+				for _, p := range f[1:] {
+					if ifaceName.MatchString(p) && p != "none" {
+						out[cur].Ports = append(out[cur].Ports, p)
+					}
+				}
+			}
+		case "vlan-raw-device", "vlan_raw_device":
+			if cur >= 0 && len(f) > 1 && ifaceName.MatchString(f[1]) {
+				out[cur].VLANDevice = f[1]
+			}
+		}
+	}
+	return out
+}
+
+// diffSides splits Proxmox's unified diff into the running side's text and
+// the names of the interfaces whose stanzas changed.
+func diffSides(diff string) (running string, changed map[string]bool) {
+	changed = map[string]bool{}
+	var b strings.Builder
+	stanza := ""
+	for _, l := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(l, "---") || strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "@@") || l == "" {
+			continue
+		}
+		mark, body := l[0], l[1:]
+		if f := strings.Fields(body); len(f) > 1 && (f[0] == "iface" || f[0] == "auto") && ifaceName.MatchString(f[1]) {
+			stanza = f[1]
+		}
+		if (mark == '+' || mark == '-') && stanza != "" {
+			changed[stanza] = true
+		}
+		if mark == ' ' || mark == '-' {
+			b.WriteString(body + "\n")
+		}
+	}
+	return b.String(), changed
+}
+
+// onAddress says an interface holds one of addrs, IPv4 or IPv6.
+func onAddress(it Interface, addrs []netip.Addr) bool {
+	for _, c := range []string{it.CIDR, it.CIDR6} {
+		if pfx, err := netip.ParsePrefix(c); err == nil && slices.Contains(addrs, pfx.Addr().Unmap()) {
+			return true
+		}
+	}
+	return false
+}
+
+// rawDevice is what a dotted VLAN name (eno1.20) sits on.
+func rawDevice(name string) string {
+	if i := strings.LastIndex(name, "."); i > 0 {
+		return name[:i]
+	}
+	return ""
+}
+
+// markManagement names everything on the management path in both
+// configurations: the interfaces holding a management address, and what
+// carries them (ports, bond slaves, VLAN raw devices, dotted names).
+func markManagement(configs [][]Interface, addrs []netip.Addr) map[string]bool {
+	mgmt := map[string]bool{}
+	for _, list := range configs {
+		for _, it := range list {
+			if onAddress(it, addrs) {
+				mgmt[it.Iface] = true
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, list := range configs {
+			for _, it := range list {
+				if !mgmt[it.Iface] {
+					continue
+				}
+				for _, p := range append(slices.Clone(it.Ports), it.VLANDevice, rawDevice(it.Iface)) {
+					if p != "" && !mgmt[p] {
+						mgmt[p], changed = true, true
+					}
 				}
 			}
 		}
 	}
+	return mgmt
+}
+
+func (m *Module) readNetwork(ctx context.Context, c *Client, node string) (NodeNetwork, error) {
+	out := NodeNetwork{Interfaces: []Interface{}}
+	var raw []map[string]any
+	changes, err := c.GetChanges(ctx, "/nodes/"+url.PathEscape(node)+"/network", &raw)
+	if err != nil {
+		return out, err
+	}
+	known, addrs := managementAddresses(ctx, c, node)
+	out.ManagementIP = known
 	str := func(v map[string]any, k string) string { s, _ := v[k].(string); return clean(s, 200) }
 	num := func(v map[string]any, k string) int { n, _ := strconv.Atoi(fmt.Sprint(v[k])); return n }
 	for _, v := range raw {
@@ -107,43 +272,24 @@ func (m *Module) readNetwork(ctx context.Context, c *Client, node string) (NodeN
 				it.Ports = append(it.Ports, p)
 			}
 		}
-		// Proxmox marks what waits in interfaces.new with pending fields.
-		if p, ok := v["pending"].(map[string]any); ok && len(p) > 0 {
-			keys := []string{}
-			for k := range p {
-				keys = append(keys, clean(k, 40))
-			}
-			slices.Sort(keys)
-			it.PendingNote = strings.Join(keys, ", ")
-			out.Pending = true
-		}
-		if out.ManagementIP != "" && it.CIDR != "" {
-			if pfx, err := netip.ParsePrefix(it.CIDR); err == nil && pfx.Addr().String() == out.ManagementIP {
-				it.Management = true
-			}
-		}
 		out.Interfaces = append(out.Interfaces, it)
 	}
-	// What carries the management interface is part of the path too.
-	for changed := true; changed; {
-		changed = false
-		for i := range out.Interfaces {
-			if !out.Interfaces[i].Management {
-				continue
-			}
-			for _, p := range append(slices.Clone(out.Interfaces[i].Ports), out.Interfaces[i].VLANDevice) {
-				for j := range out.Interfaces {
-					if out.Interfaces[j].Iface == p && !out.Interfaces[j].Management {
-						out.Interfaces[j].Management, changed = true, true
-					}
-				}
-			}
+	// What waits is the diff Proxmox sends next to the data.
+	running, changed := diffSides(changes)
+	out.Pending = strings.TrimSpace(changes) != ""
+	out.Changes = clean(changes, 20000)
+	out.changed = changed
+	out.management = markManagement([][]Interface{out.Interfaces, parseInterfacesText(running)}, addrs)
+	out.ManagementUnknown = len(out.management) == 0
+	for i := range out.Interfaces {
+		out.Interfaces[i].Management = out.management[out.Interfaces[i].Iface]
+		if changed[out.Interfaces[i].Iface] {
+			out.Interfaces[i].PendingNote = "changed"
 		}
 	}
 	slices.SortFunc(out.Interfaces, func(a, b Interface) int { return strings.Compare(a.Iface, b.Iface) })
 	return out, nil
 }
-
 func (m *Module) nodeNetwork(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.storageFor(w, r, false); !ok {
 		return
@@ -247,7 +393,7 @@ func interfaceForm(in InterfaceInput, create bool) (url.Values, error) {
 		f.Set("autostart", b(*in.Autostart))
 	}
 	if in.Comments != nil {
-		if strings.ContainsAny(*in.Comments, "\r\n") || len(*in.Comments) > 200 {
+		if strings.ContainsAny(*in.Comments, "\r\n\x00") || len(*in.Comments) > 200 {
 			return nil, errors.New("Keep the comment to one line")
 		}
 		f.Set("comments", *in.Comments)
@@ -261,10 +407,14 @@ func interfaceForm(in InterfaceInput, create bool) (url.Values, error) {
 // pathRisk says whether a change to iface touches the management path,
 // and refuses it unless the node's name was typed for it.
 func pathRisk(n NodeNetwork, iface, node, confirm string) error {
-	for _, it := range n.Interfaces {
-		if it.Iface == iface && it.Management && strings.TrimSpace(confirm) != node {
-			return fmt.Errorf("%s carries %s's management address %s: a mistake cuts WeManageIt and you off the node. Type %s to change it anyway", iface, node, n.ManagementIP, node)
-		}
+	if iface == "" || strings.TrimSpace(confirm) == node {
+		return nil
+	}
+	if n.ManagementUnknown {
+		return fmt.Errorf("WeManageIt could not tell which interface carries %s's management path, so any change could cut it. Type %s to change it anyway", node, node)
+	}
+	if n.management[iface] || n.management[rawDevice(iface)] {
+		return fmt.Errorf("%s carries %s's management path: a mistake cuts WeManageIt and you off the node. Type %s to change it anyway", iface, node, node)
 	}
 	return nil
 }
@@ -447,6 +597,10 @@ func (m *Module) removeInterface(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, iface+" carries the management path to "+node+"; it cannot be removed from WeManageIt")
 		return
 	}
+	if err := pathRisk(n, iface, node, in.RiskConfirm); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
@@ -492,10 +646,18 @@ func (m *Module) applyNetwork(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "No changes wait on "+node)
 		return
 	}
-	for _, it := range n.Interfaces {
-		if it.PendingNote != "" && it.Management && strings.TrimSpace(in.RiskConfirm) != node {
-			platform.Error(w, 409, fmt.Sprintf("The pending changes touch %s, which carries the management address. Type %s again to apply them anyway", it.Iface, node))
+	// The diff names what changes; any of it on the management path, in
+	// the running or the pending configuration, is a risk.
+	if strings.TrimSpace(in.RiskConfirm) != node {
+		if n.ManagementUnknown {
+			platform.Error(w, 409, fmt.Sprintf("WeManageIt could not tell which interface carries the management path. Type %s again to apply the changes anyway", node))
 			return
+		}
+		for name := range n.changed {
+			if n.management[name] || n.management[rawDevice(name)] {
+				platform.Error(w, 409, fmt.Sprintf("The pending changes touch %s, which carries the management path. Type %s again to apply them anyway", name, node))
+				return
+			}
 		}
 	}
 	if m.Recent != nil && !m.Recent(w, r) {

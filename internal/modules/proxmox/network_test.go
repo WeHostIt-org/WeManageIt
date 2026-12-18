@@ -22,7 +22,8 @@ func TestNetworkChecks(t *testing.T) {
 			t.Errorf("%+v accepted", in)
 		}
 	}
-	n := NodeNetwork{ManagementIP: "10.0.0.2", Interfaces: []Interface{{Iface: "vmbr0", Type: "bridge", CIDR: "10.0.0.2/24", Management: true, Ports: []string{"eno1"}}, {Iface: "eno1", Management: true}, {Iface: "vmbr1"}}}
+	n := NodeNetwork{ManagementIP: "10.0.0.2", Interfaces: []Interface{{Iface: "vmbr0", Type: "bridge", CIDR: "10.0.0.2/24", Management: true, Ports: []string{"eno1"}}, {Iface: "eno1", Management: true}, {Iface: "vmbr1"}},
+		management: map[string]bool{"vmbr0": true, "eno1": true}}
 	if pathRisk(n, "eno1", "pve1", "") == nil || pathRisk(n, "vmbr0", "pve1", "pve1") != nil || pathRisk(n, "vmbr1", "pve1", "") != nil {
 		t.Fatal("management path guard")
 	}

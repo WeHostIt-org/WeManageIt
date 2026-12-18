@@ -712,7 +712,9 @@ export function NetworkPanel({
   useEffect(() => {
     if (node) void load();
   }, [node, cluster]);
-  const risky = net?.interfaces.some((i) => i.pending && i.management);
+  const risky =
+    net?.managementUnknown ||
+    net?.interfaces.some((i) => i.pending && i.management);
   async function revert() {
     try {
       await api(`${base}/nodes/${node}/network/revert`, "POST");
@@ -757,12 +759,24 @@ export function NetworkPanel({
           <NodePicker nodes={nodes} node={node} onChange={setNode} />
         </div>
         <ErrorBox error={error} />
+        {net?.managementUnknown && (
+          <p className="px-note">
+            WeManageIt could not tell which interface carries the management
+            path, so every change asks for the node&apos;s name.
+          </p>
+        )}
         {net?.pending && (
           <p className="px-note">
             Changes wait in Proxmox until they are applied.
             {risky &&
               " A pending change touches the management path and could cut the node off."}
           </p>
+        )}
+        {net?.pending && net.changes && (
+          <details className="px-diff">
+            <summary>Pending Changes</summary>
+            <pre>{net.changes}</pre>
+          </details>
         )}
         <div className="table-scroll" tabIndex={0}>
           <table aria-label={`Network of ${node}`}>
@@ -1448,9 +1462,10 @@ export function FirewallPanel({
         <RuleDialog
           scope={scope}
           groups={groups}
+          confirm={scopeConfirm(scope, clusterName)}
           onClose={() => setAddingRule(false)}
-          onSubmit={async (rule) => {
-            await change({ op: "add-rule", rule });
+          onSubmit={async (rule, typed) => {
+            await change({ op: "add-rule", rule, confirm: typed || undefined });
             setAddingRule(false);
           }}
         />
@@ -1650,13 +1665,15 @@ function EnableDialog({
 function RuleDialog({
   scope,
   groups,
+  confirm,
   onClose,
   onSubmit,
 }: {
   scope: string;
   groups: string[];
+  confirm: string;
   onClose: () => void;
-  onSubmit: (rule: Record<string, unknown>) => Promise<void>;
+  onSubmit: (rule: Record<string, unknown>, typed: string) => Promise<void>;
 }) {
   const [rule, setRule] = useState({
       type: "in",
@@ -1670,12 +1687,16 @@ function RuleDialog({
       log: "",
       enable: true,
     }),
+    [typed, setTyped] = useState(""),
     [error, setError] = useState("");
   const set = (p: Partial<typeof rule>) => setRule({ ...rule, ...p });
+  // An inbound DROP or REJECT can cut access, so it needs the level typed.
+  const blocking =
+    rule.type === "in" && (rule.action === "DROP" || rule.action === "REJECT");
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      await onSubmit(rule);
+      await onSubmit(rule, blocking ? typed.trim() : "");
     } catch (err) {
       setError(message(err));
     }
@@ -1779,12 +1800,26 @@ function RuleDialog({
           />
           Enabled
         </label>
+        {blocking && (
+          <>
+            <p>
+              An inbound {rule.action} rule can cut off SSH, the web interface
+              or a Guest that runs Core or a proxy. It is checked against the
+              allow rules first and needs a recent sign-in.
+            </p>
+            <Field label={`Type ${confirm} to confirm`}>
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+          </>
+        )}
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit">Add Rule</button>
+          <button type="submit" disabled={blocking && typed.trim() !== confirm}>
+            Add Rule
+          </button>
         </div>
       </form>
     </Modal>

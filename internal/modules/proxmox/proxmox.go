@@ -87,7 +87,10 @@ type Module struct {
 	// backup server reached through its agent. ScopeOf and ExplicitScopes
 	// check an API key's scopes against a route the request did not come
 	// in on (the retired plugin's call route).
-	CanExecute     func(ctx context.Context, userID, kind, id string) bool
+	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// ProbeTimeout bounds each new connection the firewall's dead-man
+	// switch opens to a node (5 seconds when 0).
+	ProbeTimeout   time.Duration
 	ScopeOf        func(method, path string) string
 	ExplicitScopes []string
 }
@@ -458,13 +461,24 @@ func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) e
 }
 
 func (c *Client) do(ctx context.Context, method, p string, form url.Values, out any) error {
+	_, err := c.doFull(ctx, method, p, form, out)
+	return err
+}
+
+// GetChanges reads an API path like Get, and also the answer's changes
+// attribute: the diff Proxmox gives next to a node's pending network.
+func (c *Client) GetChanges(ctx context.Context, p string, out any) (string, error) {
+	return c.doFull(ctx, "GET", p, nil, out)
+}
+
+func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, out any) (string, error) {
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api2/json"+p, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -472,28 +486,32 @@ func (c *Client) do(ctx context.Context, method, p string, form url.Values, out 
 	req.Header.Set("Authorization", c.token)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	switch {
 	case res.StatusCode == 401:
-		return errors.New("Proxmox refused the token; check its ID and secret")
+		return "", errors.New("Proxmox refused the token; check its ID and secret")
 	case res.StatusCode == 403 && method != "GET":
-		return fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
+		return "", fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
 	case res.StatusCode == 403:
-		return fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
+		return "", fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
 	case res.StatusCode != 200:
-		return fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
+		return "", fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
 	}
-	var envelope struct{ Data json.RawMessage }
+	var envelope struct {
+		Data    json.RawMessage
+		Changes any `json:"changes"`
+	}
 	if json.Unmarshal(raw, &envelope) != nil {
-		return errors.New("Proxmox answered in a form WeManageIt does not read")
+		return "", errors.New("Proxmox answered in a form WeManageIt does not read")
 	}
+	changes, _ := envelope.Changes.(string)
 	if out == nil {
-		return nil
+		return changes, nil
 	}
-	return json.Unmarshal(envelope.Data, out)
+	return changes, json.Unmarshal(envelope.Data, out)
 }
 
 // number reads Proxmox's numbers, which are sometimes strings.
