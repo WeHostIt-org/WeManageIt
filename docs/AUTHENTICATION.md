@@ -274,7 +274,7 @@ Every session records **how it was proven**: a password, an authenticator code, 
 
 **Identity & Access → Security Policy → Sessions** sets how long sessions last (1–720 hours, 12 by default) and, optionally, signs people out after 5–1,440 minutes of inactivity. A provider can set a shorter limit for its sessions (**Sign in again after**), for providers that cannot send logouts.
 
-When someone's access changes (a role change, a mapping, an elevation starting or ending), each of their sessions gets a **new token** at its next request, so a token captured before the change stops working; the previous token is honoured for one more minute for requests already in flight. Every request re-reads the account, so revoked roles, suspension and offboarding apply at once.
+When someone's access changes (a role change, a mapping, an elevation starting or ending), each of their sessions gets a **new token** at its next request, so a token captured before the change stops working; the previous token is honoured for one more minute for requests already in flight. Signing out with either token in that minute ends the session under both. Every request re-reads the account, so revoked roles, suspension and offboarding apply at once.
 
 **Provider logout.** OIDC providers that support back-channel logout can sign people out of WeManageIt: register `PUBLIC_ORIGIN/auth/backchannel/PROVIDER_ID` as the provider's back-channel logout URL. A signed logout token for a session ID ends that session; one for a subject ends all of that person's sessions from the provider. Tokens are verified like ID tokens, must carry the logout event, no nonce and a fresh issue time, and are accepted once.
 

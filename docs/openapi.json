@@ -202870,7 +202870,7 @@
     },
     "/api/approvals/{id}": {
       "get": {
-        "description": "With its links: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).",
+        "description": "With its links, for an open workflow or Flow approval only: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).",
         "operationId": "get_api_approvals_id_",
         "parameters": [
           {
@@ -203002,7 +203002,7 @@
     },
     "/api/approvals/{id}/approve": {
       "post": {
-        "description": "payload is checked against the approval's form and passed to the run. 403 when you may not respond (not a member, the run's starter when self-approval is off, or outside its groups); 409 when already answered or expired.",
+        "description": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.",
         "operationId": "post_api_approvals_id_approve",
         "parameters": [
           {
