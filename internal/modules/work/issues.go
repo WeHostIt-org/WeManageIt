@@ -122,6 +122,7 @@ type IssueUpdate struct {
 	FixVersionIDs      *[]string                  `json:"fixVersionIds"`
 	AffectedVersionIDs *[]string                  `json:"affectedVersionIds"`
 	DueDate            *string                    `json:"dueDate"`
+	StartDate          *string                    `json:"startDate"`
 	OriginalEstimate   *int                       `json:"originalEstimate"`
 	RemainingEstimate  *int                       `json:"remainingEstimate"`
 	ParentID           *string                    `json:"parentId"`
@@ -526,12 +527,22 @@ func checkLabels(labels []string) ([]string, error) {
 	return labels, nil
 }
 
+// Dates in Work fall between these years.
+const (
+	minYear = 1970
+	maxYear = 2200
+)
+
 func checkDate(d *string) (*string, error) {
 	if d == nil || *d == "" {
 		return nil, nil
 	}
-	if _, err := time.Parse("2006-01-02", *d); err != nil {
+	t, err := time.Parse("2006-01-02", *d)
+	if err != nil {
 		return nil, refuse(400, "Dates are written 2006-01-02")
+	}
+	if t.Year() < minYear || t.Year() > maxYear {
+		return nil, refuse(400, "Dates are between 1970 and 2200")
 	}
 	return d, nil
 }
@@ -1026,12 +1037,33 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			changes = append(changes, change{list.what, strings.Join(list.cur, ", "), strings.Join(ids, ", ")})
 		}
 	}
+	newStart, newDue := cur.StartDate, deref(cur.DueDate)
+	if in.StartDate != nil {
+		s, err := checkDate(in.StartDate)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		newStart = deref(s)
+		if newStart != cur.StartDate {
+			set("start_date", s)
+			changes = append(changes, change{"startDate", cur.StartDate, newStart})
+		}
+	}
 	if in.DueDate != nil {
 		d, err := checkDate(in.DueDate)
 		if err != nil {
 			fail(w, err, "Issue")
 			return
 		}
+		newDue = deref(d)
+	}
+	if newStart != "" && newDue != "" && newStart > newDue {
+		platform.Error(w, 400, "The start date is after the due date")
+		return
+	}
+	if in.DueDate != nil {
+		d, _ := checkDate(in.DueDate)
 		if deref(d) != deref(cur.DueDate) {
 			set("due_date", d)
 			// A new due date may breach again.

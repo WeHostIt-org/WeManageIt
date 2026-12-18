@@ -128,6 +128,7 @@ function General({
           .split(/[\s,.]+/)
           .filter(Boolean),
         maxLevel: Number(form.maxLevel),
+        absenceVisibility: form.absenceVisibility,
         version: settings.version,
       });
       onSaved(s);
@@ -180,6 +181,24 @@ function General({
                 setForm({ ...form, maxLevel: Number(e.target.value) })
               }
             />
+          </Field>
+          <Field
+            label="Who Sees Absence Dates"
+            hint="Others see only capacity numbers, without names. Notes stay with the person and administrators."
+          >
+            <select
+              value={form.absenceVisibility}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  absenceVisibility: e.target
+                    .value as Settings["absenceVisibility"],
+                })
+              }
+            >
+              <option value="team">Team And Administrators</option>
+              <option value="everyone">Everyone</option>
+            </select>
           </Field>
         </div>
         <Field

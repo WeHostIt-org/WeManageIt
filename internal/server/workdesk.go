@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/work"
 )
@@ -81,4 +82,16 @@ func portalSessionOnly(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// workFeedTokens gives Work the Change Calendar's feed tokens: one secret
+// calendar address serves both feeds.
+type workFeedTokens struct{ c *changes.Module }
+
+func (f workFeedTokens) Active(ctx context.Context, userID string) (bool, error) {
+	return f.c.FeedTokenActive(ctx, userID)
+}
+
+func (f workFeedTokens) Make(ctx context.Context, r *http.Request) (string, error) {
+	return f.c.MakeFeedToken(ctx, r)
 }

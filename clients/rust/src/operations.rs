@@ -14477,7 +14477,7 @@ impl Client {
 
     /// Change the Work settings.
     ///
-    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone. Current version required. Audited.
     ///
     /// `PUT /api/work/settings` · requires any role.
     ///
@@ -15914,7 +15914,7 @@ impl Client {
 
     /// Read the work timeline.
     ///
-    /// Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), between from and to (YYYY-MM-DD, at most 366 days), with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+    /// Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
     ///
     /// `GET /api/work/timeline` · requires any role.
     pub async fn read_work_timeline(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -15965,7 +15965,7 @@ impl Client {
 
     /// Read a team's capacity.
     ///
-    /// Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is counted, never named.
+    /// Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is left out. Members whose absences the caller may not see are shown without a name. Limited per person.
     ///
     /// `GET /api/work/teams/{id}/capacity` · requires any role.
     pub async fn read_team_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -15974,7 +15974,7 @@ impl Client {
 
     /// List absences.
     ///
-    /// Staff. Absences between from and to; user narrows to one person. Notes are shown to the person and administrators only.
+    /// Staff. Absences between from and to; user narrows to one person. Only absences the caller may see by the absenceVisibility setting are listed; notes are shown to the person and administrators only. Limited per person.
     ///
     /// `GET /api/work/absences` · requires any role.
     pub async fn list_absences(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16003,7 +16003,7 @@ impl Client {
 
     /// List plans.
     ///
-    /// Staff. Plans the caller owns, and shared plans that hold a project they may browse; archived=true includes archived ones.
+    /// Staff. Plans the caller owns, and shared plans that hold a project they may browse (administrators: every shared plan); a plan that is not shared is its owner's alone. archived=true includes archived ones. Limited per person.
     ///
     /// `GET /api/work/plans` · requires any role.
     pub async fn list_plans_2(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16012,7 +16012,7 @@ impl Client {
 
     /// Add a plan.
     ///
-    /// Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. Audited as work.plan.create.
+    /// Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. At most 200 a person. Audited as work.plan.create.
     ///
     /// `POST /api/work/plans` · requires any role.
     ///
@@ -16043,7 +16043,7 @@ impl Client {
 
     /// Add a scenario.
     ///
-    /// Its owner or an instance administrator. A scenario holds date changes to try without touching the issues. Audited.
+    /// Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.
     ///
     /// `POST /api/work/plans/{id}/scenarios` · requires any role.
     ///
@@ -16052,15 +16052,35 @@ impl Client {
         self.call("POST", &crate::path("/api/work/plans/{id}/scenarios", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Change a scenario.
+    /// Rename a scenario.
     ///
-    /// Its owner or an instance administrator. Audited.
+    /// Its owner, or an instance administrator when the plan is shared. Only the name changes; the moves stay. Audited.
     ///
     /// `PUT /api/work/plans/{id}/scenarios/{scenario}` · requires any role.
     ///
     /// Body schema: `WorkScenarioInput` in the OpenAPI contract.
-    pub async fn change_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
+    pub async fn rename_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/plans/{id}/scenarios/{scenario}", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move an issue in a scenario.
+    ///
+    /// Sets one issue's dates in the scenario (YYYY-MM-DD, 1970 to 2200); an empty side is left as the issue has it, and both empty removes the move. The issue must be in the plan's projects and browsable by the caller. Keeps the issue's revision, so applying later skips it if it changed. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioMove` in the OpenAPI contract.
+    pub async fn move_issue_in_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", &[("id", id), ("scenario", scenario), ("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an issue's move from a scenario.
+    ///
+    /// As moving it. Audited.
+    ///
+    /// `DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}` · requires any role.
+    pub async fn remove_issue_s_move_from_scenario(&self, id: &str, scenario: &str, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", &[("id", id), ("scenario", scenario), ("issue", issue)]), &[], None).await
     }
 
     /// Archive a scenario.
@@ -16074,11 +16094,31 @@ impl Client {
 
     /// Apply a scenario's dates.
     ///
-    /// Its owner or an instance administrator. Each change is applied as the caller, only to issues they may edit; the others are listed as skipped. Audited per issue.
+    /// confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited.
     ///
     /// `POST /api/work/plans/{id}/scenarios/{scenario}/apply` · requires any role.
-    pub async fn apply_scenario_s_dates(&self, id: &str, scenario: &str) -> Result<Value> {
-        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/apply", &[("id", id), ("scenario", scenario)]), &[], None).await
+    ///
+    /// Body schema: `WorkApplyInput` in the OpenAPI contract.
+    pub async fn apply_scenario_s_dates<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/apply", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read whether you have a calendar address.
+    ///
+    /// Staff. The address is the one the Change Calendar uses too.
+    ///
+    /// `GET /api/work/ical-token` · requires any role.
+    pub async fn read_whether_you_have_calendar_address(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/ical-token", query, None).await
+    }
+
+    /// Make your calendar address.
+    ///
+    /// Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited.
+    ///
+    /// `POST /api/work/ical-token` · requires any role.
+    pub async fn make_your_calendar_address(&self) -> Result<Value> {
+        self.call("POST", "/api/work/ical-token", &[], None).await
     }
 
     /// Add a risk to a plan.
@@ -16114,7 +16154,7 @@ impl Client {
 
     /// Add a goal.
     ///
-    /// Staff. Linked issues must be ones the caller may browse. Audited as work.goal.create.
+    /// Staff. Linked issues must be ones the caller may browse. At most 500 a person. Audited as work.goal.create.
     ///
     /// `POST /api/work/goals` · requires any role.
     ///

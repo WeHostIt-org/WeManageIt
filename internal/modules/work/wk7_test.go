@@ -70,7 +70,7 @@ func TestPlanning(t *testing.T) {
 	}
 
 	// The timeline: epics, rollups, a late dependency and the release.
-	tl := decode[Timeline](t, h.call(viewer, "GET", "/api/work/timeline?projects=ROAD,SEC", nil, 200))
+	tl := decode[Timeline](t, h.call(viewer, "GET", "/api/work/timeline?projects=ROAD,SEC&from=2027-01-01&to=2027-12-31", nil, 200))
 	find := func(items []TimelineItem, key string) *TimelineItem {
 		for i := range items {
 			if items[i].Key == key {
@@ -92,7 +92,7 @@ func TestPlanning(t *testing.T) {
 	if len(tl.Releases) != 1 || tl.Releases[0].Date != "2027-04-15" {
 		t.Fatalf("releases: %+v", tl.Releases)
 	}
-	if all := decode[Timeline](t, h.call(admin, "GET", "/api/work/timeline", nil, 200)); find(all.Items, secret.Key) == nil {
+	if all := decode[Timeline](t, h.call(admin, "GET", "/api/work/timeline?from=2027-01-01&to=2027-12-31", nil, 200)); find(all.Items, secret.Key) == nil {
 		t.Fatalf("the admin's timeline misses a project: %+v", all.Items)
 	}
 	if out := decode[Timeline](t, h.call(outsider, "GET", "/api/work/timeline?projects=ROAD", nil, 200)); len(out.Items)+len(out.Releases) != 0 {
@@ -106,6 +106,14 @@ func TestPlanning(t *testing.T) {
 	h.call(viewer, "POST", "/api/work/absences", AbsenceInput{UserID: lead.id, From: "2027-03-03", To: "2027-03-04"}, 403)
 	h.call(lead, "POST", "/api/work/absences", AbsenceInput{From: "2027-03-04", To: "2027-03-03"}, 400)
 	ab := decode[Absence](t, h.call(lead, "POST", "/api/work/absences", AbsenceInput{From: "2027-03-03", To: "2027-03-04", Note: "Dentist and family"}, 201))
+	// By default only the person, administrators and team mates see the
+	// dates; with Everyone, others see them without the note.
+	if seen := decode[[]Absence](t, h.call(viewer, "GET", "/api/work/absences?from=2027-03-01&to=2027-03-31", nil, 200)); len(seen) != 0 {
+		t.Fatalf("an absence seen outside the team: %+v", seen)
+	}
+	if _, err := h.m.DB.Exec(h.ctx, `UPDATE work_settings SET absence_visibility='everyone'`); err != nil {
+		t.Fatal(err)
+	}
 	seen := decode[[]Absence](t, h.call(viewer, "GET", "/api/work/absences?from=2027-03-01&to=2027-03-31", nil, 200))
 	if len(seen) != 1 || seen[0].Note != "" {
 		t.Fatalf("another person's absence note: %+v", seen)
@@ -140,8 +148,9 @@ func TestPlanning(t *testing.T) {
 		t.Fatalf("the shared plan: %+v %+v", pv.Plan, pv.Rollup)
 	}
 	h.call(viewer, "PUT", "/api/work/plans/"+plan.ID, PlanInput{Name: "Mine"}, 403)
-	h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios", ScenarioInput{Name: "Bad", Changes: []ScenarioChange{{IssueID: secret.ID, DueDate: "2027-05-01"}}}, 400)
-	sc := decode[Scenario](t, h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios", ScenarioInput{Name: "Later", Changes: []ScenarioChange{{IssueID: e2.ID, StartDate: "2027-03-25", DueDate: "2027-04-20"}}}, 201))
+	sc := decode[Scenario](t, h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios", ScenarioInput{Name: "Later"}, 201))
+	h.call(lead, "PUT", "/api/work/plans/"+plan.ID+"/scenarios/"+sc.ID+"/moves/"+secret.Key, ScenarioMove{DueDate: "2027-05-01"}, 400)
+	h.call(lead, "PUT", "/api/work/plans/"+plan.ID+"/scenarios/"+sc.ID+"/moves/"+e2.Key, ScenarioMove{StartDate: "2027-03-25", DueDate: "2027-04-20"}, 200)
 	pv = decode[PlanView](t, h.call(lead, "GET", "/api/work/plans/"+plan.ID+"?scenario="+sc.ID, nil, 200))
 	if x := find(pv.Timeline.Items, e2.Key); !x.Changed || x.Late || x.DueDate != "2027-04-20" {
 		t.Fatalf("the scenario's dates: %+v", x)
@@ -149,7 +158,8 @@ func TestPlanning(t *testing.T) {
 	if is := decode[Issue](t, h.call(lead, "GET", "/api/work/issues/"+e2.Key, nil, 200)); is.StartDate != "2027-03-10" {
 		t.Fatal("a scenario changed the issue before it was applied")
 	}
-	res := decode[ApplyResult](t, h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios/"+sc.ID+"/apply", nil, 200))
+	h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios/"+sc.ID+"/apply", ApplyInput{}, 400)
+	res := decode[ApplyResult](t, h.call(lead, "POST", "/api/work/plans/"+plan.ID+"/scenarios/"+sc.ID+"/apply", ApplyInput{Confirm: true}, 200))
 	if !slices.Equal(res.Applied, []string{e2.Key}) {
 		t.Fatalf("apply: %+v", res)
 	}
@@ -206,6 +216,7 @@ func TestPlanning(t *testing.T) {
 		}
 		return "", errors.New("no")
 	}
+	h.m.FeedCan = func(_ context.Context, id string) bool { return id == viewer.id }
 	pub := http.NewServeMux()
 	h.m.RegisterPublic(pub)
 	feed := func(token string) *httptest.ResponseRecorder {

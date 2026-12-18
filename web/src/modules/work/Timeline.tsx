@@ -31,6 +31,11 @@ function span(i: TimelineItem): [string, string] {
   return start <= end ? [start, end] : [end, start];
 }
 
+// Work dates are between 1970 and 2200; a timeline reads at most 732 days.
+const minDay = "1970-01-01";
+const maxDay = "2200-12-31";
+const maxChartDays = 732;
+
 /** TimelineChart draws items over the days from..to. onMove reschedules
  * an item (omit it for a read-only chart). */
 export function TimelineChart({
@@ -48,6 +53,11 @@ export function TimelineChart({
   onMove?: (item: TimelineItem, start: string, due: string) => void;
   onOpen?: (item: TimelineItem) => void;
 }) {
+  // The chart draws at most two years from its start, as the server reads.
+  if (from < minDay) from = minDay;
+  if (daysBetween(from, to) > maxChartDays - 1)
+    to = addDays(from, maxChartDays - 1);
+  if (to > maxDay) to = maxDay;
   const days = Math.max(1, daysBetween(from, to) + 1);
   const today = isoDate(new Date());
   const [drag, setDrag] = useState<{ id: string; x: number; d: number } | null>(
@@ -354,8 +364,15 @@ export default function WorkTimeline() {
           <input
             type="date"
             value={from}
+            min={minDay}
             max={to}
-            onChange={(e) => e.target.value && setFrom(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v || v < minDay || v > maxDay) return;
+              setFrom(v);
+              if (daysBetween(v, to) > maxChartDays - 1)
+                setTo(addDays(v, maxChartDays - 1));
+            }}
           />
         </Field>
         <Field label="To">
@@ -363,7 +380,14 @@ export default function WorkTimeline() {
             type="date"
             value={to}
             min={from}
-            onChange={(e) => e.target.value && setTo(e.target.value)}
+            max={maxDay}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v || v < minDay || v > maxDay) return;
+              setTo(v);
+              if (daysBetween(from, v) > maxChartDays - 1)
+                setFrom(addDays(v, -(maxChartDays - 1)));
+            }}
           />
         </Field>
         <Field label="Project">

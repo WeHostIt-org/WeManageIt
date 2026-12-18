@@ -571,6 +571,11 @@ try {
   const kept = await request(`/work/issues/${key}-1`);
   assert.equal(kept.dueDate, day(7), "a scenario must not move the issue");
   await shot("work-plan-1440");
+  await page.getByRole("button", { name: "Apply to the Issues" }).click();
+  await page.getByRole("button", { name: "Apply Dates" }).click();
+  await expect(page.getByText(/Applied 1 dates/)).toBeVisible();
+  const applied = await request(`/work/issues/${key}-1`);
+  assert.equal(applied.dueDate, day(8), "applying writes the moved date");
   await request("/work/goals", "POST", {
     name: "Quieter Pager " + key,
     description: "Fewer alerts at night.",

@@ -610,7 +610,9 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 				}
 				due = *d
 			}
-			if _, err := tx.Exec(ctx, `UPDATE work_issues SET due_date=$3 WHERE tenant_id=$1 AND id::text=$2`, t, x.id, due); err != nil {
+			// A due date before the start is left out, as a bad date is.
+			tag, err := tx.Exec(ctx, `UPDATE work_issues SET due_date=$3::date WHERE tenant_id=$1 AND id::text=$2 AND (start_date IS NULL OR $3::date IS NULL OR start_date<=$3::date)`, t, x.id, due)
+			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
 			return historyTx(ctx, tx, x.id, v, "dueDate", s.due, a.Value)

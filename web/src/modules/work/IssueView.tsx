@@ -610,9 +610,9 @@ function EditIssue({
     if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
     const labels = form.labels.split(/[\s,]+/).filter(Boolean);
     if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
-    const reschedule = form.startDate !== (issue.startDate ?? "");
-    if (form.dueDate !== (issue.dueDate ?? "") && !reschedule)
-      body.dueDate = form.dueDate;
+    if (form.startDate !== (issue.startDate ?? ""))
+      body.startDate = form.startDate;
+    if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
     if (form.parentId !== (issue.parent?.key ?? ""))
       body.parentId = form.parentId;
     for (const [k, text, was] of [
@@ -648,15 +648,11 @@ function EditIssue({
         changed[f.id] = values[f.id] ?? null;
     if (Object.keys(changed).length) body.fields = changed;
     try {
-      let saved = await api<Issue>(
+      const saved = await api<Issue>(
         `/work/issues/${enc(issue.key)}`,
         "PUT",
         body,
       );
-      if (reschedule) {
-        await workApi.schedule(issue.key, form.startDate, form.dueDate);
-        saved = await api<Issue>(`/work/issues/${enc(issue.key)}`);
-      }
       onSaved(saved);
     } catch (e) {
       setError(message(e));

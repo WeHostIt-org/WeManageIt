@@ -196,6 +196,14 @@ function DeskSettings({
           />
           Show Staff Replies as From Support
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={d.inCalendarFeed}
+            onChange={(e) => set({ inCalendarFeed: e.target.checked })}
+          />
+          Include Requests in Calendar App Feeds
+        </label>
       </fieldset>
       <div className="work-filters">
         <Field label="Portal Name" hint="Empty uses the project's name.">

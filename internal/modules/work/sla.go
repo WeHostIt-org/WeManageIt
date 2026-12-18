@@ -240,7 +240,7 @@ func checkCalendar(in SLACalendar) (SLACalendar, error) {
 		}
 	}
 	for _, d := range in.Holidays {
-		if _, err := time.Parse("2006-01-02", d); err != nil {
+		if _, ok := parseDay(d); !ok {
 			return in, refuse(400, "Holidays are dates such as 2026-12-25")
 		}
 	}

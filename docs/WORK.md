@@ -408,13 +408,28 @@ To reschedule, drag a bar, or focus it and press the left or right arrow key to 
 
 ### Teams and Absences
 
-Administrators add **Teams** on **Work Settings**: their members and each member's hours a week. A component may name the team that owns it (the project's **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators. **Capacity** shows a team's hours over the next two weeks, less absences, against the remaining estimates of the open issues assigned to its members; work you may not browse is counted, never named.
+Administrators add **Teams** on **Work Settings**: their members and each member's hours a week. A component may name the team that owns it (the project's **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
+
+Who sees the dates of an absence is set on **Work Settings**, **General**, **Who Sees Absence Dates**:
+
+- **Team And Administrators** (the default): the person, administrators, and people who share a team with them;
+- **Everyone**: everyone in Work.
+
+**Capacity** shows a team's hours over the next two weeks, less absences, against the remaining estimates of the open issues assigned to its members. Work you may not browse is left out of the numbers. A member whose absences you may not see is shown as **A Team Member**, with the numbers but without a name.
 
 ### Plans
 
-A **plan** (**Work Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only.
+A **plan** (**Work Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
 
-A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. **Apply to the Issues** writes its dates to the issues, as you, and lists the ones you may not edit as skipped. A scenario is archived, not erased. The plan's owner and administrators change it.
+A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
+
+**Apply to the Issues** asks you to confirm, then writes the moved dates to the issues, as you:
+
+- only the date a move changed is written; a date the move left alone stays;
+- issues you may not edit are listed as skipped;
+- issues changed since they were moved, or whose start would come after the due date, are left and listed.
+
+An archived plan cannot be applied. A scenario is archived, not erased. The plan's owner changes it, and administrators do too once the plan is shared.
 
 ### Goals
 
@@ -422,7 +437,9 @@ A **goal** (**Work Goals**) names an outcome, a target date, a status (On Track,
 
 ### Calendar
 
-**Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. The feed is built with your rights each time it is read.
+**Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
+
+Every date in Work is between 1970 and 2200, and an issue's start date is never after its due date, however it is changed: the Edit dialog, the API, the command line, bulk changes or Flows. A timeline reads at most two years at a time.
 
 ## Releases
 
