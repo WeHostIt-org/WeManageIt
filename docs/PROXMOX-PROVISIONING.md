@@ -1,0 +1,144 @@
+# Proxmox provisioning
+
+Provisioning creates Proxmox VE guests that come up ready to use: named, addressed and configured by a profile, with the WeManageIt agent if the profile includes it. It also checks guests made outside WeManageIt against a profile, and can bring them in line. Open a cluster on **Infrastructure → Proxmox** and choose its **Provisioning** tab. Only administrators use it.
+
+Nothing is configured for you. WeManageIt ships no default profile or step: the example below is a starting point to copy.
+
+## Steps and the Step Library
+
+A step is one thing a guest needs: a package, a file, a service, a user, a cloud-init fragment, or a call to another WeManageIt module. The **Step Library** keeps them:
+
+- **Typed** and **Custom Shell** steps have an **Apply** script and a **Check** script, both POSIX shell, run as root on the guest. Check exits 0 when the step is already in place; Apply runs only when it is not, so running a profile twice changes nothing the second time.
+- **Cloud-Init** steps are cloud-config merged into a virtual machine's user-data.
+- **Integration** steps run in WeManageIt (**Runs On** WeManageIt) through a hook another module offers, such as installing the WeManageIt agent with a one-time enrolment. A step whose module is not configured shows **Disabled** with the reason, and is skipped.
+- **Parameters** are what a step asks for, each with a label, a type (text, number, secret, or a list of options), a default and a hint. A secret parameter's value is sealed in the vault and never shown again.
+- **Operating Systems** and **Roles** limit where a step runs; empty means everywhere.
+
+**Start From a Template** fills a new step from a blank pattern with placeholders and nothing filled in: SSH hardening, firewall (nftables), packages, DNS, time zone, unattended upgrades, QEMU guest agent, users and keys, break-glass password, the WeManageIt agent, NetBird, Tailscale, the CrowdSec agent, Fail2ban, custom shell, cloud-init and an Ansible playbook.
+
+Ansible is optional: the Ansible playbook template runs a playbook on the guest if you want it. WeManageIt does not need it.
+
+## Variables
+
+Steps use variables as `{{name}}`; `{{name|q}}` quotes the value for the shell. Values come from, in order:
+
+1. the values given in the create wizard,
+2. the step's values in the profile,
+3. the profile's variables,
+4. the shared variables in **Settings**,
+5. the step's parameter defaults.
+
+Built in: `guest.name`, `guest.ip`, `guest.vmid`, `node`, `role` and `profile.version`. A step that uses a variable with no value is skipped, and the dry run says which. A profile whose steps use a variable nothing gives shows **No value** in the list.
+
+Secret values are sealed in the vault. They are masked in dry runs, diffs and exports, never written to Activity, and only the bootstrap script a guest fetches once holds them.
+
+## Profiles
+
+A profile is an ordered list of steps with their values, and variables. **Includes** puts other profiles' steps first, so a baseline can be shared.
+
+- Saving a profile needs a recent sign-in, and every save keeps a version (**Versions**).
+- **Show Changes** compares your edit with the saved profile, line by line, secrets masked.
+- **Dry Run** renders the whole script for an example guest, secrets masked, and runs nothing.
+- **Export** gives YAML without secret values; **Import YAML** reads it back. Secrets must be entered again after an import.
+
+### Example: a Debian baseline
+
+Copy this into **Import YAML**, then fill in the placeholders. It is an example only: check every value against your own policy.
+
+```yaml
+profile:
+  name: debian-baseline
+  description: Example baseline for Debian guests
+  variables:
+    - name: ntp
+      value: ntp.example.org
+    - name: admin_user
+      value: ops
+  steps:
+    - step: time-sync
+    - step: admin-user
+    - step: ssh-hardening
+steps:
+  - name: time-sync
+    kind: typed
+    apply: |
+      apt-get install -y chrony
+      echo "server {{ntp}} iburst" > /etc/chrony/sources.d/wmi.sources
+      systemctl restart chrony
+    check: grep -q {{ntp|q}} /etc/chrony/sources.d/wmi.sources
+    os: [debian]
+  - name: admin-user
+    kind: typed
+    apply: useradd -m -s /bin/bash -G sudo {{admin_user|q}}
+    check: id {{admin_user|q}}
+  - name: ssh-hardening
+    kind: typed
+    apply: |
+      printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/10-wmi.conf
+      systemctl reload ssh
+    check: grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config.d/10-wmi.conf
+```
+
+## Settings
+
+- **Naming Pattern** names new guests from the same variables, such as `{{role}}-{{node}}-{{guest.vmid}}`. A name typed in the wizard wins.
+- **WeManageIt Address** is where guests report; **WeManageIt IP Address**, when set, is used by guests whose resolver does not work yet.
+- **Snippet Storage** and **Snippet Directory**: Proxmox storage with the snippets content type and its path on the nodes, for cloud-init user-data.
+- **Node Agents**: the Server whose WeManageIt agent runs on each node. Provisioning writes snippets and runs `pct exec` through it.
+- **Shared Variables** for every profile.
+- **Alert when a managed guest drifts from its profile** and **Alert when a guest is unmanaged**, both off by default.
+
+## Templates
+
+**Templates** builds a virtual machine template from a cloud image: the node downloads the image (an https address and its SHA-256 or SHA-512 checksum, both required), creates a virtual machine that imports it as its disk, adds a cloud-init drive and converts it to a template. Each template shows its age, and **Rebuild Due** after 30 days; **Rebuild** builds it again from the same image address and checksum. Building needs a recent sign-in and passes the [Change Calendar](CHANGES.md).
+
+## Networks and addresses
+
+The **Networks** tab is the address registry. A network has a CIDR, a gateway, DNS servers, a search domain, reserved ranges (never given out), pools (where guests get addresses), and the bridge or SDN VNet and VLAN tag guests join. Networks may not overlap, and a gateway or range outside the network is refused.
+
+**Addresses** lists what is recorded, with the next free address of each pool; **Record Address** records one by hand, or takes the next free one. The create wizard records the address it gives a guest, and refuses a static address already recorded.
+
+## Creating a guest
+
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init.
+
+**Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped, warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
+
+1. Ask Proxmox for the next free guest ID; clone the template (virtual machine) or create the container.
+2. Set cores, memory, network, address, SSH keys and tags; grow the disk.
+3. Virtual machines: write the cloud-init user-data as a snippet through the node's agent, which runs the bootstrap on first boot. Without snippet storage or a node agent, run the bootstrap through the QEMU guest agent once the guest is up (the template needs it).
+4. Containers: run the bootstrap with `pct exec` through the node's agent.
+5. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server, and the cluster's inventory links it to the guest. Add it to a backup policy as for any Server.
+
+**Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
+
+## The bootstrap script
+
+The bootstrap is one idempotent shell script per guest. It fetches with a one-time enrolment token (valid 24 hours, fetched once), runs each step's check and, where needed, its apply, and reports each result to WeManageIt. It also works for a server outside Proxmox: **Bootstrap** makes the one-line command to run as root. **Checks only** reports what is in place and changes nothing.
+
+## Onboarding, adoption and drift
+
+Each guest has an **Onboarding** tab: its profile and version, and each step's last check. For a guest made outside WeManageIt:
+
+- **Dry Run** renders the profile's script for the guest, secrets masked.
+- **Run Checks** runs only the checks through the agent and changes nothing.
+- **Apply Profile** runs the steps; type the guest's name. It needs a recent sign-in and passes the Change Calendar.
+
+**Unmanaged** lists guests (not templates) that no profile created or adopted. When on in Settings, the drift alert (warning, one per guest) is raised when a reported check failed and resolved when every check passes, and the unmanaged alert (info, one per cluster) is raised by the cluster poll while it has unmanaged guests.
+
+**Reveal Break-Glass Password** appears when a profile set one. It needs an administrator, a recent sign-in and a written reason of 10 characters or more, and is recorded in Activity as `proxmox.guest.breakglass.reveal` with the reason.
+
+## Safety
+
+- Administrators only; permissions and rights never raise anyone to these routes, and plugins can never be granted them.
+- Saving steps, profiles and settings, creating guests, building templates and applying a profile need a recent sign-in.
+- Creating, building and applying pass the Change Calendar as `proxmox.provisioning.<action>` and are recorded in Activity under the same name, never with secret values.
+- One operation at a time per guest.
+
+## API
+
+Everything on the tab is in the API (`/api/proxmox-provisioning/…`, `POST /api/proxmox/<cluster>/provision`, `…/templates`, `…/guests/<vmid>/onboarding`, `…/adopt`), so scripts, and Flows through an HTTP request, can provision too. There is no dedicated Flow step or MCP tool yet. See the [API reference](API.md).
+
+## Verification
+
+`TestProxmoxProvisioning` in `internal/server` builds a profile, dry-runs, exports and imports it, gives a pool address, plans and creates a virtual machine against a simulated Proxmox VE, and fetches a bootstrap script once and records its reports. `internal/modules/proxmox` tests rendering, variables, secrets masking, the bootstrap script and the address registry; `web/src/modules/proxmox/provisioning/model.test.ts` covers the forms' checks. All tests use a simulated Proxmox VE; nothing here is verified against a live cluster.

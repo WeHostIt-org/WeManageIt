@@ -1229,7 +1229,7 @@ export type ProxmoxBootstrapInput = { checksOnly?: boolean; guest?: { cluster?: 
 export type ProxmoxBootstrapState = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; expiresAt: string; fetchedAt: string | null; guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; id: string; };
 export type ProxmoxBreakGlass = { password: string; };
 export type ProxmoxBreakGlassInput = { reason?: string; };
-export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
+export type ProxmoxCreateInput = { address?: string; bridge?: string; cidr?: string; cloudInit?: string; confirm?: string; cores?: number; diskGiB?: number; dryRun?: boolean; gateway?: string; ipMode?: string; kind?: string; memoryMiB?: number; name?: string; network?: string; node?: string; osTemplate?: string; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; sshKeys?: string[] | null; start?: boolean; storage?: string; tags?: string[] | null; template?: number; vlan?: number; };
 export type ProxmoxCreatePlan = { actions: string[] | null; address: string; gateway: string; kind: string; missing: string[] | null; name: string; node: string; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; warnings: string[] | null; };
 export type ProxmoxDryRun = { guest: { cluster: string; ip: string; name: string; node: string; role: string; vmid: number; }; missing: string[] | null; script: string; steps: ({ index: number; kind: string; missing: string[] | null; name: string; runsOn: string; skip: string; })[] | null; values: Record<string, unknown> | null; };
 export type ProxmoxDryRunInput = { guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; };
@@ -4200,7 +4200,7 @@ export interface Operations {
   readProxmoxProvisioningSettings(query?: Query): Promise<ProxmoxProvisionSettings>;
   /**
    * Update Proxmox provisioning settings.
-   * Current version required. Audited as proxmox.provision.settings.
+   * Current version required. Audited as proxmox.provisioning.settings.
    * `PUT /api/proxmox-provisioning/settings` · requires administrator.
    */
   updateProxmoxProvisioningSettings(body: ProxmoxProvisionSettings): Promise<Version>;
@@ -4212,7 +4212,7 @@ export interface Operations {
   listProvisioningStepLibrary(query?: Query): Promise<ProxmoxStep[]>;
   /**
    * Add a provisioning step.
-   * Needs a recent sign-in. Audited as proxmox.provision.step.save; secret values never are.
+   * Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.
    * `POST /api/proxmox-provisioning/steps` · requires administrator.
    */
   addProvisioningStep(body: ProxmoxStep): Promise<ID>;
@@ -4337,7 +4337,7 @@ export interface Operations {
   releaseGuestAddress(network: string, address: string): Promise<OK>;
   /**
    * Create a Proxmox guest from a profile.
-   * dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs a recent sign-in, typed confirmation (the guest's name), the Change Calendar and Allow Changes on the cluster; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+   * dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
    * `POST /api/proxmox/{id}/provision` · requires administrator.
    */
   createProxmoxGuestFromProfile(id: string, body: ProxmoxCreateInput): Promise<Job>;
@@ -4355,7 +4355,7 @@ export interface Operations {
   listProxmoxTemplates(id: string, query?: Query): Promise<ProxmoxTemplate[]>;
   /**
    * Build a Proxmox template.
-   * Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and Allow Changes.
+   * Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.
    * `POST /api/proxmox/{id}/templates` · requires administrator.
    */
   buildProxmoxTemplate(id: string, body: ProxmoxTemplateInput): Promise<Job>;
@@ -4367,13 +4367,13 @@ export interface Operations {
   readProxmoxGuestSOnboardingChecklist(id: string, vmid: string, query?: Query): Promise<ProxmoxOnboarding>;
   /**
    * Adopt a Proxmox guest.
-   * mode dryRun renders the script, checks runs only the checks, apply runs the selected steps through the host agent; apply needs typed confirmation (the guest's name), a recent sign-in and the Change Calendar.
+   * dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent and change nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar. Audited as proxmox.provisioning.adopt.check or .apply.
    * `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
    */
   adoptProxmoxGuest(id: string, vmid: string, body: ProxmoxAdoptInput): Promise<ProxmoxAdoptResult>;
   /**
    * List unmanaged Proxmox guests.
-   * Guests with no profile and no WeManageIt Server.
+   * Guests (not templates) that no profile created or adopted.
    * `GET /api/proxmox/{id}/unmanaged` · requires administrator.
    */
   listUnmanagedProxmoxGuests(id: string, query?: Query): Promise<ProxmoxUnmanagedGuest[]>;

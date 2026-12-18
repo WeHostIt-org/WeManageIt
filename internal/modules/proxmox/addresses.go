@@ -213,12 +213,27 @@ func (m *Module) saveNetwork(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if _, err := checkNetwork(&in); err != nil {
+	cidr, err := checkNetwork(&in)
+	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("network")
-	var err error
+	// Networks may not overlap: an address belongs to one network.
+	if rows, qerr := m.DB.Query(ctx, `SELECT id::text,name,cidr FROM proxmox_networks`); qerr == nil {
+		for rows.Next() {
+			var oid, oname, ocidr string
+			if rows.Scan(&oid, &oname, &ocidr) != nil || oid == id {
+				continue
+			}
+			if _, other, perr := net.ParseCIDR(ocidr); perr == nil && (other.Contains(cidr.IP) || cidr.Contains(other.IP)) {
+				rows.Close()
+				platform.Error(w, 409, in.CIDR+" overlaps "+oname+" ("+ocidr+")")
+				return
+			}
+		}
+		rows.Close()
+	}
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_networks(id,name,cidr,gateway,dns,search_domain,reserved,pools,bridge,vlan,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,

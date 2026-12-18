@@ -261,6 +261,10 @@
           "pages": ["Proxmox"]
         },
         {
+          "file": "PROXMOX-PROVISIONING.md",
+          "label": "Proxmox provisioning"
+        },
+        {
           "file": "DATABASES.md",
           "label": "Databases",
           "pages": ["Databases"]

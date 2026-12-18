@@ -458,6 +458,7 @@ func (m *Module) bootstrapReport(w http.ResponseWriter, r *http.Request) {
 	if t.Integration != "" && t.Guest.VMID > 0 {
 		checks, _ := m.tokenChecks(ctx, t.ID)
 		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_guest_profiles SET checks=$3,checked_at=$4 WHERE integration_id::text=$1 AND vmid=$2`, t.Integration, t.Guest.VMID, checks, m.now())
+		m.driftAlert(context.WithoutCancel(ctx), t.Integration, t.Guest.VMID, t.Guest.Name, checks)
 	}
 	m.publishProvisioning(ctx)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
@@ -664,6 +665,7 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 	}
 	checks, _ := m.tokenChecks(ctx, b.ID)
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_guest_profiles SET checks=$3,checked_at=$4 WHERE integration_id::text=$1 AND vmid=$2`, cluster, g.VMID, checks, m.now())
+	m.driftAlert(context.WithoutCancel(ctx), cluster, g.VMID, guestName(g), checks)
 	m.publishProvisioning(ctx)
 	platform.JSON(w, 200, AdoptResult{Output: tail(output), Exit: exit, Checks: checks})
 }
@@ -680,11 +682,20 @@ func (m *Module) unmanaged(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	ctx, cluster := r.Context(), r.PathValue("id")
-	inv, err := m.Inventory(ctx, cluster)
+	out, err := m.unmanagedGuests(r.Context(), r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "The cluster has not been read yet")
 		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// unmanagedGuests are a cluster's guests (not templates) without a
+// profile.
+func (m *Module) unmanagedGuests(ctx context.Context, cluster string) ([]UnmanagedGuest, error) {
+	inv, err := m.Inventory(ctx, cluster)
+	if err != nil {
+		return nil, err
 	}
 	managed := map[int]bool{}
 	rows, err := m.DB.Query(ctx, `SELECT vmid FROM proxmox_guest_profiles WHERE integration_id::text=$1`, cluster)
@@ -703,7 +714,58 @@ func (m *Module) unmanaged(w http.ResponseWriter, r *http.Request) {
 			out = append(out, UnmanagedGuest{VMID: g.VMID, Name: g.Name, Type: g.Type, Node: g.Node})
 		}
 	}
-	platform.JSON(w, 200, out)
+	return out, nil
+}
+
+// driftAlert raises a guest's drift alert when a check failed and drift
+// alerts are on, and resolves it otherwise. Its key is outside the
+// cluster's health prefix, which the poll resolves.
+func (m *Module) driftAlert(ctx context.Context, cluster string, vmid int, name string, checks []Check) {
+	if m.Alert == nil {
+		return
+	}
+	s, _ := m.provisionSettings(ctx)
+	failed := []string{}
+	for _, c := range checks {
+		if c.Status == "failed" || c.Status == "missing" {
+			failed = append(failed, c.Name)
+		}
+	}
+	key := fmt.Sprintf("proxmox-drift:%s:%d", cluster, vmid)
+	if !s.DriftAlerts || len(failed) == 0 {
+		_ = m.Alert(ctx, key, cluster, name, "", "", "", false)
+		return
+	}
+	_ = m.Alert(ctx, key, cluster, name, "warning", "Proxmox guest "+name+" drifted from its profile",
+		fmt.Sprintf("%d %s not in place: %s.", len(failed), map[bool]string{true: "step is", false: "steps are"}[len(failed) == 1], strings.Join(failed, ", ")), true)
+}
+
+// unmanagedAlert raises one alert per cluster while it has guests without a
+// profile and unmanaged alerts are on; the poll calls it.
+func (m *Module) unmanagedAlert(ctx context.Context, cluster, name string) {
+	if m.Alert == nil {
+		return
+	}
+	s, _ := m.provisionSettings(ctx)
+	key := "proxmox-unmanaged:" + cluster
+	list, err := m.unmanagedGuests(ctx, cluster)
+	if err != nil {
+		return
+	}
+	if !s.UnmanagedAlerts || len(list) == 0 {
+		_ = m.Alert(ctx, key, cluster, name, "", "", "", false)
+		return
+	}
+	names := []string{}
+	for i, g := range list {
+		if i == 10 {
+			names = append(names, fmt.Sprintf("and %d more", len(list)-10))
+			break
+		}
+		names = append(names, fmt.Sprintf("%d %s", g.VMID, g.Name))
+	}
+	_ = m.Alert(ctx, key, cluster, name, "info", fmt.Sprintf("Proxmox cluster %s has %d unmanaged guests", name, len(list)),
+		"No provisioning profile: "+strings.Join(names, ", ")+".", true)
 }
 
 // BreakGlassInput reveals a guest's break-glass password: administrators

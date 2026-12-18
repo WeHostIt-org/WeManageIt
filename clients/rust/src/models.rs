@@ -63051,6 +63051,8 @@ pub struct ProxmoxCreateInput {
     pub cidr: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cloudInit", skip_serializing_if = "::std::option::Option::is_none")]
     pub cloud_init: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cores", skip_serializing_if = "::std::option::Option::is_none")]
     pub cores: ::std::option::Option<i64>,
     #[serde(rename = "diskGiB", skip_serializing_if = "::std::option::Option::is_none")]

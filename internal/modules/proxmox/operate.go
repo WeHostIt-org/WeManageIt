@@ -557,6 +557,7 @@ func (m *Module) evaluate(ctx context.Context, id, name string, inv Inventory, s
 		}
 	}
 	m.apply(ctx, id, name, conds, false)
+	m.unmanagedAlert(ctx, id, name)
 }
 
 // apply raises each condition whose level changed and, unless only is

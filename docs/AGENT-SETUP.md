@@ -260,6 +260,10 @@ Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Port
 
 A jump never reaches the server itself (loopback, every address of its network interfaces, read when the jump opens, and the gateways of its Docker networks), link-local or cloud metadata addresses (including Azure's 168.63.129.16), multicast, or the IPv4-compatible (`::/96`) and IPv4-translated (`::ffff:0:0:0/96`) IPv6 forms, and every address a host name resolves to is checked before the agent connects. The SSH login runs in Core with an SSH Credential, so the agent never sees the password or key. Older agents answer that they predate jumps.
 
+## Proxmox provisioning
+
+A Proxmox provisioning profile can include the **WeManageIt agent** step: the guest's bootstrap script then installs the agent with a one-time enrolment, so a new guest appears as a Server on its own. The bootstrap command also works on a server outside Proxmox. Provisioning runs cloud-init snippets and `pct exec` through the agent on each Proxmox node, which needs Host Scripts. See [Proxmox provisioning](PROXMOX-PROVISIONING.md).
+
 ## Host Scripts
 
 Host Scripts run a script (`sh`, `bash`, `python3`, `perl` or `pwsh`) on the Server itself. They are off unless the agent runs with `-host-scripts`, which WeManageIt cannot turn on: tick **Host Scripts** in **Change Agent Options** (or in **What Should This Server Allow?** when connecting a Server) and run the command it gives, or run the installer with `--update-options --host-scripts` and the server's other options. Scripts run as `root` unless the server says otherwise: `--host-script-users root,deploy` (the agent's `-host-script-users`) lists the users they may run as, and a script for any other user is refused. WeManageIt cannot add users to that list.

@@ -135,6 +135,10 @@ Each run keeps a **recovery report**: who approved it, the gate, the snapshot, w
 
 The token needs more than PVEAuditor for updates: **VM.Snapshot** and **VM.Snapshot.Rollback**, **VM.PowerMgmt**, and for the guest agent **VM.Monitor** (Proxmox VE 8) or **VM.GuestAgent.Unrestricted** (Proxmox VE 9), on the guests (for example `/vms`). Without them, the step that needs one fails with the path it may not change.
 
+## Provisioning
+
+The cluster's **Provisioning** tab creates virtual machines and containers from profiles, builds templates from cloud images, keeps an address registry, and brings existing guests in line with a profile; each guest's **Onboarding** tab shows its checklist. See [Proxmox provisioning](PROXMOX-PROVISIONING.md).
+
 ## API
 
 - `GET /api/proxmox`: clusters, without secrets, with the time and error of the last poll.

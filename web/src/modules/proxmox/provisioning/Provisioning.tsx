@@ -304,7 +304,11 @@ function CreateWizard({
               <option value="lxc">Container (LXC)</option>
             </select>
           </Field>
-          <Field label="Profile" hint="Steps run on first boot.">
+          <Field
+            helpDoc="proxmox.provisioning"
+            label="Profile"
+            hint="Steps run on first boot."
+          >
             <select
               value={input.profile}
               onChange={(e) => set({ profile: e.target.value })}
@@ -2121,8 +2125,8 @@ function Unmanaged({ cluster }: { cluster: string }) {
     <Panel title="Unmanaged Guests" flush>
       <ErrorBox error={error} />
       <p className="help-text">
-        Guests with no profile and no WeManageIt Server. Open one to check it
-        against a profile and adopt it.
+        Guests no profile created or adopted. Open one and use its Onboarding
+        tab to check it against a profile and adopt it.
       </p>
       <TableWrap label="Unmanaged guests">
         <table>

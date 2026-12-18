@@ -126351,6 +126351,9 @@
           "cloudInit": {
             "type": "string"
           },
+          "confirm": {
+            "type": "string"
+          },
           "cores": {
             "type": "integer"
           },
@@ -402649,7 +402652,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current version required. Audited as proxmox.provision.settings.",
+        "description": "Current version required. Audited as proxmox.provisioning.settings.",
         "operationId": "put_api_proxmox_provisioning_settings",
         "parameters": [
           {
@@ -403040,7 +403043,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Needs a recent sign-in. Audited as proxmox.provision.step.save; secret values never are.",
+        "description": "Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.",
         "operationId": "post_api_proxmox_provisioning_steps",
         "parameters": [
           {
@@ -405235,7 +405238,7 @@
     },
     "/api/proxmox/{id}/guests/{vmid}/adopt": {
       "post": {
-        "description": "mode dryRun renders the script, checks runs only the checks, apply runs the selected steps through the host agent; apply needs typed confirmation (the guest's name), a recent sign-in and the Change Calendar.",
+        "description": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent and change nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar. Audited as proxmox.provisioning.adopt.check or .apply.",
         "operationId": "post_api_proxmox_id_guests_vmid_adopt",
         "parameters": [
           {
@@ -407099,7 +407102,7 @@
     },
     "/api/proxmox/{id}/provision": {
       "post": {
-        "description": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs a recent sign-in, typed confirmation (the guest's name), the Change Calendar and Allow Changes on the cluster; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.",
+        "description": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.",
         "operationId": "post_api_proxmox_id_provision",
         "parameters": [
           {
@@ -407659,7 +407662,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and Allow Changes.",
+        "description": "Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.",
         "operationId": "post_api_proxmox_id_templates",
         "parameters": [
           {
@@ -407819,7 +407822,7 @@
     },
     "/api/proxmox/{id}/unmanaged": {
       "get": {
-        "description": "Guests with no profile and no WeManageIt Server.",
+        "description": "Guests (not templates) that no profile created or adopted.",
         "operationId": "get_api_proxmox_id_unmanaged",
         "parameters": [
           {

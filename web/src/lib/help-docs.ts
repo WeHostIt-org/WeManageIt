@@ -75,6 +75,7 @@ export const helpTopics = {
   observe: { file: "OBSERVABILITY.md" },
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
+  "proxmox.provisioning": { file: "PROXMOX-PROVISIONING.md" },
   pbs: { file: "PBS.md" },
   registries: { file: "REGISTRIES.md" },
   "remote-access": { file: "REMOTE-ACCESS.md" },

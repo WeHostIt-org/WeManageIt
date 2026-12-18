@@ -556,8 +556,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			dir := firstNonEmpty(settings.SnippetDir, "/var/lib/vz/snippets")
 			file := fmt.Sprintf("wmi-%d-user.yaml", vmid)
 			script := "set -eu\nmkdir -p " + shellQuote(dir) + "\numask 077\ncat > " + shellQuote(dir+"/"+file) + " <<'WMI_EOF'\n" + userData + "WMI_EOF\n"
-			if exit, output, err := m.HostRun(ctx, server, script, 60); err != nil || exit != 0 {
-				return fmt.Errorf("The agent on %s could not write the cloud-init snippet: %v %s", in.Node, err, tail(output))
+			if exit, output, err := m.HostRun(ctx, server, script, 60); err != nil {
+				return fmt.Errorf("The agent on %s did not finish writing the cloud-init snippet: %w", in.Node, err)
+			} else if exit != 0 {
+				return fmt.Errorf("The agent on %s could not write the cloud-init snippet: %s", in.Node, tail(output))
 			}
 			config.Set("cicustom", "user="+settings.SnippetStorage+":snippets/"+file)
 			note("Cloud-init user-data written to %s:snippets/%s; it runs the bootstrap on first boot.", settings.SnippetStorage, file)
@@ -630,8 +632,12 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		script := fmt.Sprintf("pct exec %d -- sh -c %s", vmid, shellQuote(fetch))
 		exit, output, err := m.HostRun(ctx, server, script, 1800)
 		fmt.Fprintln(out, tail(output))
-		if err != nil || exit != 0 {
-			return fmt.Errorf("The bootstrap failed in the container (exit %d): %v", exit, err)
+		if err != nil {
+			// A lost agent task keeps agentprotocol.ErrOutcomeUnknown.
+			return fmt.Errorf("The bootstrap in the container did not finish: %w", err)
+		}
+		if exit != 0 {
+			return fmt.Errorf("The bootstrap failed in the container (exit %d)", exit)
 		}
 		note("Bootstrap finished.")
 		return nil

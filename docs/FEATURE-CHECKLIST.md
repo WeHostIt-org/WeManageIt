@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 367 | 33 |
+| Infrastructure | 375 | 36 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 107 | 16 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1213** | **472** |
+| **Total** | **1221** | **475** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -595,6 +595,14 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1353 — Pools of servers with the same role and profile: minimum and maximum size, provider, location, type, image and bootstrap.
 - [x] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
 - [x] WMI-1361 — Every scaling decision audited, including decisions not to act.
+- [x] WMI-2608 — Proxmox provisioning Step Library: typed, custom shell, cloud-init and integration steps with parameters (secret ones sealed), a check that makes each idempotent, operating system and role limits, and blank templates; a step whose module is not configured is disabled with the reason.
+- [x] WMI-2609 — Proxmox provisioning profiles: ordered steps, includes, variables as {{name}} with built-ins and a naming pattern, secrets masked everywhere but the guest's own script, a version per save, a diff, a dry run, and YAML export and import without secrets; administrators only, with a recent sign-in.
+- [x] WMI-2610 — Bootstrap script per server with a one-time enrolment token (fetched once, 24 hours): checks before applies, a report per step, a checks-only mode, an address override for guests whose resolver does not work yet, and a one-line command for servers outside Proxmox.
+- [x] WMI-2611 — Proxmox template builder: a cloud image downloaded on the node with its checksum, imported into a new virtual machine with a cloud-init drive and made a template, with its age and a rebuild.
+- [x] WMI-2612 — Create wizard for Proxmox virtual machines and LXC containers: profile, template, node, storage, bridge and VLAN, size, tags, name from the pattern, DHCP, static or pool address, SSH keys and extra cloud-init, a dry-run plan and typed confirmation; first boot through a cloud-init snippet written by the node's agent, the QEMU guest agent, or pct exec.
+- [x] WMI-2613 — Guest address registry: networks with gateway, DNS, reserved ranges and pools, no overlaps, the next free address, and addresses recorded by the create wizard.
+- [x] WMI-2614 — Guest onboarding checklist from the bootstrap's reports; adopting an existing guest with a dry run, checks only, or applying the profile through its agent; unmanaged guests; drift and unmanaged-guest alerts, both off by default.
+- [x] WMI-2615 — Break-glass password reveal for a provisioned guest: administrators only, with a recent sign-in and a written reason, recorded in Activity.
 
 ### Automation
 
@@ -1947,6 +1955,9 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
+- [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
+- [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
+- [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
 
 ### Automation
 

@@ -404,8 +404,13 @@ export const words = (s: string) =>
     .map((w) => w.trim())
     .filter(Boolean);
 
+// checkTone colours a step's result as the bootstrap reports it.
 export const checkTone = (status: string) =>
-  status === "ok" ? "good" : status === "failed" ? "bad" : "warn";
+  status === "pass" || status === "applied"
+    ? "good"
+    : status === "failed" || status === "missing"
+      ? "bad"
+      : "warn";
 
 // statusTone colours a creation's or a template build's status.
 export const statusTone = (status: string) =>
