@@ -258,6 +258,11 @@ type External struct {
 	// Check ends the terminal, and its attachments, when it fails: the
 	// thing it reaches is gone or no longer allowed.
 	Check func(ctx context.Context) error
+	// ServerID, when set, is the Server whose agent runs the terminal: its
+	// Server terminal restrictions apply (terminals enabled, the Server's
+	// own restrictions, SSH Login only, the per-Server limit), when it opens
+	// and for as long as it runs.
+	ServerID string
 }
 
 // Adopt makes a terminal another module opened a terminal session like any
@@ -269,31 +274,48 @@ func (m *Module) Adopt(r *http.Request, x External) (Info, error) {
 	}
 	u := platform.CurrentUser(r)
 	now := time.Now()
+	check := x.Check
+	if x.ServerID != "" {
+		server := m.stillAllowed(x.ServerID, "server", "host")
+		if err := server(r.Context()); err != nil {
+			return Info{}, &RefusedError{err.Error()}
+		}
+		own := x.Check
+		check = func(ctx context.Context) error {
+			if err := server(ctx); err != nil {
+				return err
+			}
+			return own(ctx)
+		}
+	}
 	m.mu.Lock()
-	total := 0
+	total, here := 0, 0
 	names := map[string]bool{}
 	for _, s := range m.sessions {
 		s.mu.Lock()
 		if s.info.State == "running" {
 			total++
+			if x.ServerID != "" && s.info.EnvironmentID == x.ServerID {
+				here++
+			}
 		}
 		names[strings.ToLower(s.info.Name)] = true
 		s.mu.Unlock()
 	}
-	if total >= maxSessions {
+	if total >= maxSessions || here >= maxPerServer {
 		m.mu.Unlock()
-		return Info{}, fmt.Errorf("Close a terminal first: at most %d are open", maxSessions)
+		return Info{}, fmt.Errorf("Close a terminal first: at most %d are open, %d per environment", maxSessions, maxPerServer)
 	}
 	name := x.Name
 	for n := 2; names[strings.ToLower(name)]; n++ {
 		name = fmt.Sprintf("%s %d", x.Name, n)
 	}
 	s := &session{info: Info{ID: platform.ID(), Name: name, Environment: x.Name, Target: x.Target, Shell: "console", Via: x.Via, Owner: u.Username, OwnerID: u.ID,
-		State: "running", CreatedAt: now, LastActivity: now, elsewhere: true}, subs: map[chan []byte]bool{}, backend: x.Backend, check: x.Check}
+		EnvironmentID: x.ServerID, State: "running", CreatedAt: now, LastActivity: now, elsewhere: true}, subs: map[chan []byte]bool{}, backend: x.Backend, check: check}
 	m.sessions[s.info.ID] = s
 	m.mu.Unlock()
 	id := s.info.ID
-	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Check: x.Check,
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check,
 		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.forget = forget
@@ -303,6 +325,17 @@ func (m *Module) Adopt(r *http.Request, x External) (Info, error) {
 	platform.Audit(m.DB, r, "terminal.create", id, "success")
 	return info, nil
 }
+
+// ServerAllowed says whether a Server's agent may open a shell for
+// another module now: the same restrictions as a Server terminal.
+func (m *Module) ServerAllowed(ctx context.Context, serverID string) error {
+	return m.stillAllowed(serverID, "server", "host")(ctx)
+}
+
+// RefusedError is a terminal the Server's restrictions refuse.
+type RefusedError struct{ Message string }
+
+func (e *RefusedError) Error() string { return e.Message }
 
 func (m *Module) live() *platform.Registry {
 	if m.Live != nil {
@@ -437,7 +470,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// Disabling a kind of terminal also closes the open ones.
 	m.closeWhere(func(i Info) bool {
-		return (i.Target == "server" && !in.ServerEnabled) || (i.Target == "container" && !in.ContainerEnabled)
+		// A console run by a Server's agent (ServerID) is a Server terminal.
+		return ((i.Target == "server" || i.Target != "container" && i.EnvironmentID != "") && !in.ServerEnabled) || (i.Target == "container" && !in.ContainerEnabled)
 	})
 	platform.Audit(m.DB, r, "terminal.settings", "terminals", "success")
 	platform.JSON(w, 200, in)

@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
@@ -877,7 +879,10 @@ func (m *Module) guestDetail(w http.ResponseWriter, r *http.Request) {
 
 // queueOperation records an operation and enqueues its execution in one
 // transaction; another execution on the guest makes it 409.
-func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest, action, target string, options map[string]any, label string) {
+// queueOperation records an operation and queues its execution in one
+// transaction; before, if given, writes more in that transaction, so it is
+// saved only with the queued operation.
+func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest, action, target string, options map[string]any, label string, before ...func(pgx.Tx) error) {
 	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	o := Operation{ID: platform.ID(), VMID: g.VMID, Node: g.Node, Type: g.Type, Guest: g.Name, Action: action, Target: target, Status: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
@@ -890,6 +895,12 @@ func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest,
 		return
 	}
 	defer tx.Rollback(ctx)
+	for _, b := range before {
+		if err := b(tx); err != nil {
+			platform.Error(w, 500, "Could not record the operation")
+			return
+		}
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, o.ID, r.PathValue("id"), o.Node, o.VMID, o.Type, o.Guest, o.Action, o.Target, options, o.Status, o.RequestedBy, o.CreatedAt); err != nil {
 		platform.Error(w, 500, "Could not record the operation")
@@ -904,6 +915,17 @@ func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest,
 	}
 	platform.Audit(m.DB, r, "proxmox.guest."+action, fmt.Sprintf("%s/%d", r.PathValue("id"), g.VMID), map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
+}
+
+// confirmedLive checks a destructive operation names the guest as its
+// live configuration does, not as the last inventory saw it.
+func confirmedLive(w http.ResponseWriter, g Guest, cfg GuestConfig, confirm string) bool {
+	name := firstNonEmpty(cfg.Name, guestName(g))
+	if strings.TrimSpace(confirm) != name {
+		platform.Error(w, 400, "Type the Guest's name, "+name+", to confirm")
+		return false
+	}
+	return true
 }
 
 // confirmed checks a destructive operation names the guest.
@@ -1258,6 +1280,14 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 			form.Set("start", "1")
 		}
 	case "delsnapshot":
+		// A clean-up never removes a protected guest's snapshots: checked
+		// again now, as the removal may have waited.
+		if cleanup, _ := options["cleanup"].(bool); cleanup {
+			cfg, cerr := c.readConfig(ctx, Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest})
+			if cerr != nil || cfg.Protected {
+				return errors.New("Kept: the guest is protected, or its protection could not be read")
+			}
+		}
 		var upid string
 		if err = c.Delete(ctx, base+"/snapshot/"+url.PathEscape(o.Target), &upid); err != nil {
 			return errors.New("Proxmox refused: " + err.Error())

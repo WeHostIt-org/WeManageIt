@@ -1234,8 +1234,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Guest consoles open as terminal sessions; the fallback runs pct enter
 	// or qm terminal through the node's Server agent.
-	proxmoxModule.OpenTerminal = func(r *http.Request, name, via string, backend terminal.Session, check func(context.Context) error) (any, error) {
-		return terminalModule.Adopt(r, terminals.External{Name: name, Target: "proxmox-guest", Via: via, Backend: backend, Check: check})
+	proxmoxModule.ServerTerminalAllowed = terminalModule.ServerAllowed
+	proxmoxModule.OpenTerminal = func(r *http.Request, name, via, serverID string, backend terminal.Session, check func(context.Context) error) (any, error) {
+		info, err := terminalModule.Adopt(r, terminals.External{Name: name, Target: "proxmox-guest", Via: via, Backend: backend, Check: check, ServerID: serverID})
+		var refused *terminals.RefusedError
+		if errors.As(err, &refused) {
+			return nil, &proxmox.TerminalRefused{Message: refused.Message}
+		}
+		return info, err
 	}
 	proxmoxModule.HostTerminal = func(ctx context.Context, id string, command []string, cols, rows int) (terminal.Session, error) {
 		agent, err := agentOf(ctx, id)

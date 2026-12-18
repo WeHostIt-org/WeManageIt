@@ -3584,7 +3584,7 @@ class Operations:
     def read_proxmox_guest_management_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Proxmox guest-management settings.
 
-        A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, and the console's host-agent fallback.
+        A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.
 
         ``GET /api/proxmox-guests/settings`` · requires administrator.
         """
@@ -3593,12 +3593,22 @@ class Operations:
     def save_proxmox_guest_management_settings(self, body: Any) -> Any:
         """Save Proxmox guest-management settings.
 
-        version must match. Turning off the second administrator needs a recent sign-in. Never raised by rights or delegation.
+        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
 
         ``PUT /api/proxmox-guests/settings`` · requires administrator.
         Body schema: ``ProxmoxGuestSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/proxmox-guests/settings", None, body)
+
+    def decide_request_to_turn_second_administrator_off(self, body: Any) -> Any:
+        """Decide a request to turn the second administrator off.
+
+        Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.
+
+        ``POST /api/proxmox-guests/settings/approver-off`` · requires administrator.
+        Body schema: ``ProxmoxApproverDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-guests/settings/approver-off", None, body)
 
     def create_proxmox_guest_from_scratch(self, id: str, body: Any) -> Any:
         """Create a Proxmox guest from scratch.
@@ -3689,7 +3699,7 @@ class Operations:
     def approve_or_reject_waiting_proxmox_operation(self, id: str, operation: str, body: Any) -> Any:
         """Approve or reject a waiting Proxmox operation.
 
-        Another administrator than the requester decides; approving needs a recent sign-in. Never raised by rights or delegation.
+        Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.
 
         ``POST /api/proxmox/{id}/operations/{operation}/decision`` · requires administrator.
         Body schema: ``ProxmoxDecision`` in the OpenAPI contract.

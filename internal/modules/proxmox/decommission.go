@@ -12,8 +12,8 @@ package proxmox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -79,7 +79,7 @@ func (m *Module) findAddresses(ctx context.Context, cluster string, g Guest) ([]
 
 func (m *Module) orphanAddresses(ctx context.Context, cluster string, inv Inventory) ([]DecomItem, error) {
 	items, err := m.ownItems(ctx, "Address registry", "address", `SELECT a.id::text,a.address,n.name,a.vmid FROM proxmox_addresses a JOIN proxmox_networks n ON n.id=a.network_id
- WHERE a.integration_id::text=$1 AND a.vmid>0 AND $2=0`, cluster, 0)
+ WHERE a.integration_id::text=$1 AND a.vmid>0 AND $2=0 AND a.created_at < now()-interval '24 hours'`, cluster, 0)
 	return m.missing(inv, items, err)
 }
 
@@ -95,12 +95,12 @@ func (m *Module) findProvisioning(ctx context.Context, cluster string, g Guest) 
 
 func (m *Module) orphanProvisioning(ctx context.Context, cluster string, inv Inventory) ([]DecomItem, error) {
 	items, err := m.ownItems(ctx, "Provisioning", "profile", `SELECT p.id::text,'Profile binding of '||p.guest,'Bound to a guest that is gone',p.vmid FROM proxmox_guest_profiles p
- WHERE p.integration_id::text=$1 AND $2=0`, cluster, 0)
+ WHERE p.integration_id::text=$1 AND $2=0 AND p.created_at < now()-interval '24 hours'`, cluster, 0)
 	a, err := m.missing(inv, items, err)
 	if err != nil {
 		return nil, err
 	}
-	more, err := m.ownItems(ctx, "Provisioning", "breakglass", `SELECT id::text,'Break-glass password of '||guest,'Sealed in WeManageIt',vmid FROM proxmox_breakglass WHERE integration_id::text=$1 AND $2=0`, cluster, 0)
+	more, err := m.ownItems(ctx, "Provisioning", "breakglass", `SELECT id::text,'Break-glass password of '||guest,'Sealed in WeManageIt',vmid FROM proxmox_breakglass WHERE integration_id::text=$1 AND $2=0 AND created_at < now()-interval '24 hours'`, cluster, 0)
 	b, err := m.missing(inv, more, err)
 	return append(a, b...), err
 }
@@ -112,7 +112,7 @@ func (m *Module) findDependencies(ctx context.Context, cluster string, g Guest) 
 
 func (m *Module) orphanDependencies(ctx context.Context, cluster string, inv Inventory) ([]DecomItem, error) {
 	all, err := m.ownItems(ctx, "Start order", "dependency", `SELECT id::text,'Guest '||vmid||' waits for '||depends_on,'Start dependency',vmid::bigint*1000000000+depends_on
- FROM proxmox_dependencies WHERE integration_id::text=$1 AND $2=0`, cluster, 0)
+ FROM proxmox_dependencies WHERE integration_id::text=$1 AND $2=0 AND created_at < now()-interval '24 hours'`, cluster, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -271,8 +271,12 @@ func (m *Module) removeItems(ctx context.Context, cluster string, raw any, note 
 	list, _ := raw.([]any)
 	sources := m.sources()
 	for _, x := range list {
-		e, _ := x.(map[string]any)
-		it := DecomItem{Source: fmt.Sprint(e["source"]), Kind: fmt.Sprint(e["kind"]), ID: fmt.Sprint(e["id"]), Label: fmt.Sprint(e["label"])}
+		// The full stored item goes to its source, as the checklist had it.
+		var it DecomItem
+		if b, err := json.Marshal(x); err != nil || json.Unmarshal(b, &it) != nil {
+			note("Kept an item that could not be read.")
+			continue
+		}
 		i := slices.IndexFunc(sources, func(s DecomSource) bool { return s.Name == it.Source })
 		if i < 0 || sources[i].Remove == nil {
 			note("Kept %s (%s): its source is not connected now.", it.Label, it.Source)
@@ -292,12 +296,45 @@ type Orphans struct {
 	Skipped []string    `json:"skipped"`
 }
 
-func (m *Module) orphans(ctx context.Context, cluster string) (Orphans, error) {
+// orphans lists records whose guest is gone. Records younger than a day
+// and those of a provision still running are left out: their guest may
+// not be in the inventory yet. fresh discovers the cluster first and
+// refuses a scan the token cannot make: one that sees only some guests,
+// or none while records exist, would call live guests' records orphans.
+func (m *Module) orphans(ctx context.Context, cluster string, fresh bool) (Orphans, error) {
 	out := Orphans{Items: []DecomItem{}, Skipped: []string{}}
-	inv, err := m.Inventory(ctx, cluster)
+	var inv Inventory
+	var err error
+	if fresh {
+		inv, err = m.PollCluster(ctx, cluster, true)
+	} else {
+		inv, err = m.Inventory(ctx, cluster)
+	}
 	if err != nil {
 		return out, &provisionError{409, "Discover the cluster first"}
 	}
+	if fresh {
+		c, _, err := m.Connect(ctx, cluster)
+		if err != nil {
+			return out, &provisionError{502, err.Error()}
+		}
+		if err := seesAll(ctx, c); err != nil {
+			return out, &provisionError{409, err.Error()}
+		}
+	}
+	busy := map[int]bool{}
+	if rows, err := m.DB.Query(ctx, `SELECT vmid FROM proxmox_provisions WHERE integration_id::text=$1 AND status IN ('queued','running')`, cluster); err == nil {
+		for rows.Next() {
+			var id int
+			if rows.Scan(&id) == nil {
+				busy[id] = true
+			}
+		}
+		rows.Close()
+	}
+	defer func() {
+		out.Items = slices.DeleteFunc(out.Items, func(it DecomItem) bool { return busy[it.VMID] })
+	}()
 	for _, s := range m.sources() {
 		if s.Orphans == nil {
 			out.Skipped = append(out.Skipped, s.Name+": no orphan scan")
@@ -307,6 +344,9 @@ func (m *Module) orphans(ctx context.Context, cluster string) (Orphans, error) {
 		if err != nil {
 			out.Skipped = append(out.Skipped, s.Name+": "+clean(err.Error(), 200))
 			continue
+		}
+		if fresh && len(inv.Guests) == 0 && len(items) > 0 {
+			return out, &provisionError{409, "Proxmox shows no guests while records exist: the token may not see them, so nothing is removed"}
 		}
 		for _, it := range items {
 			it.Source = s.Name
@@ -322,11 +362,25 @@ func (m *Module) orphans(ctx context.Context, cluster string) (Orphans, error) {
 	return out, nil
 }
 
+// seesAll checks the token may audit every guest.
+func seesAll(ctx context.Context, c *Client) error {
+	var perms map[string]map[string]number
+	if err := c.Get(ctx, "/access/permissions", &perms); err != nil {
+		return errors.New("Could not read the token's permissions: " + err.Error())
+	}
+	for _, p := range []string{"/", "/vms"} {
+		if perms[p]["VM.Audit"] == 1 {
+			return nil
+		}
+	}
+	return errors.New("The Proxmox token sees only some guests (it lacks VM.Audit on /vms), so records of guests it cannot see would look orphaned; nothing is removed")
+}
+
 func (m *Module) orphanList(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	o, err := m.orphans(r.Context(), r.PathValue("id"))
+	o, err := m.orphans(r.Context(), r.PathValue("id"), false)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
@@ -334,10 +388,12 @@ func (m *Module) orphanList(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, o)
 }
 
-// OrphanCleanup removes reviewed orphans.
+// OrphanCleanup removes reviewed orphans. BreakGlass confirms, on its
+// own, removing break-glass passwords: they may be the only way in.
 type OrphanCleanup struct {
-	Remove  []string `json:"remove"`
-	Confirm string   `json:"confirm"`
+	Remove     []string `json:"remove"`
+	Confirm    string   `json:"confirm"`
+	BreakGlass bool     `json:"breakGlass"`
 }
 
 func (m *Module) orphanCleanup(w http.ResponseWriter, r *http.Request) {
@@ -373,10 +429,16 @@ func (m *Module) orphanCleanup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only what the scan finds now is removed: a record whose guest came
 	// back is no orphan.
-	found, err := m.orphans(ctx, cluster)
+	found, err := m.orphans(ctx, cluster, true)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
+	}
+	for _, key := range in.Remove {
+		if i := slices.IndexFunc(found.Items, func(it DecomItem) bool { return it.Key == key }); i >= 0 && found.Items[i].Kind == "breakglass" && !in.BreakGlass {
+			platform.Error(w, 400, "Confirm removing break-glass passwords on their own: they may be the only way into a guest")
+			return
+		}
 	}
 	sources := m.sources()
 	results := []string{}
@@ -420,7 +482,7 @@ func (m *Module) orphanAlert(ctx context.Context, cluster, name string) {
 	}
 	n := 0
 	if s.OrphanAlert {
-		if o, err := m.orphans(ctx, cluster); err == nil {
+		if o, err := m.orphans(ctx, cluster, false); err == nil {
 			n = len(o.Items)
 		}
 	}

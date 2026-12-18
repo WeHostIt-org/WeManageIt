@@ -197,6 +197,8 @@ export function SnapshotsPanel({
         "POST",
         {
           confirm: typed.trim(),
+          // Only what the preview showed is removed.
+          snapshots: due.map((s) => ({ vmid: s.vmid, name: s.name })),
         },
       );
       setPreview(null);
@@ -227,7 +229,7 @@ export function SnapshotsPanel({
         flush
         meta={
           list?.lastRun
-            ? `Last clean-up removed ${list.lastRun.removed}, kept ${list.lastRun.kept}`
+            ? `Last clean-up queued ${list.lastRun.removed} removals, kept ${list.lastRun.kept}`
             : "Retention is set under Guest Settings"
         }
         action={
@@ -554,7 +556,20 @@ function RebootDialog({
                       <Status tone="warn">{p}</Status>
                     </li>
                   ))}
+                  {plan.blockers.map((p) => (
+                    <li key={p}>
+                      <Status tone="bad">{p}</Status>
+                    </li>
+                  ))}
                 </ul>
+                {plan.ha.length > 0 && (
+                  <>
+                    <h3>Moved by High Availability</h3>
+                    <p>
+                      {plan.ha.map((g) => `${g.vmid} ${g.name}`).join(", ")}
+                    </p>
+                  </>
+                )}
                 <h3>Shut Down, In This Order</h3>
                 <p>
                   {plan.shutdown.length
@@ -571,7 +586,7 @@ function RebootDialog({
             )}
             <Field
               label="Reason"
-              hint="Needed outside a maintenance window or when a check found a problem: 10 characters or more."
+              hint="Needed outside a maintenance window or when a check found a problem: 10 characters or more. A change freeze cannot be overridden."
             >
               <textarea
                 value={reason}
@@ -596,7 +611,9 @@ function RebootDialog({
             <button
               className="danger"
               type="submit"
-              disabled={!plan || typed.trim() !== node}
+              disabled={
+                !plan || plan.blockers.length > 0 || typed.trim() !== node
+              }
             >
               Request Reboot
             </button>
@@ -623,6 +640,7 @@ export function OrphansPanel({
     [chosen, setChosen] = useState<Set<string>>(new Set()),
     [typed, setTyped] = useState(""),
     [result, setResult] = useState<CleanupResultView | null>(null),
+    [breakGlass, setBreakGlass] = useState(false),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -649,15 +667,20 @@ export function OrphansPanel({
           {
             remove: [...chosen],
             confirm: typed.trim(),
+            breakGlass,
           },
         ),
       );
       setTyped("");
+      setBreakGlass(false);
       await load();
     } catch (err) {
       setError(message(err));
     }
   }
+  const breakGlassChosen = !!list?.items.some(
+    (i) => i.kind === "breakglass" && chosen.has(i.key),
+  );
   return (
     <form onSubmit={clean}>
       <ErrorBox error={error} />
@@ -732,11 +755,25 @@ export function OrphansPanel({
               onChange={(e) => setTyped(e.target.value)}
             />
           </Field>
+          {breakGlassChosen && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={breakGlass}
+                onChange={(e) => setBreakGlass(e.target.checked)}
+              />
+              Also remove break-glass passwords: they may be the only way into a
+              Guest
+            </label>
+          )}
           <div className="form-actions">
             <button
               className="danger"
               type="submit"
-              disabled={typed.trim() !== clusterName}
+              disabled={
+                typed.trim() !== clusterName ||
+                (breakGlassChosen && !breakGlass)
+              }
             >
               Remove {chosen.size} Record{chosen.size === 1 ? "" : "s"}
             </button>
@@ -744,6 +781,50 @@ export function OrphansPanel({
         </>
       )}
     </form>
+  );
+}
+
+// ApproverOffRequest shows a request to turn the second administrator
+// off; another administrator approves or rejects it.
+function ApproverOffRequest({
+  by,
+  at,
+  onDone,
+}: {
+  by: string;
+  at: string;
+  onDone: () => void;
+}) {
+  const [error, setError] = useState("");
+  async function decide(approve: boolean) {
+    try {
+      await api("/proxmox-guests/settings/approver-off", "POST", { approve });
+      onDone();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <div className="notice" role="note">
+      <ErrorBox error={error} />
+      <p>
+        {by} asked to turn the second administrator off <Ago at={at} />. Another
+        administrator decides; until then it stays on, and deletions already
+        waiting keep waiting.
+      </p>
+      <div className="form-actions">
+        <button type="button" onClick={() => void decide(false)}>
+          Keep It On
+        </button>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => void decide(true)}
+        >
+          Turn It Off
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -794,7 +875,7 @@ export function GuestSettingsPanel() {
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
-      const r = await api<{ version: number }>(
+      const r = await api<{ version: number; approverOffPending: boolean }>(
         "/proxmox-guests/settings",
         "PUT",
         {
@@ -807,6 +888,7 @@ export function GuestSettingsPanel() {
       );
       setS({ ...s!, version: r.version });
       setSaved(true);
+      if (r.approverOffPending) await load();
       setError("");
     } catch (err) {
       setError(message(err));
@@ -820,6 +902,14 @@ export function GuestSettingsPanel() {
           "deleteApprover",
           "A second administrator approves deleting a Guest and planned reboots",
         )}
+        {s.approverOffAt && (
+          <ApproverOffRequest
+            by={s.approverOffBy}
+            at={s.approverOffAt}
+            onDone={() => void load()}
+          />
+        )}
+        {check("proxmoxConsole", "Open consoles through Proxmox")}
         {check(
           "consoleFallback",
           "Open consoles through the host agent when Proxmox refuses",

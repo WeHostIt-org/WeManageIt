@@ -57,11 +57,14 @@ type Module struct {
 	// the Change Calendar; EventAlert raises or resolves an event's alert
 	// and FireEvent starts the triggers and Flows listening for it, both
 	// under the retired plugin's names so they keep working.
-	Relay      func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
-	Recent     func(w http.ResponseWriter, r *http.Request) bool
-	ChangeGate func(ctx context.Context, u platform.User, kind, label string) error
-	EventAlert func(ctx context.Context, key, kind, level, title, message string, raise bool) error
-	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
+	Relay  func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
+	Recent func(w http.ResponseWriter, r *http.Request) bool
+	// ServerTerminalAllowed applies a Server's terminal restrictions to a
+	// console its agent opens.
+	ServerTerminalAllowed func(ctx context.Context, serverID string) error
+	ChangeGate            func(ctx context.Context, u platform.User, kind, label string) error
+	EventAlert            func(ctx context.Context, key, kind, level, title, message string, raise bool) error
+	FireEvent             func(ctx context.Context, e PBSFired) (int, error)
 	// PBSPollEvery is how often each backup server's health is read.
 	PBSPollEvery time.Duration
 	// Provisioning (provision.go, bootstrap.go, create.go). Hooks are the
@@ -73,10 +76,11 @@ type Module struct {
 	// OpenTerminal makes a console a WeManageIt terminal session (the
 	// terminals module's Adopt); HostTerminal opens a command in a terminal
 	// through a Server's agent, as root on the host.
-	// DecommissionSources are what other modules and plugins register for
-	// the decommission checklist and the orphan scan.
+	// DecommissionSources are what other Core modules register for the
+	// decommission checklist and the orphan scan. Plugins cannot register
+	// one yet: no plugin API reaches this list.
 	DecommissionSources []DecomSource
-	OpenTerminal        func(r *http.Request, name, via string, backend terminal.Session, check func(ctx context.Context) error) (any, error)
+	OpenTerminal        func(r *http.Request, name, via, serverID string, backend terminal.Session, check func(ctx context.Context) error) (any, error)
 	HostTerminal        func(ctx context.Context, serverID string, command []string, cols, rows int) (terminal.Session, error)
 	HostAgent           func(ctx context.Context, serverID string) bool
 	// CanExecute says whether a person may run things on a Server, for a
