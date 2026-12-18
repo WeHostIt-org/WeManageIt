@@ -28,7 +28,12 @@ func TestProbes(t *testing.T) {
 		t.Fatalf("livez %d %+v", code, r)
 	}
 	// The fixture runs the jobs dispatcher but not the schedules loop.
+	// On a busy database the dispatcher's own connection can take a while
+	// (it retries on its own), so wait for it before reading the rest.
 	code, r := get("/readyz")
+	for deadline := time.Now().Add(time.Minute); !r.Checks["jobs"].OK && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		code, r = get("/readyz")
+	}
 	if code != 503 || r.Status != "not ready" || !r.Checks["database"].OK || !r.Checks["jobs"].OK || r.Checks["schedules"].OK || r.Checks["schedules"].Action == "" {
 		t.Fatalf("readyz before schedules %d %+v", code, r)
 	}
