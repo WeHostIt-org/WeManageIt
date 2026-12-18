@@ -10,7 +10,7 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// Work extensions (plugin API 14). Work checks the person may use the
+// Work extensions (plugin API 16). Work checks the person may use the
 // project, that an administrator granted the plugin the kind and that the
 // project shows plugin extensions, and gives the arguments; these
 // adapters find the handler and run it. A plugin with several
@@ -23,13 +23,13 @@ var ErrNoWorkExtension = errors.New("This plugin does not add that Work extensio
 // (fieldType, cardBadges, gadget, requestForm) and id, with the
 // connection it runs on.
 func (m *Module) workSource(ctx context.Context, plugin, kind, id string) (*Installed, string, string, error) {
-	list, conns, err := m.extended(ctx)
+	list, _, err := m.extended(ctx)
 	if err != nil {
 		return nil, "", "", err
 	}
 	for i := range list {
 		p := &list[i]
-		if p.ID != plugin || p.Manifest.API < 14 {
+		if p.ID != plugin || p.Manifest.API < 16 {
 			continue
 		}
 		c := p.Manifest.Contributes
@@ -61,13 +61,38 @@ func (m *Module) workSource(ctx context.Context, plugin, kind, id string) (*Inst
 		if source == "" {
 			break
 		}
-		conn := ""
-		if refs := conns[p.ID]; len(refs) > 0 {
-			conn = refs[0].ID
+		conn, err := m.workConnection(ctx, p)
+		if err != nil {
+			return nil, "", "", err
 		}
 		return p, source, conn, nil
 	}
 	return nil, "", "", ErrNoWorkExtension
+}
+
+// ErrNoWorkConnection says a plugin has no instance connection for Work.
+var ErrNoWorkConnection = errors.New("This plugin has no instance connection set up for Work")
+
+// workConnection is the connection Work extensions run on: the plugin's
+// own connection, or its first configured instance connection. A
+// workspace's connection is never used: Work spans workspaces.
+func (m *Module) workConnection(ctx context.Context, p *Installed) (string, error) {
+	if !p.Manifest.Connection.Multiple {
+		if p.Configured {
+			return "", nil
+		}
+		return "", ErrNoWorkConnection
+	}
+	named, _, err := m.Connections(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	for _, c := range named {
+		if c.Configured && c.Workspace == "" {
+			return c.ID, nil
+		}
+	}
+	return "", ErrNoWorkConnection
 }
 
 // WorkCall runs a Work extension's handler for the person of r (or, with
@@ -78,11 +103,15 @@ func (m *Module) WorkCall(ctx context.Context, r *http.Request, plugin, kind, id
 	if err != nil {
 		return nil, err
 	}
-	if r == nil {
-		return m.runFor(ctx, p, conn, source, args, nil)
+	inv := invocation{Connection: conn, Nobody: true, Purpose: "work"}
+	if r != nil {
+		u := platform.CurrentUser(r)
+		inv = invocation{Connection: conn, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}}
+	} else {
+		// Customers are not staff: the run acts for nobody.
+		ctx = platform.WithUser(ctx, platform.User{})
 	}
-	u := platform.CurrentUser(r)
-	res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}}), p.ID, source, args)
+	res, err := m.Run(withInvocation(ctx, inv), p.ID, source, args)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +134,7 @@ func (m *Module) WorkView(w http.ResponseWriter, r *http.Request, plugin, kind, 
 // WorkForm is a plugin's request form: its label and fields.
 func (m *Module) WorkForm(ctx context.Context, plugin, id string) (string, []pluginkit.Field, error) {
 	p, _, err := m.Plugin(ctx, plugin)
-	if err != nil || p.Manifest.API < 14 || p.Manifest.Contributes == nil {
+	if err != nil || p.Manifest.API < 16 || p.Manifest.Contributes == nil {
 		return "", nil, ErrNoWorkExtension
 	}
 	for _, f := range p.Manifest.Contributes.WorkRequestForms {

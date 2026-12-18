@@ -296,7 +296,7 @@ A project's **Alert Intake** tab opens an issue for each alert, and for each rec
 
 ## Chat
 
-An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated and past due. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text, and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
+An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated and past due. Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
 
 ## Webhooks
 
@@ -393,7 +393,7 @@ The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how 
 
 Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
 
-**On-Call Schedule** on the **Service Desk** tab assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The tab shows who is on call now.
+**On-Call Schedule** on the **Service Desk** tab assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The schedule must exist, and only staff who may read on-call schedules choose one. The tab shows project administrators who is on call now.
 
 ### Portal Branding
 
@@ -537,12 +537,12 @@ Each person runs one plugin's panels at most 60 times a minute.
 
 ### More Plugin Extensions
 
-Plugins written for plugin API 14 may also add ([Plugins](PLUGINS.md#work-extensions-api-14)):
+Plugins written for plugin API 16 may also add ([Plugins](PLUGINS.md#work-extensions-api-16)):
 
 - **Field types**: a custom field of type **Plugin Field Type** names the plugin's type, such as example-plugin/serial. Its values are text up to 255 characters, checked by the plugin when a person sets them. A plugin field has no default and is not offered on the portal.
-- **Card badges**: short labels on board cards, such as a deploy state. The plugin reads each card's key, type, status, labels and summary.
+- **Card badges**: short labels on board cards, such as a deploy state. The plugin reads each card's key, type, status, labels and summary. Every plugin is asked at once; one that has not answered within 10 seconds is left out.
 - **Dashboard gadgets**: a **Plugin Gadget** names the plugin's gadget and a project key. Only people who may see the dashboard and browse that project see it.
-- **Request forms**: a request type's **Plugin Form** adds the plugin's questions on the portal. The plugin checks the answers, which are added to the request's description.
+- **Request forms**: a request type's **Plugin Form** adds the plugin's questions on the portal. The plugin checks the answers, which are added to the request's description. Each customer may send up to 10 such forms a minute, within the desk's own limit.
 
 Each kind has its own list in **Work Settings**, **General** (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
 

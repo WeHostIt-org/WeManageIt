@@ -793,12 +793,25 @@ export function ChatPanel({ project }: { project: Project }) {
     api<ChatSettings>(path)
       .then(setChat)
       .catch((e) => setError(message(e)));
-    api<{ id: string; name: string; kind: string; enabled: boolean }[]>(
-      "/alerters",
-    )
-      .then((l) =>
-        setAlerters(Array.isArray(l) ? l.filter((a) => a.enabled) : []),
-      )
+    // Only enabled chat Alerters can carry a project's posts.
+    Promise.all([
+      api<{ id: string; name: string; kind: string; enabled: boolean }[]>(
+        "/alerters",
+      ),
+      api<{ name: string; group: string }[]>("/alerters/kinds"),
+    ])
+      .then(([l, kinds]) => {
+        const chat = new Set(
+          (Array.isArray(kinds) ? kinds : [])
+            .filter((k) => k.group === "chat")
+            .map((k) => k.name),
+        );
+        setAlerters(
+          Array.isArray(l)
+            ? l.filter((a) => a.enabled && chat.has(a.kind))
+            : [],
+        );
+      })
       .catch(() => setAlerters([]));
   }, [admin, project.key]);
   async function save() {
@@ -820,7 +833,7 @@ export function ChatPanel({ project }: { project: Project }) {
   return (
     <Panel title="Chat">
       <p className="help-text">
-        Posts this project&apos;s issue events to a chat channel through an
+        Posts this project&apos;s issue events to a chat channel through a chat
         Alerter (set up under Alerts). A post names the issue, its summary and
         status and who acted, with a link; never descriptions or comments.
       </p>

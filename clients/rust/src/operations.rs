@@ -15309,7 +15309,7 @@ impl Client {
 
     /// Read plugin badges for board cards.
     ///
-    /// Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 14) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Limited per person and plugin; problems names plugins that failed.
+    /// Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 16) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Plugins are asked at once, within 10 seconds in all. Limited per person and plugin; problems names plugins that failed or ran out of time.
     ///
     /// `POST /api/work/projects/{project}/card-badges` · requires any role.
     ///
@@ -15320,7 +15320,7 @@ impl Client {
 
     /// Draw a plugin gadget.
     ///
-    /// Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 14) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
+    /// Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 16) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
     ///
     /// `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` · requires any role.
     pub async fn draw_plugin_gadget(&self, id: &str, gadget: &str) -> Result<Value> {
@@ -15358,7 +15358,7 @@ impl Client {
 
     /// Set a project's chat connector.
     ///
-    /// Administrators. alerterId is an enabled Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; at most 60 a minute a project. Audited.
+    /// Administrators. alerterId is an enabled chat Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; text people wrote is posted as plain text, addresses removed; at most 60 a minute a project. Audited.
     ///
     /// `PUT /api/work/projects/{project}/chat` · requires any role.
     ///
@@ -15769,7 +15769,7 @@ impl Client {
 
     /// Change a project's service desk.
     ///
-    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); accent is default, calm, warm or plain; footer is plain text up to 300 characters.
+    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); a new one must exist and the caller must be staff; onCallNow is shown to project administrators only; accent is default, calm, warm or plain; footer is plain text up to 300 characters.
     ///
     /// `PUT /api/work/projects/{project}/desk` · requires any role.
     ///

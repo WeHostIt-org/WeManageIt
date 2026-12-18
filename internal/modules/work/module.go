@@ -792,7 +792,7 @@ type Module struct {
 	// IssuePanel runs a plugin's issue panel (plugin API 13) for the
 	// person of r and writes its answer; nil offers none.
 	IssuePanel func(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any)
-	// PluginCall runs a plugin's Work extension handler (plugin API 14:
+	// PluginCall runs a plugin's Work extension handler (plugin API 16:
 	// kind fieldType, cardBadges or requestForm) for the person of r, or
 	// for Core when r is nil, and answers its result. PluginView draws a
 	// gadget. PluginForm answers a request form's label and fields.
@@ -814,6 +814,8 @@ type Module struct {
 	Knowledge Knowledge
 	// OnCall answers who is on call on a schedule now (alert intake).
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
+	// OnCallExists says whether an on-call schedule exists (desk on-call).
+	OnCallExists func(ctx context.Context, scheduleID string) bool
 	// CanReadAlert says whether a person may read an alert, scoped as the
 	// alert list scopes it. Nil refuses every alert to intake.
 	CanReadAlert func(ctx context.Context, userID string, a AlertRef) bool

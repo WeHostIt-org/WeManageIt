@@ -466,7 +466,12 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Too many form values")
 			return
 		}
+		// A budget for the desk and a smaller one for each customer.
 		if err := m.allow(ctx, "desk:"+p.ID, "portal-plugin-form", pluginCallsPerMinute); err != nil {
+			fail(w, err, "Request")
+			return
+		}
+		if err := m.allow(ctx, v.UserID, "portal-plugin-form", portalFormsPerMinute); err != nil {
 			fail(w, err, "Request")
 			return
 		}

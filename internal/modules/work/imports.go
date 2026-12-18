@@ -903,6 +903,13 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		for _, c := range x.Comments {
 			countUser(c.Author)
 		}
+		// Work-log authors and watchers are mapped like everyone else.
+		for _, wl := range x.Worklogs {
+			countUser(wl.Author)
+		}
+		for _, wu := range x.Watchers {
+			countUser(wu)
+		}
 		for _, k := range []struct {
 			m map[string]*ImportCount
 			v string

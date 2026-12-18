@@ -58,6 +58,10 @@ type invocation struct {
 	// ForCore marks a run Core makes for a contribution, such as a sync
 	// plan: reads get as long as writes, since they may import first.
 	ForCore bool
+	// Nobody runs a handler for nobody, with no fallback to the
+	// administrator who installed the plugin: no ctx.wmi, egress-only
+	// relays and a read's time limit (Work request forms for customers).
+	Nobody bool
 	// Mode is the handler's mode, set by Run: read handlers that someone
 	// calls cannot change anything through host functions.
 	Mode string

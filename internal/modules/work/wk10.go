@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -35,11 +36,10 @@ ALTER TABLE work_request_types ADD COLUMN plugin_form text NOT NULL DEFAULT '' C
 ALTER TABLE work_field_defs ADD CONSTRAINT work_field_defs_type_check CHECK(type IN ('text','longtext','number','date','datetime','select','multiselect','cascading','user','group','label','checkbox','url','version','asset','alert','runbook','money','duration','plugin'));
 `
 
-// indexesV16 serve the issue list newest first across projects and by
-// creation (measured in perf_test.go; WMI-1898).
+// indexesV16 records the version. The issue list's indexes newest first
+// and by creation (WMI-1898) are built online at start, without blocking
+// writes, with the tenant indexes (tenancy.TenantIndexes).
 const indexesV16 = `
-CREATE INDEX work_issues_recent ON work_issues(tenant_id,updated_at DESC) WHERE deleted_at IS NULL;
-CREATE INDEX work_issues_created ON work_issues(tenant_id,project_id,created_at DESC) WHERE deleted_at IS NULL;
 INSERT INTO module_migrations VALUES('work',16);`
 
 // Portal branding.
@@ -261,7 +261,7 @@ func (m *Module) putChat(w http.ResponseWriter, r *http.Request) {
 	in.Events = events
 	if in.AlerterID != "" {
 		if len(in.AlerterID) > 100 || m.ChatName == nil || m.ChatName(ctx, in.AlerterID) == "" {
-			platform.Error(w, 400, "Choose an enabled Alerter")
+			platform.Error(w, 400, "Choose an enabled chat Alerter")
 			return
 		}
 	}
@@ -279,9 +279,22 @@ func (m *Module) putChat(w http.ResponseWriter, r *http.Request) {
 	m.getChat(w, r)
 }
 
-// chatText keeps text people wrote from reaching chat as markup or
-// mentions: angle brackets and @ are replaced, and it stays on one line.
-var chatText = strings.NewReplacer("<", "‹", ">", "›", "@", "(at)", "\n", " ", "\r", " ")
+// chatMarkup replaces the characters chat services read as markup with
+// look-alikes, so text people wrote posts as plain text on every kind:
+// no links (Markdown and Slack's <address|text>), emphasis, code or
+// mentions, and it stays on one line.
+var chatMarkup = strings.NewReplacer("<", "‹", ">", "›", "[", "［", "]", "］", "*", "∗", "_", "ˍ", "~", "∼", "`", "ˋ", "|", "¦", "\\", "∖",
+	"@", "(at)", "&", "＆", "\n", " ", "\r", " ")
+
+// chatAddress finds web and mail addresses, which chat services turn into
+// links on their own.
+var chatAddress = regexp.MustCompile(`(?i)\b(?:[a-z][a-z0-9+.-]{1,15}://|www\.|mailto:)\S*`)
+
+// chatText makes text people wrote safe to post to chat: addresses
+// removed, markup characters replaced.
+func chatText(s string) string {
+	return chatMarkup.Replace(chatAddress.ReplaceAllString(s, "(address removed)"))
+}
 
 // postChat posts an issue event to the project's chat Alerter, after the
 // change committed, in the background; at most 60 posts a minute a
@@ -299,7 +312,7 @@ func (m *Module) postChat(ctx context.Context, projectID, event string, data map
 	}
 	str := func(k string) string {
 		v, _ := data[k].(string)
-		return Cut(chatText.Replace(v), 200)
+		return Cut(chatText(v), 200)
 	}
 	verb := map[string]string{"created": "created", "transitioned": "moved to " + str("status"), "resolved": "resolved", "commented": "commented on",
 		"updated": "updated", "sla_breached": "is past its due date:"}[event]

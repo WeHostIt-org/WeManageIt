@@ -46,7 +46,7 @@ export const presets: Record<string, Permission[]> = {
   ],
 };
 
-/** Plugins granted each Work extension (plugin API 14). */
+/** Plugins granted each Work extension (plugin API 16). */
 export type PluginGrants = {
   fieldTypes: string[];
   cardBadges: string[];
@@ -110,7 +110,7 @@ export function grantsFrom(
   };
 }
 
-/** A plugin's badge on a board card (plugin API 14). */
+/** A plugin's badge on a board card (plugin API 16). */
 export type CardBadge = {
   plugin: string;
   text: string;

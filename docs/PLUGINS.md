@@ -1295,13 +1295,13 @@ A plugin for API 13 may add a panel to [Work](WORK.md) issues:
 
 A panel shows only after an administrator adds the plugin to **Plugins With Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
 
-## Work extensions (API 14)
+## Work extensions (API 16)
 
-API 14 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for Core, since customers are not staff), and gets only what is listed here. A plugin with several connections uses its first one.
+API 16 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for nobody, since customers are not staff: no `ctx.wmi`, and a read's time limit), and gets only what is listed here. Work extensions run only on an instance connection: the plugin's own, or its first configured named connection that no workspace owns; with none, they are refused. These handlers run only where Work shows them: the generic handler call route refuses them.
 
 ```json
 {
-  "api": 14,
+  "api": 16,
   "contributes": {
     "workFieldTypes": [{ "id": "serial", "label": "Serial Number", "validate": "checkSerial" }],
     "workCardBadges": { "label": "Deploy State", "source": "badges" },
@@ -1344,7 +1344,7 @@ Other Work extension points from the plan are reached through existing plugin fe
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
-| `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 14) |
+| `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |

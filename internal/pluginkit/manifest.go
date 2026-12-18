@@ -35,9 +35,10 @@ import (
 // per action, the Change Calendar, audited inputs and capped lists (see
 // api11.go).
 // API 13 adds a panel on Work issues (contributes.workIssuePanel); API 14
-// adds Work field types, card badges, gadgets and request forms (see
-// api14.go).
-const API = 14
+// adds publish and mesh handlers; API 15 rights, portsField and guards;
+// API 16 adds Work field types, card badges, gadgets and request forms (see
+// api16.go).
+const API = 16
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -617,7 +618,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	if m.Contributes != nil && m.Contributes.WorkIssuePanel != nil && m.API < 13 {
 		bad("contributes.workIssuePanel needs api 13")
 	}
-	m.api14Problems(handler, fields, bad)
+	m.api16Problems(handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

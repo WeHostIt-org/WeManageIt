@@ -113,7 +113,7 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.WorkIssuePanel != nil && p.Manifest.API >= 13 {
 			add("workIssuePanel", "", c.WorkIssuePanel.Label, nil)
 		}
-		if p.Manifest.API >= 14 {
+		if p.Manifest.API >= 16 {
 			for _, f := range c.WorkFieldTypes {
 				add("workFieldType", f.ID, f.Label, nil)
 			}
@@ -171,12 +171,27 @@ func (m *Module) listContributions(w http.ResponseWriter, r *http.Request) {
 		kept := []Contribution{}
 		for _, c := range out {
 			if c.Kind == "containerPanel" || strings.HasPrefix(c.Kind, "work") {
-				kept = append(kept, c)
+				kept = append(kept, publicContribution(c))
 			}
 		}
 		out = kept
 	}
 	platform.JSON(w, 200, out)
+}
+
+// publicContribution is what non-administrators see of a contribution:
+// connections by ID only, numbered rather than named, and no form
+// definitions (the support portal reads a desk's forms from its desk).
+func publicContribution(c Contribution) Contribution {
+	conns := make([]ConnectionRef, len(c.Connections))
+	for i, x := range c.Connections {
+		conns[i] = ConnectionRef{ID: x.ID, Name: fmt.Sprintf("Connection %d", i+1)}
+	}
+	c.Connections = conns
+	if c.Kind == "workRequestForm" {
+		c.Fields = nil
+	}
+	return c
 }
 
 // PanelInput is a contributed panel's input.

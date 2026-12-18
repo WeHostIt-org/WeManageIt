@@ -1,6 +1,6 @@
 package work
 
-// Plugin extension points beyond issue panels (plugin API 14, WMI-1891):
+// Plugin extension points beyond issue panels (plugin API 16, WMI-1891):
 // custom field types, board card badges, dashboard gadgets and
 // request-type forms. Each follows the issue panel model: an
 // administrator grants a plugin each kind in Work Settings, and a
@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"wemanageit/internal/platform"
 )
@@ -135,6 +136,9 @@ func (m *Module) pluginFieldValue(ctx context.Context, r *http.Request, p projec
 // person starts.
 const pluginCallsPerMinute = 60
 
+// portalFormsPerMinute bounds one customer's plugin form checks.
+const portalFormsPerMinute = 10
+
 // Card badges.
 
 // CardBadgesInput names the cards of a project to label.
@@ -157,6 +161,10 @@ type CardBadges struct {
 }
 
 var badgeTones = []string{"neutral", "info", "success", "warning", "danger"}
+
+// badgeDeadline bounds asking every plugin for a board's badges; it is a
+// variable so tests can shorten it.
+var badgeDeadline = 10 * time.Second
 
 // cardBadges asks every plugin granted card badges in a project to label
 // cards the caller may browse there (up to 200).
@@ -207,7 +215,16 @@ func (m *Module) cardBadges(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
-	for _, plugin := range plugins {
+	// Every plugin is asked at once, under one overall deadline; a plugin
+	// still running when it passes is named in problems.
+	type answer struct {
+		raw json.RawMessage
+		err error
+	}
+	answers := make([]chan answer, len(plugins))
+	dctx, cancel := context.WithTimeout(ctx, badgeDeadline)
+	defer cancel()
+	for i, plugin := range plugins {
 		if len(cards) == 0 {
 			break
 		}
@@ -215,8 +232,24 @@ func (m *Module) cardBadges(w http.ResponseWriter, r *http.Request) {
 			out.Problems = append(out.Problems, plugin+": too many requests")
 			continue
 		}
-		raw, err := m.PluginCall(ctx, r, plugin, "cardBadges", "", map[string]any{"projectKey": p.Key, "cards": cards})
-		if err != nil {
+		ch := make(chan answer, 1)
+		answers[i] = ch
+		go func() {
+			raw, err := m.PluginCall(dctx, r, plugin, "cardBadges", "", map[string]any{"projectKey": p.Key, "cards": cards})
+			ch <- answer{raw, err}
+		}()
+	}
+	for i, plugin := range plugins {
+		if answers[i] == nil {
+			continue
+		}
+		var a answer
+		select {
+		case a = <-answers[i]:
+		case <-dctx.Done():
+			a = answer{err: dctx.Err()}
+		}
+		if a.err != nil {
 			out.Problems = append(out.Problems, plugin)
 			continue
 		}
@@ -226,7 +259,7 @@ func (m *Module) cardBadges(w http.ResponseWriter, r *http.Request) {
 				Tone string `json:"tone"`
 			} `json:"badges"`
 		}
-		if json.Unmarshal(raw, &res) != nil {
+		if json.Unmarshal(a.raw, &res) != nil {
 			out.Problems = append(out.Problems, plugin)
 			continue
 		}

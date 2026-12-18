@@ -2,7 +2,7 @@ package pluginkit
 
 import "strconv"
 
-// Plugin API 14 adds Work extension points beyond issue panels: custom
+// Plugin API 16 adds Work extension points beyond issue panels: custom
 // field types, board card badges, dashboard gadgets and request-type
 // forms. Each is used only where an administrator grants the plugin that
 // kind of extension in Work Settings and the project shows plugin
@@ -52,14 +52,14 @@ var requestFormTypes = map[string]bool{"text": true, "textarea": true, "number":
 // WorkTones are the tones a card badge may take.
 var WorkTones = map[string]bool{"neutral": true, "info": true, "success": true, "warning": true, "danger": true}
 
-// api14Problems checks what API 14 adds.
-func (m *Manifest) api14Problems(handler func(where, name, mode string), fields func(where string, list []Field) map[string]Field, bad func(string, ...any)) {
+// api16Problems checks what API 16 adds.
+func (m *Manifest) api16Problems(handler func(where, name, mode string), fields func(where string, list []Field) map[string]Field, bad func(string, ...any)) {
 	c := m.Contributes
 	if c == nil {
 		return
 	}
-	if (len(c.WorkFieldTypes) > 0 || c.WorkCardBadges != nil || len(c.WorkGadgets) > 0 || len(c.WorkRequestForms) > 0) && m.API < 14 {
-		bad("contributes.workFieldTypes, workCardBadges, workGadgets and workRequestForms need api 14")
+	if (len(c.WorkFieldTypes) > 0 || c.WorkCardBadges != nil || len(c.WorkGadgets) > 0 || len(c.WorkRequestForms) > 0) && m.API < 16 {
+		bad("contributes.workFieldTypes, workCardBadges, workGadgets and workRequestForms need api 16")
 	}
 	if len(c.WorkFieldTypes) > 10 || len(c.WorkGadgets) > 10 || len(c.WorkRequestForms) > 10 {
 		bad("contributes: up to 10 Work field types, gadgets and request forms each")

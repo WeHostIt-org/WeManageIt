@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"wemanageit/internal/tenancy"
 )
 
 // TestWorkPerformance measures the hot read paths on a seeded tenant:
@@ -46,6 +48,14 @@ func TestWorkPerformance(t *testing.T) {
  CASE WHEN g%5=0 THEN current_date+(g%80) END,CASE WHEN g%5=0 THEN current_date+(g%80)-3 END
  FROM work_issues i, generate_series(1,$4) g WHERE i.id=$1::uuid`, x.ID, key, admin.id, n); err != nil {
 			t.Fatal(err)
+		}
+	}
+	// Core builds these online at start (tenancy.TenantIndexes).
+	for _, ix := range tenancy.TenantIndexes {
+		if ix.Table == "work_issues" {
+			if _, err := h.m.DB.Exec(h.ctx, `CREATE INDEX IF NOT EXISTS `+ix.Name+` ON work_issues `+ix.Def); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if _, err := h.m.DB.Exec(h.ctx, `ANALYZE work_issues, work_statuses, work_issue_types, work_projects`); err != nil {

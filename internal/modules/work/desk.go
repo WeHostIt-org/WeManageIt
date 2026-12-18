@@ -155,7 +155,7 @@ type RequestType struct {
 	Position    int            `json:"position"`
 	Hidden      bool           `json:"hidden"`
 	// PluginForm names a plugin's request form (plugin/form) the portal
-	// adds to this request type (plugin API 14); empty for none.
+	// adds to this request type (plugin API 16); empty for none.
 	PluginForm string `json:"pluginForm"`
 }
 
@@ -247,13 +247,14 @@ func (m *Module) deskOf(ctx context.Context, q querier, projectID string) Desk {
 
 func (m *Module) getDesk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
 	d := m.deskOf(ctx, m.DB, p.ID)
-	if d.OnCallSchedule != "" && m.OnCall != nil {
+	// Who is on call is for the desk's administrators only.
+	if d.OnCallSchedule != "" && m.OnCall != nil && can["administer"] {
 		if people, err := m.OnCall(ctx, d.OnCallSchedule); err == nil && len(people) > 0 {
 			d.OnCallNow, _ = m.person(ctx, people[0])
 		}
@@ -288,8 +289,12 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 	if err == nil && !slices.Contains(portalAccents, in.Accent) {
 		err = refuse(400, "accent is default, calm, warm or plain")
 	}
-	if err == nil && in.OnCallSchedule != "" && !uuidPattern.MatchString(in.OnCallSchedule) {
-		err = refuse(400, "onCallSchedule is a schedule ID")
+	if err == nil && in.OnCallSchedule != "" && in.OnCallSchedule != m.deskOf(ctx, m.DB, p.ID).OnCallSchedule {
+		// A new schedule must exist, and the caller must be staff who may
+		// read on-call schedules.
+		if !uuidPattern.MatchString(in.OnCallSchedule) || m.OnCallExists == nil || m.viewer(r).Limited || !m.OnCallExists(ctx, in.OnCallSchedule) {
+			err = refuse(400, "Choose an on-call schedule")
+		}
 	}
 	in.Logo = m.deskOf(ctx, m.DB, p.ID).Logo
 	in.OnCallNow = ""

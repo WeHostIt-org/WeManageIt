@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,17 +19,17 @@ import (
 	"wemanageit/internal/platform/tenant"
 )
 
-// grantExtensions grants a plugin every Work extension kind (API 14).
+// grantExtensions grants a plugin every Work extension kind (API 16).
 func (h *harness) grantExtensions(admin person, plugin string) {
 	h.t.Helper()
 	s := decode[Settings](h.t, h.call(admin, "GET", "/api/work/settings", nil, 200))
 	in := SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes, MaxLevel: s.MaxLevel,
 		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, PanelPlugins: s.PanelPlugins, Version: s.Version,
-		PluginGrants: PluginGrants{FieldTypes: []string{plugin}, CardBadges: []string{plugin}, Gadgets: []string{plugin}, RequestForms: []string{plugin}}}
+		PluginGrants: &PluginGrants{FieldTypes: []string{plugin}, CardBadges: []string{plugin}, Gadgets: []string{plugin}, RequestForms: []string{plugin}}}
 	h.call(admin, "PUT", "/api/work/settings", in, 200)
 }
 
-// TestPluginExtensions covers the Work extension points of plugin API 14
+// TestPluginExtensions covers the Work extension points of plugin API 16
 // (WMI-1891): field types, card badges, gadgets and request forms, each
 // used only when granted and shown in the project, with only the data its
 // kind names.
@@ -170,12 +171,12 @@ func TestPluginExtensions(t *testing.T) {
 	// Request forms are no longer granted: the request type is not offered.
 	s := decode[Settings](t, h.call(admin, "GET", "/api/work/settings", nil, 200))
 	h.call(admin, "PUT", "/api/work/settings", SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes, MaxLevel: s.MaxLevel,
-		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version, PluginGrants: PluginGrants{FieldTypes: []string{"demo"}}}, 200)
+		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version, PluginGrants: &PluginGrants{FieldTypes: []string{"demo"}}}, 200)
 	if desk := decode[PortalDesk](t, portal(admin, "GET", "/portal-api/desks/EXT", nil, 200)); len(desk.RequestTypes) != 0 {
 		t.Fatal("a request type with a form no longer granted is offered")
 	}
 	h.call(admin, "PUT", "/api/work/settings", SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes, MaxLevel: s.MaxLevel,
-		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version + 1, PluginGrants: PluginGrants{FieldTypes: []string{"Not Valid"}}}, 400)
+		AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version + 1, PluginGrants: &PluginGrants{FieldTypes: []string{"Not Valid"}}}, 400)
 }
 
 // TestDeskOnCallBrandingChat covers desk on-call assignment, portal
@@ -198,6 +199,9 @@ func TestDeskOnCallBrandingChat(t *testing.T) {
 		Rule{PrincipalKind: "user", PrincipalID: oncall.id, Permissions: []string{"browse", "edit"}})}, 200)
 	schedule := "11111111-1111-1111-1111-111111111111"
 	who := oncall.id
+	h.m.OnCallExists = func(_ context.Context, id string) bool { return id == schedule }
+	// A schedule that does not exist is refused.
+	h.call(lead, "PUT", "/api/work/projects/SUP/desk", Desk{Enabled: true, OnCallSchedule: "22222222-2222-2222-2222-222222222222"}, 400)
 	h.m.OnCall = func(_ context.Context, id string) ([]string, error) {
 		if id != schedule {
 			return []string{}, nil
@@ -213,6 +217,10 @@ func TestDeskOnCallBrandingChat(t *testing.T) {
 	}
 	if got := decode[Desk](t, h.call(lead, "GET", "/api/work/projects/SUP/desk", nil, 200)); got.OnCallNow != "otto" {
 		t.Fatalf("on call now: %+v", got)
+	}
+	// Who is on call is for the desk's administrators only.
+	if got := decode[Desk](t, h.call(oncall, "GET", "/api/work/projects/SUP/desk", nil, 200)); got.OnCallNow != "" {
+		t.Fatalf("a non-administrator saw who is on call: %+v", got)
 	}
 	rt := decode[RequestType](t, h.call(lead, "POST", "/api/work/projects/SUP/request-types", RequestType{Name: "Help", TypeID: task}, 201))
 	portalMux := http.NewServeMux()
@@ -345,4 +353,129 @@ func waitFor(t *testing.T, ok func() bool) {
 		<-time.After(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+// TestImportRelationsRun runs a whole import with work logs, watchers and
+// links: their people are offered for mapping, and only mapped people who
+// may browse the project become watchers.
+func TestImportRelationsRun(t *testing.T) {
+	h := newHarness(t)
+	admin := h.person("ada", "admin", "")
+	ann := h.person("ann", "operator", "")
+	h.call(admin, "POST", "/api/work/projects", ProjectInput{Key: "REL", Name: "Relations", Template: "software"}, 201)
+	rules := decode[Rules](t, h.call(admin, "GET", "/api/work/projects/REL/rules", nil, 200))
+	h.call(admin, "PUT", "/api/work/projects/REL/rules", RulesInput{Fingerprint: rules.Fingerprint, Rules: append(rules.Rules,
+		Rule{PrincipalKind: "user", PrincipalID: ann.id, Permissions: []string{"browse"}})}, 200)
+	now := time.Now()
+	d := ImportData{Issues: []ImportIssue{
+		{Ref: "R-1", Type: "Task", Summary: "First", Created: now,
+			Worklogs:  []ImportWorklog{{Author: ImportUser{Ref: "wl.src", Name: "Wendy Log"}, Minutes: 30, Started: now, Comment: "Looked"}},
+			Watchers:  []ImportUser{{Ref: "watch.src", Name: "Walt Watcher"}},
+			Relations: []ImportRelation{{Kind: "Blocks", Target: "R-2"}, {Kind: "Nope", Target: "R-2"}, {Kind: "Blocks", Target: "R-404"}}},
+		{Ref: "R-2", Type: "Task", Summary: "Second", Created: now},
+	}}
+	job := h.readyImport(admin, "REL", "jira_json", d)
+	job = decode[ImportJob](t, h.call(admin, "POST", "/api/work/imports/"+job.ID+"/check", ImportMapping{}, 200))
+	offered := map[string]bool{}
+	for _, u := range job.Report.Users {
+		offered[u.Ref] = true
+	}
+	if !offered["wl.src"] || !offered["watch.src"] {
+		t.Fatalf("work-log authors and watchers are not offered for mapping: %+v", job.Report.Users)
+	}
+	job = h.ranImport(admin, job, ImportMapping{Users: map[string]string{"wl.src": ann.id, "watch.src": ann.id}})
+	if job.State != "done" {
+		t.Fatalf("run: %+v", job)
+	}
+	var minutes, watchers, links int
+	_ = h.m.DB.QueryRow(h.ctx, `SELECT COALESCE(sum(w.minutes),0) FROM work_worklogs w JOIN work_issues i ON i.id=w.issue_id WHERE i.summary='First'`).Scan(&minutes)
+	_ = h.m.DB.QueryRow(h.ctx, `SELECT count(*) FROM work_watchers w JOIN work_issues i ON i.id=w.issue_id WHERE i.summary='First' AND w.user_id::text=$1`, ann.id).Scan(&watchers)
+	_ = h.m.DB.QueryRow(h.ctx, `SELECT count(*) FROM work_links l JOIN work_issues i ON i.id=l.source_id WHERE i.summary='First'`).Scan(&links)
+	if minutes != 30 || watchers != 1 || links != 1 {
+		t.Fatalf("worklog minutes %d, watchers %d, links %d", minutes, watchers, links)
+	}
+	all := strings.Join(job.Report.Problems, "\n")
+	if !strings.Contains(all, "Nope") || !strings.Contains(all, "R-404") {
+		t.Fatalf("problems: %s", all)
+	}
+}
+
+// TestWK10Review covers the WK10 review: settings keep plugin lists left
+// out, badge plugins are asked at once under one deadline, chat text is
+// plain, and each customer has a form budget.
+func TestWK10Review(t *testing.T) {
+	// 3. Masked links, emphasis and code reach chat as plain text.
+	got := chatText("[click](https://evil.example.com/x) <https://evil.example.com|now> *b* _i_ `c` @here & www.evil.example.com")
+	for _, bad := range []string{"evil.example.com", "[", "]", "<", ">", "*", "`", "@", "&", "_i_"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("chat text keeps %q: %s", bad, got)
+		}
+	}
+
+	h := newHarness(t)
+	admin := h.person("ada", "admin", "")
+	h.grantExtensions(admin, "fast")
+	// 11. Saving settings without the plugin lists keeps them.
+	s := decode[Settings](t, h.call(admin, "GET", "/api/work/settings", nil, 200))
+	h.call(admin, "PUT", "/api/work/settings", SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes,
+		MaxLevel: s.MaxLevel, AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version}, 200)
+	if s = decode[Settings](t, h.call(admin, "GET", "/api/work/settings", nil, 200)); !slices.Contains(s.PluginGrants.CardBadges, "fast") {
+		t.Fatalf("grants lost: %+v", s.PluginGrants)
+	}
+	h.call(admin, "PUT", "/api/work/settings", SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes,
+		MaxLevel: s.MaxLevel, AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version,
+		PluginGrants: &PluginGrants{CardBadges: []string{"fast", "slow"}}}, 200)
+
+	// 8. A slow plugin does not hold up the others past the deadline.
+	old := badgeDeadline
+	badgeDeadline = 300 * time.Millisecond
+	defer func() { badgeDeadline = old }()
+	h.m.PluginCall = func(ctx context.Context, _ *http.Request, plugin, kind, id string, args map[string]any) (json.RawMessage, error) {
+		if plugin == "slow" {
+			select {
+			case <-time.After(5 * time.Second):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return json.RawMessage(`{"badges":{"RV-1":{"text":"Fast","tone":"info"}}}`), nil
+	}
+	ty := decode[[]IssueType](t, h.call(admin, "GET", "/api/work/issue-types", nil, 200))
+	task := ""
+	for _, x := range ty {
+		if x.Name == "Task" {
+			task = x.ID
+		}
+	}
+	h.call(admin, "POST", "/api/work/projects", ProjectInput{Key: "RV", Name: "Review", Template: "software"}, 201)
+	h.call(admin, "PUT", "/api/work/projects/RV/plugin-panels", PluginPanelsSetting{Mode: "on"}, 200)
+	h.call(admin, "POST", "/api/work/issues", IssueInput{ProjectID: "RV", TypeID: task, Summary: "One"}, 201)
+	start := time.Now()
+	b := decode[CardBadges](t, h.call(admin, "POST", "/api/work/projects/RV/card-badges", CardBadgesInput{Keys: []string{"RV-1"}}, 200))
+	if time.Since(start) > 3*time.Second || len(b.Badges["RV-1"]) != 1 || !slices.Contains(b.Problems, "slow") {
+		t.Fatalf("badges after %s: %+v", time.Since(start), b)
+	}
+
+	// 5. Each customer has a form budget besides the desk's.
+	h.m.PluginForm = func(_ context.Context, plugin, id string) (string, json.RawMessage, error) {
+		return "Access", json.RawMessage(`[{"id":"team","label":"Team","type":"text"}]`), nil
+	}
+	h.call(admin, "PUT", "/api/work/settings", SettingsInput{CreateRole: s.CreateRole, MaxAttachmentMb: s.MaxAttachmentMb, AttachmentTypes: s.AttachmentTypes,
+		MaxLevel: s.MaxLevel, AbsenceVisibility: s.AbsenceVisibility, ImportKeepDays: s.ImportKeepDays, Version: s.Version + 1,
+		PluginGrants: &PluginGrants{RequestForms: []string{"fast"}}}, 200)
+	h.call(admin, "PUT", "/api/work/projects/RV/desk", Desk{Enabled: true}, 200)
+	rt := decode[RequestType](t, h.call(admin, "POST", "/api/work/projects/RV/request-types", RequestType{Name: "Access", TypeID: task, PluginForm: "fast/access"}, 201))
+	for range portalFormsPerMinute {
+		_ = h.m.allow(h.ctx, admin.id, "portal-plugin-form", portalFormsPerMinute)
+	}
+	portalMux := http.NewServeMux()
+	h.m.RegisterPortal(portalMux)
+	body, _ := json.Marshal(PortalRequestInput{RequestTypeID: rt.ID, Summary: "Access", PluginValues: map[string]any{"team": "Ops"}})
+	req := httptest.NewRequest("POST", "/portal-api/desks/RV/requests", bytes.NewReader(body))
+	req = req.WithContext(tenant.With(platform.WithUser(req.Context(), platform.User{ID: admin.id, Username: admin.name, Role: admin.role}), tenant.Platform))
+	rec := httptest.NewRecorder()
+	portalMux.ServeHTTP(rec, req)
+	if rec.Code != 429 {
+		t.Fatalf("a customer past their form budget: %d %s", rec.Code, rec.Body.String())
+	}
 }

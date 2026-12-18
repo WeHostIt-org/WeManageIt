@@ -67,7 +67,7 @@ type Contributes struct {
 	// handler runs for the person looking, with the issue's key, project,
 	// type, status, labels and summary, never its description or comments.
 	WorkIssuePanel *Panel `json:"workIssuePanel,omitempty"`
-	// API 14 (api14.go): Work custom field types, board card badges,
+	// API 16 (api16.go): Work custom field types, board card badges,
 	// dashboard gadgets and request-type forms.
 	WorkFieldTypes   []WorkFieldType   `json:"workFieldTypes,omitempty"`
 	WorkCardBadges   *WorkCardBadges   `json:"workCardBadges,omitempty"`
