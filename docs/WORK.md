@@ -17,8 +17,12 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
 | Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
 | Work Queues | A service desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
+| Work Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases (see [Planning](#planning)) |
+| Work Plans | Projects and teams planned together, with scenarios, capacity and risks |
+| Work Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
+| Work Goals | Outcomes with a target date and the progress of the issues that deliver them |
 | Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
-| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses and the area's limits |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses, teams, absences and the area's limits |
 
 ## Getting Started
 
@@ -384,6 +388,41 @@ The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how 
 ### On Call
 
 Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
+
+## Planning
+
+### Dates
+
+An issue may have a **Start Date** as well as a **Due Date** (its **Edit** dialog). The start is never after the due date. Changes to either are kept in the issue's history.
+
+### Timeline
+
+**Work Timeline** shows the issues you may browse that have a start or due date, as bars over the days you choose, from initiatives and epics down to every issue (**Level**), for one project or all. Each bar shows:
+
+- its progress: the share of its children that are done, or its own status when it has none;
+- **late** (a red edge) when its due date has passed and it is not done;
+- **blocked** (a dashed edge) when another issue blocks it with a Blocks link;
+- the releases of its projects, as dashed lines, and today.
+
+To reschedule, drag a bar, or focus it and press the left or right arrow key to move it a day; Shift with an arrow moves only the due date. Enter, or a click, opens **Reschedule** to type both dates. Only issues you may edit move. On a narrow screen the chart scrolls sideways inside its own frame.
+
+### Teams and Absences
+
+Administrators add **Teams** on **Work Settings**: their members and each member's hours a week. A component may name the team that owns it (the project's **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators. **Capacity** shows a team's hours over the next two weeks, less absences, against the remaining estimates of the open issues assigned to its members; work you may not browse is counted, never named.
+
+### Plans
+
+A **plan** (**Work Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only.
+
+A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. **Apply to the Issues** writes its dates to the issues, as you, and lists the ones you may not edit as skipped. A scenario is archived, not erased. The plan's owner and administrators change it.
+
+### Goals
+
+A **goal** (**Work Goals**) names an outcome, a target date, a status (On Track, At Risk, Off Track or Done) and the issues that deliver it, usually epics. Its progress comes from those issues. Only issues you may browse are named or counted, and you may link only issues you may browse.
+
+### Calendar
+
+**Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. The feed is built with your rights each time it is read.
 
 ## Releases
 

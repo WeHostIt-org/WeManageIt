@@ -1,5 +1,6 @@
 // Work workspace (docs/WORK.md): the shapes Core's /api/work answers.
 import { api } from "../../lib/api";
+import { formatFields } from "../../lib/datetime";
 
 export type Permission =
   | "browse"
@@ -127,6 +128,7 @@ export type Component = {
   description: string;
   leadId: string;
   leadName: string;
+  teamId?: string;
   archived: boolean;
 };
 
@@ -235,6 +237,7 @@ export type IssueRow = {
   assigneeName: string;
   labels: string[];
   dueDate: string | null;
+  startDate?: string;
   parentId: string;
   storyPoints?: number | null;
   size?: string;
@@ -503,6 +506,12 @@ export function issueFromHash(hash = location.hash) {
 }
 
 export const workApi = {
+  schedule: (key: string, startDate: string, dueDate: string) =>
+    api<{ key: string; startDate: string; dueDate: string }>(
+      `/work/issues/${encodeURIComponent(key)}/schedule`,
+      "PUT",
+      { startDate, dueDate },
+    ),
   settings: () => api<WorkSettings>("/work/settings"),
   types: () => api<IssueType[]>("/work/issue-types"),
   statuses: () => api<Status[]>("/work/statuses"),
@@ -646,6 +655,7 @@ export const systemFieldLabels: Record<string, string> = {
   components: "Components",
   fixVersions: "Fix Versions",
   dueDate: "Due Date",
+  startDate: "Start Date",
   description: "Description",
   resolution: "Resolution",
   originalEstimate: "Original Estimate",
@@ -1324,3 +1334,307 @@ export const deskApi = {
   }) => api<{ id: string; setupSent: boolean }>("/work/customers", "POST", c),
   resendSetup: (id: string) => api(`/work/customers/${id}/setup`, "POST"),
 };
+
+// Planning (WK7): the timeline, teams and capacity, plans, goals and the
+// calendar.
+export type TimelineItem = {
+  id: string;
+  key: string;
+  projectId: string;
+  projectKey: string;
+  summary: string;
+  typeName: string;
+  typeIcon: string;
+  level: number;
+  statusName: string;
+  statusCategory: Status["category"];
+  parentId: string;
+  assigneeName: string;
+  startDate: string;
+  dueDate: string;
+  children: number;
+  childrenDone: number;
+  points: number;
+  estimateMinutes: number;
+  progress: number;
+  blockedBy: string[];
+  late: boolean;
+  canEdit: boolean;
+  changed?: boolean;
+};
+export type TimelineRelease = {
+  id: string;
+  projectKey: string;
+  name: string;
+  date: string;
+  released: boolean;
+};
+export type Timeline = {
+  items: TimelineItem[];
+  releases: TimelineRelease[];
+  note: string;
+};
+export type TeamMember = { userId: string; name: string; hoursPerWeek: number };
+export type Team = {
+  id: string;
+  name: string;
+  description: string;
+  archived: boolean;
+  members: TeamMember[];
+};
+export type Absence = {
+  id: string;
+  userId: string;
+  userName: string;
+  from: string;
+  to: string;
+  note: string;
+  mine: boolean;
+};
+export type MemberCapacity = {
+  userId: string;
+  name: string;
+  hoursPerWeek: number;
+  workingDays: number;
+  absentDays: number;
+  capacityHours: number;
+  assignedHours: number;
+  assignedPoints: number;
+  assignedIssues: number;
+  overCapacity: boolean;
+  unestimatedOpen: number;
+};
+export type TeamCapacity = {
+  teamId: string;
+  name: string;
+  from: string;
+  to: string;
+  members: MemberCapacity[];
+  capacityHours: number;
+  assignedHours: number;
+};
+export type Plan = {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  projectIds: string[];
+  teamIds: string[];
+  shared: boolean;
+  archived: boolean;
+  canEdit: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+export type PlanInput = {
+  name: string;
+  description: string;
+  projectIds: string[];
+  teamIds: string[];
+  shared: boolean;
+  archived: boolean;
+};
+export type ScenarioChange = {
+  issueId: string;
+  startDate: string;
+  dueDate: string;
+};
+export type Scenario = { id: string; name: string; changes: ScenarioChange[] };
+export type Risk = {
+  id: string;
+  title: string;
+  description: string;
+  likelihood: number;
+  impact: number;
+  score: number;
+  status: "open" | "mitigated" | "closed";
+  issueKey: string;
+  createdBy: string;
+  updatedAt: string;
+};
+export type PlanView = {
+  plan: Plan;
+  scenarios: Scenario[];
+  scenario: string;
+  timeline: Timeline;
+  rollup: {
+    start: string;
+    end: string;
+    issues: number;
+    done: number;
+    points: number;
+    estimateMinutes: number;
+    unscheduled: number;
+    late: number;
+  };
+  capacity: TeamCapacity[];
+  risks: Risk[];
+  projects: { id: string; key: string; name: string }[];
+};
+export type GoalStatus = "on_track" | "at_risk" | "off_track" | "done";
+export const goalStatusLabels: Record<GoalStatus, string> = {
+  on_track: "On Track",
+  at_risk: "At Risk",
+  off_track: "Off Track",
+  done: "Done",
+};
+export type Goal = {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  targetDate: string;
+  status: GoalStatus;
+  archived: boolean;
+  canEdit: boolean;
+  progress: number;
+  issues: {
+    id: string;
+    key: string;
+    summary: string;
+    statusName: string;
+    statusCategory: Status["category"];
+    progress: number;
+  }[];
+};
+export type CalendarEntry = {
+  kind: "due" | "start" | "sprint" | "release";
+  id: string;
+  title: string;
+  key: string;
+  projectKey: string;
+  start: string;
+  end: string;
+  done: boolean;
+};
+export type WorkCalendar = {
+  from: string;
+  to: string;
+  entries: CalendarEntry[];
+  note: string;
+};
+
+const query = (q: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? "?" + s : "";
+};
+
+// The API refuses fields it does not know: send only the input's fields.
+const teamBody = (t: Partial<Team>) => ({
+  name: t.name ?? "",
+  description: t.description ?? "",
+  archived: !!t.archived,
+  members: (t.members ?? []).map((m) => ({
+    userId: m.userId,
+    name: m.name,
+    hoursPerWeek: m.hoursPerWeek,
+  })),
+});
+const riskBody = (r: Partial<Risk>) => ({
+  title: r.title ?? "",
+  description: r.description ?? "",
+  likelihood: r.likelihood ?? 3,
+  impact: r.impact ?? 3,
+  status: r.status ?? "open",
+  issueKey: r.issueKey ?? "",
+});
+
+export const planApi = {
+  timeline: (q: {
+    from: string;
+    to: string;
+    projects?: string;
+    level?: string;
+  }) => api<Timeline>("/work/timeline" + query(q)),
+  teams: (archived = false) =>
+    api<Team[]>("/work/teams" + (archived ? "?archived=true" : "")),
+  saveTeam: (t: Partial<Team>) =>
+    t.id
+      ? api<Team>(`/work/teams/${t.id}`, "PUT", teamBody(t))
+      : api<Team>("/work/teams", "POST", teamBody(t)),
+  capacity: (id: string, from: string, to: string) =>
+    api<TeamCapacity>(`/work/teams/${id}/capacity` + query({ from, to })),
+  absences: (from: string, to: string, user = "") =>
+    api<Absence[]>("/work/absences" + query({ from, to, user })),
+  addAbsence: (a: { userId: string; from: string; to: string; note: string }) =>
+    api<Absence>("/work/absences", "POST", a),
+  removeAbsence: (id: string) => api(`/work/absences/${id}`, "DELETE"),
+  plans: (archived = false) =>
+    api<Plan[]>("/work/plans" + (archived ? "?archived=true" : "")),
+  plan: (id: string, scenario = "") =>
+    api<PlanView>(`/work/plans/${id}` + query({ scenario })),
+  savePlan: (id: string, p: PlanInput) =>
+    id
+      ? api<Plan>(`/work/plans/${id}`, "PUT", p)
+      : api<Plan>("/work/plans", "POST", p),
+  saveScenario: (plan: string, s: Partial<Scenario>) =>
+    s.id
+      ? api<Scenario>(`/work/plans/${plan}/scenarios/${s.id}`, "PUT", {
+          name: s.name,
+          changes: s.changes,
+        })
+      : api<Scenario>(`/work/plans/${plan}/scenarios`, "POST", {
+          name: s.name,
+          changes: s.changes,
+        }),
+  archiveScenario: (plan: string, id: string) =>
+    api(`/work/plans/${plan}/scenarios/${id}`, "DELETE"),
+  applyScenario: (plan: string, id: string) =>
+    api<{ applied: string[]; skipped: string[] }>(
+      `/work/plans/${plan}/scenarios/${id}/apply`,
+      "POST",
+    ),
+  saveRisk: (plan: string, r: Partial<Risk>) =>
+    r.id
+      ? api<Risk>(`/work/plans/${plan}/risks/${r.id}`, "PUT", riskBody(r))
+      : api<Risk>(`/work/plans/${plan}/risks`, "POST", riskBody(r)),
+  goals: (archived = false) =>
+    api<Goal[]>("/work/goals" + (archived ? "?archived=true" : "")),
+  saveGoal: (
+    id: string,
+    g: {
+      name: string;
+      description: string;
+      targetDate: string;
+      status: GoalStatus;
+      archived: boolean;
+      issueKeys: string[];
+    },
+  ) =>
+    id
+      ? api<Goal>(`/work/goals/${id}`, "PUT", g)
+      : api<Goal>("/work/goals", "POST", g),
+  calendar: (from: string, to: string, projects = "") =>
+    api<WorkCalendar>("/work/calendar" + query({ from, to, projects })),
+};
+
+/** isoDate formats a date as YYYY-MM-DD in local time. */
+/** dayLabel names a calendar day (YYYY-MM-DD) with the chosen fields; the
+ * day is not a moment, so no time zone moves it. */
+export function dayLabel(day: string, fields: Intl.DateTimeFormatOptions) {
+  return formatFields(day + "T12:00:00Z", { ...fields, timeZone: "UTC" });
+}
+
+export function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** addDays moves a YYYY-MM-DD date by n days. */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return isoDate(new Date(y, m - 1, d + n));
+}
+
+/** daysBetween counts the days from a to b (YYYY-MM-DD). */
+export function daysBetween(a: string, b: string): number {
+  const [y1, m1, d1] = a.split("-").map(Number);
+  const [y2, m2, d2] = b.split("-").map(Number);
+  return Math.round(
+    (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000,
+  );
+}

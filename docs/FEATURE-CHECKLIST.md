@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 134 | 79 |
+| Platform | 139 | 74 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1350** | **379** |
+| **Total** | **1355** | **374** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1957,6 +1957,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
 - [x] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
 - [x] WMI-2704 — Customer accounts that reach only the support portal and their own account, checked by a test that walks every API route as a customer.
+- [x] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
+- [x] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
+- [x] WMI-1884 — Components and teams, team capacity and vacations.
+- [x] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
+- [x] WMI-1886 — Optional goals layer linked to epics.
 
 ### Artificial intelligence
 
@@ -2721,11 +2726,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK7**
 
-- [ ] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
-- [ ] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
-- [ ] WMI-1884 — Components and teams, team capacity and vacations.
-- [ ] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
-- [ ] WMI-1886 — Optional goals layer linked to epics.
 
 **Work management: WK8**
 

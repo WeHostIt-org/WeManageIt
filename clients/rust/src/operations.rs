@@ -16003,7 +16003,7 @@ impl Client {
 
     /// List plans.
     ///
-    /// Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.
+    /// Staff. Plans the caller owns, and shared plans that hold a project they may browse; archived=true includes archived ones.
     ///
     /// `GET /api/work/plans` · requires any role.
     pub async fn list_plans_2(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16023,7 +16023,7 @@ impl Client {
 
     /// Read a plan.
     ///
-    /// Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+    /// Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
     ///
     /// `GET /api/work/plans/{id}` · requires any role.
     pub async fn read_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

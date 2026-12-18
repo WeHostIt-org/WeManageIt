@@ -530116,7 +530116,7 @@
     },
     "/api/work/plans": {
       "get": {
-        "description": "Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.",
+        "description": "Staff. Plans the caller owns, and shared plans that hold a project they may browse; archived=true includes archived ones.",
         "operationId": "get_api_work_plans",
         "parameters": [],
         "responses": {
@@ -530382,7 +530382,7 @@
     },
     "/api/work/plans/{id}": {
       "get": {
-        "description": "Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.",
+        "description": "Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.",
         "operationId": "get_api_work_plans_id_",
         "parameters": [
           {

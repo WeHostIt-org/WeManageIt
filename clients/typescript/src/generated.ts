@@ -11713,7 +11713,7 @@ export interface Operations {
   removeAbsence(id: string): Promise<OK>;
   /**
    * List plans.
-   * Staff. Plans the caller owns or that hold a project they may browse; archived=true includes archived ones.
+   * Staff. Plans the caller owns, and shared plans that hold a project they may browse; archived=true includes archived ones.
    * `GET /api/work/plans` · requires any role.
    */
   listPlans2(query?: Query): Promise<WorkPlan[]>;
@@ -11725,7 +11725,7 @@ export interface Operations {
   addPlan(body: WorkPlanInput): Promise<WorkPlan>;
   /**
    * Read a plan.
-   * Its owner, or staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+   * Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
    * `GET /api/work/plans/{id}` · requires any role.
    */
   readPlan(id: string, query?: Query): Promise<WorkPlanView>;

@@ -269,6 +269,10 @@ export const pageAreas = {
   "Work filters": "Work",
   "Work dashboards": "Work",
   "Work queues": "Work",
+  "Work timeline": "Work",
+  "Work plans": "Work",
+  "Work calendar": "Work",
+  "Work goals": "Work",
   "Work automation": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
@@ -338,6 +342,10 @@ const navNames: Partial<Record<Page, string>> = {
   "Work filters": "Filters",
   "Work dashboards": "Dashboards",
   "Work queues": "Queues",
+  "Work timeline": "Timeline",
+  "Work plans": "Plans",
+  "Work calendar": "Calendar",
+  "Work goals": "Goals",
   "Work automation": "Automation Rules",
 };
 /** A page's name in the sidebar. */
@@ -465,6 +473,10 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "created vs resolved",
   ],
   "Work queues": ["service desk", "queue", "sla", "requests", "customers"],
+  "Work timeline": ["roadmap", "gantt", "schedule", "dates", "dependencies"],
+  "Work plans": ["planning", "scenario", "capacity", "risks", "teams"],
+  "Work calendar": ["due dates", "sprints", "releases", "ical", "subscribe"],
+  "Work goals": ["objectives", "outcomes", "progress", "targets"],
   "Work automation": ["automation", "rules", "flows", "triggers", "webhooks"],
   "Work settings": [
     "issue types",

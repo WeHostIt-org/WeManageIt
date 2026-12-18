@@ -328,6 +328,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                   </>,
                 ],
                 ["Labels", issue.labels.join(", ")],
+                ["Start", issue.startDate ?? ""],
                 ["Due", issue.dueDate ?? ""],
                 [
                   "Parent",
@@ -581,6 +582,7 @@ function EditIssue({
     assigneeId: issue.assigneeId,
     labels: issue.labels.join(" "),
     dueDate: issue.dueDate ?? "",
+    startDate: issue.startDate ?? "",
     estimate: duration(issue.originalEstimate),
     remaining: duration(issue.remainingEstimate),
     parentId: issue.parent?.key ?? "",
@@ -608,7 +610,9 @@ function EditIssue({
     if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
     const labels = form.labels.split(/[\s,]+/).filter(Boolean);
     if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
-    if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
+    const reschedule = form.startDate !== (issue.startDate ?? "");
+    if (form.dueDate !== (issue.dueDate ?? "") && !reschedule)
+      body.dueDate = form.dueDate;
     if (form.parentId !== (issue.parent?.key ?? ""))
       body.parentId = form.parentId;
     for (const [k, text, was] of [
@@ -644,7 +648,16 @@ function EditIssue({
         changed[f.id] = values[f.id] ?? null;
     if (Object.keys(changed).length) body.fields = changed;
     try {
-      onSaved(await api<Issue>(`/work/issues/${enc(issue.key)}`, "PUT", body));
+      let saved = await api<Issue>(
+        `/work/issues/${enc(issue.key)}`,
+        "PUT",
+        body,
+      );
+      if (reschedule) {
+        await workApi.schedule(issue.key, form.startDate, form.dueDate);
+        saved = await api<Issue>(`/work/issues/${enc(issue.key)}`);
+      }
+      onSaved(saved);
     } catch (e) {
       setError(message(e));
     }
@@ -698,10 +711,22 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, labels: e.target.value })}
           />
         </Field>
+        <Field
+          label="Start Date"
+          hint="When work is planned to start, for the timeline."
+        >
+          <input
+            type="date"
+            value={form.startDate}
+            max={form.dueDate || undefined}
+            onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+          />
+        </Field>
         <Field label="Due Date">
           <input
             type="date"
             value={form.dueDate}
+            min={form.startDate || undefined}
             onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
           />
         </Field>
@@ -1015,6 +1040,7 @@ const fieldNames: Record<string, string> = {
   fixVersions: "Fix versions",
   affectedVersions: "Affected versions",
   dueDate: "Due date",
+  startDate: "Start date",
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
   parent: "Parent",

@@ -74,6 +74,10 @@ const filteredLists: Partial<Record<string, Page>> = {
   "Work filters": "Work filters",
   "Work dashboards": "Work dashboards",
   "Work queues": "Work queues",
+  "Work timeline": "Work timeline",
+  "Work plans": "Work plans",
+  "Work calendar": "Work calendar",
+  "Work goals": "Work goals",
   "Work automation": "Work automation",
 };
 

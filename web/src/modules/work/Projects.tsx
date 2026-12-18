@@ -18,7 +18,9 @@ import {
   presets,
   templates,
   workApi,
+  planApi,
   type Component,
+  type Team,
   type IssueType,
   type Permission,
   type Principals,
@@ -721,6 +723,29 @@ function Components({ project }: { project: Project }) {
       setError(message(e));
     }
   }
+  const [teams, setTeams] = useState<Team[]>([]);
+  useEffect(() => {
+    planApi
+      .teams()
+      .then(setTeams)
+      .catch(() => {});
+  }, []);
+  async function update(c: Component, change: Partial<Component>) {
+    setError("");
+    try {
+      await api("/work/components/" + c.id, "PUT", {
+        name: c.name,
+        description: c.description,
+        leadId: c.leadId,
+        teamId: c.teamId ?? "",
+        archived: c.archived,
+        ...change,
+      });
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function toggle(c: Component) {
     setError("");
     try {
@@ -728,6 +753,7 @@ function Components({ project }: { project: Project }) {
         name: c.name,
         description: c.description,
         leadId: c.leadId,
+        teamId: c.teamId ?? "",
         archived: !c.archived,
       });
       await load();
@@ -747,6 +773,20 @@ function Components({ project }: { project: Project }) {
             <li key={c.id}>
               <strong>{c.name}</strong>
               {c.archived && <Badge>Archived</Badge>}
+              {teams.length > 0 && (
+                <select
+                  aria-label={`Team for ${c.name}`}
+                  value={c.teamId ?? ""}
+                  onChange={(e) => update(c, { teamId: e.target.value })}
+                >
+                  <option value="">No Team</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" onClick={() => toggle(c)}>
                 {c.archived ? "Restore" : "Archive"}
               </button>
