@@ -49,6 +49,18 @@ var EventTypes = []string{
 	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
 }
 
+// FlowOnlyEventTypes are the EventTypes that start Flows only and are
+// never notification events. Work's events would reach every audience of
+// a notification route, whoever may browse the issue, so a Flow (which
+// checks that its owner may) is their only route out; personal Work
+// notices go to one person through notify.Personal instead
+// (docs/WORK.md#notifications). Every other EventType but alerts' is in
+// the notification catalogue (TestNotifyInternalEvents).
+var FlowOnlyEventTypes = []string{
+	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
+	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
+}
+
 // maxEventChain is how many Flow runs an event chain may pass through.
 const maxEventChain = 5
 

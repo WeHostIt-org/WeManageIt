@@ -16,10 +16,22 @@ import (
 // Flow step with its Notification Event trigger (docs/NOTIFICATIONS.md#events,
 // #run-flow).
 func TestNotifyInternalEvents(t *testing.T) {
-	// Every event a WeManageIt Event trigger starts on, other than alerts',
-	// is in the catalogue.
+	// Every event a WeManageIt Event trigger starts on, other than alerts'
+	// and the Flow-only ones (Work's), is in the catalogue; the Flow-only
+	// ones never are, so no route can send them to its audiences.
+	for _, typ := range flows.FlowOnlyEventTypes {
+		if !slices.Contains(flows.EventTypes, typ) {
+			t.Errorf("Flow-only event %s is not a WeManageIt Event type", typ)
+		}
+	}
 	for _, typ := range flows.EventTypes {
-		if !strings.HasPrefix(typ, "alert.") && !slices.Contains(notify.InternalTypeKeys(), typ) {
+		inCatalogue := slices.Contains(notify.InternalTypeKeys(), typ)
+		switch {
+		case slices.Contains(flows.FlowOnlyEventTypes, typ):
+			if inCatalogue {
+				t.Errorf("Flow-only event %s is a notification event type", typ)
+			}
+		case !strings.HasPrefix(typ, "alert.") && !inCatalogue:
 			t.Errorf("%s is not a notification event type", typ)
 		}
 	}
@@ -31,6 +43,9 @@ func TestNotifyInternalEvents(t *testing.T) {
 	core := map[string]notify.EventType{}
 	for _, et := range types {
 		core[et.Key] = et
+		if strings.HasPrefix(et.Key, "work.") {
+			t.Errorf("routes are offered the Work event %s", et.Key)
+		}
 	}
 	if et := core["backup.failed"]; et.Origin != "core" || et.Label != "Backup Failed" || et.DefaultSeverity != "critical" || !et.Confirmed {
 		t.Fatalf("backup.failed %+v", et)

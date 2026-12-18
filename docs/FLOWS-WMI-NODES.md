@@ -85,7 +85,7 @@ The nodes use these endpoints:
 
 ## Notification Event Trigger
 
-A **[Notification Event](flow-nodes/notification-event.md)** trigger starts its Flow when a notification route's **Run Flow** step names it, with the event as the run's item ([Notifications](NOTIFICATIONS.md#run-flow)). The events below are notification events too, so a route can pick them, with their severity and subject, and start a Flow.
+A **[Notification Event](flow-nodes/notification-event.md)** trigger starts its Flow when a notification route's **Run Flow** step names it, with the event as the run's item ([Notifications](NOTIFICATIONS.md#run-flow)). The events below are notification events too, so a route can pick them, with their severity and subject, and start a Flow; Work events are the exception and only start Flows (see below).
 
 ## WeManageIt Event Trigger
 
@@ -101,7 +101,7 @@ A **[WeManageIt Event](flow-nodes/wemanageit-event.md)** trigger starts its Flow
 | Approvals | `approval.approved`, `approval.rejected` |
 | Work | `work.issue.created`, `work.issue.updated`, `work.issue.transitioned`, `work.issue.resolved`, `work.issue.commented`, `work.issue.sla_breached` (an open issue passed its due date, once per due date), `work.sprint.started`, `work.sprint.ended` |
 
-Work events carry the issue's `id`, `key`, `summary`, `status`, `statusCategory`, `priority`, `assignee`, `project`, `type`, `labels`, `components`, `dueDate`, `actor` and `link`, never comment or description text. The person the run acts as must be able to browse the issue. For scheduled rules, use a Schedule trigger with a Work Issue search.
+Work events carry the issue's `id`, `key`, `summary`, `status`, `statusCategory`, `priority`, `assignee`, `project`, `type`, `labels`, `components`, `dueDate`, `actor` and `link`, never comment or description text. The person the run acts as must be able to browse the issue. They are not notification events, so no notification route sends them to its audience: people get their own Work notices through their [notification preferences](NOTIFICATIONS.md) instead ([Work](WORK.md#notifications)). For scheduled rules, use a Schedule trigger with a Work Issue search.
 
 You can narrow which events start the Flow in three ways:
 - **Severity at most:** for incidents, where 1 is the most severe.
