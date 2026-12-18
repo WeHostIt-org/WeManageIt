@@ -113,6 +113,20 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.WorkIssuePanel != nil && p.Manifest.API >= 13 {
 			add("workIssuePanel", "", c.WorkIssuePanel.Label, nil)
 		}
+		if p.Manifest.API >= 14 {
+			for _, f := range c.WorkFieldTypes {
+				add("workFieldType", f.ID, f.Label, nil)
+			}
+			if c.WorkCardBadges != nil {
+				add("workCardBadges", "", c.WorkCardBadges.Label, nil)
+			}
+			for _, g := range c.WorkGadgets {
+				add("workGadget", g.ID, g.Label, nil)
+			}
+			for _, f := range c.WorkRequestForms {
+				add("workRequestForm", f.ID, f.Label, f.Fields)
+			}
+		}
 		for _, s := range c.ProcedureSteps {
 			add("procedureStep", "plugin:"+p.ID+":"+s.ID, s.Label, nil)
 		}
@@ -152,10 +166,11 @@ func (m *Module) listContributions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if platform.CurrentUser(r).Role != "admin" {
-		// Others see only container and issue panels, the places they can use.
+		// Others see only container panels and Work extensions, the places
+		// they can use.
 		kept := []Contribution{}
 		for _, c := range out {
-			if c.Kind == "containerPanel" || c.Kind == "workIssuePanel" {
+			if c.Kind == "containerPanel" || strings.HasPrefix(c.Kind, "work") {
 				kept = append(kept, c)
 			}
 		}

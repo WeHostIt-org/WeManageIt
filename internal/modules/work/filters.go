@@ -518,10 +518,13 @@ type Gadget struct {
 	Days     int    `json:"days"`
 	BoardID  string `json:"boardId"`
 	Limit    int    `json:"limit"`
+	// Plugin (plugin/gadget) and Project name a plugin gadget's source.
+	Plugin  string `json:"plugin,omitempty"`
+	Project string `json:"project,omitempty"`
 }
 
 // GadgetKinds are the gadgets a dashboard may hold.
-var GadgetKinds = []string{"stats", "results", "table", "created-resolved", "burndown", "assigned", "activity", "sla", "health"}
+var GadgetKinds = []string{"stats", "results", "table", "created-resolved", "burndown", "assigned", "activity", "sla", "health", "plugin"}
 
 // gadgetFields are the fields statistics and tables group by.
 var gadgetFields = map[string]string{
@@ -677,6 +680,14 @@ func dashboardInput(in DashboardInput) (DashboardInput, error) {
 		}
 		if g.BoardID != "" && !uuidPattern.MatchString(g.BoardID) {
 			return in, refuse(400, "boardId names a board")
+		}
+		if g.Kind == "plugin" {
+			g.Project = strings.ToUpper(strings.TrimSpace(g.Project))
+			if !pluginRef.MatchString(g.Plugin) || !projectKeyPat.MatchString(g.Project) {
+				return in, refuse(400, "A plugin gadget names its plugin and gadget (plugin/gadget) and a project key")
+			}
+		} else {
+			g.Plugin, g.Project = "", ""
 		}
 	}
 	if in.Gadgets == nil {
@@ -855,6 +866,12 @@ func (m *Module) gadget(w http.ResponseWriter, r *http.Request) {
 	}
 	g := d.Gadgets[i]
 	out := GadgetData{Kind: g.Kind, Categories: []string{}, Bars: []ReportBars{}, Series: []ReportSeries{}, Items: []IssueRow{}, Rows: []string{}, Cells: [][]float64{}, Activity: []Activity{}, Assets: []AssetHealth{}}
+	if g.Kind == "plugin" {
+		// Drawn by the plugin through pluginGadget.
+		out.Note = "Drawn by a plugin."
+		platform.JSON(w, 200, out)
+		return
+	}
 	// The gadget's issues: its saved filter (when the viewer may open it),
 	// its own query, or for Assigned to Me the viewer's open work.
 	wql := g.WQL

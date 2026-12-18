@@ -24,6 +24,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -791,6 +792,17 @@ type Module struct {
 	// IssuePanel runs a plugin's issue panel (plugin API 13) for the
 	// person of r and writes its answer; nil offers none.
 	IssuePanel func(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any)
+	// PluginCall runs a plugin's Work extension handler (plugin API 14:
+	// kind fieldType, cardBadges or requestForm) for the person of r, or
+	// for Core when r is nil, and answers its result. PluginView draws a
+	// gadget. PluginForm answers a request form's label and fields.
+	PluginCall func(ctx context.Context, r *http.Request, plugin, kind, id string, args map[string]any) (json.RawMessage, error)
+	PluginView func(w http.ResponseWriter, r *http.Request, plugin, kind, id string, args map[string]any)
+	PluginForm func(ctx context.Context, plugin, id string) (string, json.RawMessage, error)
+	// Chat posts to an enabled chat Alerter, and ChatName names one ("" for
+	// none), for the chat connector.
+	Chat     func(ctx context.Context, alerterID string, post ChatPost) error
+	ChatName func(ctx context.Context, alerterID string) string
 	// AI runs one AI helper call for a person through the AI area's
 	// permission engine and policy; nil offers no AI helpers.
 	AI func(ctx context.Context, u platform.User, req AIRequest) (AIAnswer, error)
@@ -993,6 +1005,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV16 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=16)`).Scan(&appliedV16); err != nil {
+		return nil, err
+	}
+	if !appliedV16 {
+		if _, err = tx.Exec(ctx, schemaV16); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1078,6 +1099,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV15 {
 		if _, err = tx.Exec(ctx, indexesV15); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV16 {
+		if _, err = tx.Exec(ctx, indexesV16); err != nil {
 			return nil, err
 		}
 	}
@@ -1217,6 +1243,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/ai/thread", m.aiThread)
 	mux.HandleFunc("GET /api/work/ai/thread", m.aiThreadAllowed)
 	mux.HandleFunc("GET /api/work/issues/{issue}/plugin-panels", m.issuePanelList)
+	mux.HandleFunc("POST /api/work/projects/{project}/card-badges", m.cardBadges)
+	mux.HandleFunc("PUT /api/work/projects/{project}/desk/logo", m.putDeskLogo)
+	mux.HandleFunc("POST /api/work/projects/{project}/desk/logo/clear", m.clearDeskLogo)
+	mux.HandleFunc("GET /api/work/projects/{project}/chat", m.getChat)
+	mux.HandleFunc("PUT /api/work/projects/{project}/chat", m.putChat)
+	mux.HandleFunc("POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin", m.pluginGadget)
 	mux.HandleFunc("GET /api/work/projects/{project}/plugin-panels", m.getPluginPanels)
 	mux.HandleFunc("PUT /api/work/projects/{project}/plugin-panels", m.putPluginPanels)
 	mux.HandleFunc("GET /api/work/ical-token", m.feedTokenStatus)

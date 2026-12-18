@@ -46,6 +46,77 @@ export const presets: Record<string, Permission[]> = {
   ],
 };
 
+/** Plugins granted each Work extension (plugin API 14). */
+export type PluginGrants = {
+  fieldTypes: string[];
+  cardBadges: string[];
+  gadgets: string[];
+  requestForms: string[];
+};
+
+export const grantKinds: {
+  key: keyof PluginGrants;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    key: "fieldTypes",
+    label: "Plugins With Field Types",
+    hint: "Custom fields of type Plugin check their values with these plugins. A check reads the value, the field name and the project key.",
+  },
+  {
+    key: "cardBadges",
+    label: "Plugins With Card Badges",
+    hint: "Board cards show these plugins' badges. A badge reads issue keys, summaries, types, statuses and labels.",
+  },
+  {
+    key: "gadgets",
+    label: "Plugins With Dashboard Gadgets",
+    hint: "Dashboards may show these plugins' gadgets. A gadget reads the project key.",
+  },
+  {
+    key: "requestForms",
+    label: "Plugins With Request Forms",
+    hint: "Service desk request types may add these plugins' forms on the support portal. A check reads the answers and the request type.",
+  },
+];
+
+/** grantsOf reads the grants as space-separated text for a form. */
+export function grantsText(
+  g: PluginGrants | undefined,
+): Record<keyof PluginGrants, string> {
+  return {
+    fieldTypes: (g?.fieldTypes ?? []).join(" "),
+    cardBadges: (g?.cardBadges ?? []).join(" "),
+    gadgets: (g?.gadgets ?? []).join(" "),
+    requestForms: (g?.requestForms ?? []).join(" "),
+  };
+}
+
+/** grantsFrom turns a form's text back into grants. */
+export function grantsFrom(
+  t: Record<keyof PluginGrants, string>,
+): PluginGrants {
+  const list = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter(Boolean);
+  return {
+    fieldTypes: list(t.fieldTypes),
+    cardBadges: list(t.cardBadges),
+    gadgets: list(t.gadgets),
+    requestForms: list(t.requestForms),
+  };
+}
+
+/** A plugin's badge on a board card (plugin API 14). */
+export type CardBadge = {
+  plugin: string;
+  text: string;
+  tone: "neutral" | "info" | "success" | "warning" | "danger";
+};
+
 export type WorkSettings = {
   createRole: "viewer" | "operator" | "admin";
   maxAttachmentMb: number;
@@ -54,6 +125,7 @@ export type WorkSettings = {
   absenceVisibility: "team" | "everyone";
   importKeepDays: number;
   panelPlugins: string[] | null;
+  pluginGrants?: PluginGrants;
   aiInternalComments: boolean;
   version: number;
   updatedBy: string;
@@ -173,7 +245,8 @@ export type FieldType =
   | "alert"
   | "runbook"
   | "money"
-  | "duration";
+  | "duration"
+  | "plugin";
 
 export const fieldTypeLabels: Record<FieldType, string> = {
   text: "Short Text",
@@ -195,6 +268,7 @@ export const fieldTypeLabels: Record<FieldType, string> = {
   runbook: "Runbook",
   money: "Money",
   duration: "Duration",
+  plugin: "Plugin Field Type",
 };
 
 export type Field = {
@@ -213,6 +287,8 @@ export type Field = {
   position: number;
   archived: boolean;
   version: number;
+  /** pluginType names a plugin field type (plugin/type). */
+  pluginType?: string;
 };
 
 export type Screen = {
@@ -961,6 +1037,7 @@ export const gadgetLabels: Record<string, string> = {
   activity: "Activity Stream",
   sla: "Due Dates",
   health: "Asset Health",
+  plugin: "Plugin Gadget",
 };
 export const gadgetFieldLabels: Record<string, string> = {
   status: "Status",
@@ -985,6 +1062,9 @@ export type Gadget = {
   days: number;
   boardId: string;
   limit: number;
+  /** A plugin gadget's plugin/gadget and project key. */
+  plugin?: string;
+  project?: string;
 };
 export type Dashboard = {
   id: string;
@@ -1099,6 +1179,20 @@ export type Desk = {
   requestsPerMinute: number;
   hideAgentNames: boolean;
   inCalendarFeed: boolean;
+  /** onCallSchedule assigns new portal requests to whoever is on call. */
+  onCallSchedule?: string;
+  /** The portal's accent tone and footer text. */
+  accent?: "default" | "calm" | "warm" | "plain";
+  footer?: string;
+  logo?: boolean;
+  /** Who is on call now (read only). */
+  onCallNow?: string;
+};
+export const portalAccents: Record<NonNullable<Desk["accent"]>, string> = {
+  default: "Default",
+  calm: "Calm",
+  warm: "Warm",
+  plain: "Plain",
 };
 export type ShowWhen = { fieldId: string; equals: string };
 export type RequestField = {
@@ -1121,6 +1215,8 @@ export type RequestType = {
   fields: RequestField[];
   position: number;
   hidden: boolean;
+  /** A plugin request form (plugin/form) the portal adds. */
+  pluginForm?: string;
 };
 export type DeskAccess = {
   kind: "user" | "org";

@@ -149,6 +149,28 @@ type ImportIssue struct {
 	Attachments []ImportAttachment `json:"attachments,omitempty"`
 	Links       []ImportLink       `json:"links,omitempty"`
 	Fields      map[string]string  `json:"fields,omitempty"`
+	// Worklogs, Watchers and Relations (links to other items of the same
+	// import, other than the parent) are imported when the mapping keeps
+	// them (WK10).
+	Worklogs  []ImportWorklog  `json:"worklogs,omitempty"`
+	Watchers  []ImportUser     `json:"watchers,omitempty"`
+	Relations []ImportRelation `json:"relations,omitempty"`
+}
+
+// ImportWorklog is time logged on a source item.
+type ImportWorklog struct {
+	Author  ImportUser `json:"author"`
+	Minutes int        `json:"minutes"`
+	Started time.Time  `json:"started"`
+	Comment string     `json:"comment,omitempty"`
+}
+
+// ImportRelation links a source item to another: Kind names the link as
+// the source does (a link type's name or one of its directions, such as
+// Blocks or is blocked by); Target is the other item's reference.
+type ImportRelation struct {
+	Kind   string `json:"kind"`
+	Target string `json:"target"`
 }
 
 // ImportMilestone is a milestone, cycle or fix version of the source.
@@ -1221,10 +1243,89 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			problem(fmt.Sprintf("%s: its parent %s was skipped (%s).", Cut(x.Ref, 80), Cut(x.Parent, 80), importMessage(err)))
 		}
 	}
+	m.importRelations(ctx, v, p, d, done, pl, problem)
 	if !beat() {
 		return
 	}
 	finish("done", "")
+}
+
+// importMaxWorklogs bounds the worklogs kept of one item.
+const importMaxWorklogs = 500
+
+// importRelations adds, once every item exists, the links between items
+// of the import (other than parents) and the watchers mapped to people
+// who may browse the project. A link to an item outside the import is
+// noted as a problem.
+func (m *Module) importRelations(ctx context.Context, v Viewer, p projectRow, d *ImportData, done map[string]string, pl *importPlan, problem func(string)) {
+	t := tenantOf(ctx)
+	type linkType struct{ id, name, outward, inward string }
+	var types []linkType
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,name,outward,inward FROM work_link_types WHERE tenant_id=$1 AND NOT archived`, t); err == nil {
+		for rows.Next() {
+			var lt linkType
+			if rows.Scan(&lt.id, &lt.name, &lt.outward, &lt.inward) == nil {
+				types = append(types, lt)
+			}
+		}
+		rows.Close()
+	}
+	// kindOf finds the link type a source's name means, and whether it
+	// reads from the other side.
+	kindOf := func(kind string) (string, bool) {
+		reverse := strings.HasPrefix(kind, "<")
+		kind = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(kind, "<")))
+		for _, lt := range types {
+			switch kind {
+			case strings.ToLower(lt.name), strings.ToLower(lt.outward):
+				return lt.id, reverse
+			case strings.ToLower(lt.inward):
+				return lt.id, !reverse
+			}
+		}
+		return "", false
+	}
+	browse := map[string]bool{}
+	for _, x := range d.Issues {
+		id := done[x.Ref]
+		if id == "" || ctx.Err() != nil {
+			continue
+		}
+		for _, rel := range x.Relations {
+			other := done[rel.Target]
+			typeID, reverse := kindOf(rel.Kind)
+			switch {
+			case other == "":
+				problem(fmt.Sprintf("%s: its link to %s was skipped (that item is not in this import).", Cut(x.Ref, 80), Cut(rel.Target, 80)))
+				continue
+			case typeID == "":
+				problem(fmt.Sprintf("%s: its link %q to %s was skipped (no link type of that name).", Cut(x.Ref, 80), Cut(strings.TrimPrefix(rel.Kind, "<"), 60), Cut(rel.Target, 80)))
+				continue
+			case other == id:
+				continue
+			}
+			source, target := id, other
+			if reverse {
+				source, target = other, id
+			}
+			_, _ = m.DB.Exec(ctx, `INSERT INTO work_links(tenant_id,id,type_id,source_id,target_id,created_by) VALUES($1,$2,$3::uuid,$4::uuid,$5::uuid,$6) ON CONFLICT DO NOTHING`,
+				t, platform.ID(), typeID, source, target, v.UserID)
+		}
+		for _, w := range x.Watchers {
+			uid := pl.users[w.Ref]
+			if uid == "" {
+				continue
+			}
+			ok, seen := browse[uid]
+			if !seen {
+				ok = m.CanBrowseProject(ctx, uid, p.ID)
+				browse[uid] = ok
+			}
+			if ok {
+				_, _ = m.DB.Exec(ctx, `INSERT INTO work_watchers(tenant_id,issue_id,user_id) VALUES($1,$2::uuid,$3) ON CONFLICT DO NOTHING`, t, id, uid)
+			}
+		}
+	}
 }
 
 // importParent sets an imported issue's parent when the hierarchy allows it.
@@ -1507,6 +1608,29 @@ func (m *Module) importIssueTx(ctx context.Context, tx pgx.Tx, v Viewer, p proje
 		authorName := Cut(author, 120) + " (imported by " + Cut(v.Name, 60) + ")"
 		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name,created_at) VALUES($1,$2,$3,$4,'internal',$5,$6,$7)`,
 			t, platform.ID(), id, Cut(body, 65536), v.UserID, Cut(authorName, 200), importTime(c.Created, created)); err != nil {
+			return "", err
+		}
+	}
+	// Worklogs are the importer's, marked with their source author like
+	// comments, so no one here is made to have logged time; the issue's
+	// time spent counts them.
+	spent := 0
+	for _, w := range x.Worklogs {
+		if w.Minutes < 1 || w.Minutes > 100000 {
+			continue
+		}
+		author := nonEmpty(w.Author.Name, nonEmpty(w.Author.Ref, "Unknown"))
+		if mapped, name := user(w.Author); mapped != "" {
+			author = name
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_worklogs(tenant_id,id,issue_id,user_id,user_name,minutes,started_at,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			t, platform.ID(), id, v.UserID, Cut(Cut(author, 120)+" (imported by "+Cut(v.Name, 60)+")", 200), w.Minutes, importTime(w.Started, created), Cut(w.Comment, 2000)); err != nil {
+			return "", err
+		}
+		spent += w.Minutes
+	}
+	if spent > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE work_issues SET time_spent=LEAST(time_spent+$3,10000000) WHERE tenant_id=$1 AND id=$2`, t, id, spent); err != nil {
 			return "", err
 		}
 	}

@@ -1295,6 +1295,34 @@ A plugin for API 13 may add a panel to [Work](WORK.md) issues:
 
 A panel shows only after an administrator adds the plugin to **Plugins With Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
 
+## Work extensions (API 14)
+
+API 14 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for Core, since customers are not staff), and gets only what is listed here. A plugin with several connections uses its first one.
+
+```json
+{
+  "api": 14,
+  "contributes": {
+    "workFieldTypes": [{ "id": "serial", "label": "Serial Number", "validate": "checkSerial" }],
+    "workCardBadges": { "label": "Deploy State", "source": "badges" },
+    "workGadgets": [{ "id": "deploys", "label": "Deploys", "source": "deployGadget" }],
+    "workRequestForms": [{
+      "id": "access", "label": "Access Details", "validate": "checkAccess",
+      "fields": [{ "id": "team", "label": "Team", "type": "text", "required": true }]
+    }]
+  }
+}
+```
+
+| Extension | Handler gets | Handler answers |
+| --- | --- | --- |
+| Field type | `value`, `field`, `projectKey` | `{ valid, message }`; Work keeps the value as text (up to 255 characters) only when valid and shows `message` otherwise |
+| Card badges | `projectKey` and `cards`: up to 200 of `{ issueKey, type, status, labels, summary }` | `{ badges: { issueKey: { text, tone } } }`; text is cut to 20 characters, tone is neutral, info, success, warning or danger, and badges for cards not asked about are dropped |
+| Gadget | `projectKey` | Blocks, as a panel's; actions are not offered |
+| Request form | `values` (only the form's own fields), `requestType`, `projectKey` | `{ valid, message }`; the answers are added to the request's description as "Label: value" lines |
+
+Up to 10 field types, gadgets and request forms each; ids are lowercase letters, digits and hyphens; labels up to 40 characters. A request form has 1 to 20 fields of type text, textarea, number, select, boolean, email or url, without `optionsFrom`: customers never run a plugin's handlers. Field types, gadgets and request forms are named `plugin/id` where Work asks for them, such as `example-plugin/serial`. Each person runs one plugin's extension at most 60 times a minute.
+
 Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
 
 ## API
@@ -1316,6 +1344,7 @@ Other Work extension points from the plan are reached through existing plugin fe
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
+| `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 14) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |

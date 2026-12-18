@@ -315,16 +315,25 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		add("i.assignee_id=?", a)
 	}
 	if s := q.Get("status"); s != "" {
-		add("i.status_id::text=?", s)
+		if !uuidPattern.MatchString(s) {
+			s = "00000000-0000-0000-0000-000000000000"
+		}
+		add("i.status_id=?::uuid", s)
 	}
+	byStatus := false
 	switch c := q.Get("category"); c {
 	case "todo", "in_progress", "done":
 		add("s.category=?", c)
+		byStatus = true
 	case "open":
 		cond = append(cond, "s.category<>'done'")
+		byStatus = true
 	}
 	if t := q.Get("type"); t != "" {
-		add("i.type_id::text=?", t)
+		if !uuidPattern.MatchString(t) {
+			t = "00000000-0000-0000-0000-000000000000"
+		}
+		add("i.type_id=?::uuid", t)
 	}
 	if l := q.Get("label"); l != "" {
 		add("?=ANY(i.labels)", l)
@@ -350,13 +359,37 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		order = "i.due_date NULLS LAST,i.id"
 	}
 	where := " WHERE " + strings.Join(cond, " AND ")
+	// The page is chosen from the issues alone, so the newest-first and
+	// key indexes serve it; statuses are joined only when a condition
+	// names one. The page's rows are then read whole (WMI-1898).
+	from := ` FROM work_issues i`
+	if byStatus {
+		from += ` JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
+	}
 	var total int
-	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+rowJoins+where, args...).Scan(&total); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+from+where, args...).Scan(&total); err != nil {
 		fail(w, err, "Issues")
 		return
 	}
 	args = append(args, limit, offset)
-	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+where+` ORDER BY `+order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...))
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text`+from+where+` ORDER BY `+order+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	pageIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		fail(w, err, "Issues")
+		return
+	}
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id=ANY($2::uuid[])`, tenantOf(ctx), pageIDs))
+	if err == nil {
+		at := make(map[string]int, len(pageIDs))
+		for n, id := range pageIDs {
+			at[id] = n
+		}
+		slices.SortFunc(items, func(a, b IssueRow) int { return at[a.ID] - at[b.ID] })
+	}
 	if err != nil {
 		fail(w, err, "Issues")
 		return
@@ -635,6 +668,9 @@ func (m *Module) fieldValues(ctx context.Context, r *http.Request, p projectRow,
 // checkRefs checks that a value naming another row names one the caller
 // may see.
 func (m *Module) checkRefs(ctx context.Context, r *http.Request, p projectRow, f Field, s *stored) error {
+	if f.Type == "plugin" {
+		return m.pluginFieldValue(ctx, r, p, f, *s.text)
+	}
 	for _, id := range s.refs {
 		ok := false
 		switch f.Type {

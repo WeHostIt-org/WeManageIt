@@ -25,6 +25,7 @@ import {
   type BoardConfig,
   type BoardView,
   type Card,
+  type CardBadge,
   type IssueType,
   type Project,
   type QuickFilter,
@@ -126,6 +127,26 @@ export default function WorkBoards() {
   const live = useLive(["api:/work/boards", "api:/work/issues"], load, {
     enabled: !!id,
   });
+
+  // Plugin badges, asked for again only when the cards shown change.
+  const [badges, setBadges] = useState<Record<string, CardBadge[]>>({});
+  const badgeKeys = (view?.cards ?? [])
+    .slice(0, 200)
+    .map((c) => c.key)
+    .join(" ");
+  useEffect(() => {
+    setBadges({});
+    if (!view || !badgeKeys) return;
+    api<{ badges: Record<string, CardBadge[]> }>(
+      "/work/projects/" +
+        encodeURIComponent(view.board.projectKey) +
+        "/card-badges",
+      "POST",
+      { keys: badgeKeys.split(" ") },
+    )
+      .then((r) => setBadges(r.badges ?? {}))
+      .catch(() => setBadges({}));
+  }, [badgeKeys, view?.board.projectKey]);
 
   const board = view?.board;
   const shown = useMemo(() => {
@@ -331,6 +352,7 @@ export default function WorkBoards() {
             <BoardGrid
               view={view}
               cards={shown}
+              badges={badges}
               types={types}
               projects={projects}
               selected={selected}
@@ -387,6 +409,7 @@ export default function WorkBoards() {
 function BoardGrid({
   view,
   cards,
+  badges,
   types,
   projects,
   selected,
@@ -398,6 +421,7 @@ function BoardGrid({
 }: {
   view: BoardView;
   cards: Card[];
+  badges: Record<string, CardBadge[]>;
   types: IssueType[];
   projects: Project[];
   selected: string[];
@@ -570,6 +594,7 @@ function BoardGrid({
                       >
                         <CardBody
                           card={c}
+                          badges={badges[c.key]}
                           config={board.config}
                           columns={view.columns}
                           column={i}
@@ -605,8 +630,18 @@ function BoardGrid({
   );
 }
 
+// Plugin badge tones, as the design system's badge tones.
+const badgeTone: Record<CardBadge["tone"], string> = {
+  neutral: "neutral",
+  info: "neutral",
+  success: "good",
+  warning: "warn",
+  danger: "bad",
+};
+
 function CardBody({
   card: c,
+  badges,
   config,
   columns,
   column,
@@ -615,6 +650,7 @@ function CardBody({
   onMove,
 }: {
   card: Card;
+  badges?: CardBadge[];
   config: BoardConfig;
   columns: BoardColumn[];
   column: number;
@@ -655,6 +691,11 @@ function CardBody({
               {l}
             </span>
           ))}
+        {(badges ?? []).map((b, i) => (
+          <Badge key={b.plugin + i} tone={badgeTone[b.tone]}>
+            {b.text}
+          </Badge>
+        ))}
       </div>
       {columns.length > 1 && (
         <select

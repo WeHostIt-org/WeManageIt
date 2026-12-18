@@ -13884,7 +13884,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -14141,7 +14141,7 @@ class Operations:
     def add_custom_field(self, body: Any) -> Any:
         """Add a custom field.
 
-        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
 
         ``POST /api/work/fields`` · requires any role.
         Body schema: ``WorkFieldInput`` in the OpenAPI contract.
@@ -14675,6 +14675,63 @@ class Operations:
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/plugin-panels", {"issue": issue}), query, None)
 
+    def read_plugin_badges_for_board_cards(self, project: str, body: Any) -> Any:
+        """Read plugin badges for board cards.
+
+        Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 14) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Limited per person and plugin; problems names plugins that failed.
+
+        ``POST /api/work/projects/{project}/card-badges`` · requires any role.
+        Body schema: ``WorkCardBadgesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/card-badges", {"project": project}), None, body)
+
+    def draw_plugin_gadget(self, id: str, gadget: str) -> Any:
+        """Draw a plugin gadget.
+
+        Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 14) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
+
+        ``POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/dashboards/{id}/gadgets/{gadget}/plugin", {"id": id, "gadget": gadget}), None, None)
+
+    def upload_desk_s_portal_logo(self, project: str, body: Any) -> Any:
+        """Upload a desk's portal logo.
+
+        Project administrators. data is a base64 PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side; it is stored re-encoded as PNG. Audited.
+
+        ``PUT /api/work/projects/{project}/desk/logo`` · requires any role.
+        Body schema: ``WorkDeskLogo`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk/logo", {"project": project}), None, body)
+
+    def remove_desk_s_portal_logo(self, project: str) -> Any:
+        """Remove a desk's portal logo.
+
+        Project administrators. Audited.
+
+        ``POST /api/work/projects/{project}/desk/logo/clear`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/desk/logo/clear", {"project": project}), None, None)
+
+    def read_project_s_chat_connector(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's chat connector.
+
+        Administrators. The chat Alerter the project's issue events post to, and which events.
+
+        ``GET /api/work/projects/{project}/chat`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/chat", {"project": project}), query, None)
+
+    def set_project_s_chat_connector(self, project: str, body: Any) -> Any:
+        """Set a project's chat connector.
+
+        Administrators. alerterId is an enabled Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; at most 60 a minute a project. Audited.
+
+        ``PUT /api/work/projects/{project}/chat`` · requires any role.
+        Body schema: ``WorkChat`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/chat", {"project": project}), None, body)
+
     def read_project_s_plugin_panel_switch(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's plugin panel switch.
 
@@ -15058,7 +15115,7 @@ class Operations:
     def change_project_s_service_desk(self, project: str, body: Any) -> Any:
         """Change a project's service desk.
 
-        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
+        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); accent is default, calm, warm or plain; footer is plain text up to 300 characters.
 
         ``PUT /api/work/projects/{project}/desk`` · requires any role.
         Body schema: ``WorkDesk`` in the OpenAPI contract.
@@ -15096,7 +15153,7 @@ class Operations:
     def add_request_type(self, project: str, body: Any) -> Any:
         """Add a request type.
 
-        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited. pluginForm names a plugin request form (plugin/form) granted request forms in a project that shows plugin extensions; the portal adds its fields and the plugin checks the answers, which are added to the description as text.
 
         ``POST /api/work/projects/{project}/request-types`` · requires any role.
         Body schema: ``WorkRequestType`` in the OpenAPI contract.

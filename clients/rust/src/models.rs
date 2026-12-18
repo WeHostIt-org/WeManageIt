@@ -48504,8 +48504,16 @@ pub struct MarketplaceInstalledItemManifestContributes {
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSearchItem>>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSyncKindsItem>>,
+    #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_card_badges: ::std::option::Option<MarketplaceInstalledItemManifestContributesWorkCardBadges>,
+    #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_field_types: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesWorkFieldTypesItem>>,
+    #[serde(rename = "workGadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_gadgets: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesWorkGadgetsItem>>,
     #[serde(rename = "workIssuePanel", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_issue_panel: ::std::option::Option<MarketplaceInstalledItemManifestContributesWorkIssuePanel>,
+    #[serde(rename = "workRequestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_request_forms: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesWorkRequestFormsItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -49028,11 +49036,55 @@ pub struct MarketplaceInstalledItemManifestContributesSyncKindsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesWorkCardBadges {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesWorkFieldTypesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesWorkGadgetsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestContributesWorkIssuePanel {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesWorkRequestFormsItem {
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -50216,8 +50268,16 @@ pub struct MarketplaceOffersItemManifestContributes {
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSearchItem>>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSyncKindsItem>>,
+    #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_card_badges: ::std::option::Option<MarketplaceOffersItemManifestContributesWorkCardBadges>,
+    #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_field_types: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesWorkFieldTypesItem>>,
+    #[serde(rename = "workGadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_gadgets: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesWorkGadgetsItem>>,
     #[serde(rename = "workIssuePanel", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_issue_panel: ::std::option::Option<MarketplaceOffersItemManifestContributesWorkIssuePanel>,
+    #[serde(rename = "workRequestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_request_forms: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesWorkRequestFormsItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -50740,11 +50800,55 @@ pub struct MarketplaceOffersItemManifestContributesSyncKindsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesWorkCardBadges {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesWorkFieldTypesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesWorkGadgetsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestContributesWorkIssuePanel {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesWorkRequestFormsItem {
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -60360,8 +60464,16 @@ pub struct PluginManifestContributes {
     pub search: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSearchItem>>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSyncKindsItem>>,
+    #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_card_badges: ::std::option::Option<PluginManifestContributesWorkCardBadges>,
+    #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_field_types: ::std::option::Option<::std::vec::Vec<PluginManifestContributesWorkFieldTypesItem>>,
+    #[serde(rename = "workGadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_gadgets: ::std::option::Option<::std::vec::Vec<PluginManifestContributesWorkGadgetsItem>>,
     #[serde(rename = "workIssuePanel", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_issue_panel: ::std::option::Option<PluginManifestContributesWorkIssuePanel>,
+    #[serde(rename = "workRequestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_request_forms: ::std::option::Option<::std::vec::Vec<PluginManifestContributesWorkRequestFormsItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -60884,11 +60996,55 @@ pub struct PluginManifestContributesSyncKindsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestContributesWorkCardBadges {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesWorkFieldTypesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesWorkGadgetsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestContributesWorkIssuePanel {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesWorkRequestFormsItem {
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -62354,8 +62510,16 @@ pub struct PluginUploadManifestContributes {
     pub search: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSearchItem>>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSyncKindsItem>>,
+    #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_card_badges: ::std::option::Option<PluginUploadManifestContributesWorkCardBadges>,
+    #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_field_types: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesWorkFieldTypesItem>>,
+    #[serde(rename = "workGadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_gadgets: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesWorkGadgetsItem>>,
     #[serde(rename = "workIssuePanel", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_issue_panel: ::std::option::Option<PluginUploadManifestContributesWorkIssuePanel>,
+    #[serde(rename = "workRequestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub work_request_forms: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesWorkRequestFormsItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -62878,11 +63042,55 @@ pub struct PluginUploadManifestContributesSyncKindsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestContributesWorkCardBadges {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesWorkFieldTypesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesWorkGadgetsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestContributesWorkIssuePanel {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesWorkRequestFormsItem {
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "validate")]
+    pub validate: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -85761,6 +85969,35 @@ pub struct WorkCanned {
     pub shared: ::std::option::Option<bool>,
 }
 
+/// `WorkCardBadges` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkCardBadges {
+    #[serde(rename = "badges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub badges: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<WorkCardBadgesBadgesValueItem>>>,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkCardBadgesBadgesValueItem {
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "tone")]
+    pub tone: ::std::string::String,
+}
+
+/// `WorkCardBadgesInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkCardBadgesInput {
+    #[serde(rename = "keys", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keys: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `WorkChange` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -85777,6 +86014,18 @@ pub struct WorkChange {
     pub from: ::std::string::String,
     #[serde(rename = "to")]
     pub to: ::std::string::String,
+}
+
+/// `WorkChat` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkChat {
+    #[serde(rename = "alerter", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "alerterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `WorkComment` in the OpenAPI contract.
@@ -86002,6 +86251,10 @@ pub struct WorkDashboardGadgetsItem {
     pub kind: ::std::string::String,
     #[serde(rename = "limit")]
     pub limit: i64,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "wql")]
@@ -86045,6 +86298,10 @@ pub struct WorkDashboardInputGadgetsItem {
     pub kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
     pub limit: ::std::option::Option<i64>,
+    #[serde(rename = "plugin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "project", skip_serializing_if = "::std::option::Option::is_none")]
+    pub project: ::std::option::Option<::std::string::String>,
     #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "wql", skip_serializing_if = "::std::option::Option::is_none")]
@@ -86075,6 +86332,8 @@ pub struct WorkDashboardSharesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkDesk {
+    #[serde(rename = "accent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent: ::std::option::Option<::std::string::String>,
     #[serde(rename = "allCustomers", skip_serializing_if = "::std::option::Option::is_none")]
     pub all_customers: ::std::option::Option<bool>,
     #[serde(rename = "csat", skip_serializing_if = "::std::option::Option::is_none")]
@@ -86085,6 +86344,8 @@ pub struct WorkDesk {
     pub desk_quota_mb: ::std::option::Option<i64>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "footer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub footer: ::std::option::Option<::std::string::String>,
     #[serde(rename = "hideAgentNames", skip_serializing_if = "::std::option::Option::is_none")]
     pub hide_agent_names: ::std::option::Option<bool>,
     #[serde(rename = "inCalendarFeed", skip_serializing_if = "::std::option::Option::is_none")]
@@ -86093,8 +86354,14 @@ pub struct WorkDesk {
     pub intro: ::std::option::Option<::std::string::String>,
     #[serde(rename = "knowledgeSpace", skip_serializing_if = "::std::option::Option::is_none")]
     pub knowledge_space: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub logo: ::std::option::Option<bool>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "onCallNow", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_call_now: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "onCallSchedule", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_call_schedule: ::std::option::Option<::std::string::String>,
     #[serde(rename = "requestsPerMinute", skip_serializing_if = "::std::option::Option::is_none")]
     pub requests_per_minute: ::std::option::Option<i64>,
 }
@@ -86122,6 +86389,14 @@ pub struct WorkDeskAccessListItem {
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "principalId", skip_serializing_if = "::std::option::Option::is_none")]
     pub principal_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkDeskLogo` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkDeskLogo {
+    #[serde(rename = "data")]
+    pub data: ::std::string::String,
 }
 
 /// `WorkDraftInput` in the OpenAPI contract.
@@ -86404,6 +86679,8 @@ pub struct WorkField {
     pub name: ::std::string::String,
     #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<::std::vec::Vec<WorkFieldOptionsItem>>,
+    #[serde(rename = "pluginType")]
+    pub plugin_type: ::std::string::String,
     #[serde(rename = "position")]
     pub position: i64,
     #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -86438,6 +86715,8 @@ pub struct WorkFieldInput {
     pub name: ::std::string::String,
     #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<::std::vec::Vec<WorkFieldInputOptionsItem>>,
+    #[serde(rename = "pluginType", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin_type: ::std::option::Option<::std::string::String>,
     #[serde(rename = "position", skip_serializing_if = "::std::option::Option::is_none")]
     pub position: ::std::option::Option<i64>,
     #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -88835,6 +89114,8 @@ pub struct WorkRequestType {
     pub id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "pluginForm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin_form: ::std::option::Option<::std::string::String>,
     #[serde(rename = "position", skip_serializing_if = "::std::option::Option::is_none")]
     pub position: ::std::option::Option<i64>,
     #[serde(rename = "projectId", skip_serializing_if = "::std::option::Option::is_none")]
@@ -89275,6 +89556,8 @@ pub struct WorkSettings {
     pub max_level: i64,
     #[serde(rename = "panelPlugins", skip_serializing_if = "::std::option::Option::is_none")]
     pub panel_plugins: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pluginGrants")]
+    pub plugin_grants: WorkSettingsPluginGrants,
     #[serde(rename = "updatedAt")]
     pub updated_at: ::std::string::String,
     #[serde(rename = "updatedBy")]
@@ -89303,8 +89586,36 @@ pub struct WorkSettingsInput {
     pub max_level: i64,
     #[serde(rename = "panelPlugins", skip_serializing_if = "::std::option::Option::is_none")]
     pub panel_plugins: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pluginGrants", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin_grants: ::std::option::Option<WorkSettingsInputPluginGrants>,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSettingsInputPluginGrants {
+    #[serde(rename = "cardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub card_badges: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "fieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub field_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "gadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gadgets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "requestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_forms: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSettingsPluginGrants {
+    #[serde(rename = "cardBadges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub card_badges: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "fieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub field_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "gadgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gadgets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "requestForms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_forms: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `WorkSimulateInput` in the OpenAPI contract.
