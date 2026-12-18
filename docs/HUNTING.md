@@ -5,6 +5,8 @@ audit trail, file changes and Observe's logs. Use it to answer a question a rule
 failed to sign in last night, what else one address did, or whether something happens more than last week. Hunting
 only reads; it never collects anything new and never changes a Server.
 
+**Flow Replay**, below the query, shows who one Server talked to over time, slot by slot; see [Flow replay](SECURITY-BEHAVIOUR.md#flow-replay).
+
 ## How it relates to the other pages
 
 | | Hunt | [Detections](DETECTIONS.md) | [Cases](CASES.md) | [Observe](OBSERVE.md) |

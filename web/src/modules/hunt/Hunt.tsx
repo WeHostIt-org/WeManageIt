@@ -20,6 +20,7 @@ import { MetricStrip, Panel, Status } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { HelpTip } from "../../components/HelpTip";
+import FlowReplay from "./FlowReplay";
 import {
   sourceLabel,
   sources,
@@ -753,6 +754,7 @@ export default function HuntPage({ user }: { user: User }) {
           )}
         </Panel>
       </div>
+      <FlowReplay servers={servers} />
       {open && ran && (
         <RecordDialog
           source={ran.source}

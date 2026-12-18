@@ -249,6 +249,11 @@ export type BackupSettings = { retention: number; version: number; };
 export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; hold: { by: string; expiresAt: string | null; reason: string; } | null; host: string; id: string; jobId: string; lastTest: { at: string; status: string; } | null; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
 export type BackupVerifySchedule = { environmentId?: string; mode?: string; nextRun?: string | null; sample?: number; schedule: string; timezone?: string; };
+export type BehaviourExport = string;
+export type BehaviourFinding = { closedBy: string; detectedAt: string; environmentId: string; falsePositive: boolean; finding: { cannotSee: string; capped: boolean; corroborated: string[] | null; count: number; detail: string; detector: string; evidence: ({ at: string; fields: Record<string, string> | null; kind: string; })[] | null; explanation: string; from: string; hints: string[] | null; host: string; key: string; kind: string; peer: string; schema_version: number; score: number; severity: string; subject: string; summary: string; technique: string; title: string; to: string; }; id: string; ipTruncated: boolean; note: string; open: boolean; seen: number; server: string; updatedAt: string; };
+export type BehaviourReview = { falsePositive?: boolean; note?: string; open?: boolean; };
+export type BehaviourSettings = { alertSeverity?: string; baselineDays?: number; confirmBroad?: boolean; detectors?: Record<string, { groups?: string[] | null; on?: boolean; }> | null; enabled?: boolean; excludeDomains?: string[] | null; excludeNetworks?: string[] | null; excludeServers?: string[] | null; excludeUsers?: string[] | null; falsePositiveDays?: number; version?: number; windowHours?: number; };
+export type BehaviourView = { canAdmin: boolean; canManage: boolean; detectors: ({ baseline: boolean; cannotSee: string; events: number; explain: string; hints: string[] | null; kind: string; name: string; noise: string; optIn: boolean; setting: { groups: string[] | null; on: boolean; }; severity: string; source: string; state: string; technique: string; title: string; volume: boolean; })[] | null; findings: ({ closedBy: string; detectedAt: string; environmentId: string; falsePositive: boolean; finding: { cannotSee: string; capped: boolean; corroborated: string[] | null; count: number; detail: string; detector: string; evidence: ({ at: string; fields: Record<string, string> | null; kind: string; })[] | null; explanation: string; from: string; hints: string[] | null; host: string; key: string; kind: string; peer: string; schema_version: number; score: number; severity: string; subject: string; summary: string; technique: string; title: string; to: string; }; id: string; ipTruncated: boolean; note: string; open: boolean; seen: number; server: string; updatedAt: string; })[] | null; lastRun: { at: string; baselineDays: number; detectors: ({ detector: string; events: number; findings: number; state: string; })[] | null; durationSeconds: number; error: string; leftOut: number; running: boolean; runningSince: string | null; truncated: boolean; } | null; settings: { alertSeverity: string; baselineDays: number; confirmBroad: boolean; detectors: Record<string, { groups: string[] | null; on: boolean; }> | null; enabled: boolean; excludeDomains: string[] | null; excludeNetworks: string[] | null; excludeServers: string[] | null; excludeUsers: string[] | null; falsePositiveDays: number; version: number; windowHours: number; }; warmupDays: number; };
 export type Builder = { aws: { accessKeyId: string; agentImage: string; bootMinutes: number; coreCa: string; coreUrl: string; hasSecret: boolean; imageId: string; instanceProfile: string; instanceType: string; keyName: string; maxInstances: number; maxMinutes: number; onDemandFallback: boolean; region: string; secretAccessKey: string; securityGroupIds: string[] | null; setup: string; spot: boolean; spotMaxPrice: string; subnetId: string; } | null; environmentIds: string[] | null; id: string; instances: ({ detail: string; endedAt: string | null; id: string; instanceId: string; jobId: string; launchedAt: string; spot: boolean; state: string; })[] | null; kind: string; name: string; servers: ({ agent: boolean; busy: number; environmentId: string; name: string; online: boolean | null; })[] | null; slots: number; updatedAt: string; updatedBy: string; version: number; };
 export type BuilderCheck = { message: string; ok: boolean; };
 export type BuilderInput = { aws?: { accessKeyId?: string; agentImage?: string; bootMinutes?: number; coreCa?: string; coreUrl?: string; hasSecret?: boolean; imageId?: string; instanceProfile?: string; instanceType?: string; keyName?: string; maxInstances?: number; maxMinutes?: number; onDemandFallback?: boolean; region?: string; secretAccessKey?: string; securityGroupIds?: string[] | null; setup?: string; spot?: boolean; spotMaxPrice?: string; subnetId?: string; } | null; environmentIds?: string[] | null; id?: string; instances?: ({ detail?: string; endedAt?: string | null; id?: string; instanceId?: string; jobId?: string; launchedAt?: string; spot?: boolean; state?: string; })[] | null; kind: string; name: string; servers?: ({ agent?: boolean; busy?: number; environmentId?: string; name?: string; online?: boolean | null; })[] | null; slots?: number; updatedAt?: string; updatedBy?: string; version?: number; };
@@ -749,6 +754,7 @@ export type FlowNodeOptionsInput = { credentials?: Record<string, string> | null
 export type FlowNodeType = { childJob: boolean; credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; docs: string; group: string; icon: string; mode: string; operations: ({ action: string; description: string; id: string; resource: string; title: string; })[] | null; parameters: (Record<string, unknown>)[] | null; perItem: boolean; plugin: { id: string; installed: boolean; name: string; version: string; } | null; subgroup: string; title: string; trigger: boolean; type: string; version: number; };
 export type FlowParsed = { definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; }; problems: string[] | null; };
 export type FlowProblems = { problems: string[] | null; };
+export type FlowReplay = { from: string; server: string; slotMinutes: number; slots: ({ at: string; peers: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; peer: string; port: number; process: string; })[] | null; })[] | null; to: string; truncated: boolean; };
 export type FlowRestart = { from: string; latest?: boolean; };
 export type FlowRun = { actor: string; attempt: number; createdAt: string; currentJob: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; earlyResult: unknown; errorFlowJob: string; errorOf: string; finishedAt: string | null; flowId: string; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; jobId: string; kind: string; match: { node: string; path: string; side: string; snippet: string; } | null; nodes: ({ attempts: number; durationMs: number | null; error: string; finishedAt: string | null; inputCounts: number[] | null; jobIds: string[] | null; name: string; nodeId: string; note: string; outputCounts: number[] | null; path: string; runIndex: number; startedAt: string; state: string; type: string; })[] | null; number: number; result: unknown; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; steps: ({ attempts: number; error: string; finishedAt: string | null; id: string; jobIds: string[] | null; note: string; path: string; result: unknown; startedAt: string; state: string; summary: string; type: string; })[] | null; test: boolean; version: number; };
 export type FlowRunInfo = { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; };
@@ -6135,6 +6141,48 @@ export interface Operations {
    * `PUT /api/detections/retention` · requires administrator.
    */
   saveSecurityAnalyticsRetention(body: SecurityRetentionSettings): Promise<SecurityRetentionView>;
+  /**
+   * List behaviour findings.
+   * Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions and detector groups are shown to administrators only. lastRun is the last pass on any Core (running while one is under way). Timing- and volume-only findings are medium at most unless other evidence agrees (capped).
+   * `GET /api/detections/behaviour` · requires any role.
+   */
+  listBehaviourFindings(query?: Query): Promise<BehaviourView>;
+  /**
+   * Read the behaviour detector settings.
+   * Window, baseline days, alert severity, each detector on or off for every Server or for environment groups, and the exclusion list.
+   * `GET /api/detections/behaviour/settings` · requires administrator.
+   */
+  readBehaviourDetectorSettings(query?: Query): Promise<BehaviourSettings>;
+  /**
+   * Save the behaviour detector settings.
+   * windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most; ranges shorter than /8 (IPv4) or /16 (IPv6) and whole public suffixes need confirmBroad true; groups must exist; falsePositiveDays 1-365 (default 60). Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.
+   * `PUT /api/detections/behaviour/settings` · requires administrator.
+   */
+  saveBehaviourDetectorSettings(body: BehaviourSettings): Promise<BehaviourSettings>;
+  /**
+   * Read a behaviour finding.
+   * The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses (subject, peer, summary and key) are cut to their network and the evidence is dropped.
+   * `GET /api/detections/behaviour/{id}` · requires any role.
+   */
+  readBehaviourFinding(id: string, query?: Query): Promise<BehaviourFinding>;
+  /**
+   * Export a behaviour finding.
+   * format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column). Audited (detections.behaviour.export).
+   * `GET /api/detections/behaviour/{id}/export` · requires any role.
+   */
+  exportBehaviourFinding(id: string, query?: Query): Promise<BehaviourExport>;
+  /**
+   * Review a behaviour finding.
+   * Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again for falsePositiveDays, or until its severity rises; a reviewed finding seen again later opens again and alerts. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).
+   * `POST /api/detections/behaviour/{id}/close` · requires any role.
+   */
+  reviewBehaviourFinding(id: string, body: BehaviourReview): Promise<BehaviourFinding>;
+  /**
+   * Replay a Server's flows.
+   * Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read. Takes one of the person's hunt slots (429 when none is free) and stops after 20 seconds (504).
+   * `GET /api/hunt/flow-replay` · requires any role.
+   */
+  replayServerSFlows(query?: Query): Promise<FlowReplay>;
   /**
    * Read the File Integrity overview.
    * Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
@@ -19052,6 +19100,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportAIPermissionRules: ["GET","/api/ai/permissions/export",[],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
+  exportBehaviourFinding: ["GET","/api/detections/behaviour/{id}/export",["id"],false],
   exportCase: ["GET","/api/cases/{id}/export",["id"],false],
   exportConversation: ["GET","/api/ai/assistant/conversations/{id}/export",["id"],false],
   exportCostLines: ["GET","/api/costs/lines",[],false],
@@ -19208,6 +19257,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
   listBackupRestoreTests: ["GET","/api/backup-restore-tests",[],false],
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
+  listBehaviourFindings: ["GET","/api/detections/behaviour",[],false],
   listBenchmarkAssignments: ["GET","/api/compliance/assignments",[],false],
   listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
   listBillingLinks: ["GET","/api/tenancy/billing/links",[],false],
@@ -19868,6 +19918,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
   readBandwidthLimits: ["GET","/api/backup-limits",[],false],
+  readBehaviourDetectorSettings: ["GET","/api/detections/behaviour/settings",[],false],
+  readBehaviourFinding: ["GET","/api/detections/behaviour/{id}",["id"],false],
   readBillingSettings: ["GET","/api/tenancy/billing",[],false],
   readBoard: ["GET","/api/work/boards/{id}",["id"],false],
   readBoardReport: ["GET","/api/work/boards/{id}/reports/{kind}",["id","kind"],false],
@@ -20452,6 +20504,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceSavedQuerySShares: ["PUT","/api/observe/queries/{id}/shares",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
+  replayServerSFlows: ["GET","/api/hunt/flow-replay",[],false],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
   reportDeskSSLAs: ["GET","/api/work/projects/{project}/sla-report",["project"],false],
   reportSpaceSPageHealth: ["GET","/api/docs/spaces/{space}/health",["space"],false],
@@ -20511,6 +20564,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revertCutoverStep: ["POST","/api/recovery/runs/{id}/steps/{step}/revert",["id","step"],true],
   revertProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/revert",["id","node"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewBehaviourFinding: ["POST","/api/detections/behaviour/{id}/close",["id"],true],
   reviewBreakGlassUse: ["POST","/api/remote/requests/{id}/review",["id"],true],
   reviewMergeRequestPlanSCommit: ["GET","/api/iac/runs/{id}/review",["id"],false],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
@@ -20600,6 +20654,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
+  saveBehaviourDetectorSettings: ["PUT","/api/detections/behaviour/settings",[],true],
   saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
   saveCaseSettings: ["PUT","/api/cases/settings",[],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],

@@ -160,6 +160,7 @@ wmi security case 7                         # one Case, by number or ID
 wmi security coverage                       # ATT&CK techniques and the rules covering them
 wmi security secrets --status all           # secret findings, with the secret masked
 wmi security digest --days 30 --format md   # the security digest as Markdown, CSV or JSON
+wmi security hunt /var/log --format json    # behaviour detectors over log files, offline (no Core needed)
 wmi security retention                      # how long each kind of data is kept (administrators)
 ```
 

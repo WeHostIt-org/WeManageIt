@@ -243,6 +243,11 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security coverage [--json]  ATT&CK techniques and the rules covering them
   security secrets [--status S] [--kind K] [--server ID] [--json]
                               Secret findings, masked (open ones by default)
+  security hunt <PATH> [--format text|json|csv|html] [--out FILE] [--window 24h]
+        [--detectors a,b|all] [--exclude ADDR,...] [--baseline-days N]
+                              Behaviour detectors over log files on disk, offline
+                              (Zeek, dnsmasq and Pi-hole, syslog, journal JSON,
+                              CloudTrail JSON); works without Core
   security digest [--days 7|30] [--format json|md|csv]
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)
