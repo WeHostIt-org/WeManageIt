@@ -12318,6 +12318,8 @@ pub struct CloudOverviewSettings {
 pub struct CloudPool {
     #[serde(rename = "atMax")]
     pub at_max: ::std::string::String,
+    #[serde(rename = "backend")]
+    pub backend: ::std::string::String,
     #[serde(rename = "backoffUntil", skip_serializing_if = "::std::option::Option::is_none")]
     pub backoff_until: ::std::option::Option<::std::string::String>,
     #[serde(rename = "connection")]
@@ -12342,6 +12344,14 @@ pub struct CloudPool {
     pub errors: i64,
     #[serde(rename = "evaluatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub evaluated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "iacEnvironmentId")]
+    pub iac_environment_id: ::std::string::String,
+    #[serde(rename = "iacPending")]
+    pub iac_pending: bool,
+    #[serde(rename = "iacTarget")]
+    pub iac_target: ::std::string::String,
+    #[serde(rename = "iacVariable")]
+    pub iac_variable: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "image")]
@@ -12428,6 +12438,8 @@ pub struct CloudPoolBudget {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CloudPoolInput {
+    #[serde(rename = "backend", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backend: ::std::option::Option<::std::string::String>,
     #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
     pub connection: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cooldownInMinutes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12436,6 +12448,10 @@ pub struct CloudPoolInput {
     pub cooldown_out_minutes: ::std::option::Option<i64>,
     #[serde(rename = "drainMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub drain_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "iacEnvironmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub iac_environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "iacVariable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub iac_variable: ::std::option::Option<::std::string::String>,
     #[serde(rename = "image")]
     pub image: ::std::string::String,
     #[serde(rename = "inBelow", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12560,6 +12576,8 @@ pub struct CloudServer {
     pub kind: ::std::string::String,
     #[serde(rename = "location")]
     pub location: ::std::string::String,
+    #[serde(rename = "managedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub managed_by: ::std::option::Option<CloudServerManagedBy>,
     #[serde(rename = "memoryMb")]
     pub memory_mb: i64,
     #[serde(rename = "monthly")]
@@ -12649,6 +12667,8 @@ pub struct CloudServerListServersItem {
     pub kind: ::std::string::String,
     #[serde(rename = "location")]
     pub location: ::std::string::String,
+    #[serde(rename = "managedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub managed_by: ::std::option::Option<CloudServerListServersItemManagedBy>,
     #[serde(rename = "memoryMb")]
     pub memory_mb: i64,
     #[serde(rename = "monthly")]
@@ -12689,6 +12709,36 @@ pub struct CloudServerListServersItem {
     pub version: i64,
     #[serde(rename = "volumes")]
     pub volumes: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudServerListServersItemManagedBy {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudServerManagedBy {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
 }
 
 /// `CloudSettings` in the OpenAPI contract.
@@ -21913,6 +21963,8 @@ pub struct DocsLiveCard {
     pub run: ::std::option::Option<DocsLiveCardRun>,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
 }
@@ -39660,6 +39712,8 @@ pub struct IacOverviewRecentItem {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -39688,6 +39742,8 @@ pub struct IacOverviewRecentItem {
     pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_expires: ::std::option::Option<::std::string::String>,
     #[serde(rename = "planFile")]
@@ -40033,6 +40089,8 @@ pub struct IacProjectLastRun {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40061,6 +40119,8 @@ pub struct IacProjectLastRun {
     pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_expires: ::std::option::Option<::std::string::String>,
     #[serde(rename = "planFile")]
@@ -40155,6 +40215,54 @@ pub struct IacProjectVariablesItem {
     pub value: ::std::string::String,
 }
 
+/// `IacReadme` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacReadme {
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "cut")]
+    pub cut: bool,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "readAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `IacResource` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacResource {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "cloud")]
+    pub cloud: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "externalId")]
+    pub external_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+}
+
 /// `IacReview` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -40206,6 +40314,8 @@ pub struct IacRun {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40234,6 +40344,8 @@ pub struct IacRun {
     pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_expires: ::std::option::Option<::std::string::String>,
     #[serde(rename = "planFile")]
@@ -40306,6 +40418,8 @@ pub struct IacRunDetail {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "changes", skip_serializing_if = "::std::option::Option::is_none")]
     pub changes: ::std::option::Option<::std::vec::Vec<IacRunDetailChangesItem>>,
     #[serde(rename = "commit")]
@@ -40342,6 +40456,8 @@ pub struct IacRunDetail {
     pub output: ::std::string::String,
     #[serde(rename = "outputs", skip_serializing_if = "::std::option::Option::is_none")]
     pub outputs: ::std::option::Option<::std::vec::Vec<IacRunDetailOutputsItem>>,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_expires: ::std::option::Option<::std::string::String>,
     #[serde(rename = "planFile")]
@@ -40389,6 +40505,8 @@ pub struct IacRunDetailAppliesItem {
     pub approved_from: ::std::string::String,
     #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
     pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "autoscaleWarning")]
+    pub autoscale_warning: ::std::string::String,
     #[serde(rename = "commit")]
     pub commit: ::std::string::String,
     #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40417,6 +40535,8 @@ pub struct IacRunDetailAppliesItem {
     pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_expires: ::std::option::Option<::std::string::String>,
     #[serde(rename = "planFile")]

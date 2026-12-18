@@ -89,7 +89,20 @@ func TestIacReview(t *testing.T) {
 			}
 			json.NewEncoder(w).Encode([]map[string]any{{"id": "d1", "project": "network", "environment": "production", "state": "open", "changes": 3}})
 		case "/api/iac/policies":
-			json.NewEncoder(w).Encode([]map[string]any{{"id": "p1", "name": "No destroys", "enforcement": "deny", "environments": []string{}, "enabled": true}})
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "p1", "name": "No destroys", "enforcement": "deny", "environments": []string{}, "enabled": true},
+				{"id": "p2", "name": "Tags", "enforcement": "warn", "environments": []string{"e1"}, "environmentNames": []string{"network / staging"}, "enabled": true}})
+		case "/api/iac/resources":
+			if r.URL.Query().Get("cloud") != "hetzner" {
+				http.Error(w, "cloud", 400)
+				return
+			}
+			json.NewEncoder(w).Encode([]map[string]any{{"project": "network", "environment": "production", "address": "hcloud_server.web[0]", "type": "hcloud_server", "externalId": "4711", "addresses": []string{"192.0.2.10"}}})
+		case "/api/cloud/servers":
+			if r.URL.Query().Get("iac") != "unmanaged" {
+				http.Error(w, "iac", 400)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"servers": []map[string]any{{"name": "old-db", "connection": "Hetzner", "provider": "hetzner", "externalId": "99", "origin": "found"}}})
 		case "/api/iac/waivers":
 			json.NewEncoder(w).Encode([]map[string]any{{"id": "w1", "policy": "No destroys", "project": "network", "environment": "production", "expiresAt": "2027-01-01T00:00:00Z"}})
 		case "/api/iac/runs/run1/policies":
@@ -116,6 +129,15 @@ func TestIacReview(t *testing.T) {
 	}
 	if code, out := run("iac", "policies"); code != 0 || !strings.Contains(out, "No destroys") || !strings.Contains(out, "all") || !strings.Contains(out, "2027-01-01") {
 		t.Fatalf("policies %d %q", code, out)
+	}
+	if code, out := run("iac", "policies"); code != 0 || !strings.Contains(out, "network / staging") {
+		t.Fatalf("policy environments by name %d %q", code, out)
+	}
+	if code, out := run("iac", "resources", "--cloud", "hetzner"); code != 0 || !strings.Contains(out, "hcloud_server.web[0]") || !strings.Contains(out, "4711") || !strings.Contains(out, "192.0.2.10") {
+		t.Fatalf("resources %d %q", code, out)
+	}
+	if code, out := run("iac", "unmanaged"); code != 0 || !strings.Contains(out, "old-db") || !strings.Contains(out, "found") {
+		t.Fatalf("unmanaged %d %q", code, out)
 	}
 	if code, out := run("iac", "policy-results", "run1"); code != 0 || !strings.Contains(out, "fail") || !strings.Contains(out, "edge is destroyed") {
 		t.Fatalf("policy results %d %q", code, out)

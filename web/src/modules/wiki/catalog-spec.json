@@ -216,6 +216,7 @@
             "IaC projects",
             "IaC runs",
             "IaC drift",
+            "IaC resources",
             "IaC policies",
             "IaC runners"
           ]

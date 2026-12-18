@@ -37,6 +37,7 @@ import {
   showValue,
   stateLabel,
   triggerLabel,
+  overridesText,
   hostAccessLabel,
   costChange,
   loadRunPolicies,
@@ -245,9 +246,18 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         }
       />
       <ErrorBox error={error} />
+      {run?.autoscaleWarning && (
+        <p className="iac-warning" role="alert">
+          <strong>{run.autoscaleWarning}.</strong> It is applied only with the
+          environment's name typed.
+        </p>
+      )}
       {run && (
         <>
           <div className="iac-section">
+            {!!run.overrides && Object.keys(run.overrides).length > 0 && (
+              <p className="iac-sub">Set for this run: {overridesText(run)}</p>
+            )}
             <span className="iac-tags">
               <Badge tone={tone}>{label}</Badge>
               {run.untrusted ? (
@@ -678,6 +688,9 @@ function ApplyDialog({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const destroys = run.summary.destroy > 0;
+  // An autoscale plan whose changes do not go the way its pool asked
+  // needs the same typed confirmation as a destroy.
+  const mustConfirm = destroys || !!run.autoscaleWarning;
   const isPlaybook = playbook(run);
   async function ask() {
     setBusy(true);
@@ -726,12 +739,19 @@ function ApplyDialog({
             </p>
           </>
         )}
-        {destroys && (
+        {run.autoscaleWarning && (
+          <p className="iac-warning" role="alert">
+            <strong>{run.autoscaleWarning}.</strong> Check the plan's changes
+            before you apply it.
+          </p>
+        )}
+        {mustConfirm && (
           <div className="field">
             <label htmlFor="iac-apply-confirm">
-              This plan destroys {run.summary.destroy}{" "}
-              {run.summary.destroy === 1 ? "resource" : "resources"}. Type{" "}
-              <strong>{run.environment}</strong> to confirm.
+              {destroys
+                ? `This plan destroys ${run.summary.destroy} ${run.summary.destroy === 1 ? "resource" : "resources"}.`
+                : "This autoscale plan does not go the way its pool asked."}{" "}
+              Type <strong>{run.environment}</strong> to confirm.
             </label>
             <input
               id="iac-apply-confirm"
@@ -747,7 +767,7 @@ function ApplyDialog({
           </button>
           <button
             className="primary"
-            disabled={busy || (destroys && confirm !== run.environment)}
+            disabled={busy || (mustConfirm && confirm !== run.environment)}
             onClick={() => void ask()}
           >
             <Play size={16} />

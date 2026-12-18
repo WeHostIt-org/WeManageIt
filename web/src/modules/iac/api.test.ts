@@ -12,6 +12,9 @@ import {
   stateLabel,
   summaryText,
   triggerLabel,
+  filterResources,
+  overridesText,
+  type Resource,
   hostAccessLabel,
   costChange,
   policiesBlock,
@@ -174,4 +177,48 @@ test("iac policy results and cost changes", () => {
   };
   assert.equal(costChange(cost), "+0.50 USD");
   assert.equal(costChange({ ...cost, diff: "-2.00" }), "-2.00 USD");
+});
+
+test("autoscale runs name the Cloud pool and their overrides", () => {
+  const r = run({
+    trigger: "autoscale",
+    startedBy: "pat",
+    overrides: { server_count: "3" },
+  });
+  assert.equal(triggerLabel(r), "Cloud Pool, as pat");
+  assert.equal(overridesText(r), "server_count = 3");
+  assert.equal(overridesText(run({})), "");
+});
+
+test("filterResources matches address, type, ID and addresses", () => {
+  const res = (over: Partial<Resource>): Resource => ({
+    id: 1,
+    projectId: "p1",
+    project: "network",
+    environmentId: "e1",
+    environment: "staging",
+    address: "hcloud_server.web",
+    type: "hcloud_server",
+    provider: "hetznercloud/hcloud",
+    externalId: "4711",
+    cloud: "hetzner",
+    addresses: ["192.0.2.10"],
+    updatedAt: "2026-12-01T09:00:00Z",
+    ...over,
+  });
+  const list = [
+    res({}),
+    res({
+      id: 2,
+      address: "fake_db.main",
+      type: "fake_db",
+      externalId: "db-1",
+      addresses: [],
+    }),
+  ];
+  assert.equal(filterResources(list, "").length, 2);
+  assert.equal(filterResources(list, "192.0.2").length, 1);
+  assert.equal(filterResources(list, "DB-1").length, 1);
+  assert.equal(filterResources(list, "hcloud 4711").length, 1);
+  assert.equal(filterResources(list, "nothing").length, 0);
 });

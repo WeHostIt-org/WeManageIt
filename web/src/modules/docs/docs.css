@@ -1206,3 +1206,14 @@ a.docs-tag-link:hover {
   padding-left: var(--space-12);
   margin: var(--space-8) 0;
 }
+
+.docs-live-text summary {
+  cursor: pointer;
+}
+.docs-live-text pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}

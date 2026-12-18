@@ -12,6 +12,7 @@ The area is part of the full WeManageIt only. The standalone apps (Status, Obser
 | IaC Projects | Projects, each with its environments, variables, webhook, state and outputs |
 | IaC Runs | Every plan, check and apply, newest first, with its output, resource changes or host results, cost estimate, policy results, plan file and Approvals |
 | IaC Drift | What environments' scheduled plans and checks found to differ from the configuration, to reconcile or accept |
+| IaC Resources | The resources built-in state manages, by environment, with the cloud server each one is |
 | IaC Policies | Administrators' Rego policies that plans must pass before they are applied, and their waivers |
 | IaC Runners | The tool images plans run from, and the area's limits |
 
@@ -273,6 +274,62 @@ One delivery starts at most one plan per environment, for at most ten environmen
 
 **Merge request comments.** With **Post Each Plan's Summary on Its Merge Request** on, a merge request plan posts a comment with its counts (to add, change, destroy) and the run's state, using the repository's saved token. Comments never hold output, values or resource names.
 
+## Resources
+
+Each time built-in state is written, WeManageIt indexes the managed resources it holds: their address, type, provider and IP addresses, and the provider's ID for cloud resource types (servers, volumes, addresses and load balancers of Hetzner Cloud, DigitalOcean, AWS, Google Cloud, Azure and Proxmox). Other resources' `id` attributes, such as those of `random_*` resources, can hold anything and are never stored. Attributes the state marks sensitive are never read. Text is stored cleaned: control characters are dropped and long values are cut on a character boundary, and an address longer than 512 bytes keeps its start and a hash of the whole. At most 2,000 resources an environment are indexed, and a new state version replaces the index.
+
+Indexing never fails a state write: if it fails, the state is still stored, the environment shows as not indexed, and the next state version, or Core's next start, indexes it again. State kept elsewhere is not indexed. **IaC Resources** lists the index for administrators, searchable and by environment.
+
+**Tags.** Every OpenTofu or Terraform run gets the variable `wmi_tags`, a map of `wmi_managed`, `wmi_project`, `wmi_environment` and `wmi_environment_id`, with values usable as cloud labels (lower case letters, digits, `.`, `-` and `_`). Declare it and add it to your resources' labels or tags:
+
+```hcl
+variable "wmi_tags" {
+  type    = map(string)
+  default = {}
+}
+
+resource "hcloud_server" "web" {
+  labels = var.wmi_tags
+}
+```
+
+`wmi_tags` is set by WeManageIt: a project variable cannot have that name, and it is not part of what an apply checks against its plan, so plans made before it existed still apply.
+
+**Inventory.** Each environment is an **IaC Environment** asset, and each indexed resource an **IaC Resource** provisioned by it. People see them with **Read infrastructure as code**, and change them with **Manage infrastructure as code**, only for projects whose Access list shows them the project. What state says is the repository's word, not the provider's: a cloud server's ID and an IP address from state **suggest** a match with the server [Cloud](CLOUD.md) found (**Inventory → Matches**), and never merge it by themselves. When a limit cuts the list, assets it left out are kept.
+
+**Cloud.** On the Cloud page a server shows **Managed By IaC**, with its project, environment and address, when an environment's state holds it **and** the provider's own labels (or tags) carry that environment's `wmi_environment_id`. Only people with Read infrastructure as code who see the project get the badge; to others every server looks unmanaged. The **Infrastructure as Code** filter shows only managed servers, or only the ones no IaC environment manages, to find what was made by hand (`wmi iac unmanaged`).
+
+**README.** A trusted plan of the project's branch reads the README (`README.md`) in the project's folder, at most 16 KB, and the project page shows it as text, without NUL or control characters; a longer one is cut on a character boundary with a note that the rest is in the repository. Plans of merge requests and commits off the branch never replace it. **Copy Docs Live Block** copies an **IaC Project** [live block](DOCS-WORKSPACE.md#live-blocks) to paste into a Docs page, which shows the project, its environments, its last run and the README to each reader with their own rights.
+
+## Cloud Pools
+
+A [Cloud pool](CLOUD.md#autoscaling) can scale through an OpenTofu or Terraform environment that keeps its state in WeManageIt (built-in state) instead of creating servers itself: choose **Scales Through** Infrastructure as Code, the environment and the **Count Variable** that holds the number of servers. When the pool needs more (or, with scale-in on, fewer) servers it starts a plan of the environment with that variable set to the new count, as the person who last saved the pool and with their rights. The run shows **Cloud Pool, as** them and the variable it set.
+
+- **Never applied by the pool.** The plan waits for its review, Approvals and the Change Calendar like any other.
+- **One at a time.** The pool starts no plan while an autoscale plan is queued, running or waiting to be applied, or while any apply of the environment waits for Approvals, is queued or runs. Two Cores never both ask: the evaluation is claimed first, and the check is made again when the plan is queued.
+- **Counted from state and Cloud together.** The pool's servers are those the environment's built-in state holds whose labels carry the environment's `wmi_environment_id`. The pool decides nothing while the state is not indexed, or while the state and Cloud disagree on the servers (a new server Cloud has not seen yet, a server without the label).
+- **Checked plans.** An autoscale plan whose changes do not go the way the pool asked (a scale-out that destroys or a scale-in that adds anything, or more changes than the number of servers) is flagged on the run and in **Ask for Apply**, and is applied only with the environment's name typed, like a plan that destroys.
+- **Repository values win.** A `.tfvars` file in the repository (such as `terraform.tfvars` or `*.auto.tfvars`) that sets the count variable overrides the pool's value. When a plan for a count changes nothing, the pool waits until its servers change instead of planning again after every cooldown.
+- **Scaling in** needs the connection to allow destroying servers and the person the pool acts as to hold **Destroy Cloud Servers**.
+- **When planning fails.** If the person lost a right, or the environment is gone or no longer keeps its state in WeManageIt, the pool stops until an administrator saves it again. A full queue or another passing error only waits for the next evaluation.
+
+## Metrics
+
+Core's metrics endpoint exposes, per project and environment:
+
+| Metric | What it counts |
+|---|---|
+| `wmi_iac_run_finished_total` | Finished runs by kind and state |
+| `wmi_iac_run_active` | Runs queued or running |
+| `wmi_iac_run_duration_seconds_sum`, `_count` | Time finished runs took |
+| `wmi_iac_run_last_success_timestamp_seconds` | When the last run succeeded |
+| `wmi_iac_drift_open` | Open drift reports |
+
+Every series has the `project_id` and `environment_id` labels. The `project` and `environment` labels (names) are added only for projects without an Access list, since the metrics endpoint does not read through it. The metrics count the runs WeManageIt keeps: when old runs are removed, the totals fall.
+
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Infrastructure as Code** domain may list projects (without variables), runs, a run with its masked output, drift reports and indexed resources. AI clients cannot start plans, ask for or approve applies, or read state, outputs or plan files.
 ## Rights
 
 | Right | Covers |
@@ -301,8 +358,8 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Command Line
 
-`wmi iac` lists projects, runs (plans and applies), runner images, allowed networks, policies, waivers and drift reports, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
+`wmi iac` lists projects, runs (plans and applies), runner images, allowed networks, policies, waivers and drift reports, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`), lists indexed resources (`wmi iac resources`) and cloud servers no IaC environment manages (`wmi iac unmanaged`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
 
 ## Not Included Yet
 
-Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects, and tflint, Checkov and Trivy configuration scans, are not included yet. Only built-in state is indexed for resources.

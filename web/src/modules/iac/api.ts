@@ -30,7 +30,19 @@ export type Run = {
   environmentId: string;
   environment: string;
   jobId: string;
-  trigger: "manual" | "push" | "merge_request" | "merge" | "schedule" | "flow";
+  trigger:
+    | "manual"
+    | "push"
+    | "merge_request"
+    | "merge"
+    | "schedule"
+    | "flow"
+    | "autoscale";
+  /** Terraform variables set for this run only, such as a Cloud pool's
+   * server count. */
+  overrides?: Record<string, string>;
+  /** Set when an autoscale plan's changes do not go the way its pool asked. */
+  autoscaleWarning?: string;
   commit: string;
   mergeRequest: string;
   untrusted: boolean;
@@ -409,7 +421,63 @@ export type Overview = {
 
 const id = encodeURIComponent;
 
+/** A resource an environment's newest built-in state manages. Only its
+ * address, type, provider, the provider's ID and addresses are read. */
+export type Resource = {
+  id: number;
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  address: string;
+  type: string;
+  provider: string;
+  externalId: string;
+  /** The Cloud provider (hetzner, digitalocean) when it is a cloud server. */
+  cloud?: string;
+  addresses: string[];
+  updatedAt: string;
+};
+
+/** A project's README, as the newest trusted plan read it. */
+export type Readme = {
+  projectId: string;
+  project: string;
+  text: string;
+  commit: string;
+  cut: boolean;
+  readAt: string | null;
+};
+export const loadReadme = (project: string) =>
+  api<Readme>("/iac/projects/" + id(project) + "/readme");
+
 export const loadOverview = () => api<Overview>("/iac/overview");
+export const loadResources = (environment = "", project = "") => {
+  const q = new URLSearchParams();
+  if (environment) q.set("environment", environment);
+  if (project) q.set("project", project);
+  const s = q.toString();
+  return api<Resource[]>("/iac/resources" + (s ? "?" + s : ""));
+};
+
+/** Resources whose address, type, provider ID or address has all the
+ * words of q. */
+export function filterResources(list: Resource[], q: string): Resource[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return list;
+  return list.filter((r) => {
+    const text = [r.address, r.type, r.provider, r.externalId, ...r.addresses]
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/** A run's overrides as name = value, for the run page. */
+export const overridesText = (r: Pick<Run, "overrides">) =>
+  Object.entries(r.overrides ?? {})
+    .map(([k, v]) => k + " = " + v)
+    .join(", ");
 export const loadProjects = () => api<Project[]>("/iac/projects");
 export const loadProject = (project: string) =>
   api<Project>("/iac/projects/" + id(project));
@@ -710,6 +778,8 @@ export function triggerLabel(r: Run): string {
       return "Schedule";
     case "flow":
       return "Flow, as " + (r.startedBy || "someone");
+    case "autoscale":
+      return "Cloud Pool, as " + (r.startedBy || "someone");
     default:
       return "Started by " + (r.startedBy || "someone");
   }

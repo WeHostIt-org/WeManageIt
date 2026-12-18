@@ -736,7 +736,7 @@ func TestInfrastructureCodeClosedInTenants(t *testing.T) {
 			t.Errorf("tenant route %q opens infrastructure as code", r)
 		}
 	}
-	for _, table := range []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries", "iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports"} {
+	for _, table := range []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries", "iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports", "iac_resources"} {
 		if e, ok := Registry[table]; !ok || e.Class != Tenant {
 			t.Errorf("%s is not a tenant-owned table", table)
 		}

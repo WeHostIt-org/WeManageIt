@@ -25080,6 +25080,9 @@
           "atMax": {
             "type": "string"
           },
+          "backend": {
+            "type": "string"
+          },
           "backoffUntil": {
             "anyOf": [
               {
@@ -25131,6 +25134,18 @@
                 "type": "null"
               }
             ]
+          },
+          "iacEnvironmentId": {
+            "type": "string"
+          },
+          "iacPending": {
+            "type": "boolean"
+          },
+          "iacTarget": {
+            "type": "string"
+          },
+          "iacVariable": {
+            "type": "string"
           },
           "id": {
             "type": "string"
@@ -25287,6 +25302,9 @@
       "CloudPoolInput": {
         "additionalProperties": false,
         "properties": {
+          "backend": {
+            "type": "string"
+          },
           "connection": {
             "type": "string"
           },
@@ -25298,6 +25316,12 @@
           },
           "drainMinutes": {
             "type": "integer"
+          },
+          "iacEnvironmentId": {
+            "type": "string"
+          },
+          "iacVariable": {
+            "type": "string"
           },
           "image": {
             "type": "string"
@@ -25512,6 +25536,34 @@
           "location": {
             "type": "string"
           },
+          "managedBy": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "type": "string"
+                  },
+                  "environmentId": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "projectId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memoryMb": {
             "type": "integer"
           },
@@ -25680,6 +25732,34 @@
                     },
                     "location": {
                       "type": "string"
+                    },
+                    "managedBy": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "address": {
+                              "type": "string"
+                            },
+                            "environment": {
+                              "type": "string"
+                            },
+                            "environmentId": {
+                              "type": "string"
+                            },
+                            "project": {
+                              "type": "string"
+                            },
+                            "projectId": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "memoryMb": {
                       "type": "integer"
@@ -44207,6 +44287,9 @@
             ]
           },
           "status": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           },
           "title": {
@@ -78638,6 +78721,9 @@
                         }
                       ]
                     },
+                    "autoscaleWarning": {
+                      "type": "string"
+                    },
                     "commit": {
                       "type": "string"
                     },
@@ -78735,6 +78821,19 @@
                     },
                     "mergeRequest": {
                       "type": "string"
+                    },
+                    "overrides": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "planExpires": {
                       "anyOf": [
@@ -79249,6 +79348,9 @@
                       }
                     ]
                   },
+                  "autoscaleWarning": {
+                    "type": "string"
+                  },
                   "commit": {
                     "type": "string"
                   },
@@ -79346,6 +79448,19 @@
                   },
                   "mergeRequest": {
                     "type": "string"
+                  },
+                  "overrides": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "planExpires": {
                     "anyOf": [
@@ -79583,6 +79698,91 @@
         ],
         "type": "object"
       },
+      "IacReadme": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "cut": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IacResource": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "addresses": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cloud": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "IacReview": {
         "additionalProperties": false,
         "properties": {
@@ -79668,6 +79868,9 @@
                 "type": "null"
               }
             ]
+          },
+          "autoscaleWarning": {
+            "type": "string"
           },
           "commit": {
             "type": "string"
@@ -79766,6 +79969,19 @@
           },
           "mergeRequest": {
             "type": "string"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "planExpires": {
             "anyOf": [
@@ -79877,6 +80093,9 @@
                         }
                       ]
                     },
+                    "autoscaleWarning": {
+                      "type": "string"
+                    },
                     "commit": {
                       "type": "string"
                     },
@@ -79974,6 +80193,19 @@
                     },
                     "mergeRequest": {
                       "type": "string"
+                    },
+                    "overrides": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "planExpires": {
                       "anyOf": [
@@ -80082,6 +80314,9 @@
                 "type": "null"
               }
             ]
+          },
+          "autoscaleWarning": {
+            "type": "string"
           },
           "changes": {
             "anyOf": [
@@ -80322,6 +80557,19 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -238316,7 +238564,7 @@
     },
     "/api/cloud/pools": {
       "get": {
-        "description": "Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.",
+        "description": "Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud. An IaC pool's iacTarget is empty for callers who may not see its environment (iac.read and the project's Access list).",
         "operationId": "get_api_cloud_pools",
         "parameters": [],
         "responses": {
@@ -238439,7 +238687,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).",
+        "description": "A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. backend iac (with iacEnvironmentId and iacVariable) scales through an IaC environment instead: the environment must keep built-in state; the pool's members are the connection's servers its built-in state holds and whose provider labels carry the environment's wmi_environment_id, and growing or shrinking queues a plan with the variable set to the new size (trigger autoscale), as the administrator who saved the pool, who must be able to plan the environment (400 otherwise); the plan is reviewed and applied in IaC and never applies by itself, the pool waits while one is pending, and a person who lost the right stops the pool. A pool keeps its backend (409). Mode starts Off; Propose and Act of a Cloud pool need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).",
         "operationId": "post_api_cloud_pools",
         "parameters": [
           {
@@ -240371,7 +240619,7 @@
     },
     "/api/cloud/servers": {
       "get": {
-        "description": "Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.",
+        "description": "Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones; iac=managed or unmanaged for those an IaC environment does or does not manage, managedBy naming it: only for callers with iac.read who see the project, and only when the environment's built-in state holds the server and its provider labels carry the environment's wmi_environment_id). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.",
         "operationId": "get_api_cloud_servers",
         "parameters": [],
         "responses": {
@@ -265872,7 +266120,7 @@
     },
     "/api/docs/live": {
       "post": {
-        "description": "At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.",
+        "description": "At most 20 blocks (kind asset, monitor, slo, runbook, action, flow, recovery-plan or iac-project, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.",
         "operationId": "post_api_docs_live",
         "parameters": [
           {
@@ -349391,6 +349639,138 @@
         "x-access": "admin"
       }
     },
+    "/api/iac/projects/{id}/readme": {
+      "get": {
+        "description": "The README.md (or README) of the project's folder as the newest trusted plan of its branch read it, at most 16 KB, as text; empty until one has. Plans of merge requests and commits off the branch never replace it. 404 for a project the caller may not see.",
+        "operationId": "get_api_iac_projects_id_readme",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IacReadme"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read an infrastructure-as-code project's README",
+        "tags": [
+          "iac"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/iac/projects/{id}/variables": {
       "post": {
         "description": "kind terraform (TF_VAR_\u003cname\u003e), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
@@ -349831,6 +350211,131 @@
           }
         ],
         "summary": "Confirm an infrastructure-as-code webhook",
+        "tags": [
+          "iac"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/iac/resources": {
+      "get": {
+        "description": "The resources the newest built-in state of each environment manages, of the projects the caller may see: address, type, provider, the provider's ID (its id attribute, kept only for cloud resource types), the Cloud provider when it is one of Cloud's servers (hetzner, digitalocean) and its addresses. Other attributes are never read, nor values the state marks sensitive. environment and project (IDs) and cloud narrow it; at most 2,000. State kept in the repository's backend is not indexed.",
+        "operationId": "get_api_iac_resources",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IacResource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List IaC-managed resources",
         "tags": [
           "iac"
         ],

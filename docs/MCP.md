@@ -122,6 +122,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Databases | `wmi_databases_list` |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
+| Infrastructure as Code | `wmi_iac_list_projects` (without variables), `wmi_iac_list_runs`, `wmi_iac_get_run` (masked output), `wmi_iac_list_drift`, `wmi_iac_list_resources`. There is no tool to plan or apply, or to read state, outputs or plan files |
 | Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 

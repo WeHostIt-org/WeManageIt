@@ -289,6 +289,13 @@ type Run struct {
 	HostAccess string `json:"hostAccess,omitempty"`
 	// Cost is the plan's cost estimate, when its environment asks for one.
 	Cost *CostEstimate `json:"cost,omitempty"`
+	// Overrides are Terraform variables set for this run only, such as the
+	// server count a Cloud pool asked for.
+	Overrides map[string]string `json:"overrides,omitempty"`
+	// AutoscaleWarning says an autoscale plan's changes do not go the way
+	// its pool asked (a scale-out that destroys, or more changes than the
+	// step); it is applied only with the environment's name typed.
+	AutoscaleWarning string `json:"autoscaleWarning,omitempty"`
 	// Fingerprint, image and StateVersion seal what a plan was made from.
 	Fingerprint  string `json:"-"`
 	StateVersion string `json:"-"`
@@ -634,6 +641,9 @@ func (in *VariableInput) check() error {
 	case "terraform":
 		if !variablePattern.MatchString(in.Name) {
 			return errors.New("A name is letters, digits and _, not starting with a digit")
+		}
+		if strings.EqualFold(in.Name, "wmi_tags") {
+			return errors.New("wmi_tags is set by WeManageIt on every run; choose another name")
 		}
 	case "env":
 		if err := checkEnvName(in.Name); err != nil {

@@ -89,7 +89,7 @@ Pages are untrusted text: HTML in a page is shown as text, links with other sche
 
 ## Live Blocks
 
-A live block shows current data from WeManageIt on a page: an **Inventory Asset**, an **Uptime Check** (its status, response time and uptime, with a chart of the last 24 hours), an **SLO** from Observe (target, achieved and error budget left), a **Runbook**, an **Action**, a **Flow** or a **Recovery Plan**. Add one with **Live Block** in the editor's toolbar: choose the kind and give the item's ID. In the page's text it is a code block:
+A live block shows current data from WeManageIt on a page: an **Inventory Asset**, an **Uptime Check** (its status, response time and uptime, with a chart of the last 24 hours), an **SLO** from Observe (target, achieved and error budget left), a **Runbook**, an **Action**, a **Flow**, a **Recovery Plan** or an **IaC Project** (its branch, environments, last run and README, shown as text; [Infrastructure as Code](IAC.md#resources)). Add one with **Live Block** in the editor's toolbar: choose the kind and give the item's ID. In the page's text it is a code block:
 
 ````markdown
 ```live
@@ -97,7 +97,7 @@ runbook 6f1c0d7e-…
 ```
 ````
 
-Only a block exactly like this is live: it starts at the beginning of a line (not indented, not in a quote or a list), with ```` ``` ```` or `~~~` and the word `live` alone, and its first line is a kind (`asset`, `monitor`, `slo`, `runbook`, `action`, `flow` or `recovery-plan`, in lower case) and an ID, with nothing else in it. Any other block, such as a code sample in a language called `live`, stays an ordinary code block, so a page or draft is never refused for one.
+Only a block exactly like this is live: it starts at the beginning of a line (not indented, not in a quote or a list), with ```` ``` ```` or `~~~` and the word `live` alone, and its first line is a kind (`asset`, `monitor`, `slo`, `runbook`, `action`, `flow`, `recovery-plan` or `iac-project`, in lower case) and an ID, with nothing else in it. Any other block, such as a code sample in a language called `live`, stays an ordinary code block, so a page or draft is never refused for one.
 
 What a live block shows is never stored with the page:
 

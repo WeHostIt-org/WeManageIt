@@ -62,6 +62,8 @@ const (
 	maxLiveCache  = 5000
 	maxLiveText   = 200
 	maxLivePoints = 60
+	// maxLiveReadme bounds an IaC project's README in its block.
+	maxLiveReadme = 16 << 10
 )
 
 // liveKinds are the kinds of live block, with the words the app shows.
@@ -73,6 +75,7 @@ var liveKinds = map[string]string{
 	"flow":          "Flow",
 	"recovery-plan": "Recovery Plan",
 	"slo":           "SLO",
+	"iac-project":   "IaC Project",
 }
 
 // liveRuns are the kinds a reader may run from a page.
@@ -117,6 +120,8 @@ type LiveCard struct {
 	Run    *LiveRun  `json:"run,omitempty"`
 	// Link opens the item in the app.
 	Link string `json:"link,omitempty"`
+	// Text is longer plain text shown as it is (an IaC project's README).
+	Text string `json:"text,omitempty"`
 }
 
 // LiveInput asks for blocks.
@@ -688,6 +693,37 @@ func (m *Module) resolveCard(ctx context.Context, r *http.Request, b LiveRef) (L
 		c.Title, c.Status = text(s.Name), status
 		c.Facts = facts("About", s.Description, "Target", target, "Window", window, "Achieved", percent(rep.Achieved), "Error Budget Left", percent(rep.BudgetRemaining))
 		c.Link = "#SLOs"
+	case "iac-project":
+		var p struct {
+			ID, Name, Branch, Path string
+			Environments           []struct{ Name string }
+			LastRun                *struct{ State string }
+		}
+		if err := m.read(ctx, r, "/api/iac/projects/"+id, &p); err != nil {
+			return c, err
+		}
+		var rd struct{ Text, Commit string }
+		_ = m.read(ctx, r, "/api/iac/projects/"+id+"/readme", &rd)
+		envs := make([]string, 0, len(p.Environments))
+		for _, e := range p.Environments {
+			envs = append(envs, e.Name)
+		}
+		status := "No Runs Yet"
+		if p.LastRun != nil {
+			status = words(p.LastRun.State)
+		}
+		commit := rd.Commit
+		if len(commit) > 12 {
+			commit = commit[:12]
+		}
+		c.Title, c.Status = text(p.Name), status
+		c.Facts = facts("Branch", p.Branch, "Folder", p.Path, "Environments", strings.Join(envs, ", "), "README From Commit", commit)
+		// The README as text, never rendered: it is repository content.
+		c.Text = rd.Text
+		if len(c.Text) > maxLiveReadme {
+			c.Text = c.Text[:maxLiveReadme]
+		}
+		c.Link = "#IaC%20projects?project=" + url.QueryEscape(p.ID)
 	default:
 		return c, errLive
 	}

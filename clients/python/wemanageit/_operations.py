@@ -5818,7 +5818,7 @@ class Operations:
     def list_cloud_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List cloud servers.
 
-        Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+        Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones; iac=managed or unmanaged for those an IaC environment does or does not manage, managedBy naming it: only for callers with iac.read who see the project, and only when the environment's built-in state holds the server and its provider labels carry the environment's wmi_environment_id). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
 
         ``GET /api/cloud/servers`` · requires any role.
         """
@@ -5925,7 +5925,7 @@ class Operations:
     def list_cloud_pools(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List cloud pools.
 
-        Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+        Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud. An IaC pool's iacTarget is empty for callers who may not see its environment (iac.read and the project's Access list).
 
         ``GET /api/cloud/pools`` · requires any role.
         """
@@ -5934,7 +5934,7 @@ class Operations:
     def add_cloud_pool(self, body: Any) -> Any:
         """Add a cloud pool.
 
-        A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+        A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. backend iac (with iacEnvironmentId and iacVariable) scales through an IaC environment instead: the environment must keep built-in state; the pool's members are the connection's servers its built-in state holds and whose provider labels carry the environment's wmi_environment_id, and growing or shrinking queues a plan with the variable set to the new size (trigger autoscale), as the administrator who saved the pool, who must be able to plan the environment (400 otherwise); the plan is reviewed and applied in IaC and never applies by itself, the pool waits while one is pending, and a person who lost the right stops the pool. A pool keeps its backend (409). Mode starts Off; Propose and Act of a Cloud pool need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
 
         ``POST /api/cloud/pools`` · requires administrator.
         Body schema: ``CloudPoolInput`` in the OpenAPI contract.
@@ -13867,7 +13867,7 @@ class Operations:
     def read_live_blocks(self, body: Any) -> Any:
         """Read live blocks.
 
-        At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
+        At most 20 blocks (kind asset, monitor, slo, runbook, action, flow, recovery-plan or iac-project, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
 
         ``POST /api/docs/live`` · requires any role.
         Body schema: ``DocsLiveInput`` in the OpenAPI contract.
@@ -22168,6 +22168,15 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/iac/projects/{id}", {"id": id}), None, None)
 
+    def read_infrastructure_as_code_project_s_r_e_a_d_m_e(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an infrastructure-as-code project's README.
+
+        The README.md (or README) of the project's folder as the newest trusted plan of its branch read it, at most 16 KB, as text; empty until one has. Plans of merge requests and commits off the branch never replace it. 404 for a project the caller may not see.
+
+        ``GET /api/iac/projects/{id}/readme`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/projects/{id}/readme", {"id": id}), query, None)
+
     def set_or_turn_off_infrastructure_as_code_webhook(self, id: str, body: Any) -> Any:
         """Set or turn off an infrastructure-as-code webhook.
 
@@ -22567,6 +22576,15 @@ class Operations:
         ``POST /api/iac/waivers/{id}/revoke`` · requires administrator.
         """
         return self.call("POST", self._path("/api/iac/waivers/{id}/revoke", {"id": id}), None, None)
+
+    def list_ia_c_managed_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List IaC-managed resources.
+
+        The resources the newest built-in state of each environment manages, of the projects the caller may see: address, type, provider, the provider's ID (its id attribute, kept only for cloud resource types), the Cloud provider when it is one of Cloud's servers (hetzner, digitalocean) and its addresses. Other attributes are never read, nor values the state marks sensitive. environment and project (IDs) and cloud narrow it; at most 2,000. State kept in the repository's backend is not indexed.
+
+        ``GET /api/iac/resources`` · requires administrator.
+        """
+        return self.call("GET", "/api/iac/resources", query, None)
 
     def list_drift_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List drift reports.

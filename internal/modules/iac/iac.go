@@ -120,7 +120,7 @@ type Module struct {
 
 // tables are the module's tables, all tenant-owned.
 var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries",
-	"iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports"}
+	"iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports", "iac_resources"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS iac_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -256,6 +256,8 @@ ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS show_diff boolean NOT NULL
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS host_access text NOT NULL DEFAULT '';
 ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS cost_estimate boolean NOT NULL DEFAULT false;
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS cost text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS overrides text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v4;
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v3;
 DO $$ BEGIN
@@ -265,8 +267,8 @@ DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_variables_kind_v2' AND conrelid='iac_variables'::regclass) THEN
   ALTER TABLE iac_variables ADD CONSTRAINT iac_variables_kind_v2 CHECK(kind IN ('terraform','env','ansible','vault'));
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v4' AND conrelid='iac_runs'::regclass) THEN
-  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v4 CHECK(trigger IN ('manual','push','merge_request','merge','schedule','flow'));
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v5' AND conrelid='iac_runs'::regclass) THEN
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v5 CHECK(trigger IN ('manual','push','merge_request','merge','schedule','flow','autoscale'));
  END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS iac_environments_schedule ON iac_environments(schedule_next) WHERE schedule_hours>0;
@@ -295,7 +297,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.iac.schema'))`); err != nil {
 		return nil, err
 	}
-	for _, s := range []string{schema, policySchema, driftSchema} {
+	for _, s := range []string{schema, policySchema, driftSchema, resourceSchema} {
 		if _, err = tx.Exec(ctx, s); err != nil {
 			return nil, err
 		}
@@ -305,7 +307,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
-	if _, err = tx.Exec(ctx, keys+policyKeys); err != nil {
+	if _, err = tx.Exec(ctx, keys+policyKeys+readmeKeys+autoscaleKeys); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -335,6 +337,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/projects", m.listProjects)
 	mux.HandleFunc("POST /api/iac/projects", m.createProject)
 	mux.HandleFunc("GET /api/iac/projects/{id}", m.getProject)
+	mux.HandleFunc("GET /api/iac/projects/{id}/readme", m.readme)
 	mux.HandleFunc("PUT /api/iac/projects/{id}", m.updateProject)
 	mux.HandleFunc("DELETE /api/iac/projects/{id}", m.removeProject)
 	mux.HandleFunc("POST /api/iac/projects/{id}/webhook", m.rotateWebhook)
@@ -384,6 +387,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/drift", m.listDrift)
 	mux.HandleFunc("POST /api/iac/drift/{id}/accept", m.acceptDrift)
 	mux.HandleFunc("POST /api/iac/drift/{id}/reconcile", m.reconcileDrift)
+	mux.HandleFunc("GET /api/iac/resources", m.listResources)
 	mux.HandleFunc("GET /api/iac/settings", m.readSettings)
 	mux.HandleFunc("PUT /api/iac/settings", m.saveSettings)
 }
@@ -401,6 +405,7 @@ func (m *Module) RegisterHooks(mux *http.ServeMux) {
 // plan files past their time.
 func (m *Module) Start(ctx context.Context) error {
 	go func() {
+		m.backfillResources(ctx)
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {

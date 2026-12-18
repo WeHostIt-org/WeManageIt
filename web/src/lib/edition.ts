@@ -121,6 +121,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "IaC projects": "iac",
   "IaC runs": "iac",
   "IaC drift": "iac",
+  "IaC resources": "iac",
   "IaC policies": "iac",
   "IaC runners": "iac",
   // Work (docs/WORK.md): the full app only.

@@ -117,6 +117,11 @@ func (m *Module) clearSafe(ctx context.Context, project, environment string) {
 func (m *Module) fingerprint(env map[string]string, l loaded) string {
 	keys := make([]string, 0, len(env))
 	for k := range env {
+		// wmi_tags names the project and environment; it is not what a
+		// plan was approved for, and plans made before it existed lack it.
+		if k == "TF_VAR_wmi_tags" {
+			continue
+		}
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
@@ -207,6 +212,8 @@ func applicable(plan Run, e Environment, confirm string) error {
 		return errors.New("The plan file has expired; plan again")
 	case plan.Summary.Destroy > 0 && confirm != e.Name:
 		return fmt.Errorf("This plan destroys %d resources: type the environment's name, %s, to confirm", plan.Summary.Destroy, e.Name)
+	case plan.AutoscaleWarning != "" && confirm != e.Name:
+		return fmt.Errorf("%s: type the environment's name, %s, to confirm", plan.AutoscaleWarning, e.Name)
 	}
 	return nil
 }

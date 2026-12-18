@@ -52,11 +52,15 @@ func (c *CLI) iac(ctx context.Context, args []string) error {
 		return c.iacPolicies(ctx, args[1:])
 	case "policy-results":
 		return c.iacPolicyResults(ctx, args[1:])
+	case "resources":
+		return c.iacResources(ctx, args[1:])
+	case "unmanaged":
+		return c.iacUnmanaged(ctx, args[1:])
 	}
 	return usageError(iacUsage)
 }
 
-const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks|state|outputs|drift|policies|policy-results
+const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks|state|outputs|drift|policies|policy-results|resources|unmanaged
   projects [--json]                     Projects you may see, with their environments
   runs [--project ID] [--json]          Plan and apply runs, newest first
   run <run> [--json]                    A run's output and resource changes
@@ -72,6 +76,9 @@ const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|net
   drift [--state S] [--json]            Drift reports: current (default), open, accepted, resolved or all
   policies [--json]                     Administrators' policies and their waivers
   policy-results <run> [--json]         A plan's policy verdicts
+  resources [--environment ID] [--project ID] [--cloud P] [--json]
+                                        Resources IaC manages, from built-in state
+  unmanaged [--json]                    Cloud servers no IaC environment manages
 Applies are asked for and approved in the web app, after signing in again.`
 
 type iacRun struct {
@@ -442,6 +449,7 @@ func (c *CLI) iacPolicies(ctx context.Context, args []string) error {
 		Name         string   `json:"name"`
 		Enforcement  string   `json:"enforcement"`
 		Environments []string `json:"environments"`
+		Names        []string `json:"environmentNames"`
 		Enabled      bool     `json:"enabled"`
 	}
 	var waivers []struct {
@@ -463,9 +471,11 @@ func (c *CLI) iacPolicies(ctx context.Context, args []string) error {
 	}
 	rows := [][]string{}
 	for _, p := range policies {
-		envs := strings.Join(p.Environments, ", ")
-		if envs == "" {
+		envs := strings.Join(p.Names, ", ")
+		if len(p.Environments) == 0 {
 			envs = "all"
+		} else if envs == "" {
+			envs = "hidden"
 		}
 		on := "on"
 		if !p.Enabled {
@@ -596,5 +606,78 @@ func (c *CLI) iacOutputs(ctx context.Context, args []string) error {
 		rows = append(rows, []string{v.Name, value})
 	}
 	c.table("NAME\tVALUE", rows)
+	return nil
+}
+
+func (c *CLI) iacResources(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac resources", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	env := fs.String("environment", "", "only this environment (ID)")
+	project := fs.String("project", "", "only this project (ID)")
+	cloud := fs.String("cloud", "", "only servers of this Cloud provider: hetzner or digitalocean")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	q := url.Values{}
+	for k, v := range map[string]string{"environment": *env, "project": *project, "cloud": *cloud} {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	var list []struct {
+		Project     string   `json:"project"`
+		Environment string   `json:"environment"`
+		Address     string   `json:"address"`
+		Type        string   `json:"type"`
+		ExternalID  string   `json:"externalId"`
+		Addresses   []string `json:"addresses"`
+	}
+	path := "/api/iac/resources"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	if err := c.api(ctx, "GET", path, nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, r := range list {
+		rows = append(rows, []string{r.Project + " / " + r.Environment, r.Address, r.Type, r.ExternalID, strings.Join(r.Addresses, ", ")})
+	}
+	c.table("ENVIRONMENT\tADDRESS\tTYPE\tPROVIDER ID\tADDRESSES", rows)
+	return nil
+}
+
+// iacUnmanaged lists the Cloud servers no IaC environment you may see
+// manages: candidates to import into a configuration.
+func (c *CLI) iacUnmanaged(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac unmanaged", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	var list struct {
+		Servers []struct {
+			Name       string `json:"name"`
+			Connection string `json:"connection"`
+			Provider   string `json:"provider"`
+			ExternalID string `json:"externalId"`
+			Origin     string `json:"origin"`
+			IPv4       string `json:"ipv4"`
+		} `json:"servers"`
+	}
+	if err := c.api(ctx, "GET", "/api/cloud/servers?iac=unmanaged", nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list.Servers)
+	}
+	rows := [][]string{}
+	for _, s := range list.Servers {
+		rows = append(rows, []string{s.Name, s.Connection, s.Provider, s.ExternalID, s.Origin, s.IPv4})
+	}
+	c.table("SERVER\tCONNECTION\tPROVIDER\tPROVIDER ID\tORIGIN\tADDRESS", rows)
 	return nil
 }

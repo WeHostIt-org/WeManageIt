@@ -261,6 +261,7 @@ export const pageAreas = {
   "IaC projects": "Infrastructure as code",
   "IaC runs": "Infrastructure as code",
   "IaC drift": "Infrastructure as code",
+  "IaC resources": "Infrastructure as code",
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
   // Work (docs/WORK.md): projects of issues with custom fields and rights
@@ -330,6 +331,7 @@ const navNames: Partial<Record<Page, string>> = {
   "IaC projects": "Projects",
   "IaC runs": "Runs",
   "IaC drift": "Drift",
+  "IaC resources": "Resources",
   "IaC policies": "Policies",
   "IaC runners": "Runners",
   "Work projects": "Projects",
@@ -440,6 +442,12 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
   "IaC runs": ["plans", "plan output", "resource changes", "cost estimate"],
   "IaC drift": ["drift", "drift detection", "reconcile", "accept drift"],
+  "IaC resources": [
+    "managed resources",
+    "state resources",
+    "unmanaged servers",
+    "import",
+  ],
   "IaC policies": ["policy", "opa", "rego", "conftest", "waivers"],
   "IaC runners": ["runner images", "opentofu image", "limits"],
   "Your work": ["assigned to me", "my issues", "watching", "recent issues"],

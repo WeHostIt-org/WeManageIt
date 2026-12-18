@@ -349,6 +349,118 @@ await context.route("http://wmi.test/**", async (route) => {
   }
   const p = url.pathname.slice(4);
   calls.push({ method: req.method(), path: p, body: req.postData() });
+  const cloudConn = {
+    id: "c1",
+    name: "Hetzner",
+    provider: "hetzner",
+    currency: "EUR",
+    sync: true,
+    actions: true,
+    destroy: true,
+    maxServers: 10,
+    maxVcpus: 40,
+    maxMemoryGb: 80,
+    maxMonthly: "100.00",
+    state: "ok",
+    message: "",
+    checkedAt: null,
+    okAt: null,
+    servers: 2,
+    created: 0,
+    createdMonthly: "0.00",
+    revision: 1,
+    createdBy: "pat",
+  };
+  const cloudServer = (name, externalId, managedBy) => ({
+    id: "cs-" + externalId,
+    providerId: "c1",
+    provider: "hetzner",
+    connection: "Hetzner",
+    externalId,
+    name,
+    origin: "found",
+    kind: managedBy ? "agent" : "unmanaged",
+    ownership: "account",
+    state: "seen",
+    status: "running",
+    type: "cx22",
+    location: "fsn1",
+    image: "debian-12",
+    vcpus: 2,
+    memoryMb: 4096,
+    diskGb: 40,
+    monthly: "4.50",
+    currency: "EUR",
+    ipv4: "192.0.2.10",
+    ipv6: "",
+    tags: {},
+    providerProtected: false,
+    protected: false,
+    volumes: 0,
+    environmentId: "",
+    environmentName: "",
+    poolId: "",
+    poolName: "",
+    bound: "",
+    drainAt: null,
+    providerCreated: null,
+    seenAt: null,
+    goneAt: null,
+    createdBy: "",
+    createdAt: "2026-12-01T09:00:00Z",
+    version: 1,
+    ...(managedBy ? { managedBy } : {}),
+  });
+  const cloudPool = {
+    id: "pool1",
+    name: "web",
+    providerId: "c1",
+    connection: "Hetzner",
+    currency: "EUR",
+    type: "cx22",
+    location: "fsn1",
+    image: "debian-12",
+    minSize: 1,
+    maxSize: 4,
+    mode: "propose",
+    metric: "cpu",
+    outAbove: 75,
+    inBelow: 25,
+    sustainMinutes: 10,
+    cooldownOutMinutes: 15,
+    cooldownInMinutes: 60,
+    maxStep: 1,
+    scaleIn: false,
+    drainMinutes: 15,
+    state: "ok",
+    stopReason: "",
+    stoppedAt: null,
+    errors: 0,
+    backoffUntil: null,
+    lastOutAt: null,
+    lastInAt: null,
+    evaluatedAt: null,
+    decision:
+      "Waiting for the autoscale plan to be reviewed and applied in IaC",
+    signal: "",
+    target: 2,
+    size: 1,
+    enrolled: 1,
+    pending: 0,
+    draining: 0,
+    unitMonthly: "4.50",
+    atMax: "18.00",
+    monthly: "4.50",
+    version: 1,
+    createdBy: "pat",
+    updatedBy: "pat",
+    updatedAt: null,
+    backend: "cloud",
+    iacEnvironmentId: "",
+    iacVariable: "",
+    iacTarget: "",
+    iacPending: false,
+  };
   const json = (body, status = 200) =>
     route.fulfill({
       status,
@@ -405,6 +517,15 @@ await context.route("http://wmi.test/**", async (route) => {
       recent: [run("run1", "planned")],
     });
   if (p === "/iac/projects") return json([project, opsProject]);
+  if (p === "/iac/projects/p1/readme")
+    return json({
+      projectId: "p1",
+      project: "network",
+      text: "# Network\n\nThe shared network for example.com.",
+      commit: "0123456789abcdef0123",
+      cut: false,
+      readAt: "2026-12-01T09:00:00Z",
+    });
   if (p === "/iac/projects/p1") return json(project);
   if (p === "/iac/projects/p2") return json(opsProject);
   if (p === "/iac/environments/env2/plan" && req.method() === "POST")
@@ -426,6 +547,17 @@ await context.route("http://wmi.test/**", async (route) => {
         planFile: false,
       }),
     ]);
+  if (p === "/iac/runs/run9")
+    return json({
+      ...detail,
+      id: "run9",
+      trigger: "autoscale",
+      startedBy: "pat",
+      summary: { add: 2, change: 0, destroy: 0, import: 0 },
+      overrides: { server_count: "3" },
+      autoscaleWarning:
+        "This autoscale plan was asked to change 1 servers, but it changes 2 resources",
+    });
   if (p === "/iac/runs/run1")
     return json({
       ...detail,
@@ -522,6 +654,137 @@ await context.route("http://wmi.test/**", async (route) => {
     ]);
   if (p === "/iac/waivers" && req.method() === "POST")
     return json({ id: "w2" }, 201);
+  // Cloud, for its IaC parts: the Managed By IaC badge and filter, and a
+  // pool that scales through an IaC environment.
+  if (p === "/cloud")
+    return json({
+      settings: {
+        paused: false,
+        pausedBy: "",
+        pausedAt: null,
+        pauseReason: "",
+        approveCreate: true,
+        approveDestroy: true,
+        approveChange: true,
+        selfApproval: false,
+        approvalGroups: [],
+        enrolMinutes: 20,
+        version: 1,
+      },
+      connections: [cloudConn],
+      kinds: { managed: 0, agent: 1, unmanaged: 1, unknown: 0 },
+      monthly: { EUR: "9.00" },
+      createdMonthly: {},
+      failing: 0,
+      restricted: false,
+      generatedAt: "2026-12-01T09:00:00Z",
+    });
+  if (p === "/cloud/servers")
+    return json({
+      servers: [
+        cloudServer("web-1", "4711", {
+          projectId: "p1",
+          project: "network",
+          environmentId: "env1",
+          environment: "staging",
+          address: "module.web.hcloud_server.web[0]",
+        }),
+        cloudServer("old-db", "99"),
+      ],
+      restricted: false,
+    });
+  if (p === "/cloud/provider-kinds")
+    return json([
+      {
+        id: "hetzner",
+        label: "Hetzner Cloud",
+        currency: "EUR",
+        endpoint: "",
+        scope: "",
+        protection: true,
+      },
+    ]);
+  if (p === "/cloud/operations" || p === "/cloud/findings") return json([]);
+  if (p === "/cloud/pools" && req.method() === "GET")
+    return json([
+      {
+        ...cloudPool,
+        backend: "iac",
+        iacEnvironmentId: "env1",
+        iacVariable: "server_count",
+        iacTarget: "network / staging",
+        iacPending: true,
+      },
+    ]);
+  if (p === "/cloud/pools/estimate")
+    return json({
+      currency: "EUR",
+      unitMonthly: "4.50",
+      atMax: "18.00",
+      othersServers: 0,
+      othersMonthly: "0.00",
+      maxServers: 10,
+      maxMonthly: "100.00",
+      problem: "",
+    });
+  if (p === "/cloud/pools" && req.method() === "POST")
+    return json(cloudPool, 201);
+  if (p === "/cloud/providers/c1/catalog")
+    return json({
+      types: [
+        {
+          id: "cx22",
+          name: "cx22",
+          vcpus: 2,
+          memoryMb: 4096,
+          diskGb: 40,
+          monthly: "4.50",
+          hourly: "0.01",
+          prices: {},
+          deprecated: false,
+          allowed: true,
+        },
+      ],
+      locations: [{ id: "fsn1", name: "Falkenstein" }],
+      images: [{ id: "debian-12", name: "Debian 12" }],
+      fetchedAt: "2026-12-01T09:00:00Z",
+    });
+  if (p === "/iac/resources")
+    return json(
+      [
+        {
+          id: 1,
+          projectId: "p1",
+          project: "network",
+          environmentId: "env1",
+          environment: "staging",
+          address: "module.web.hcloud_server.web[0]",
+          type: "hcloud_server",
+          provider: "hetznercloud/hcloud",
+          externalId: "4711",
+          cloud: "hetzner",
+          addresses: ["192.0.2.10"],
+          updatedAt: "2026-12-01T09:00:00Z",
+        },
+        {
+          id: 2,
+          projectId: "p1",
+          project: "network",
+          environmentId: "env3",
+          environment: "qa",
+          address: "fake_database.main",
+          type: "fake_database",
+          provider: "example/fake",
+          externalId: "db-1",
+          addresses: [],
+          updatedAt: "2026-12-01T09:00:00Z",
+        },
+      ].filter(
+        (r) =>
+          !req.url().includes("environment=") ||
+          req.url().includes("environment=" + r.environmentId),
+      ),
+    );
   if (p === "/iac/drift")
     return json([
       {
@@ -755,6 +1018,14 @@ await page.getByRole("button", { name: "network" }).click();
 await page.getByRole("heading", { name: "Environments" }).waitFor();
 assert.ok(await page.getByText("Sensitive, Saved").isVisible());
 assert.equal(await page.getByText("eu-west-1").count(), 1);
+await page.locator("summary", { hasText: "README" }).click();
+assert.ok(
+  await page.getByText(/The shared network for example.com/).isVisible(),
+);
+assert.ok(await page.getByText(/From commit 0123456789ab/).isVisible());
+assert.ok(
+  await page.getByRole("button", { name: "Copy Docs Live Block" }).isVisible(),
+);
 await fits(390);
 await fits(320);
 await shot("iac-project");
@@ -1059,6 +1330,7 @@ assert.ok(await page.getByText("replace fake_network.edge").isVisible());
 await fits(390);
 await fits(320);
 await shot("iac-drift");
+
 await page
   .getByRole("button", { name: "Accept the drift of network · staging" })
   .click();
@@ -1083,6 +1355,83 @@ assert.equal(accepted.days, 14);
 assert.ok(accepted.updatedAt, "accept sends the report as read");
 await page.getByRole("button", { name: "Reconcile network · staging" }).click();
 await page.waitForURL(/run=run2/);
+
+// An autoscale plan that does not go the way its pool asked is flagged
+// and needs the environment, searchable, by environment.
+await open("#IaC%20resources", "IaC Resources");
+const resources = page.getByRole("region", { name: "IaC resources" });
+assert.ok(
+  await resources.getByText("module.web.hcloud_server.web[0]").isVisible(),
+);
+assert.ok(await resources.getByText("Hetzner Cloud Server").isVisible());
+await page.getByRole("searchbox", { name: "Search" }).fill("db-1");
+assert.equal(await resources.getByText("fake_database.main").count(), 1);
+assert.equal(await resources.getByText("4711").count(), 0);
+await page.getByRole("searchbox", { name: "Search" }).fill("");
+await page.getByRole("combobox", { name: "Environment" }).selectOption("env1");
+await resources.getByText("fake_database.main").waitFor({ state: "detached" });
+assert.ok(await resources.getByText("4711").isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-resources");
+
+// Cloud: servers an IaC environment manages, and a pool through IaC.
+await open("#Cloud?tab=servers", "Cloud");
+const cloudServers = page.getByRole("region", { name: "Cloud servers" });
+await cloudServers.getByText("web-1").waitFor();
+assert.ok(await cloudServers.getByText("Managed By IaC").isVisible());
+assert.ok(await cloudServers.getByText("network / staging").isVisible());
+await page.getByRole("button", { name: "Filters", exact: true }).click();
+await page
+  .getByRole("combobox", { name: "Infrastructure as Code" })
+  .selectOption("unmanaged");
+await cloudServers.getByText("old-db").waitFor();
+assert.equal(await cloudServers.getByText("web-1").count(), 0);
+await fits(390);
+await fits(320);
+await shot("cloud-iac-servers");
+await page.getByRole("tab", { name: "Pools" }).click();
+await page.getByText("Through IaC: network / staging (server_count)").waitFor();
+assert.ok(await page.getByText(/Plan Waiting in IaC/).isVisible());
+await page.getByRole("button", { name: "Add Pool" }).first().click();
+const poolForm = page.getByRole("dialog", { name: "Add Pool" });
+await poolForm.waitFor();
+await poolForm.getByRole("textbox", { name: "Name" }).fill("web");
+await poolForm
+  .getByRole("combobox", { name: "Scales Through" })
+  .selectOption("iac");
+await poolForm
+  .getByRole("combobox", { name: "IaC Environment" })
+  .selectOption("env1");
+await poolForm
+  .getByRole("textbox", { name: "Count Variable" })
+  .fill("server_count");
+await fits(320);
+await shot("cloud-iac-pool-form", true);
+if (!(await poolForm.isVisible())) {
+  await page.getByRole("button", { name: "Add Pool" }).first().click();
+  await poolForm.getByRole("textbox", { name: "Name" }).fill("web");
+  await poolForm
+    .getByRole("combobox", { name: "Scales Through" })
+    .selectOption("iac");
+  await poolForm
+    .getByRole("combobox", { name: "IaC Environment" })
+    .selectOption("env1");
+  await poolForm
+    .getByRole("textbox", { name: "Count Variable" })
+    .fill("server_count");
+}
+await poolForm
+  .getByRole("button", { name: /Add Pool|Save/ })
+  .last()
+  .click();
+await poolForm.waitFor({ state: "hidden" });
+const savedPool = JSON.parse(
+  calls.find((c) => c.method === "POST" && c.path === "/cloud/pools").body,
+);
+assert.equal(savedPool.backend, "iac");
+assert.equal(savedPool.iacEnvironmentId, "env1");
+assert.equal(savedPool.iacVariable, "server_count");
 
 // Policies: the list, waivers, and a draft tried on a plan.
 await open("#IaC%20policies", "IaC Policies");

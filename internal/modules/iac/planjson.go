@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // ResourceChange is one resource in a plan's diff, with every sensitive
@@ -427,9 +428,39 @@ func usable(secrets []string) []string {
 	return out
 }
 
-func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+// clip keeps at most n bytes of s, cut on a character boundary, after
+// dropping invalid UTF-8, NUL and other control characters (newlines and
+// tabs stay). Text from state, plans, policies and READMEs is stored as it
+// comes, and PostgreSQL refuses NUL bytes and invalid UTF-8: a resource
+// named with one must never fail the write it is part of.
+func clip(s string, n int) string { return cutText(stripControls(s, true), n) }
+
+// clipLine is clip for one-line values (addresses, types, IDs): newlines
+// and tabs go too.
+func clipLine(s string, n int) string { return cutText(stripControls(s, false), n) }
+
+// stripControls drops invalid UTF-8 and control characters, keeping newlines
+// and tabs when lines is true.
+func stripControls(s string, lines bool) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case lines && (r == '\n' || r == '\t'):
+			return r
+		case r < 0x20, r == 0x7f, r >= 0x80 && r < 0xa0, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+}
+
+// cutText keeps at most n bytes of valid UTF-8 s, never splitting a
+// character.
+func cutText(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

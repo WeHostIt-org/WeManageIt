@@ -540,6 +540,7 @@ var pageSections = map[string]string{
 	"IaC runs":              "iac/iac-runs",
 	"IaC runners":           "iac/iac-runners",
 	"IaC drift":             "iac/iac-drift",
+	"IaC resources":         "iac/iac-resources",
 	"IaC policies":          "iac/iac-policies",
 	"Your work":             "work/your-work",
 	"Work projects":         "work/work-projects",

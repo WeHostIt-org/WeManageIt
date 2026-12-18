@@ -220,6 +220,7 @@ var pages = []Node{
 	{"iac/iac-projects", "IaC projects"},
 	{"iac/iac-runs", "IaC runs"},
 	{"iac/iac-drift", "IaC drift"},
+	{"iac/iac-resources", "IaC resources"},
 	{"iac/iac-policies", "IaC policies"},
 	{"iac/iac-runners", "IaC runners"},
 	{"work/your-work", "Your work"},
