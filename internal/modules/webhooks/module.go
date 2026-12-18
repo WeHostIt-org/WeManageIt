@@ -11,6 +11,7 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 type Trigger struct {
@@ -30,9 +31,12 @@ type Guard struct {
 }
 type Prepare func(context.Context, Trigger, string, platform.User) (jobs.Prepared, []Guard, error)
 type Module struct {
-	DB      *pgxpool.Pool
-	Vault   *platform.Vault
-	Jobs    *jobs.Module
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	Jobs  *jobs.Module
+	// Limits counts deliveries per trigger for every Core and answers
+	// repeated ones (docs/PERFORMANCE.md); nil counts nothing.
+	Limits  *perfcache.Limiter
 	Git     *gitmodule.Module
 	Prepare Prepare
 	// Defer returns a reason to hold an automatic deployment outside its change window.

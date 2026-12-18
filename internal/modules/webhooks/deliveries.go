@@ -18,6 +18,8 @@ import (
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Delivery struct {
@@ -180,6 +182,12 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Trigger unavailable")
 		return
 	}
+	owner := tenant.Of(ctx)
+	if m.Limits.Over(ctx, owner, perfcache.LimitWebhook, "trigger:"+tg.Trigger.ID, 1) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many deliveries for this trigger; retry in a minute")
+		return
+	}
 	select {
 	case m.slots <- struct{}{}:
 		defer func() { <-m.slots }()
@@ -187,7 +195,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, "Webhook intake busy; retry later")
 		return
 	}
-	t, sealed, owner, repo := tg.Trigger, tg.Sealed, tg.Owner, tg.Repo
+	t, sealed, ownerID, repo := tg.Trigger, tg.Sealed, tg.Owner, tg.Repo
 	var event push
 	if json.Unmarshal(body, &event) != nil || len(event.Ref) > 256 || len(event.After) > 64 {
 		platform.Error(w, 400, "Invalid push payload")
@@ -202,8 +210,15 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var actor platform.User
-	if m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active'`, owner).Scan(&actor.ID, &actor.Username, &actor.Role) != nil {
+	if m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active'`, ownerID).Scan(&actor.ID, &actor.Username, &actor.Role) != nil {
 		platform.Error(w, 403, "Trigger owner is no longer an active administrator")
+		return
+	}
+	// A delivery accepted moments ago (a provider retrying, or a storm of
+	// redeliveries) is answered as before without checking the commit or
+	// the database again.
+	if job, dup := m.Limits.Duplicate(ctx, owner, "webhook", t.ID+":"+delivery, digest); dup {
+		platform.JSON(w, 200, map[string]string{"status": "duplicate", "jobId": job})
 		return
 	}
 	// Authenticate first, then record only bounded metadata; never persist payloads or credentials.
@@ -297,7 +312,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	// Rotation, source edits and ownership changes cannot race accepted snapshots.
 	var currentSecret, currentOwner string
-	if tx.QueryRow(ctx, `SELECT secret,owner_id FROM webhook_triggers WHERE id=$1`, t.ID).Scan(&currentSecret, &currentOwner) != nil || currentSecret != sealed || currentOwner != owner {
+	if tx.QueryRow(ctx, `SELECT secret,owner_id FROM webhook_triggers WHERE id=$1`, t.ID).Scan(&currentSecret, &currentOwner) != nil || currentSecret != sealed || currentOwner != ownerID {
 		platform.Error(w, 409, "Trigger credentials changed; retry delivery")
 		return
 	}
@@ -306,7 +321,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Source repository changed; retry delivery")
 		return
 	}
-	if tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE`, owner).Scan(&actor.ID, &actor.Username, &actor.Role) != nil {
+	if tx.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE`, ownerID).Scan(&actor.ID, &actor.Username, &actor.Role) != nil {
 		platform.Error(w, 403, "Trigger owner unavailable")
 		return
 	}
@@ -367,5 +382,6 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Could not accept delivery")
 		return
 	}
+	m.Limits.Delivered(ctx, owner, "webhook", t.ID+":"+delivery, digest, j.ID)
 	jobs.Accepted(w, j, nil)
 }

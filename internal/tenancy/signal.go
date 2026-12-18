@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -155,7 +156,7 @@ func (m *Module) BillingSignal(w http.ResponseWriter, r *http.Request) {
 	if m.LimitKey != nil {
 		source = m.LimitKey(r)
 	}
-	if !m.signals.allow(source, time.Now()) {
+	if !m.signals.allow(source, time.Now()) || m.Limits.Over(ctx, tenant.Platform, perfcache.LimitWebhook, "billing:"+source, 1) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(60-time.Now().Unix()%60)))
 		platform.Error(w, 429, "Too many billing signals; try again shortly")
 		return

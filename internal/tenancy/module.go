@@ -8,12 +8,17 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
 // Module is the tenancy module.
 type Module struct {
 	DB *pgxpool.Pool
+	// Limits counts billing signals and requests without sign-in on
+	// tenants' domains for every Core (docs/PERFORMANCE.md); nil counts
+	// on this Core alone, with the fixed limits.
+	Limits *perfcache.Limiter
 	// Report is what Adopt did when Core started.
 	Report Report
 

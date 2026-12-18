@@ -29,7 +29,10 @@ type Module struct {
 	// assignments, resource permissions) for a few seconds, replaced by
 	// every change to them (docs/PERFORMANCE.md). Sessions, account state,
 	// elevations and step-up are always read from PostgreSQL.
-	Perf *perfcache.Layer
+	// Limits counts API key requests for every Core (docs/PERFORMANCE.md);
+	// nil counts nothing.
+	Limits *perfcache.Limiter
+	Perf   *perfcache.Layer
 	// Edition is the edition Core runs, which GET /api/auth/status names
 	// before sign-in (the zero value is the full edition).
 	Edition edition.Edition

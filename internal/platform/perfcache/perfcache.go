@@ -95,6 +95,17 @@ type Settings struct {
 	// (noeviction): above it, Core stops writing them, so they never crowd
 	// out rate limits and batched writes.
 	CacheMemoryPercent int `json:"cacheMemoryPercent"`
+	// APIKeyPerMinute, WebhookPerMinute and DomainPerMinute are rate limits
+	// counted for every Core (on this Core alone without Valkey): requests
+	// per API key, deliveries or events per incoming webhook, and requests
+	// without sign-in per address on a tenant's domain. 0 is no limit.
+	APIKeyPerMinute  int `json:"apiKeyPerMinute"`
+	WebhookPerMinute int `json:"webhookPerMinute"`
+	DomainPerMinute  int `json:"domainPerMinute"`
+	// DuplicateSeconds is how long a processed webhook delivery or alert is
+	// remembered, so the same one again is answered without processing it
+	// twice; 0 processes every one.
+	DuplicateSeconds int `json:"duplicateSeconds"`
 }
 
 // Bounds of the settings.
@@ -104,6 +115,8 @@ const (
 	MaxSampleBatch   = 60
 	MinMemoryPercent = 10
 	MaxMemoryPercent = 90
+	MaxPerMinute     = 1000000
+	MaxDuplicate     = 600
 )
 
 // Defaults are the settings of a new installation.
@@ -115,6 +128,10 @@ func Defaults() Settings {
 		SampleBatchSeconds: 10,
 		LiveState:          true,
 		CacheMemoryPercent: 50,
+		APIKeyPerMinute:    1200,
+		WebhookPerMinute:   120,
+		DomainPerMinute:    300,
+		DuplicateSeconds:   60,
 	}
 }
 
@@ -189,6 +206,14 @@ func (s Settings) Validate() error {
 	}
 	if s.CacheMemoryPercent < MinMemoryPercent || s.CacheMemoryPercent > MaxMemoryPercent {
 		return fmt.Errorf("Keep the cache's share of Valkey's memory between %d%% and %d%%", MinMemoryPercent, MaxMemoryPercent)
+	}
+	for _, v := range []int{s.APIKeyPerMinute, s.WebhookPerMinute, s.DomainPerMinute} {
+		if v < 0 || v > MaxPerMinute {
+			return fmt.Errorf("Keep each rate limit between 0 and %d a minute (0 is no limit)", MaxPerMinute)
+		}
+	}
+	if s.DuplicateSeconds < 0 || s.DuplicateSeconds > MaxDuplicate {
+		return fmt.Errorf("Remember deliveries at most %d seconds (0 processes every one)", MaxDuplicate)
 	}
 	return nil
 }
