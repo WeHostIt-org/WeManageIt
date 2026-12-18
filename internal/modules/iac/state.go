@@ -146,7 +146,11 @@ func (m *Module) putState(ctx context.Context, q execer, env string, body []byte
 	_, err = q.Exec(ctx, `INSERT INTO iac_state_versions(id,environment_id,serial,lineage,state,bytes,source,run_id,created_by,tenant_id)
  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,tenant_id FROM iac_environments WHERE id=$2`,
 		id, env, serial, lineage, m.Vault.SealFor("iac.state", id, base64.StdEncoding.EncodeToString(body)), len(body), source, run, by)
-	return id, err
+	if err != nil {
+		return "", err
+	}
+	// The newest version is the one indexed (see resources.go).
+	return id, indexResources(ctx, q, env, id, body)
 }
 
 // runHolder is the holder of the lock an apply takes; lock IDs and holders

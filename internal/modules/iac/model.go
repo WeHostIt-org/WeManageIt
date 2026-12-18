@@ -289,6 +289,9 @@ type Run struct {
 	HostAccess string `json:"hostAccess,omitempty"`
 	// Cost is the plan's cost estimate, when its environment asks for one.
 	Cost *CostEstimate `json:"cost,omitempty"`
+	// Overrides are Terraform variables set for this run only, such as the
+	// server count a Cloud pool asked for.
+	Overrides map[string]string `json:"overrides,omitempty"`
 	// Fingerprint, image and StateVersion seal what a plan was made from.
 	Fingerprint  string `json:"-"`
 	StateVersion string `json:"-"`

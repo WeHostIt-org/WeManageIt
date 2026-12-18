@@ -50,6 +50,9 @@ type trigger struct {
 	// Run.HostAccess); empty takes the environment's Check Login if it
 	// has one.
 	HostAccess string
+	// Overrides set Terraform variables for this run only (a Cloud pool's
+	// count); they are not secret and are shown with the run.
+	Overrides map[string]string
 }
 
 // maxWaiting bounds the runs of one project waiting to start, whatever
@@ -85,8 +88,13 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 			t.HostAccess = "check_login"
 		}
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags,host_access)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags, t.HostAccess); err != nil {
+	overrides := ""
+	if len(t.Overrides) > 0 {
+		b, _ := json.Marshal(t.Overrides)
+		overrides = string(b)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags,host_access,overrides)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags, t.HostAccess, overrides); err != nil {
 		return Run{}, jobs.Job{}, err
 	}
 	what := "plan"
@@ -186,19 +194,22 @@ func fullSHA(s string) bool {
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
  r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at,
  r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version,
- COALESCE(i.tool,''),r.limit_hosts,r.run_tags,r.host_access,r.cost`
+ COALESCE(i.tool,''),r.limit_hosts,r.run_tags,r.host_access,r.cost,r.overrides`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
  LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now() LEFT JOIN iac_runner_images i ON i.id=p.image_id`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
-	var cost string
+	var cost, overrides string
 	err := row.Scan(&r.ID, &r.ProjectID, &r.Project, &r.EnvironmentID, &r.Environment, &r.JobID, &r.Trigger, &r.Commit, &r.MergeRequest, &r.Untrusted,
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
 		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires,
 		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion,
-		&r.Tool, &r.Limit, &r.Tags, &r.HostAccess, &cost)
+		&r.Tool, &r.Limit, &r.Tags, &r.HostAccess, &cost, &overrides)
+	if overrides != "" {
+		_ = json.Unmarshal([]byte(overrides), &r.Overrides)
+	}
 	r.PlanFile = r.PlanExpires != nil
 	if cost != "" {
 		r.Cost = new(CostEstimate)
@@ -684,6 +695,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	defer os.Remove(source.Name())
 	defer source.Close()
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET commit=$2 WHERE id=$1`, l.Run.ID, commit)
+	m.keepReadme(ctx, l, source.Name(), commit)
 
 	timeout := time.Duration(l.Environment.TimeoutMinutes) * time.Minute
 	env["WMI_PATH"] = l.Project.Path
@@ -1027,6 +1039,25 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 			}
 			env[name] = value
 		}
+	}
+	// A run's own overrides (a Cloud pool's count) win over the project's
+	// values; an apply takes its plan's. WeManageIt's tags reach every
+	// Terraform or OpenTofu run, for modules that declare wmi_tags.
+	if !ansible {
+		overrides := l.Run.Overrides
+		if l.Run.PlanRunID != "" {
+			var text string
+			overrides = nil
+			if m.DB.QueryRow(ctx, `SELECT overrides FROM iac_runs WHERE id::text=$1`, l.Run.PlanRunID).Scan(&text) == nil && text != "" {
+				_ = json.Unmarshal([]byte(text), &overrides)
+			}
+		}
+		for name, value := range overrides {
+			if variablePattern.MatchString(name) {
+				env["TF_VAR_"+name] = value
+			}
+		}
+		env["TF_VAR_wmi_tags"] = wmiTags(l.Project.ID, l.Environment.ID)
 	}
 	if len(secrets) > 0 || len(refs) > 0 {
 		if err = needsApproved(); err != nil {
