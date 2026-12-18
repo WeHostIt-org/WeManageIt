@@ -91,6 +91,10 @@ type AdminSettings struct {
 	DrillDays      int    `json:"drillDays"`
 	DrillAlertDays int    `json:"drillAlertDays"`
 	DrillStorage   string `json:"drillStorage"`
+	// DrillVMIDStart and DrillVMIDEnd are the guest IDs drills and
+	// verifications restore to; nothing else should use them.
+	DrillVMIDStart int `json:"drillVmidStart"`
+	DrillVMIDEnd   int `json:"drillVmidEnd"`
 	// RotateDays reminds to rotate WeManageIt's own token (0 off).
 	RotateDays int `json:"rotateDays"`
 	// SignIns reads Proxmox sign-in events through the node agents;
@@ -115,7 +119,7 @@ var (
 )
 
 func defaultAdminSettings() AdminSettings {
-	return AdminSettings{HostBackupHours: 24, GitPath: "proxmox", Units: []string{}, DrillAlertDays: 30, SignIns: true, Version: 0}
+	return AdminSettings{HostBackupHours: 24, GitPath: "proxmox", Units: []string{}, DrillAlertDays: 30, DrillVMIDStart: 990000, DrillVMIDEnd: 990999, SignIns: true, Version: 0}
 }
 
 func (m *Module) adminSettings(ctx context.Context, cluster string) AdminSettings {
@@ -145,6 +149,8 @@ func checkAdminSettings(s *AdminSettings) error {
 		return errors.New("Capture every 1 to 720 hours, or 0 for before changes only")
 	case s.DrillDays < 0 || s.DrillDays > 365 || s.DrillAlertDays < 0 || s.DrillAlertDays > 365:
 		return errors.New("Drills run every 0 to 365 days")
+	case s.DrillVMIDStart < 100 || s.DrillVMIDEnd < s.DrillVMIDStart || s.DrillVMIDEnd > 999999999 || s.DrillVMIDEnd-s.DrillVMIDStart > 100000:
+		return errors.New("Drill guest IDs run from 100 to 999999999, at most 100000 of them")
 	case s.RotateDays < 0 || s.RotateDays > 3650:
 		return errors.New("Remind every 0 to 3650 days")
 	case s.ExpectedHours != "" && !expectedHours.MatchString(s.ExpectedHours):
@@ -205,7 +211,7 @@ func (m *Module) putAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.networkAudit(r, "proxmox.admin.settings", cluster, nil, map[string]any{"gitRepository": in.GitRepository, "hostBackupHours": in.HostBackupHours,
-		"drillDays": in.DrillDays, "rotateDays": in.RotateDays, "signIns": in.SignIns})
+		"drillDays": in.DrillDays, "drillVmidStart": in.DrillVMIDStart, "drillVmidEnd": in.DrillVMIDEnd, "rotateDays": in.RotateDays, "signIns": in.SignIns})
 	platform.JSON(w, 200, m.adminSettings(ctx, cluster))
 }
 

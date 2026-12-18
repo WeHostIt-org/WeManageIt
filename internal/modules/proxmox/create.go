@@ -484,6 +484,13 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	// Guest IDs are taken one at a time per cluster (restores, clones,
+	// creates and drills).
+	release, err := m.vmidLock(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	defer release()
 	var next any
 	if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {
 		return errors.New("Could not get a free guest ID: " + err.Error())
@@ -930,7 +937,17 @@ func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Wr
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	release, err := m.vmidLock(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	defer release()
 	vmid := in.VMID
+	if vmid != 0 {
+		if err = vmidFree(ctx, c, vmid); err != nil {
+			return err
+		}
+	}
 	if vmid == 0 {
 		var next any
 		if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {
