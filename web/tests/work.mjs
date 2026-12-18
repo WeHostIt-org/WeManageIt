@@ -384,8 +384,15 @@ try {
   await shot("work-notifications-1440");
   await page.getByRole("tab", { name: "Alert Intake" }).click();
   await expect(page.getByLabel("Lowest Alert Level")).toBeVisible();
+  await expect(
+    page.getByText("Only instance administrators set up alert intake."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Act As" }).first(),
+  ).toBeVisible();
   await shot("work-alert-intake-1440");
   await page.getByRole("tab", { name: "Integrations" }).click();
+  await expect(page.getByLabel(/^Trusted Mail Servers/)).toBeVisible();
   await page.getByLabel(/^Name/).fill("GitLab " + key);
   await page.getByRole("button", { name: "Add Webhook" }).click();
   const secret = page.getByRole("dialog");

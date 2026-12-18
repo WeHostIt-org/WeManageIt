@@ -5,15 +5,22 @@ package work
 //     events; issue keys of the project in branch names, titles and commit
 //     messages get those as links (refs) on the issue.
 //   - generic: any system creates issues or comments, signed with
-//     HMAC-SHA256 of the body (X-WMI-Signature: sha256=<hex>).
+//     HMAC-SHA256 of "<timestamp>.<body>" (X-WMI-Signature: sha256=<hex>,
+//     X-WMI-Timestamp: Unix seconds, X-WMI-Delivery: a unique ID).
+//     Deliveries older than 5 minutes, and repeated delivery IDs, are
+//     refused.
 //   - outbound: the project's issue events are posted, signed the same way,
-//     to an https address on the public internet.
+//     to an https address on the public internet, through the queue of
+//     actions with retries and back-off.
 //
 // Inbound hooks never take identity from the payload: everything is done
 // through Core's API as the hook's person, with their rights now. Bodies
 // are bounded, each hook takes at most 60 deliveries a minute, and an
 // unknown hook, a disabled one and a bad signature all answer alike.
-// Secrets are sealed in the database and shown once, when made.
+// Secrets are sealed in the database, bound to the hook and their purpose,
+// and shown once, when made. A hook acts as its creator unless an
+// instance administrator chose someone else; its changes are marked
+// work.hook:<id> in audit and history.
 
 import (
 	"context"
@@ -36,6 +43,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 const (
@@ -43,6 +51,13 @@ const (
 	maxHookBody      = 256 << 10
 	hookPerMinute    = 60
 	hookSecretPrefix = "wmiwh_"
+	// hookWindow is how old a signed delivery may be, and how long its ID
+	// is remembered.
+	hookWindow = 5 * time.Minute
+	// maxHookKeys is how many distinct issues one GitLab delivery links.
+	maxHookKeys = 20
+	// hookSealPurpose binds sealed secrets to webhooks.
+	hookSealPurpose = "work.hook"
 )
 
 // HookKinds are the kinds of webhook.
@@ -127,7 +142,7 @@ func (m *Module) listHooks(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, list)
 }
 
-func (m *Module) checkHook(ctx context.Context, p projectRow, in HookInput) (HookInput, error) {
+func (m *Module) checkHook(ctx context.Context, p projectRow, caller Viewer, in HookInput, current string) (HookInput, error) {
 	var err error
 	if in.Name, err = line(in.Name, 80, "name"); err != nil || in.Name == "" {
 		return in, refuse(400, "Give the webhook a name of up to 80 characters")
@@ -152,8 +167,18 @@ func (m *Module) checkHook(ctx context.Context, p projectRow, in HookInput) (Hoo
 		return in, nil
 	}
 	in.URL, in.Events = "", []string{}
+	if in.ActorID != caller.UserID && in.ActorID != current && !caller.Admin {
+		return in, refuse(403, "A webhook acts as you; only instance administrators choose someone else")
+	}
 	u, ok := m.principal(ctx, in.ActorID)
-	if !ok || !Evaluate(m.viewerOf(ctx, u), p.LeadID, p.rules)["create"] {
+	if !ok {
+		return in, refuse(400, "Choose a person who may create issues in this project; the webhook acts as them")
+	}
+	can := Evaluate(m.viewerOf(ctx, u), p.LeadID, p.rules)
+	if in.Kind == "gitlab" && !can["edit"] {
+		return in, refuse(400, "GitLab events link issues: the person the webhook acts as needs to edit issues in this project")
+	}
+	if in.Kind == "generic" && !can["create"] {
 		return in, refuse(400, "Choose a person who may create issues in this project; the webhook acts as them")
 	}
 	return in, nil
@@ -179,7 +204,7 @@ func (m *Module) createHook(w http.ResponseWriter, r *http.Request) {
 		// Nobody chosen: the administrator adding it.
 		in.ActorID = m.viewer(r).UserID
 	}
-	in, err := m.checkHook(ctx, p, in)
+	in, err := m.checkHook(ctx, p, m.viewer(r), in, "")
 	if err != nil {
 		fail(w, err, "Webhook")
 		return
@@ -199,7 +224,7 @@ func (m *Module) createHook(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, fmt.Sprintf("A project has at most %d webhooks", maxHooks))
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_hooks(tenant_id,id,project_id,name,kind,url,events,actor_id,enabled,secret,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			tenantOf(ctx), id, p.ID, in.Name, in.Kind, in.URL, in.Events, in.ActorID, in.Enabled, m.Vault.Seal(secret), v.Name); err != nil {
+			tenantOf(ctx), id, p.ID, in.Name, in.Kind, in.URL, in.Events, in.ActorID, in.Enabled, m.Vault.SealFor(hookSealPurpose, id, secret), v.Name); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "work.hook.create", p.Key+" "+in.Name, "success", nil, map[string]any{"kind": in.Kind, "enabled": in.Enabled})
@@ -229,7 +254,7 @@ func (m *Module) updateHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Kind = cur.Kind
-	if in, err = m.checkHook(ctx, p, in); err != nil {
+	if in, err = m.checkHook(ctx, p, m.viewer(r), in, cur.ActorID); err != nil {
 		fail(w, err, "Webhook")
 		return
 	}
@@ -241,7 +266,7 @@ func (m *Module) updateHook(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Rotate && m.Vault != nil {
 			secret = newHookSecret()
-			if _, err := tx.Exec(ctx, `UPDATE work_hooks SET secret=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), cur.ID, m.Vault.Seal(secret)); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE work_hooks SET secret=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), cur.ID, m.Vault.SealFor(hookSealPurpose, cur.ID, secret)); err != nil {
 				return err
 			}
 		}
@@ -277,10 +302,42 @@ func (m *Module) deleteHook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-func sign(secret string, body []byte) string {
+// sign is the signature of a delivery made at ts (Unix seconds).
+func sign(secret, ts string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts + "."))
 	mac.Write(body)
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// openSecret opens a hook's sealed secret, sealing it again bound to the
+// hook when it was sealed before secrets were bound.
+func (m *Module) openSecret(ctx context.Context, hookID, sealed string) (string, error) {
+	secret, legacy, err := m.Vault.OpenFor(hookSealPurpose, hookID, sealed)
+	if err == nil && legacy {
+		_, _ = m.DB.Exec(ctx, `UPDATE work_hooks SET secret=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), hookID, m.Vault.SealFor(hookSealPurpose, hookID, secret))
+	}
+	return secret, err
+}
+
+// fresh says whether a signed delivery's timestamp is within the window.
+func (m *Module) fresh(ts string) bool {
+	n, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return false
+	}
+	d := m.now().Sub(time.Unix(n, 0))
+	return d < hookWindow && d > -hookWindow
+}
+
+// firstDelivery remembers a delivery ID for the window and says whether
+// it is new.
+func (m *Module) firstDelivery(ctx context.Context, hookID, delivery string) bool {
+	if delivery == "" || len(delivery) > 200 {
+		return false
+	}
+	tag, err := m.DB.Exec(ctx, `INSERT INTO work_hook_seen(tenant_id,hook_id,delivery) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, tenantOf(ctx), hookID, delivery)
+	return err == nil && tag.RowsAffected() == 1
 }
 
 // receiveHook takes a delivery to an inbound hook. It is public: the
@@ -300,13 +357,16 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 	}
 	var h Hook
 	var sealed, projectID string
-	err = m.DB.QueryRow(ctx, `SELECT `+hookColumns+`,secret,project_id::text FROM work_hooks WHERE tenant_id=$1 AND id::text=$2 AND enabled AND kind<>'outbound'`, tenantOf(ctx), id).
-		Scan(&h.ID, &h.Name, &h.Kind, &h.URL, &h.Events, &h.ActorID, &h.Enabled, &h.LastDeliveryAt, &h.LastStatus, &h.CreatedBy, &h.CreatedAt, &sealed, &projectID)
+	var t int64
+	// The hook's own row says which tenant it is in, whatever the address.
+	err = m.DB.QueryRow(tenant.With(ctx, tenant.Platform), `SELECT `+hookColumns+`,secret,project_id::text,tenant_id FROM work_hooks WHERE id::text=$1 AND enabled AND kind<>'outbound'`, id).
+		Scan(&h.ID, &h.Name, &h.Kind, &h.URL, &h.Events, &h.ActorID, &h.Enabled, &h.LastDeliveryAt, &h.LastStatus, &h.CreatedBy, &h.CreatedAt, &sealed, &projectID, &t)
 	if err != nil {
 		refused()
 		return
 	}
-	secret, err := m.Vault.Open(sealed)
+	ctx = tenant.With(ctx, tenant.ID(t))
+	secret, err := m.openSecret(ctx, h.ID, sealed)
 	if err != nil {
 		refused()
 		return
@@ -317,9 +377,23 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 			refused()
 			return
 		}
+		// GitLab names each event; a repeated one is taken once.
+		if uuid := r.Header.Get("X-Gitlab-Event-UUID"); uuid != "" && !m.firstDelivery(ctx, h.ID, "gitlab:"+uuid) {
+			platform.Error(w, 409, "This delivery was already taken")
+			return
+		}
 	default:
-		if !hmac.Equal([]byte(r.Header.Get("X-WMI-Signature")), []byte(sign(secret, body))) {
+		ts := r.Header.Get("X-WMI-Timestamp")
+		if !hmac.Equal([]byte(r.Header.Get("X-WMI-Signature")), []byte(sign(secret, ts, body))) || !m.fresh(ts) {
 			refused()
+			return
+		}
+		delivery := r.Header.Get("X-WMI-Delivery")
+		if delivery == "" {
+			delivery = "sig:" + r.Header.Get("X-WMI-Signature")
+		}
+		if !m.firstDelivery(ctx, h.ID, delivery) {
+			platform.Error(w, 409, "This delivery was already taken")
 			return
 		}
 	}
@@ -336,13 +410,14 @@ func (m *Module) receiveHook(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, status, map[string]string{"result": answer})
 }
 
-// asPerson is a request that calls Core's API as a person.
-func (m *Module) asPerson(ctx context.Context, userID string) (*http.Request, bool) {
+// asPerson is a request that calls Core's API as a person, on behalf of
+// an automation named in audit and history.
+func (m *Module) asPerson(ctx context.Context, userID, source string) (*http.Request, bool) {
 	u, ok := m.principal(ctx, userID)
 	if !ok {
 		return nil, false
 	}
-	actx := platform.WithUser(platform.WithoutFlowRun(context.WithoutCancel(ctx)), u)
+	actx := platform.WithAutomation(platform.WithUser(platform.WithoutFlowRun(context.WithoutCancel(ctx)), u), source)
 	r, _ := http.NewRequestWithContext(actx, "POST", "http://core/api/work", nil)
 	return r, true
 }
@@ -361,7 +436,7 @@ type GenericDelivery struct {
 }
 
 func (m *Module) deliverHook(ctx context.Context, h Hook, projectID, gitlabEvent string, body []byte) (int, string) {
-	r, ok := m.asPerson(ctx, h.ActorID)
+	r, ok := m.asPerson(ctx, h.ActorID, "work.hook:"+h.ID)
 	if !ok {
 		return 409, "The webhook's person may no longer act here"
 	}
@@ -478,7 +553,7 @@ func (m *Module) gitlabEvent(ctx context.Context, r *http.Request, key, event st
 	default:
 		return 0, nil
 	}
-	linked := map[string]bool{}
+	linked, seen := map[string]bool{}, map[string]bool{}
 	for _, x := range refs {
 		u, err := url.Parse(x.url)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
@@ -486,6 +561,12 @@ func (m *Module) gitlabEvent(ctx context.Context, r *http.Request, key, event st
 		}
 		for _, k := range keys.FindAllString(Cut(x.text, 5000), 20) {
 			k = strings.ToUpper(k)
+			if !seen[k] {
+				if len(seen) >= maxHookKeys {
+					continue
+				}
+				seen[k] = true
+			}
 			code, _, err := m.callJSON(ctx, r, "POST", "/api/work/issues/"+url.PathEscape(k)+"/refs",
 				map[string]any{"kind": x.kind, "ref": Cut(x.ref, 300), "title": Cut(x.title, 300), "url": Cut(x.url, 2000)})
 			if err == nil && code < 300 {
@@ -496,45 +577,67 @@ func (m *Module) gitlabEvent(ctx context.Context, r *http.Request, key, event st
 	return len(linked), nil
 }
 
-// postHooks posts an issue event to the project's outbound hooks that
-// take it, signed, after the change committed.
+// postHooks queues an issue event for the project's outbound hooks that
+// take it, after the change committed; RunActions posts them, signed, with
+// retries and back-off.
 func (m *Module) postHooks(ctx context.Context, projectID, event string, data map[string]any) {
-	if m.Vault == nil {
+	issueID, _ := data["id"].(string)
+	if m.Vault == nil || issueID == "" {
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,url,secret FROM work_hooks WHERE tenant_id=$1 AND project_id::text=$2 AND kind='outbound' AND enabled AND $3=ANY(events)`,
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM work_hooks WHERE tenant_id=$1 AND project_id::text=$2 AND kind='outbound' AND enabled AND $3=ANY(events)`,
 		tenantOf(ctx), projectID, event)
 	if err != nil {
 		return
 	}
-	type out struct{ id, url, secret string }
-	var list []out
-	for rows.Next() {
-		var o out
-		if rows.Scan(&o.id, &o.url, &o.secret) == nil {
-			list = append(list, o)
-		}
-	}
-	rows.Close()
-	if len(list) == 0 {
+	ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+	if len(ids) == 0 {
 		return
 	}
-	payload := map[string]any{"event": "work.issue." + event, "at": m.now().UTC().Format(time.RFC3339), "issue": data}
-	body, _ := json.Marshal(payload)
+	payload, _ := json.Marshal(map[string]any{"event": "work.issue." + event, "at": m.now().UTC().Format(time.RFC3339), "issue": data})
 	t := tenantOf(ctx)
-	go func() {
-		c := context.WithoutCancel(ctx)
-		for _, o := range list {
-			secret, err := m.Vault.Open(o.secret)
-			status := "sent"
-			if err == nil {
-				err = postBody(c, o.url, body, map[string]string{"X-WMI-Signature": sign(secret, body), "X-WMI-Event": "work.issue." + event})
-			}
-			if err != nil {
-				status = Cut(err.Error(), 200)
-				slog.Warn("work: outbound webhook failed", "hook", o.id, "error", err)
-			}
-			_, _ = m.DB.Exec(c, `UPDATE work_hooks SET last_delivery_at=now(),last_status=$3 WHERE tenant_id=$1 AND id::text=$2`, t, o.id, status)
+	for _, id := range ids {
+		step, _ := json.Marshal(map[string]string{"hookId": id})
+		_, err := m.DB.Exec(ctx, `INSERT INTO work_actions(tenant_id,issue_id,actor_id,actor_name,kind,step,event)
+ SELECT $1,$2,'','webhook','hook',$3,$4 WHERE (SELECT count(*) FROM work_actions WHERE tenant_id=$1 AND state='queued')<$5`, t, issueID, step, payload, maxQueued)
+		if err != nil {
+			slog.Warn("work: queueing an outbound webhook failed", "hook", id, "error", err)
 		}
-	}()
+	}
+}
+
+// hookRetries is how often an outbound delivery is tried again, waiting
+// 2, 4, 8, 16 and 32 minutes.
+const hookRetries = 5
+
+// deliverOutbound posts one queued outbound delivery. It answers done or
+// failed, with a note.
+func (m *Module) deliverOutbound(ctx context.Context, actionID int64, step, payload []byte) (string, string) {
+	var s struct {
+		HookID string `json:"hookId"`
+	}
+	_ = json.Unmarshal(step, &s)
+	var address, sealed string
+	if m.DB.QueryRow(ctx, `SELECT url,secret FROM work_hooks WHERE tenant_id=$1 AND id::text=$2 AND kind='outbound' AND enabled`, tenantOf(ctx), s.HookID).Scan(&address, &sealed) != nil {
+		return "skipped", "webhook skipped: it was removed or turned off"
+	}
+	secret, err := m.openSecret(ctx, s.HookID, sealed)
+	status := "sent"
+	if err == nil {
+		var event struct {
+			Event string `json:"event"`
+		}
+		_ = json.Unmarshal(payload, &event)
+		ts := strconv.FormatInt(m.now().Unix(), 10)
+		err = postBody(ctx, address, payload, map[string]string{"X-WMI-Signature": sign(secret, ts, payload), "X-WMI-Timestamp": ts,
+			"X-WMI-Delivery": fmt.Sprintf("work-%d", actionID), "X-WMI-Event": event.Event})
+	}
+	if err != nil {
+		status = Cut(err.Error(), 200)
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE work_hooks SET last_delivery_at=now(),last_status=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), s.HookID, status)
+	if err != nil {
+		return "failed", "webhook failed: " + status
+	}
+	return "done", ""
 }

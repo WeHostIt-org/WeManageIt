@@ -7,7 +7,15 @@ package work
 // The sender is never an identity: the issue or comment is made as the
 // person the Flow runs as, and the sender is recorded as text. Quoted
 // replies are cut, automatic mail and mail marked as spam are refused,
-// and each sender has a limit a minute.
+// and each sender and each project has a limit a minute.
+//
+// By default mail is taken only when DKIM or DMARC passed for the sender's
+// domain, as reported in an Authentication-Results header whose authserv-id
+// is one the administrator named (the receiving server's own); other such
+// headers are ignored, since anyone may write one. Turning that off takes
+// an instance administrator. A reply joins an existing issue only when its
+// sender first wrote it, reported it or watches it; otherwise it opens a
+// new issue.
 
 import (
 	"context"
@@ -16,6 +24,7 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -28,10 +37,13 @@ type EmailIn struct {
 	Enabled bool `json:"enabled"`
 	// Senders are addresses (ann@example.com) or domains (@example.com).
 	Senders []string `json:"senders"`
-	// RequireDKIM takes only mail whose Authentication-Results say DKIM
-	// passed for the sender's domain (set by your own mail server).
-	RequireDKIM bool   `json:"requireDkim"`
-	TypeID      string `json:"typeId"`
+	// AuthServIDs are the authserv-ids of the receiving mail servers whose
+	// Authentication-Results are trusted.
+	AuthServIDs []string `json:"authservIds"`
+	// AllowUnauthenticated takes mail without DKIM or DMARC passing
+	// (instance administrators only).
+	AllowUnauthenticated bool   `json:"allowUnauthenticated"`
+	TypeID               string `json:"typeId"`
 }
 
 // EmailMessage is a received message, as the Email trigger reads it.
@@ -52,10 +64,12 @@ type EmailResult struct {
 }
 
 const (
-	maxEmailText     = 20000
-	emailsPerMinute  = 10
-	maxEmailSenders  = 100
-	emailIssueHeader = "X-Wmi-Work"
+	maxEmailText    = 20000
+	emailsPerMinute = 10
+	// projectEmailsPerMinute caps one project's mail, whoever sends it.
+	projectEmailsPerMinute = 30
+	maxEmailSenders        = 100
+	emailIssueHeader       = "X-Wmi-Work"
 )
 
 func (m *Module) emailOf(ctx context.Context, projectID string) EmailIn {
@@ -66,6 +80,9 @@ func (m *Module) emailOf(ctx context.Context, projectID string) EmailIn {
 	}
 	if in.Senders == nil {
 		in.Senders = []string{}
+	}
+	if in.AuthServIDs == nil {
+		in.AuthServIDs = []string{}
 	}
 	return in
 }
@@ -105,6 +122,27 @@ func (m *Module) putEmailIn(w http.ResponseWriter, r *http.Request) {
 		clean = append(clean, s)
 	}
 	in.Senders = clean
+	ids := []string{}
+	for _, s := range in.AuthServIDs {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s == "" {
+			continue
+		}
+		if len(s) > 253 || strings.ContainsAny(s, " ;\t") || len(ids) >= 10 {
+			platform.Error(w, 400, "An authserv-id is a host name such as mx.example.com, at most 10")
+			return
+		}
+		ids = append(ids, s)
+	}
+	in.AuthServIDs = ids
+	if in.AllowUnauthenticated && !m.emailOf(ctx, p.ID).AllowUnauthenticated && !m.viewer(r).Admin {
+		platform.Error(w, 403, "Only instance administrators take mail that did not pass DKIM or DMARC")
+		return
+	}
+	if in.Enabled && !in.AllowUnauthenticated && len(in.AuthServIDs) == 0 {
+		platform.Error(w, 400, "Name the authserv-id of your receiving mail server, whose Authentication-Results are trusted")
+		return
+	}
 	if in.Enabled {
 		if len(in.Senders) == 0 {
 			platform.Error(w, 400, "List the senders mail is taken from")
@@ -120,7 +158,7 @@ func (m *Module) putEmailIn(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE work_projects SET email_in=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), p.ID, raw); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.project.email", p.Key, "success", nil, map[string]any{"enabled": in.Enabled, "senders": len(in.Senders), "requireDkim": in.RequireDKIM})
+		return platform.AuditTx(ctx, tx, r, "work.project.email", p.Key, "success", nil, map[string]any{"enabled": in.Enabled, "senders": len(in.Senders), "authservIds": in.AuthServIDs, "allowUnauthenticated": in.AllowUnauthenticated})
 	})
 	if err != nil {
 		fail(w, err, "Email")
@@ -153,15 +191,39 @@ func header(h map[string]string, name string) string {
 	return ""
 }
 
-var dkimPass = regexp.MustCompile(`(?i)\bdkim=pass\b[^;]*\bheader\.(?:d|i)=@?([a-z0-9.-]+)`)
+var (
+	dkimPass  = regexp.MustCompile(`(?i)\bdkim=pass\b[^;]*\bheader\.(?:d|i)=@?([a-z0-9.-]+)`)
+	dmarcPass = regexp.MustCompile(`(?i)\bdmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)`)
+)
 
-// dkimPassed says whether Authentication-Results report DKIM passing for
-// the sender's domain.
-func dkimPassed(h map[string]string, addr string) bool {
+// authPassed says whether an Authentication-Results header from one of
+// the trusted authserv-ids reports DKIM or DMARC passing for the sender's
+// domain (DKIM aligned: the signing domain is the sender's or a parent of
+// it). Several headers may come joined by new lines.
+func authPassed(h map[string]string, addr string, trusted []string) bool {
 	domain := strings.ToLower(addr[strings.LastIndex(addr, "@")+1:])
-	for _, m := range dkimPass.FindAllStringSubmatch(header(h, "Authentication-Results"), -1) {
-		if strings.ToLower(m[1]) == domain {
-			return true
+	aligned := func(d string) bool {
+		d = strings.ToLower(strings.TrimSuffix(d, "."))
+		return d != "" && (d == domain || strings.HasSuffix(domain, "."+d))
+	}
+	for _, line := range strings.Split(header(h, "Authentication-Results"), "\n") {
+		id, rest, ok := strings.Cut(line, ";")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(strings.ToLower(id))
+		if len(fields) == 0 || !slices.Contains(trusted, fields[0]) {
+			continue
+		}
+		for _, m := range dkimPass.FindAllStringSubmatch(rest, -1) {
+			if aligned(m[1]) {
+				return true
+			}
+		}
+		for _, m := range dmarcPass.FindAllStringSubmatch(rest, -1) {
+			if strings.EqualFold(m[1], domain) {
+				return true
+			}
 		}
 	}
 	return false
@@ -233,8 +295,8 @@ func (m *Module) receiveEmail(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if !can["create"] {
-		platform.Error(w, 403, "You may not create issues in this project")
+	if !can["administer"] {
+		platform.Error(w, 403, "Only project administrators hand email to a project")
 		return
 	}
 	var msg EmailMessage
@@ -269,10 +331,13 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
 	if !senderAllowed(addr, in.Senders) {
 		return skip("the sender is not allowed")
 	}
-	if in.RequireDKIM && !dkimPassed(msg.Headers, addr) {
-		return skip("DKIM did not pass for the sender's domain")
+	if !in.AllowUnauthenticated && !authPassed(msg.Headers, addr, in.AuthServIDs) {
+		return skip("DKIM or DMARC did not pass for the sender's domain")
 	}
 	if err := m.allow(ctx, "email:"+addr, "email", emailsPerMinute); err != nil {
+		return EmailResult{}, err
+	}
+	if err := m.allow(ctx, "email-project:"+p.ID, "email", projectEmailsPerMinute); err != nil {
 		return EmailResult{}, err
 	}
 	subject := strings.TrimSpace(Cut(msg.Subject, 250))
@@ -295,6 +360,10 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
  WHERE t.tenant_id=$1 AND t.project_id::text=$2 AND t.message_id=ANY($3) AND i.deleted_at IS NULL ORDER BY t.id DESC LIMIT 1`, tenantOf(ctx), p.ID, ids).Scan(&issue)
 		}
 	}
+	if issue != "" && !m.mayReply(ctx, p, issue, addr) {
+		// Someone else's thread: their mail opens its own issue.
+		issue = ""
+	}
 	if issue != "" {
 		if text == "" {
 			return skip("the reply has no new text")
@@ -302,6 +371,10 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
 		code, b, err := m.callJSON(ctx, r, "POST", "/api/work/issues/"+url.PathEscape(issue)+"/comments", map[string]any{"body": text + note, "visibility": "internal"})
 		if err != nil || code >= 300 {
 			return EmailResult{}, refuse(409, "The comment was not added: "+apiMessage(b))
+		}
+		if messageID != "" {
+			_, _ = m.DB.Exec(ctx, `INSERT INTO work_email_threads(tenant_id,project_id,message_id,issue_id,sender) SELECT $1,$2,$3,i.id,$5 FROM work_issues i WHERE i.tenant_id=$1 AND i.key=$4 ON CONFLICT DO NOTHING`,
+				tenantOf(ctx), p.ID, messageID, issue, addr)
 		}
 		return EmailResult{Result: "commented", Issue: issue}, nil
 	}
@@ -319,7 +392,20 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
 	}
 	_ = json.Unmarshal(b, &out)
 	if messageID != "" {
-		_, _ = m.DB.Exec(ctx, `INSERT INTO work_email_threads(tenant_id,project_id,message_id,issue_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, tenantOf(ctx), p.ID, messageID, out.ID)
+		_, _ = m.DB.Exec(ctx, `INSERT INTO work_email_threads(tenant_id,project_id,message_id,issue_id,sender) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, tenantOf(ctx), p.ID, messageID, out.ID, addr)
 	}
 	return EmailResult{Result: "created", Issue: out.Key}, nil
+}
+
+// mayReply says whether mail from addr may join an issue: its sender first
+// wrote it by email, or it is the address of the issue's reporter or of
+// someone watching it.
+func (m *Module) mayReply(ctx context.Context, p projectRow, key, addr string) bool {
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=$3 AND (
+ EXISTS(SELECT 1 FROM work_email_threads t WHERE t.tenant_id=i.tenant_id AND t.issue_id=i.id AND t.sender=$4)
+ OR EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)
+ OR EXISTS(SELECT 1 FROM work_watchers x JOIN users u ON u.id::text=x.user_id WHERE x.tenant_id=i.tenant_id AND x.issue_id=i.id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)))`,
+		tenantOf(ctx), p.ID, key, addr).Scan(&ok)
+	return ok
 }

@@ -279,11 +279,13 @@ The **Work Issue** node creates, updates, moves, comments on, links, assigns, re
 
 ## Alert Intake
 
-A project's **Alert Intake** tab (project administrators) opens an issue for each alert, and for each recovery run that needs someone:
+A project's **Alert Intake** tab opens an issue for each alert, and for each recovery run that needs someone:
 
 - **Alerts** and **Recovery Runs** choose the sources; **Lowest Alert Level** and **Alert Types** narrow the alerts. Security detections are alerts, so they can be chosen by type.
 - One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert.
-- **Act As** is the person whose rights are used; they must be able to create issues here. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
+- **Act As** is the person whose rights are used; they must be able to create issues here. It is you, unless you are an instance administrator, who may choose someone else. Only alerts and recovery runs that person may read are taken (alerts about Servers, stacks, swarms and monitors they can reach; account security and quota alerts only for instance administrators), and only from the tenant the project is in.
+- Everyone who may browse the project sees what the acting person sees in these issues, so only instance administrators set up alert intake.
+- What intake does is recorded as the acting person "via work.intake:<project>" in the audit log and the issue history. At most 20 issues open a minute per project; past that the acting person gets one note a minute. An issue that went to the trash lets the next alert open a new one. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
 - When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
 
 ## Webhooks
@@ -291,17 +293,19 @@ A project's **Alert Intake** tab (project administrators) opens an issue for eac
 The **Integrations** tab (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
 
 - **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are linked to that issue's Development panel.
-- **Incoming (Signed)**: other systems create issues or comment, posting JSON signed with HMAC-SHA256 of the body in `X-WMI-Signature: sha256=<hex>`.
-- **Outgoing (Signed)**: the project's issue events are posted to an `https` address, signed the same way.
+- **Incoming (Signed)**: other systems create issues or comment, posting JSON with three headers: `X-WMI-Timestamp` (Unix seconds), `X-WMI-Delivery` (a unique ID) and `X-WMI-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Deliveries older than 5 minutes are refused, and a delivery ID is taken once (a repeat answers 409).
+- **Outgoing (Signed)**: the project's issue events are posted to an `https` address with the same three headers, so the receiver can check them the same way. A failed delivery is tried again 5 times, waiting 2, 4, 8, 16 and 32 minutes.
 
-Incoming webhooks act as the person in **Act As**, with their rights; nothing in a delivery is taken as an identity. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
+Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. GitLab hooks need a person who may edit issues, and one delivery links at most 20 issues; GitLab's `X-Gitlab-Event-UUID` is taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
 
 ## Email In
 
 The **Integrations** tab also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.
 
-- Only **Allowed Senders** (addresses, or domains as `@example.com`) are taken; **Require DKIM to Pass** also checks the receiving server's verdict.
-- Automatic replies, mailing lists and mail marked as spam are skipped, and each sender may send 10 a minute.
+- Only **Allowed Senders** (addresses, or domains as `@example.com`) are taken.
+- DKIM or DMARC must pass for the sender's domain. Only `Authentication-Results` headers written by the servers in **Trusted Mail Servers** (their authserv-id, such as `mx.example.com`) count, since anyone can add such a header. **Take Mail Without DKIM or DMARC** turns this off; only instance administrators may, and forged senders are then taken too.
+- A reply joins an issue only when its sender first wrote it by email, reported it or watches it; otherwise it opens a new issue.
+- Automatic replies, mailing lists and mail marked as spam are skipped; each sender may send 10 a minute and each project takes 30 a minute. Handing mail to a project needs a project administrator, so the Flow must be saved by one.
 - Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
 
 ## Releases

@@ -14840,7 +14840,7 @@ class Operations:
     def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's alert intake.
 
-        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as, an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
 
         ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
         """
@@ -14849,7 +14849,7 @@ class Operations:
     def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
         """Change a project's alert intake.
 
-        Project administrators. The person must be able to create issues in the project now; everything intake does goes through the API as them. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
 
         ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
         Body schema: ``WorkAlertIntake`` in the OpenAPI contract.
@@ -14868,7 +14868,7 @@ class Operations:
     def add_webhook(self, project: str, body: Any) -> Any:
         """Add a webhook.
 
-        Project administrators. Inbound hooks act as actorId (the caller when empty), who must be able to create issues here; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+        Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
 
         ``POST /api/work/projects/{project}/hooks`` · requires any role.
         Body schema: ``WorkHookInput`` in the OpenAPI contract.
@@ -14897,7 +14897,7 @@ class Operations:
     def read_project_s_email_in(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's email in.
 
-        Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), whether DKIM must pass, and the issue type.
+        Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
 
         ``GET /api/work/projects/{project}/email-in`` · requires any role.
         """
@@ -14906,7 +14906,7 @@ class Operations:
     def change_project_s_email_in(self, project: str, body: Any) -> Any:
         """Change a project's email in.
 
-        Project administrators. Turning it on needs at least one sender and an issue type. Audited as work.project.email.
+        Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
 
         ``PUT /api/work/projects/{project}/email-in`` · requires any role.
         Body schema: ``WorkEmailIn`` in the OpenAPI contract.
@@ -14916,7 +14916,7 @@ class Operations:
     def take_email_into_project(self, project: str, body: Any) -> Any:
         """Take an email into a project.
 
-        Create permission; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed (and pass DKIM when required), 10 a minute per sender. A subject naming an issue ([OPS-12]) or a reply to its thread comments; otherwise an issue is created. Quoted text is cut.
+        Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
 
         ``POST /api/work/projects/{project}/email`` · requires any role.
         Body schema: ``WorkEmailMessage`` in the OpenAPI contract.

@@ -2095,18 +2095,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// browse the issue an event is about.
 	if read := flowModule.WMI.CanRead; read != nil {
 		flowModule.WMI.CanRead = func(ctx context.Context, userID, kind, id string) bool {
-			if kind == "work_issue" {
+			switch kind {
+			case "work_issue":
 				return workModule.CanBrowse(ctx, userID, id)
+			case "work_project":
+				return workModule.CanBrowseProject(ctx, userID, id)
 			}
 			return read(ctx, userID, kind, id)
 		}
 	}
-	workModule.Event = func(ctx context.Context, typ, issueID string, data map[string]any) {
-		e := flows.Event{Type: typ, Data: data}
-		if issueID != "" {
-			e.Kind, e.ID = "work_issue", issueID
-		}
-		flowModule.Fire(ctx, e)
+	workModule.Event = func(ctx context.Context, typ, kind, id string, data map[string]any) {
+		flowModule.Fire(ctx, flows.Event{Type: typ, Kind: kind, ID: id, Data: data})
 	}
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
@@ -2797,7 +2796,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	// Work projects may open issues for alerts and recovery runs.
 	workModule.OnCall = incidentModule.OnCallNow
-	wireWorkIntake(db, workModule, alertModule, recoveryModule)
+	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)
