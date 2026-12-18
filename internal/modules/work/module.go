@@ -571,6 +571,8 @@ INSERT INTO module_migrations VALUES('work',7);`
 // customer; an issue raised through the portal names its request type.
 const schemaV9 = `
 ALTER TABLE work_projects ADD COLUMN desk jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE work_projects DROP CONSTRAINT IF EXISTS work_projects_template_check;
+ALTER TABLE work_projects ADD CONSTRAINT work_projects_template_check CHECK(template IN ('software','kanban','tasks','incident','servicedesk'));
 ALTER TABLE work_issues ADD COLUMN request_type_id uuid;
 ALTER TABLE work_issues ADD COLUMN org_id uuid;
 ALTER TABLE work_issues ADD COLUMN first_response_at timestamptz;
@@ -625,7 +627,7 @@ CREATE TABLE work_slas(
  project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
  name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
  metric text NOT NULL CHECK(metric IN ('first_response','resolution')),
- wql text NOT NULL DEFAULT '' CHECK(length(wql)<=4000),
+ match jsonb NOT NULL DEFAULT '{}',
  target_minutes integer NOT NULL CHECK(target_minutes BETWEEN 1 AND 525600),
  warn_percent integer NOT NULL DEFAULT 75 CHECK(warn_percent BETWEEN 0 AND 99),
  calendar_id uuid,
@@ -759,6 +761,12 @@ type Module struct {
 	Event func(ctx context.Context, typ, kind, id string, data map[string]any)
 	// Vault seals webhook secrets.
 	Vault *platform.Vault
+	// Customers makes customer accounts for the service desk (auth). Nil
+	// refuses to create them.
+	Customers CustomerAccounts
+	// Knowledge reads public Docs spaces for the portal's knowledge base
+	// (docs). Nil has no knowledge base.
+	Knowledge Knowledge
 	// OnCall answers who is on call on a schedule now (alert intake).
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
 	// CanReadAlert says whether a person may read an alert, scoped as the
@@ -1019,6 +1027,43 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/worklogs", m.addWorklog)
 	mux.HandleFunc("DELETE /api/work/worklogs/{id}", m.deleteWorklog)
 	mux.HandleFunc("GET /api/work/issues/{issue}/attachments", m.listAttachments)
+	mux.HandleFunc("PUT /api/work/attachments/{id}/portal", m.setPortalFile)
+	// The service desk (WK6).
+	mux.HandleFunc("GET /api/work/projects/{project}/desk", m.getDesk)
+	mux.HandleFunc("PUT /api/work/projects/{project}/desk", m.putDesk)
+	mux.HandleFunc("GET /api/work/projects/{project}/desk-access", m.getDeskAccess)
+	mux.HandleFunc("PUT /api/work/projects/{project}/desk-access", m.putDeskAccess)
+	mux.HandleFunc("GET /api/work/projects/{project}/request-types", m.listRequestTypes)
+	mux.HandleFunc("POST /api/work/projects/{project}/request-types", m.createRequestType)
+	mux.HandleFunc("PUT /api/work/projects/{project}/request-types/{id}", m.updateRequestType)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/request-types/{id}", m.deleteRequestType)
+	mux.HandleFunc("GET /api/work/projects/{project}/queues", m.listQueues)
+	mux.HandleFunc("POST /api/work/projects/{project}/queues", m.saveQueue)
+	mux.HandleFunc("PUT /api/work/projects/{project}/queues/{id}", m.saveQueue)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/queues/{id}", m.deleteQueue)
+	mux.HandleFunc("GET /api/work/projects/{project}/slas", m.listSLAs)
+	mux.HandleFunc("POST /api/work/projects/{project}/slas", m.saveSLA)
+	mux.HandleFunc("PUT /api/work/projects/{project}/slas/{id}", m.saveSLA)
+	mux.HandleFunc("DELETE /api/work/projects/{project}/slas/{id}", m.deleteSLA)
+	mux.HandleFunc("GET /api/work/projects/{project}/sla-status", m.projectSLAStates)
+	mux.HandleFunc("GET /api/work/projects/{project}/sla-report", m.slaReport)
+	mux.HandleFunc("GET /api/work/projects/{project}/kb-feedback", m.kbFeedback)
+	mux.HandleFunc("GET /api/work/issues/{issue}/sla", m.issueSLA)
+	mux.HandleFunc("GET /api/work/issues/{issue}/customer", m.issueCustomer)
+	mux.HandleFunc("POST /api/work/issues/{issue}/article", m.issueArticle)
+	mux.HandleFunc("GET /api/work/sla-calendars", m.listCalendars)
+	mux.HandleFunc("POST /api/work/sla-calendars", m.saveCalendar)
+	mux.HandleFunc("PUT /api/work/sla-calendars/{id}", m.saveCalendar)
+	mux.HandleFunc("GET /api/work/canned", m.listCanned)
+	mux.HandleFunc("POST /api/work/canned", m.saveCanned)
+	mux.HandleFunc("PUT /api/work/canned/{id}", m.saveCanned)
+	mux.HandleFunc("DELETE /api/work/canned/{id}", m.deleteCanned)
+	mux.HandleFunc("GET /api/work/orgs", m.listOrgs)
+	mux.HandleFunc("POST /api/work/orgs", m.createOrg)
+	mux.HandleFunc("PUT /api/work/orgs/{id}/members/{user}", m.orgMember)
+	mux.HandleFunc("DELETE /api/work/orgs/{id}/members/{user}", m.orgMember)
+	mux.HandleFunc("GET /api/work/customers", m.listCustomers)
+	mux.HandleFunc("POST /api/work/customers", m.createCustomer)
 	mux.HandleFunc("POST /api/work/issues/{issue}/attachments", m.upload)
 	mux.HandleFunc("GET /api/work/attachments/{id}", m.download)
 	mux.HandleFunc("DELETE /api/work/attachments/{id}", m.deleteAttachment)

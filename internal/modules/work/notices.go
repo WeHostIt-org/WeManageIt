@@ -99,6 +99,15 @@ func (m *Module) notifyRules(ctx context.Context, projectID string) NotifyRules 
 // issue. The text names the issue and what happened, never comment text.
 func (m *Module) activity(ctx context.Context, p projectRow, issueID, event, actorID, actorName string) {
 	m.emitIssue(ctx, issueID, event, actorName)
+	// Service desk requests: their SLA timers follow every change, and
+	// their customers hear of status changes.
+	m.slaSync(ctx, issueID)
+	switch event {
+	case "transitioned":
+		m.tellCustomer(ctx, issueID, "Status Changed", actorID)
+	case "resolved":
+		m.tellCustomer(ctx, issueID, "Resolved", actorID)
+	}
 	roles := m.notifyRules(ctx, p.ID)[event]
 	if len(roles) == 0 {
 		return

@@ -91,6 +91,8 @@ type Attachment struct {
 	CreatedBy     string    `json:"createdBy"`
 	CreatedByName string    `json:"createdByName"`
 	CreatedAt     time.Time `json:"createdAt"`
+	// Portal files are shown to the request's customers on the portal.
+	Portal bool `json:"portal"`
 }
 
 // Link is a link between two issues, as the issue it is listed on reads it.
@@ -367,6 +369,12 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
 			return err
 		}
+		// An agent's first public reply to a request is its first response.
+		if in.Visibility == "public" && !v.Limited && v.UserID != x.reporterID {
+			if _, err := tx.Exec(ctx, `UPDATE work_issues SET first_response_at=now() WHERE tenant_id=$1 AND id::text=$2 AND request_type_id IS NOT NULL AND first_response_at IS NULL`, tenantOf(ctx), x.id); err != nil {
+				return err
+			}
+		}
 		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": in.Visibility})
 	})
 	if err != nil {
@@ -375,6 +383,9 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 	}
 	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
 	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	if in.Visibility == "public" {
+		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+	}
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {
 		fail(w, err, "Comment")
@@ -672,7 +683,7 @@ func (m *Module) listAttachments(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at FROM work_attachments
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at,portal FROM work_attachments
  WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, tenantOf(ctx), x.id)
 	if err != nil {
 		fail(w, err, "Attachments")
@@ -708,6 +719,13 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You may not attach files in this project")
 		return
 	}
+	m.storeUpload(w, r, v, x, false)
+}
+
+// storeUpload stores the request body as a file on an issue the caller may
+// attach to; portal files are shown to the request's customers.
+func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x issueRef, portal bool) {
+	ctx := r.Context()
 	s, err := m.settings(ctx)
 	if err != nil {
 		fail(w, err, "Attachment")
@@ -773,8 +791,8 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		if n >= 100 {
 			return refuse(409, "An issue holds at most 100 files")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal); err != nil {
 			return err
 		}
 		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
@@ -786,7 +804,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Attachment")
 		return
 	}
-	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now()})
+	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now(), Portal: portal})
 }
 
 // chunkSize is how much of a file is read, stored and sent at a time.
@@ -864,12 +882,17 @@ func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRo
 // stored (sniffed) one, the browser may not guess another, and nothing in
 // it may run.
 func (m *Module) download(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	a, _, _, _, err := m.attachmentRow(r)
 	if err != nil {
 		fail(w, err, "Attachment")
 		return
 	}
+	m.sendFile(w, r, a)
+}
+
+// sendFile sends a stored file as a download.
+func (m *Module) sendFile(w http.ResponseWriter, r *http.Request, a Attachment) {
+	ctx := r.Context()
 	release, ok := m.transfers.take(platform.CurrentUser(r).ID)
 	if !ok {
 		platform.Error(w, 429, "Too many file transfers at once; try again shortly")

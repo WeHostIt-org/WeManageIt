@@ -1888,6 +1888,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.Register(route("work", private))
 	workModule.RegisterPublic(route("work", public))
 	workModule.Vault = vault
+	// The service desk: customer accounts, the public Docs space of its
+	// knowledge base, and the customer portal (/support/, /portal-api/),
+	// which customer accounts are confined to.
+	workModule.Customers = deskAccounts{db: db, a: a}
+	workModule.Knowledge = deskKnowledge{d: docsModule}
+	workPortal := http.NewServeMux()
+	workModule.RegisterPortal(workPortal)
+	route("work", public).Handle("/portal-api/", a.Protect(workPortal))
 	// Waiting changes whose approval ended, and transition webhooks and
 	// Flows, from a bounded queue.
 	lead("work", func(ctx context.Context) error { workModule.Start(ctx); return nil })
@@ -3058,7 +3066,7 @@ func webFiles(webDir string) http.HandlerFunc {
 			platform.Error(w, 405, "Method not allowed")
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") || strings.HasPrefix(r.URL.Path, "/portal-api/") {
 			platform.Error(w, 404, "Route not found")
 			return
 		}
@@ -3069,11 +3077,15 @@ func webFiles(webDir string) http.HandlerFunc {
 		clean := filepath.Clean("/" + r.URL.Path)
 		urlPath := path.Clean("/" + r.URL.Path)
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || urlPath == "/files" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/files" || urlPath == "/support" {
 			// The File Share page (/files/…) is its own small app.
 			page, cache := "index.html", revalidate
 			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
 				page = "files.html"
+			}
+			// The service desk's customer portal (/support/) is its own app.
+			if urlPath == "/support" || strings.HasPrefix(urlPath, "/support/") {
+				page = "support.html"
 			}
 			// A public link's page (/s/<token>) is the File Share app too,
 			// never kept or indexed.
@@ -3116,7 +3128,7 @@ func Security(next http.Handler) http.Handler {
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") || strings.HasPrefix(r.URL.Path, "/s/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/files-api/") || strings.HasPrefix(r.URL.Path, "/portal-api/") || strings.HasPrefix(r.URL.Path, "/s/") {
 			w.Header().Set("Cache-Control", "no-store")
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.

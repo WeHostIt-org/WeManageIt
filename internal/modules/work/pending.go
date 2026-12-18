@@ -337,6 +337,7 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.SweepSubscriptions(ctx)
 			m.SweepDue(ctx)
+			m.SweepSLA(ctx)
 			select {
 			case <-ctx.Done():
 				return

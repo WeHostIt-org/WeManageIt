@@ -54,6 +54,8 @@ var Templates = map[string][]string{
 	"kanban":   {"Epic", "Task", "Bug", "Sub-task"},
 	"tasks":    {"Task", "Sub-task"},
 	"incident": {"Incident", "Task", "Sub-task"},
+	// servicedesk turns the service desk on (desk.go).
+	"servicedesk": {"Task", "Incident", "Sub-task"},
 }
 
 // Rules are a project's rights with the fingerprint to send when changing
@@ -285,6 +287,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO work_projects(tenant_id,id,key,name,description,template,category,icon,lead_id,lead_name,issue_type_ids,created_by)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
 			return err
+		}
+		if in.Template == "servicedesk" {
+			if _, err := tx.Exec(ctx, `UPDATE work_projects SET desk=jsonb_build_object('enabled',true) WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id); err != nil {
+				return err
+			}
 		}
 		// The template's built-in workflow, or the tenant's first one.
 		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
