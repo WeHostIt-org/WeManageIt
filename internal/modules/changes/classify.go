@@ -44,6 +44,10 @@ var kinds = map[string]string{
 	"image.pull":             Updates,
 	"image.prune":            Updates,
 	"plugin.install":         Updates,
+	// CrowdSec hub items (install, upgrade, remove) change detections like an
+	// update; configuration plans are other changes.
+	"crowdsec.hub.":    Updates,
+	"crowdsec.config.": Other,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,
@@ -52,6 +56,7 @@ var kinds = map[string]string{
 	"backup.recovery":    Restores,
 	"proxmox.restore":    Restores,
 	"kubernetes.restore": Restores,
+	"crowdsec.restore":   Restores,
 	// Automation
 	"action.run":     Automation,
 	"action.host":    Automation,

@@ -1,5 +1,6 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  broadRange,
   eventText,
   filterDecisions,
   isTarget,
@@ -28,6 +29,14 @@ test("isTarget accepts an address or a range no wider than /8 or /16", () => {
     "",
   ])
     assert.ok(!isTarget(t), t);
+});
+
+test("broadRange flags ranges of /16 (IPv4) or /32 (IPv6) and wider", () => {
+  assert.ok(broadRange("10.0.0.0/8"));
+  assert.ok(broadRange("2001:db8::/32"));
+  assert.ok(!broadRange("192.0.2.0/24"));
+  assert.ok(!broadRange("192.0.2.5"));
+  assert.ok(!broadRange("2001:db8::/48"));
 });
 
 test("originText names origins in words", () => {

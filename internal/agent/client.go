@@ -1425,6 +1425,23 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.CrowdSecConfigTask, agentprotocol.CrowdSecApplyTask, agentprotocol.CrowdSecBackupTask:
+		// CrowdSec hub and configuration management (crowdsecmanage.go):
+		// fixed programs and files only, masked reads, validated plans.
+		var result any
+		switch task.Kind {
+		case agentprotocol.CrowdSecConfigTask:
+			result = c.crowdsecConfig(ctx, task)
+		case agentprotocol.CrowdSecApplyTask:
+			result = c.crowdsecApply(ctx, task)
+		default:
+			result = c.crowdsecBackup(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case agentprotocol.FirewallStateTask:
 		// Read-only: fixed commands and files (internal/agent/firewall.go).
 		var body []byte

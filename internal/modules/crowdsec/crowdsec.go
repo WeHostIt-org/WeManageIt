@@ -7,8 +7,11 @@
 // changes (allowlists, hub updates, removing bouncers and machines),
 // raises crowdsec_* alerts, writes wmi_crowdsec_* metrics, contributes
 // bouncers and machines to the inventory and serves the Intrusion
-// Protection overview of what Fail2ban and CrowdSec block. It never edits
-// CrowdSec's configuration, profiles or acquisition.
+// Protection overview of what Fail2ban and CrowdSec block. Hub and
+// configuration management (manage.go, backups.go) changes the hub and
+// WeManageIt's own acquisition files and restores backups, only as
+// reviewed plans bound to CrowdSec's state, tested by CrowdSec before any
+// reload and rolled back when it fails; it never edits other files freely.
 package crowdsec
 
 import (
@@ -123,6 +126,11 @@ type Module struct {
 	Status func(ctx context.Context, agent string) (agentprotocol.CrowdSecStatus, error)
 	Act    func(ctx context.Context, agent string, in agentprotocol.CrowdSecAction) (agentprotocol.CrowdSecActionResult, error)
 	Relay  func(ctx context.Context, agent, method, target string, header http.Header, body []byte) (*http.Response, error)
+	// Config, Apply and Backup reach a Server's agent for hub and
+	// configuration management (CS4).
+	Config func(ctx context.Context, agent string, in agentprotocol.CrowdSecConfigRequest) (agentprotocol.CrowdSecConfig, error)
+	Apply  func(ctx context.Context, agent string, in agentprotocol.CrowdSecApply) (agentprotocol.CrowdSecApplyResult, error)
+	Backup func(ctx context.Context, agent string, in agentprotocol.CrowdSecBackupRequest) (agentprotocol.CrowdSecBackup, error)
 	// Client, when set, replaces the guarded HTTP client (tests).
 	Client func(allowPrivate bool) *http.Client
 	// Launch, when set, replaces running queued requests in the background
@@ -184,6 +192,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='crowdsec' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaManage); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -205,6 +221,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/unban", m.serverAction("unban"))
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/changes", m.serverChange)
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/bouncers", m.addBouncer)
+	mux.HandleFunc("POST /api/environments/{id}/crowdsec/machines", m.addMachine)
+	mux.HandleFunc("GET /api/environments/{id}/crowdsec/config", m.config)
+	mux.HandleFunc("POST /api/environments/{id}/crowdsec/plans", m.createPlan)
+	mux.HandleFunc("GET /api/environments/{id}/crowdsec/plans/{plan}", m.getPlan)
+	mux.HandleFunc("POST /api/environments/{id}/crowdsec/plans/{plan}/apply", m.applyPlan)
+	mux.HandleFunc("PUT /api/environments/{id}/crowdsec/hub/holds", m.holdItem)
+	mux.HandleFunc("GET /api/environments/{id}/crowdsec/registrations", m.registrations)
+	mux.HandleFunc("GET /api/environments/{id}/crowdsec/backups", m.listBackups)
+	mux.HandleFunc("POST /api/environments/{id}/crowdsec/backups", m.createBackup)
 	mux.HandleFunc("GET /api/crowdsec", m.fleet)
 	mux.HandleFunc("GET /api/crowdsec/decisions", m.decisions)
 	mux.HandleFunc("GET /api/crowdsec/alerts", m.alertList)
@@ -250,12 +275,25 @@ type Settings struct {
 	// StepUpFleet asks for a recent sign-in before banning or unbanning in
 	// several places at once.
 	StepUpFleet bool `json:"stepUpFleet"`
-	Version     int  `json:"version"`
+	// ConfigApproval holds hub and configuration plans for a second
+	// person's approval (with the Approval workspace, groups and expiry);
+	// every plan already needs a recent sign-in.
+	ConfigApproval bool `json:"configApproval"`
+	// Backups: on a schedule every BackupHours (1–168), keeping BackupKeep
+	// (1–100) per Server, with the Local API database and the lists when
+	// asked.
+	BackupSchedule bool `json:"backupSchedule"`
+	BackupHours    int  `json:"backupHours"`
+	BackupKeep     int  `json:"backupKeep"`
+	BackupDatabase bool `json:"backupDatabase"`
+	BackupLists    bool `json:"backupLists"`
+	Version        int  `json:"version"`
 }
 
 func defaultSettings() Settings {
 	return Settings{PollMinutes: 5, EventDays: 90, SpikeMinimum: 20, SpikeFactor: 5, BouncerStaleMinutes: 60, MachineStaleMinutes: 30, HubAlerts: true,
-		Approval: intrusion.ApprovalPolicy{Mode: "none", Groups: []string{}, ExpiresHours: 24}, ReviewChanges: true, StepUpFleet: true}
+		Approval: intrusion.ApprovalPolicy{Mode: "none", Groups: []string{}, ExpiresHours: 24}, ReviewChanges: true, StepUpFleet: true,
+		BackupSchedule: true, BackupHours: 24, BackupKeep: 14, BackupDatabase: true, BackupLists: true}
 }
 
 func (s *Settings) normalize() {
@@ -287,6 +325,12 @@ func (s *Settings) normalize() {
 	if s.Approval.ExpiresHours == 0 {
 		s.Approval.ExpiresHours = d.Approval.ExpiresHours
 	}
+	if s.BackupHours == 0 {
+		s.BackupHours = d.BackupHours
+	}
+	if s.BackupKeep == 0 {
+		s.BackupKeep = d.BackupKeep
+	}
 }
 
 func (s Settings) validate() error {
@@ -305,6 +349,10 @@ func (s Settings) validate() error {
 		return errors.New("Approvals are needed for none, unban or all requests")
 	case s.Approval.ExpiresHours < 1 || s.Approval.ExpiresHours > 720 || len(s.Approval.Groups) > 20 || len(s.Approval.Workspace) > 64:
 		return errors.New("Approvals wait 1–720 hours, with up to 20 groups")
+	case s.BackupHours < 1 || s.BackupHours > 168:
+		return errors.New("Backups are taken every 1–168 hours")
+	case s.BackupKeep < 1 || s.BackupKeep > 100:
+		return errors.New("Keep 1–100 backups per Server")
 	}
 	return nil
 }

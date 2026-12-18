@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
 | Backup & recovery | 133 | 8 |
-| Security & access | 207 | 31 |
+| Security & access | 217 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 112 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1448** | **371** |
+| **Total** | **1458** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1622,12 +1622,22 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1502 — Allowlists: view, add and remove entries as reviewed changes.
 - [x] WMI-1503 — Hub updates shown and applied as a reviewed Execution under maintenance window and Change Calendar rules.
 - [x] WMI-1504 — Bouncer and machine management: create a bouncer key shown once, delete stale bouncers and machines, each reviewed and audited.
-- [x] WMI-1505 — Docs state that nothing edits CrowdSec's configuration files, profiles or acquisition.
+- [x] WMI-1505 — Docs state what WeManageIt changes in CrowdSec: hub items and configuration only through reviewed plans, never profiles, notification settings or credential files by hand.
 - [x] WMI-1506 — Alerts (`crowdsec_*`): decision spike, protected address banned, LAPI unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available and CrowdSec not answering.
 - [x] WMI-1507 — Intrusion protection overview of everything blocked by Fail2ban and CrowdSec, with source, where it is banned, the shared Never Ban list and history; unban goes to the right engine.
 - [x] WMI-1508 — `wmi_crowdsec_*` Observe series with a starter dashboard.
 - [x] WMI-1509 — CrowdSec bouncers and machines contributed to Inventory.
 - [x] WMI-1511 — Edition mapping documented.
+- [x] WMI-2850 — Hub catalog per Server (collections, parsers, scenarios, postoverflows, contexts, AppSec configurations and rules) with installed and latest versions, local changes, filters and search.
+- [x] WMI-2851 — Install, upgrade and remove hub items as a reviewed plan showing dependencies cscli adds or removes, the effect on detection, locally changed items it overwrites and warnings.
+- [x] WMI-2852 — Plans bound to their own hash and to a hash of CrowdSec's state, expiring after 30 minutes; a changed state makes the plan stale; applying needs the Server's name, a recent browser sign-in and the Change Calendar, with an optional second administrator (off by default).
+- [x] WMI-2853 — Safe apply on the Server: backup first, state checked again, CrowdSec's configuration test before reload, health check after, and the previous files and items put back on any failure.
+- [x] WMI-2854 — Hold hub items out of upgrades and hub update alerts, audited.
+- [x] WMI-2855 — Read-only configuration view with secrets masked (credential files never read out), and acquisition templates for log files, the systemd journal and container logs written only to files WeManageIt owns.
+- [x] WMI-2856 — Health findings for captcha remediation no bouncer can enforce, AppSec without a bouncer or acquisition, and an unreachable Local or online API, with what each bouncer can enforce.
+- [x] WMI-2857 — Scheduled, on-demand and before-change backups of configuration, hub list, decisions, allowlists, registration names and the Local API database, sealed in the vault and bound to the Server and tenant, with restores as reviewed plans.
+- [x] WMI-2858 — Registrations seen in 90 days, with missing bouncers and machines registered again and their credentials shown once.
+- [x] WMI-2859 — Allowlist entries need a comment, and a range of /16 or wider (/32 for IPv6) needs an explicit acknowledgement.
 
 #### Firewall Management
 

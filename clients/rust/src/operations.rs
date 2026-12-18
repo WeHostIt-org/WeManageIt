@@ -5806,7 +5806,7 @@ impl Client {
 
     /// Ask for a CrowdSec change.
     ///
-    /// Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+    /// Reviewed changes on this Server: allowlist-add (needs a comment; a range of /16 or wider, /32 for IPv6, needs acknowledgeBroad) and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first; refused while items are held), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
     ///
     /// `POST /api/environments/{id}/crowdsec/changes` · requires administrator.
     ///
@@ -5825,6 +5825,96 @@ impl Client {
     /// Body schema: `CrowdSecBouncerInput` in the OpenAPI contract.
     pub async fn add_crowd_sec_bouncer<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/crowdsec/bouncers", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Register a CrowdSec machine again.
+    ///
+    /// Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/machines` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecBouncerInput` in the OpenAPI contract.
+    pub async fn register_crowd_sec_machine_again<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/machines", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Server's CrowdSec configuration.
+    ///
+    /// Read live through the agent and not kept: the hub catalog with installed versions, updates and local changes, the managed configuration files with every secret masked (credential files are never read out), AppSec, what each bouncer can enforce, connectivity of the Local and online APIs, held items and health findings.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/config` · requires administrator.
+    pub async fn read_server_s_crowd_sec_configuration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/config", &[("id", id)]), query, None).await
+    }
+
+    /// Make a CrowdSec plan.
+    ///
+    /// Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash and to CrowdSec's state, and expires after 30 minutes. Held items cannot be upgraded. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/plans` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecPlanInput` in the OpenAPI contract.
+    pub async fn make_crowd_sec_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/plans", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a CrowdSec plan.
+    ///
+    /// The plan as it was reviewed, with its state: open, expired, applied or stale, and the request applying it.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/plans/{plan}` · requires administrator.
+    pub async fn read_crowd_sec_plan(&self, id: &str, plan: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/plans/{plan}", &[("id", id), ("plan", plan)]), query, None).await
+    }
+
+    /// Apply a CrowdSec plan.
+    ///
+    /// Needs a recent browser sign-in (API keys and AI clients are refused), the plan's hash (409 when it is not the plan reviewed), the Server's name typed back, forceTainted when the plan overwrites local changes, and the Change Calendar (kinds crowdsec.hub.change, crowdsec.config.change, crowdsec.restore). CrowdSec's state is read again: when it changed, the plan is stale (409) and a new one is needed. Waits for a second administrator when the settings ask. On the Server a backup is taken, CrowdSec tests its configuration before reloading, and a failed test or health check puts everything back. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/plans/{plan}/apply` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecPlanApply` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_crowd_sec_plan<B: Serialize + ?Sized>(&self, id: &str, plan: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/plans/{plan}/apply", &[("id", id), ("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Hold a CrowdSec hub item.
+    ///
+    /// hold true keeps an item out of upgrades made from WeManageIt and out of hub update alerts; false lets it go. CrowdSec's own automatic upgrades are not affected. Audited.
+    ///
+    /// `PUT /api/environments/{id}/crowdsec/hub/holds` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecHoldInput` in the OpenAPI contract.
+    pub async fn hold_crowd_sec_hub_item<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/crowdsec/hub/holds", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List CrowdSec registrations.
+    ///
+    /// Bouncers and machines this Server's Local API had in the last 90 days, those it no longer has first, for registering them again after a loss.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/registrations` · requires administrator.
+    pub async fn list_crowd_sec_registrations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/registrations", &[("id", id)]), query, None).await
+    }
+
+    /// List CrowdSec backups.
+    ///
+    /// Backups of this Server's CrowdSec, newest first: what each holds and why it was taken. Contents stay sealed in the vault, bound to the Server and the tenant; nothing in them is returned.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/backups` · requires administrator.
+    pub async fn list_crowd_sec_backups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/backups", &[("id", id)]), query, None).await
+    }
+
+    /// Back up a Server's CrowdSec.
+    ///
+    /// Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once. Older backups past the setting's count are removed. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/backups` · requires administrator.
+    pub async fn back_up_server_s_crowd_sec(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/backups", &[("id", id)]), &[], None).await
     }
 
     /// Read the fleet's CrowdSec.
@@ -5947,7 +6037,7 @@ impl Client {
 
     /// Read the CrowdSec settings.
     ///
-    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents.
     ///
     /// `GET /api/crowdsec/settings` · requires administrator.
     pub async fn read_crowd_sec_settings(&self, query: &[(&str, &str)]) -> Result<Value> {

@@ -20,6 +20,7 @@ import {
 } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
 import { HelpTip } from "../../components/HelpTip";
+import { CrowdSecManage } from "./Manage";
 import {
   decisionPoints,
   eventText,
@@ -38,6 +39,7 @@ import {
   type ServerCrowdSec,
   type Settings,
   type Tally,
+  broadRange,
 } from "./model";
 
 const canAct = (u: User) => u.role === "admin" || u.role === "operator";
@@ -391,9 +393,11 @@ function ChangeDialog({
     [value, setValue] = useState(""),
     [comment, setComment] = useState(""),
     [confirm, setConfirm] = useState(""),
+    [broadOK, setBroadOK] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const allow = op === "allowlist-add" || op === "allowlist-remove";
+  const broad = op === "allowlist-add" && broadRange(value);
   const want = allow
     ? value.trim()
     : op === "hub-upgrade"
@@ -413,6 +417,7 @@ function ChangeDialog({
             value: value.trim(),
             comment,
             confirm: confirm.trim(),
+            acknowledgeBroad: broadOK,
           },
         ),
       );
@@ -442,7 +447,7 @@ function ChangeDialog({
               <input value={value} onChange={(e) => setValue(e.target.value)} />
             </Field>
             {op === "allowlist-add" && (
-              <Field label="Comment">
+              <Field label="Why" hint="Kept with the entry as a record.">
                 <input
                   value={comment}
                   maxLength={200}
@@ -456,6 +461,21 @@ function ChangeDialog({
           <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
       </div>
+      {broad && (
+        <>
+          <p className="inline-error" role="alert">
+            This range is very broad: CrowdSec never acts on any address in it.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={broadOK}
+              onChange={(e) => setBroadOK(e.target.checked)}
+            />{" "}
+            Allow the Broad Range
+          </label>
+        </>
+      )}
       <p>
         {op === "hub-upgrade"
           ? "Updating hub items can change detections. The Change Calendar is asked first."
@@ -465,7 +485,12 @@ function ChangeDialog({
         <button onClick={onClose}>Cancel</button>
         <button
           className="primary"
-          disabled={busy || !want || confirm.trim() !== want}
+          disabled={
+            busy ||
+            !want ||
+            confirm.trim() !== want ||
+            (op === "allowlist-add" && (!comment.trim() || (broad && !broadOK)))
+          }
           onClick={() => void submit()}
         >
           {busy ? "Sending…" : "Ask for Change"}
@@ -562,7 +587,7 @@ export function ServerCrowdSec({
   const [data, setData] = useState<ServerCrowdSec | null>(null),
     [events, setEvents] = useState<CrowdSecEvent[] | null>(null),
     [view, setView] = useState<
-      "decisions" | "alerts" | "components" | "history"
+      "decisions" | "alerts" | "components" | "history" | "manage"
     >("decisions"),
     [query, setQuery] = useState(""),
     [action, setAction] = useState<{
@@ -726,6 +751,9 @@ export function ServerCrowdSec({
                 ["alerts", "Alerts"],
                 ["components", "Bouncers, Machines and Hub"],
                 ["history", "History"],
+                ...(admin
+                  ? ([["manage", "Hub and Configuration"]] as const)
+                  : []),
               ] as const
             ).map(([v, label]) => (
               <button
@@ -1054,6 +1082,14 @@ export function ServerCrowdSec({
                 )}
               </Panel>
             </>
+          )}
+          {view === "manage" && admin && (
+            <CrowdSecManage
+              environment={id}
+              serverName={environment.name}
+              lapi={data.lapi}
+              onRequest={done}
+            />
           )}
           {view === "history" && (
             <Panel title="History" meta="Decisions, bans and unbans" flush>
@@ -1411,6 +1447,43 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => setS({ ...s, stepUpFleet: e.target.checked })}
             />
             Confirm who you are before acting in several places at once
+          </label>
+          <h3>Hub and Configuration</h3>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.configApproval}
+              onChange={(e) => setS({ ...s, configApproval: e.target.checked })}
+            />
+            A Second Administrator Approves Every Plan
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.backupSchedule}
+              onChange={(e) => setS({ ...s, backupSchedule: e.target.checked })}
+            />
+            Back Up on a Schedule
+          </label>
+          <div className="form-grid">
+            {num("backupHours", "Back Up Every (Hours)", 1, 168)}
+            {num("backupKeep", "Keep Backups per Server", 1, 100)}
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.backupDatabase}
+              onChange={(e) => setS({ ...s, backupDatabase: e.target.checked })}
+            />
+            Include the Local API Database
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.backupLists}
+              onChange={(e) => setS({ ...s, backupLists: e.target.checked })}
+            />
+            Include Decisions, Allowlists and Registration Names
           </label>
           <div className="form-actions">
             <button onClick={onClose}>Cancel</button>

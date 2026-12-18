@@ -242,8 +242,9 @@ func (m *Module) evaluateServer(ctx context.Context, t target, prevState string,
 		return err
 	}
 	var updates []string
+	held := m.holds(ctx, t.ID)
 	for _, h := range st.Hub {
-		if h.UpdateAvailable {
+		if h.UpdateAvailable && !held[h.Kind+":"+h.Name] {
 			updates = append(updates, h.Name)
 		}
 	}

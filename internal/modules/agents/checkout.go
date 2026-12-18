@@ -323,6 +323,46 @@ func (m *Module) CrowdSecAction(ctx context.Context, id string, in agentprotocol
 	return res, nil
 }
 
+// crowdsecTask sends a CrowdSec management task and decodes its answer.
+func (m *Module) crowdsecTask(ctx context.Context, id, kind string, in, out any, limit int64) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: kind, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates CrowdSec configuration management; upgrade it")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
+		return errors.New("The agent answered in a form Core does not read")
+	}
+	return nil
+}
+
+// CrowdSecConfig reads a server's CrowdSec hub catalog and masked
+// configuration through its agent, read-only.
+func (m *Module) CrowdSecConfig(ctx context.Context, id string, in agentprotocol.CrowdSecConfigRequest) (agentprotocol.CrowdSecConfig, error) {
+	var res agentprotocol.CrowdSecConfig
+	return res, m.crowdsecTask(ctx, id, agentprotocol.CrowdSecConfigTask, in, &res, 64<<20)
+}
+
+// CrowdSecApply applies a reviewed CrowdSec plan through the agent.
+func (m *Module) CrowdSecApply(ctx context.Context, id string, in agentprotocol.CrowdSecApply) (agentprotocol.CrowdSecApplyResult, error) {
+	var res agentprotocol.CrowdSecApplyResult
+	return res, m.crowdsecTask(ctx, id, agentprotocol.CrowdSecApplyTask, in, &res, 4<<20)
+}
+
+// CrowdSecBackup reads a server's CrowdSec backup through its agent. It
+// carries credentials: the caller seals it at once.
+func (m *Module) CrowdSecBackup(ctx context.Context, id string, in agentprotocol.CrowdSecBackupRequest) (agentprotocol.CrowdSecBackup, error) {
+	var res agentprotocol.CrowdSecBackup
+	return res, m.crowdsecTask(ctx, id, agentprotocol.CrowdSecBackupTask, in, &res, 128<<20)
+}
+
 // OSUpdate upgrades packages on a server through its agent (-host-root and
 // -os-updates).
 func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {

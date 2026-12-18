@@ -60,6 +60,7 @@ func (m *Module) Run(ctx context.Context) {
 		m.interrupted(ctx)
 		m.pollDue(ctx)
 		m.pollLAPIs(ctx, false)
+		m.backupsDue(ctx)
 		if m.now().Sub(pruned) > 24*time.Hour {
 			if err := m.prune(ctx); err != nil && ctx.Err() == nil {
 				slog.ErrorContext(ctx, "CrowdSec: pruning history failed", "error", err)
@@ -167,6 +168,9 @@ func (m *Module) apply(ctx context.Context, t target, st agentprotocol.CrowdSecS
 			return err
 		}
 		if err = replaceServer(ctx, tx, t.ID, st); err != nil {
+			return err
+		}
+		if err = markSeen(ctx, tx, t.ID, st, now); err != nil {
 			return err
 		}
 	case agentprotocol.CrowdSecNotInstalled, agentprotocol.CrowdSecUnavailable:

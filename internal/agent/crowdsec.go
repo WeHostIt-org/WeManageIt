@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"gopkg.in/yaml.v3"
+
 	"wemanageit/internal/agentprotocol"
 )
 
@@ -29,8 +31,8 @@ const (
 )
 
 // crowdsecName is what a bouncer, machine or allowlist may be called in a
-// request.
-var crowdsecName = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,128}$`)
+// request. It starts with a letter or digit, so it is never read as a flag.
+var crowdsecName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}$`)
 
 // crowdsecRunner finds where CrowdSec runs: on the host (-host-root) when
 // it has cscli, else in a running container whose image is named crowdsec.
@@ -556,6 +558,13 @@ func crowdsecArgs(in agentprotocol.CrowdSecAction) ([][]string, error) {
 			return nil, errors.New("Invalid machine name")
 		}
 		return [][]string{{"machines", "delete", in.Name}}, nil
+	case agentprotocol.CrowdSecMachineAdd:
+		if !crowdsecName.MatchString(in.Name) {
+			return nil, errors.New("Invalid machine name")
+		}
+		// --auto makes a random password; -f - prints the credentials file
+		// instead of writing it, for Core to show once.
+		return [][]string{{"machines", "add", in.Name, "--auto", "-f", "-"}}, nil
 	}
 	return nil, errors.New("Unknown CrowdSec operation")
 }
@@ -571,6 +580,31 @@ func (c *Client) crowdsecAction(ctx context.Context, task agentprotocol.Task) ag
 		return agentprotocol.CrowdSecActionResult{Message: message}
 	}
 	return runCrowdSecAction(ctx, run, in)
+}
+
+// machineCredentials keeps only the credentials file cscli machines add -f
+// - prints (url, login and password), re-encoded so nothing else passes.
+func machineCredentials(out string) (string, bool) {
+	start := strings.Index(out, "url:")
+	if i := strings.Index(out, "login:"); start < 0 || (i >= 0 && i < start) {
+		start = i
+	}
+	if start < 0 {
+		return "", false
+	}
+	var c struct {
+		URL      string `yaml:"url"`
+		Login    string `yaml:"login"`
+		Password string `yaml:"password"`
+	}
+	if yaml.Unmarshal([]byte(out[start:]), &c) != nil || !crowdsecName.MatchString(c.Login) || len(c.Password) < 16 || len(c.Password) > 256 || strings.ContainsAny(c.Password, "\r\n") {
+		return "", false
+	}
+	b, err := yaml.Marshal(c)
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
 }
 
 // bouncerKey is the API key cscli bouncers add -o raw prints.
@@ -599,6 +633,15 @@ func runCrowdSecAction(ctx context.Context, run f2bRun, in agentprotocol.CrowdSe
 				return res
 			}
 			res.Secret = key
+			continue
+		}
+		if in.Op == agentprotocol.CrowdSecMachineAdd {
+			creds, ok := machineCredentials(out)
+			if !ok {
+				res.Message = "cscli did not print the new machine's credentials"
+				return res
+			}
+			res.Secret = creds
 			continue
 		}
 		res.Output = firstLine(out)

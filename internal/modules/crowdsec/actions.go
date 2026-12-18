@@ -56,6 +56,18 @@ type ChangeInput struct {
 	Comment      string `json:"comment"`
 	ExpiresHours int    `json:"expiresHours"`
 	Confirm      string `json:"confirm"`
+	// AcknowledgeBroad confirms allowing a very broad range (a /16 or
+	// wider for IPv4, a /32 or wider for IPv6).
+	AcknowledgeBroad bool `json:"acknowledgeBroad"`
+}
+
+// broadRange reports a range so wide that allowing it needs a second
+// look.
+func broadRange(v4 bool, bits int) bool {
+	if v4 {
+		return bits <= 16
+	}
+	return bits <= 32
 }
 
 // Step is one change a request makes on a Server or connection.
@@ -192,6 +204,10 @@ type submission struct {
 	steps   []Step
 	sources int
 	s       Settings
+	// plan applies a reviewed hub or configuration plan (params carry it).
+	plan   bool
+	params map[string]any
+	label  string
 }
 
 // prepare checks a Ban or Unban and plans its steps. The requester's own
@@ -315,6 +331,12 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if sub.in.DecisionID > 0 {
 		params["decisionId"] = sub.in.DecisionID
 	}
+	if sub.plan {
+		for k, v := range sub.params {
+			params[k] = v
+		}
+		action = "crowdsec.plan.apply"
+	}
 	req := Request{ID: platform.ID(), Op: sub.op, Scope: scope, Value: value, Params: params, Steps: sub.steps, State: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -328,6 +350,14 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests WHERE state IN ('approval','queued','running') AND op=$1 AND value=$2 AND COALESCE(params->>'name','')=$3)`,
 		sub.op, value, changeName(sub)).Scan(&open); err != nil {
 		return req, err
+	}
+	if !open && sub.plan && len(sub.steps) == 1 {
+		// One plan at a time per Server: a second would be made against a
+		// state the first changes.
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests WHERE state IN ('approval','queued','running') AND op='plan-apply' AND params->>'server'=$1)`, sub.steps[0].ID).Scan(&open)
+		if err != nil {
+			return req, err
+		}
 	}
 	if open {
 		return req, refuse(409, "A request for this is already waiting or running; wait for it to finish")
@@ -346,6 +376,12 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if sub.change != nil {
 		held = sub.s.ReviewChanges
 	}
+	noSelf, roles := sub.s.Approval.NoSelfApproval, []string{"admin", "operator"}
+	if sub.plan {
+		// The second approver of a hub or configuration plan is another
+		// administrator.
+		held, noSelf, roles = sub.s.ConfigApproval, true, []string{"admin"}
+	}
 	if held && m.OpenApproval != nil {
 		where := fmt.Sprintf("%d places", len(sub.steps))
 		if len(sub.steps) == 1 {
@@ -355,10 +391,13 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 		if sub.change != nil && sub.change.Name != "" && sub.op != "allowlist-add" && sub.op != "allowlist-remove" {
 			what = opLabel(sub.op) + " " + sub.change.Name
 		}
+		if sub.plan {
+			what = sub.label
+		}
 		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: firstNonEmpty(sub.s.Approval.Workspace, workspaces.DefaultID), Kind: ApprovalKind, RunID: req.ID, Key: "request",
 			SourceID: req.ID, SourceName: "CrowdSec", Title: fmt.Sprintf("CrowdSec: %s on %s", what, where),
 			Description:  fmt.Sprintf("%s asks to %s on %s.", u.Username, strings.ToLower(what), where),
-			DisallowSelf: sub.s.Approval.NoSelfApproval, Groups: sub.s.Approval.Groups, Roles: []string{"admin", "operator"},
+			DisallowSelf: noSelf, Groups: sub.s.Approval.Groups, Roles: roles,
 			Timeout: time.Duration(sub.s.Approval.ExpiresHours) * time.Hour, StartedBy: u})
 		if err != nil {
 			return req, refuse(400, err.Error())
@@ -399,7 +438,7 @@ func changeName(sub *submission) string {
 
 func opLabel(op string) string {
 	return map[string]string{"ban": "Ban", "unban": "Unban", "allowlist-add": "Allow", "allowlist-remove": "Stop allowing", "hub-upgrade": "Update the hub",
-		"bouncer-delete": "Remove bouncer", "machine-delete": "Remove machine"}[op]
+		"bouncer-delete": "Remove bouncer", "machine-delete": "Remove machine", "plan-apply": "Apply plan"}[op]
 }
 
 func publishRequest(ctx context.Context, tx pgx.Tx, steps []Step) error {
@@ -468,7 +507,8 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 
 var changeOps = map[string]bool{"allowlist-add": true, "allowlist-remove": true, "hub-upgrade": true, "bouncer-delete": true, "machine-delete": true}
 
-var objectName = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,128}$`)
+// objectName is a bouncer, machine or allowlist name: never a flag.
+var objectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}$`)
 
 // serverChange asks for a reviewed change on one Server (administrators).
 func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
@@ -518,9 +558,26 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "The comment is one line of up to 200 characters; entries expire within 10 years")
 			return
 		}
+		if in.Op == "allowlist-add" {
+			// A record of why, and a broad range only when confirmed.
+			if in.Comment == "" {
+				platform.Error(w, 400, "Say why this address or range is allowed")
+				return
+			}
+			if broadRange(p.Addr().Is4(), p.Bits()) && !in.AcknowledgeBroad {
+				platform.Error(w, 400, "This range is very broad: CrowdSec would never act on any address in it. Confirm the broad range to allow it")
+				return
+			}
+		}
 		want = in.Value
 	case "hub-upgrade":
 		want, in.Name, in.Value = name, "", ""
+		var held int
+		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM crowdsec_hub_holds WHERE environment_id::text=$1`, env).Scan(&held)
+		if held > 0 {
+			platform.Error(w, 409, "Some hub items on this Server are held against upgrades; upgrade the others with a hub plan")
+			return
+		}
 		if m.ChangeGate != nil {
 			if err := m.ChangeGate(ctx, u, "crowdsec.hub.upgrade", "CrowdSec hub update on "+name, []string{env}); err != nil {
 				_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.change.hub-upgrade", env, "denied", map[string]any{"reason": err.Error()}))
@@ -645,6 +702,9 @@ func (m *Module) execute(ctx context.Context, id string) error {
 	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name FROM crowdsec_requests WHERE id::text=$1`, id).
 		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name); err != nil {
 		return errors.New("The CrowdSec request is gone")
+	}
+	if op == "plan-apply" {
+		return m.executePlan(ctx, id, value, rawSteps, rawParams, actor, name)
 	}
 	var steps []Step
 	var params map[string]any
