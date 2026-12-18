@@ -659,6 +659,12 @@ function ServersTab({
       label: `Kind: ${kindLabels[filters.kind]}`,
       remove: () => set({ kind: "" }),
     },
+    filters.iac && {
+      key: "iac",
+      label:
+        filters.iac === "managed" ? "Managed By IaC" : "Not Managed By IaC",
+      remove: () => set({ iac: "" }),
+    },
   ].filter(Boolean) as { key: string; label: string; remove: () => void }[];
   if (!servers.length)
     return (
@@ -712,6 +718,18 @@ function ServersTab({
             ))}
           </select>
         </Field>
+        <Field label="Infrastructure as Code">
+          <select
+            value={filters.iac}
+            onChange={(e) =>
+              set({ iac: e.target.value as ServerFilters["iac"] })
+            }
+          >
+            <option value="">All</option>
+            <option value="managed">Managed By IaC</option>
+            <option value="unmanaged">Not Managed By IaC</option>
+          </select>
+        </Field>
       </FilterBar>
       <TableWrap label="Cloud servers">
         <table>
@@ -750,6 +768,12 @@ function ServersTab({
                   )}
                   {(s.protected || s.providerProtected) && (
                     <small>Protected</small>
+                  )}
+                  {s.managedBy && (
+                    <small title={s.managedBy.address}>
+                      <Status tone="neutral">Managed By IaC</Status>{" "}
+                      {s.managedBy.project} / {s.managedBy.environment}
+                    </small>
                   )}
                 </td>
                 <td>
@@ -1408,6 +1432,14 @@ function ServerDialog({
                 [
                   "Pool",
                   s.drainAt ? `${s.poolName} · Draining` : s.poolName,
+                ] as [string, string],
+              ]
+            : []),
+          ...(s.managedBy
+            ? [
+                [
+                  "Managed By IaC",
+                  `${s.managedBy.project} / ${s.managedBy.environment}: ${s.managedBy.address}`,
                 ] as [string, string],
               ]
             : []),

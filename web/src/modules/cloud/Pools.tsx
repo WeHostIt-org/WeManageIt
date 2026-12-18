@@ -33,9 +33,11 @@ import {
   type Pool,
   type PoolBudget,
   type PoolInput,
+  type PoolBackend,
   type PoolMode,
   type ScaleEvent,
 } from "./model";
+import { loadProjects, type Project } from "../iac/api";
 
 function usePhone() {
   const [phone, setPhone] = useState(
@@ -151,6 +153,14 @@ export function PoolsTab({
                       </Status>
                       {p.scaleIn && " · Scale-In On"}
                     </small>
+                    {p.backend === "iac" && (
+                      <small>
+                        Through IaC:{" "}
+                        {p.iacTarget || "an environment you may not see"} (
+                        {p.iacVariable})
+                        {p.iacPending && " · Plan Waiting in IaC"}
+                      </small>
+                    )}
                     {p.state === "stopped" && p.stopReason && (
                       <small>
                         <BreakableName name={p.stopReason} />
@@ -406,9 +416,25 @@ export function PoolDialog({
     ),
     [catalog, setCatalog] = useState<Catalog | null>(null),
     [budget, setBudget] = useState<PoolBudget | null>(null),
+    [projects, setProjects] = useState<Project[] | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const set = (p: Partial<PoolInput>) => setV((x) => ({ ...x, ...p }));
+  // IaC environments a pool may scale through: OpenTofu and Terraform ones
+  // of the projects you may see (none in editions without IaC).
+  useEffect(() => {
+    loadProjects()
+      .then(setProjects)
+      .catch(() => setProjects([]));
+  }, []);
+  const iacEnvironments = (projects ?? [])
+    .filter((p) => p.tool !== "ansible")
+    .flatMap((p) =>
+      (p.environments ?? []).map((e) => ({
+        id: e.id,
+        name: p.name + " / " + e.name,
+      })),
+    );
   const conn = conns.find((c) => c.id === v.connection);
   useEffect(() => {
     if (!v.connection) return;
@@ -494,6 +520,63 @@ export function PoolDialog({
               ))}
             </select>
           </Field>
+        )}
+        <Field
+          label="Scales Through"
+          hint={
+            pool
+              ? "A pool keeps how it scales."
+              : "Cloud creates and destroys the servers itself. IaC asks an OpenTofu or Terraform environment for a plan with the new number of servers, which you review and apply in IaC."
+          }
+        >
+          <select
+            value={v.backend}
+            disabled={!!pool}
+            onChange={(e) => set({ backend: e.target.value as PoolBackend })}
+          >
+            <option value="cloud">Cloud</option>
+            <option value="iac" disabled={iacEnvironments.length === 0}>
+              Infrastructure as Code
+            </option>
+          </select>
+        </Field>
+        {v.backend === "iac" && (
+          <fieldset>
+            <legend>Infrastructure as Code</legend>
+            <p className="help-text">
+              The pool&apos;s servers are the ones this environment&apos;s
+              built-in state holds on the connection. Its plans act as you and
+              never apply by themselves; the pool waits while one is waiting.
+            </p>
+            <Field label="IaC Environment">
+              <select
+                value={v.iacEnvironmentId}
+                onChange={(e) => set({ iacEnvironmentId: e.target.value })}
+                required
+              >
+                <option value="">Choose an Environment</option>
+                {iacEnvironments.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Count Variable"
+              hint="The Terraform variable that holds the number of servers, such as server_count."
+            >
+              <input
+                className="mono"
+                value={v.iacVariable}
+                maxLength={128}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => set({ iacVariable: e.target.value })}
+                required
+              />
+            </Field>
+          </fieldset>
         )}
         <Field label="Size">
           <select

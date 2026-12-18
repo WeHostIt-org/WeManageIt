@@ -89,12 +89,19 @@ try {
     hasTLS: true,
     kind: "docker",
   };
-  // Two servers the former built-in Proxmox Backup Server integration kept.
-  await page.route(/\/api\/plugins\/legacy$/, (route) =>
+  // Two servers the former built-in Proxmox Backup Server integration kept,
+  // waiting to be carried over to the built-in page.
+  await page.route(/\/api\/proxmox-pbs-migration$/, (route) =>
     route.fulfill({
-      json: [
-        { plugin: "wemanageit.pbs", rows: 2, installed: false, connections: 0 },
-      ],
+      json: {
+        pluginInstalled: false,
+        pluginConnections: 0,
+        legacyServers: 2,
+        waiting: 2,
+        servers: 0,
+        fromPlugin: 0,
+        fromCore: 0,
+      },
     }),
   );
   await page.route(/\/api\/environments$/, async (route) => {
@@ -1543,16 +1550,17 @@ try {
     ]),
   );
   await page.getByRole("tab", { name: "Overview" }).click();
-  // Proxmox Backup Server moved to a plugin; saved servers wait for it.
+  // Proxmox Backup Server is built in again; saved servers wait to be
+  // carried over to its page.
   const handOver = page.getByRole("complementary", {
     name: "Proxmox Backup Server",
   });
   await expect(handOver).toContainText(
-    "2 Proxmox Backup Servers wait for the plugin.",
+    "2 servers wait to be carried over; nothing was deleted.",
   );
   await expect(
-    handOver.getByRole("link", { name: "Install from Marketplace" }),
-  ).toHaveAttribute("href", "#Marketplace");
+    handOver.getByRole("link", { name: "Open Proxmox Backup Server" }),
+  ).toHaveAttribute("href", "#Proxmox Backup Server");
   const restoreTests = page.getByRole("region", { name: "Restore tests" });
   await expect(restoreTests).toContainText("12 files (4.0 KiB) read back");
   await expect(restoreTests).toContainText(

@@ -30,7 +30,19 @@ export type Run = {
   environmentId: string;
   environment: string;
   jobId: string;
-  trigger: "manual" | "push" | "merge_request" | "merge";
+  trigger:
+    | "manual"
+    | "push"
+    | "merge_request"
+    | "merge"
+    | "schedule"
+    | "flow"
+    | "autoscale";
+  /** Terraform variables set for this run only, such as a Cloud pool's
+   * server count. */
+  overrides?: Record<string, string>;
+  /** Set when an autoscale plan's changes do not go the way its pool asked. */
+  autoscaleWarning?: string;
   commit: string;
   mergeRequest: string;
   untrusted: boolean;
@@ -53,6 +65,115 @@ export type Run = {
   approvalsNeeded?: number;
   approvers?: string[] | null;
   approvalId?: string;
+  /** The runner image's tool: tofu, terraform or ansible. */
+  tool: string;
+  /** An Ansible run's host limit and tags, comma-separated. */
+  limit?: string;
+  tags?: string;
+  /** How an Ansible check reached its hosts: none (syntax and inventory
+   * only), check_login or login (an approved Check On Hosts). */
+  hostAccess?: "" | "none" | "check_login" | "login";
+  /** The plan's estimated monthly cost, when its environment asks for one. */
+  cost?: CostEstimate;
+};
+
+/** An Infracost-compatible estimate: decimal amounts as strings. */
+export type CostEstimate = {
+  currency: string;
+  monthly: string;
+  past: string;
+  diff: string;
+  resources: { name: string; monthly: string }[];
+  unsupported: number;
+};
+
+/** An administrator's Rego policy (package wmi, deny and warn rules). */
+export type Policy = {
+  id: string;
+  name: string;
+  description: string;
+  rego: string;
+  /** deny blocks an apply when it fails; warn only reports. */
+  enforcement: "deny" | "warn";
+  /** IDs of the environments it applies to; empty: every environment. */
+  environments: string[];
+  /** project · environment names of the ones you may see. */
+  environmentNames: string[];
+  enabled: boolean;
+  updatedBy: string;
+  updatedAt: string;
+  version: number;
+};
+export type PolicyInput = Pick<
+  Policy,
+  "name" | "description" | "rego" | "enforcement" | "environments" | "enabled"
+> & { version?: number };
+
+/** One policy's verdict on a plan. Repository policies come from the
+ * project's policy folder and are never waived. */
+export type PolicyResult = {
+  policyId?: string;
+  name: string;
+  source: "admin" | "repository";
+  outcome: "pass" | "fail" | "warn" | "error" | "waived";
+  enforced: boolean;
+  messages: string[];
+  waiverId?: string;
+  waivedUntil?: string;
+};
+
+export type Waiver = {
+  id: string;
+  policyId: string;
+  policy: string;
+  environmentId: string;
+  environment: string;
+  project: string;
+  reason: string;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+  revokedAt?: string;
+};
+
+/** What a scheduled plan found to differ from the configuration. */
+export type DriftReport = {
+  id: string;
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  runId: string;
+  state: "open" | "accepted" | "resolved";
+  changes: number;
+  resources: string[];
+  note: string;
+  acceptedBy: string;
+  acceptedUntil?: string;
+  reconcileRunId?: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string;
+};
+
+/** One host's task counts in an Ansible run. */
+export type HostResult = {
+  host: string;
+  ok: number;
+  changed: number;
+  failed: number;
+  skipped: number;
+  unreachable: number;
+  ignored: number;
+};
+
+/** One task's result with one status and message, across hosts. */
+export type TaskGroup = {
+  task: string;
+  status: "failed" | "unreachable" | "changed";
+  message: string;
+  hosts: string[];
+  more: number;
 };
 
 export type ResourceChange = {
@@ -82,6 +203,8 @@ export type RunDetail = Run & {
   outputs: OutputChange[] | null;
   truncated: boolean;
   applies: Run[] | null;
+  hosts?: HostResult[] | null;
+  tasks?: TaskGroup[] | null;
 };
 
 export type Environment = {
@@ -108,11 +231,35 @@ export type Environment = {
   approverGroups: string[] | null;
   safe: boolean;
   applyOnMerge: boolean;
+  /** Ansible: Servers by tag and by ID, and the login SSH certificates
+   * are made for. */
+  serverTags: string[] | null;
+  servers: string[] | null;
+  sshLogin: string;
+  /** Ansible: the login checks connect as (meant to be unprivileged; empty:
+   * checks connect to no host), whether webhooks, schedules and Flows may
+   * check on the hosts as it (an administrator's choice), and whether runs
+   * show diffs, which can print file contents into the output. */
+  checkLogin: string;
+  autoHostChecks: boolean;
+  showDiff: boolean;
+  /** Runs an Infracost-compatible cost estimate after each plan. */
+  costEstimate: boolean;
+  /** Plans or checks every so many hours (0: off), as scheduleOwner. */
+  scheduleHours: number;
+  scheduleOwner?: string;
+  scheduleNext?: string;
+  scheduleNote?: string;
   version: number;
 };
 export type EnvironmentInput = Omit<
   Environment,
-  "id" | "projectId" | "runnerName"
+  | "id"
+  | "projectId"
+  | "runnerName"
+  | "scheduleOwner"
+  | "scheduleNext"
+  | "scheduleNote"
 >;
 
 export type Variable = {
@@ -120,7 +267,7 @@ export type Variable = {
   projectId: string;
   environmentId: string;
   name: string;
-  kind: "terraform" | "env";
+  kind: "terraform" | "env" | "ansible" | "vault";
   source: "value" | "reference";
   sensitive: boolean;
   value: string;
@@ -140,6 +287,8 @@ export type Project = {
   imageId: string;
   image: string;
   tool: string;
+  /** An Ansible project's playbook, in its folder. */
+  playbook: string;
   workspaceId: string;
   access: string[] | null;
   webhook: boolean;
@@ -161,6 +310,7 @@ export type ProjectInput = {
   repositoryId: string;
   branch: string;
   path: string;
+  playbook: string;
   imageId: string;
   workspaceId: string;
   access: string[];
@@ -174,7 +324,7 @@ export type ProjectInput = {
 export type RunnerImage = {
   id: string;
   name: string;
-  tool: "tofu" | "terraform";
+  tool: "tofu" | "terraform" | "ansible";
   version: string;
   image: string;
   licence: string;
@@ -228,7 +378,7 @@ export type StateVersion = {
   serial: number;
   lineage: string;
   bytes: number;
-  source: "apply" | "upload" | "client" | "rollback";
+  source: "apply" | "upload" | "client" | "rollback" | "interrupted";
   runId?: string;
   createdBy: string;
   createdAt: string;
@@ -271,7 +421,63 @@ export type Overview = {
 
 const id = encodeURIComponent;
 
+/** A resource an environment's newest built-in state manages. Only its
+ * address, type, provider, the provider's ID and addresses are read. */
+export type Resource = {
+  id: number;
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  address: string;
+  type: string;
+  provider: string;
+  externalId: string;
+  /** The Cloud provider (hetzner, digitalocean) when it is a cloud server. */
+  cloud?: string;
+  addresses: string[];
+  updatedAt: string;
+};
+
+/** A project's README, as the newest trusted plan read it. */
+export type Readme = {
+  projectId: string;
+  project: string;
+  text: string;
+  commit: string;
+  cut: boolean;
+  readAt: string | null;
+};
+export const loadReadme = (project: string) =>
+  api<Readme>("/iac/projects/" + id(project) + "/readme");
+
 export const loadOverview = () => api<Overview>("/iac/overview");
+export const loadResources = (environment = "", project = "") => {
+  const q = new URLSearchParams();
+  if (environment) q.set("environment", environment);
+  if (project) q.set("project", project);
+  const s = q.toString();
+  return api<Resource[]>("/iac/resources" + (s ? "?" + s : ""));
+};
+
+/** Resources whose address, type, provider ID or address has all the
+ * words of q. */
+export function filterResources(list: Resource[], q: string): Resource[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return list;
+  return list.filter((r) => {
+    const text = [r.address, r.type, r.provider, r.externalId, ...r.addresses]
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/** A run's overrides as name = value, for the run page. */
+export const overridesText = (r: Pick<Run, "overrides">) =>
+  Object.entries(r.overrides ?? {})
+    .map(([k, v]) => k + " = " + v)
+    .join(", ");
 export const loadProjects = () => api<Project[]>("/iac/projects");
 export const loadProject = (project: string) =>
   api<Project>("/iac/projects/" + id(project));
@@ -310,8 +516,21 @@ export const updateVariable = (variable: string, input: VariableInput) =>
 export const removeVariable = (variable: string) =>
   api("/iac/variables/" + id(variable), "DELETE");
 
-export const startPlan = (env: string, commit = "") =>
-  api<Run>("/iac/environments/" + id(env) + "/plan", "POST", { commit });
+/** Starts a plan, or for Ansible a check, optionally on some hosts and
+ * tags only. */
+export const startPlan = (env: string, commit = "", limit = "", tags = "") =>
+  api<Run>("/iac/environments/" + id(env) + "/plan", "POST", {
+    commit,
+    limit,
+    tags,
+  });
+/** Asks for a Check On Hosts: an Ansible check with the environment's
+ * login, which waits for Approvals as a playbook run does. */
+export const startCheckOnHosts = (env: string, limit = "", tags = "") =>
+  api<Run>("/iac/environments/" + id(env) + "/check-on-hosts", "POST", {
+    limit,
+    tags,
+  });
 export const loadRuns = (project = "", limit = 50) =>
   api<Run[]>(
     "/iac/runs?limit=" + limit + (project ? "&projectId=" + id(project) : ""),
@@ -407,15 +626,86 @@ export const loadSettings = () => api<Settings>("/iac/settings");
 export const saveSettings = (s: Settings) =>
   api<Settings>("/iac/settings", "PUT", s);
 
-/** The words a run's state is shown with, and its badge tone. */
-export function stateLabel(state: RunState): [string, string] {
+export const loadPolicies = () => api<Policy[]>("/iac/policies");
+export const savePolicy = (input: PolicyInput, policy = "") =>
+  policy
+    ? api<Policy>("/iac/policies/" + id(policy), "PUT", input)
+    : api<Policy>("/iac/policies", "POST", input);
+export const removePolicy = (policy: string) =>
+  api<{ ok: boolean }>("/iac/policies/" + id(policy), "DELETE");
+export const testPolicy = (rego: string, runId: string) =>
+  api<{ deny: string[]; warn: string[] }>("/iac/policies/test", "POST", {
+    rego,
+    runId,
+  });
+export const loadRunPolicies = (run: string) =>
+  api<PolicyResult[]>("/iac/runs/" + id(run) + "/policies");
+export const loadWaivers = () => api<Waiver[]>("/iac/waivers");
+export const createWaiver = (input: {
+  policyId: string;
+  environmentId: string;
+  reason: string;
+  expiresAt: string;
+}) => api<{ id: string }>("/iac/waivers", "POST", input);
+export const revokeWaiver = (waiver: string) =>
+  api<{ ok: boolean }>("/iac/waivers/" + id(waiver) + "/revoke", "POST");
+export const loadDrift = (state = "current") =>
+  api<DriftReport[]>("/iac/drift?state=" + encodeURIComponent(state));
+export const acceptDrift = (
+  drift: string,
+  note: string,
+  days: number,
+  updatedAt?: string,
+) =>
+  api<DriftReport>("/iac/drift/" + id(drift) + "/accept", "POST", {
+    note,
+    days,
+    updatedAt,
+  });
+export const reconcileDrift = (drift: string) =>
+  api<Run>("/iac/drift/" + id(drift) + "/reconcile", "POST");
+
+/** The words a policy verdict is shown with, and its badge tone. */
+export function policyLabel(r: PolicyResult): [string, string] {
+  switch (r.outcome) {
+    case "pass":
+      return ["Passed", "good"];
+    case "warn":
+      return ["Warning", "warn"];
+    case "waived":
+      return ["Waived", "neutral"];
+    case "error":
+      return ["Could Not Run", "bad"];
+    default:
+      return [r.enforced ? "Failed" : "Failed (Advisory)", "bad"];
+  }
+}
+
+/** Whether a plan's policies block its apply now. */
+export const policiesBlock = (list: PolicyResult[]) =>
+  list.some(
+    (r) => r.enforced && (r.outcome === "fail" || r.outcome === "error"),
+  );
+
+/** A cost change with its sign, such as +42.50 USD. */
+export function costChange(c: CostEstimate): string {
+  const n = Number(c.diff);
+  return (n > 0 ? "+" : "") + c.diff + " " + c.currency;
+}
+
+/** The words a run's state is shown with, and its badge tone. An Ansible
+ * check expects changes; it plans none. */
+export function stateLabel(state: RunState, tool = ""): [string, string] {
   switch (state) {
     case "queued":
       return ["Queued", "neutral"];
     case "running":
       return ["Running", "info"];
     case "planned":
-      return ["Changes Planned", "warn"];
+      return [
+        tool === "ansible" ? "Changes Expected" : "Changes Planned",
+        "warn",
+      ];
     case "no_changes":
       return ["No Changes", "good"];
     case "failed":
@@ -456,6 +746,25 @@ export function summaryText(s: Summary): string {
   return parts.join(", ");
 }
 
+/** Whether a run, project or image runs an Ansible playbook: its plans
+ * are checks, and its applies run the playbook. */
+export const playbook = (x: { tool: string }) => x.tool === "ansible";
+
+/** A run's counts in words: a plan's resources, or a check's changes. */
+export function runSummary(r: Pick<Run, "tool" | "summary">): string {
+  if (!playbook(r)) return summaryText(r.summary);
+  return r.summary.change === 1
+    ? "1 change expected"
+    : r.summary.change + " changes expected";
+}
+
+/** A list typed with commas or one per line. */
+export const splitList = (s: string) =>
+  s
+    .split(/[\n,]/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
 /** What started a run, in words. */
 export function triggerLabel(r: Run): string {
   switch (r.trigger) {
@@ -465,8 +774,28 @@ export function triggerLabel(r: Run): string {
       return "Merge Request " + r.mergeRequest;
     case "merge":
       return "Apply on Merge";
+    case "schedule":
+      return "Schedule";
+    case "flow":
+      return "Flow, as " + (r.startedBy || "someone");
+    case "autoscale":
+      return "Cloud Pool, as " + (r.startedBy || "someone");
     default:
       return "Started by " + (r.startedBy || "someone");
+  }
+}
+
+/** How an Ansible check reached its hosts, in words. */
+export function hostAccessLabel(r: Run): string {
+  switch (r.hostAccess) {
+    case "none":
+      return "Not Checked On Hosts";
+    case "check_login":
+      return "Checked as the Check Login";
+    case "login":
+      return "Checked On Hosts, Approved";
+    default:
+      return "";
   }
 }
 

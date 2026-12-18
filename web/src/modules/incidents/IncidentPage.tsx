@@ -174,6 +174,11 @@ export default function IncidentPage({
               node="incidents/incidents"
               item={{ kind: "incident", id: number, name: "INC-" + number }}
             />
+            <AIHelperButton
+              helper="docs_suggest"
+              node="incidents/incidents"
+              item={{ kind: "incident", id: number, name: "INC-" + number }}
+            />
             {i.state !== "resolved" && (
               <AIHelperButton
                 helper="incident_status_update"

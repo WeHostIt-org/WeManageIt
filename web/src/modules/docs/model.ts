@@ -550,6 +550,7 @@ export const liveKinds: Record<string, string> = {
   action: "Action",
   flow: "Flow",
   "recovery-plan": "Recovery Plan",
+  "iac-project": "IaC Project",
 };
 
 /** A page shows at most this many live blocks; the rest show as code. */
@@ -567,6 +568,8 @@ export type LiveCard = {
   points?: number[];
   run?: { label: string; version: number };
   link?: string;
+  /** Longer plain text shown as it is (an IaC project's README). */
+  text?: string;
 };
 
 export type LiveRunResult = { status: number; result: unknown };

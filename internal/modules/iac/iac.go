@@ -101,6 +101,15 @@ type Module struct {
 	ApprovalByID  func(ctx context.Context, id string) (approvals.Approval, error)
 	// ChangeGate asks the Change Calendar whether an apply may go ahead now.
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, automatic bool) error
+	// RunnerSSH signs a run's short-lived SSH certificate for a login on
+	// Servers as the person the run acts as (stepca.Module.RunnerAccess),
+	// valid for lifetime; a lifetime of zero signs nothing and only reports
+	// the Servers the run would reach. SSHCertMax is the longest a
+	// certificate may last (an hour when unset).
+	RunnerSSH  func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (SSHAccess, error)
+	SSHCertMax time.Duration
+	// Alert raises (or resolves) an alert about an environment: drift.
+	Alert func(ctx context.Context, key, environmentID, name, level, title, message string, raise bool) error
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -111,7 +120,7 @@ type Module struct {
 
 // tables are the module's tables, all tenant-owned.
 var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries",
-	"iac_state_versions", "iac_state_locks", "iac_state_tokens"}
+	"iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports", "iac_resources"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS iac_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -228,6 +237,41 @@ DO $$ BEGIN
   ALTER TABLE iac_state_versions ADD CONSTRAINT iac_state_versions_source_v2 CHECK(source IN ('apply','upload','client','rollback','interrupted'));
  END IF;
 END $$;
+ALTER TABLE iac_runner_images DROP CONSTRAINT IF EXISTS iac_runner_images_tool_check;
+ALTER TABLE iac_variables DROP CONSTRAINT IF EXISTS iac_variables_kind_check;
+ALTER TABLE iac_projects ADD COLUMN IF NOT EXISTS playbook text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS server_tags text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS servers text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS ssh_login text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_hours integer NOT NULL DEFAULT 0 CHECK(schedule_hours BETWEEN 0 AND 168);
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_owner_id text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_owner text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_next timestamptz;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS schedule_note text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS limit_hosts text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS run_tags text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS check_login text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS auto_host_checks boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS show_diff boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS host_access text NOT NULL DEFAULT '';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS cost_estimate boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS cost text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS overrides text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v4;
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v3;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass) THEN
+  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible'));
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_variables_kind_v2' AND conrelid='iac_variables'::regclass) THEN
+  ALTER TABLE iac_variables ADD CONSTRAINT iac_variables_kind_v2 CHECK(kind IN ('terraform','env','ansible','vault'));
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_trigger_v5' AND conrelid='iac_runs'::regclass) THEN
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v5 CHECK(trigger IN ('manual','push','merge_request','merge','schedule','flow','autoscale'));
+ END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS iac_environments_schedule ON iac_environments(schedule_next) WHERE schedule_hours>0;
 `
 
 // keys are the unique keys, made once tenant_id is there: names are
@@ -253,15 +297,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.iac.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
-		return nil, err
+	for _, s := range []string{schema, policySchema, driftSchema, resourceSchema} {
+		if _, err = tx.Exec(ctx, s); err != nil {
+			return nil, err
+		}
 	}
 	for _, t := range tables {
 		if err = tenancy.Own(ctx, tx, t); err != nil {
 			return nil, err
 		}
 	}
-	if _, err = tx.Exec(ctx, keys); err != nil {
+	if _, err = tx.Exec(ctx, keys+policyKeys+readmeKeys+autoscaleKeys); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -291,6 +337,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/projects", m.listProjects)
 	mux.HandleFunc("POST /api/iac/projects", m.createProject)
 	mux.HandleFunc("GET /api/iac/projects/{id}", m.getProject)
+	mux.HandleFunc("GET /api/iac/projects/{id}/readme", m.readme)
 	mux.HandleFunc("PUT /api/iac/projects/{id}", m.updateProject)
 	mux.HandleFunc("DELETE /api/iac/projects/{id}", m.removeProject)
 	mux.HandleFunc("POST /api/iac/projects/{id}/webhook", m.rotateWebhook)
@@ -302,6 +349,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/iac/variables/{id}", m.updateVariable)
 	mux.HandleFunc("DELETE /api/iac/variables/{id}", m.removeVariable)
 	mux.HandleFunc("POST /api/iac/environments/{id}/plan", m.plan)
+	mux.HandleFunc("POST /api/iac/environments/{id}/check-on-hosts", m.checkOnHosts)
 	mux.HandleFunc("GET /api/iac/runs", m.listRuns)
 	mux.HandleFunc("GET /api/iac/runs/{id}", m.getRun)
 	mux.HandleFunc("POST /api/iac/runs/{id}/cancel", m.cancelRun)
@@ -327,6 +375,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/networks", m.listNetworks)
 	mux.HandleFunc("POST /api/iac/networks", m.createNetwork)
 	mux.HandleFunc("DELETE /api/iac/networks/{id}", m.removeNetwork)
+	mux.HandleFunc("GET /api/iac/policies", m.listPolicies)
+	mux.HandleFunc("POST /api/iac/policies", m.savePolicy)
+	mux.HandleFunc("POST /api/iac/policies/test", m.testPolicy)
+	mux.HandleFunc("PUT /api/iac/policies/{id}", m.savePolicy)
+	mux.HandleFunc("DELETE /api/iac/policies/{id}", m.removePolicy)
+	mux.HandleFunc("GET /api/iac/runs/{id}/policies", m.runPolicies)
+	mux.HandleFunc("GET /api/iac/waivers", m.listWaivers)
+	mux.HandleFunc("POST /api/iac/waivers", m.createWaiver)
+	mux.HandleFunc("POST /api/iac/waivers/{id}/revoke", m.revokeWaiver)
+	mux.HandleFunc("GET /api/iac/drift", m.listDrift)
+	mux.HandleFunc("POST /api/iac/drift/{id}/accept", m.acceptDrift)
+	mux.HandleFunc("POST /api/iac/drift/{id}/reconcile", m.reconcileDrift)
+	mux.HandleFunc("GET /api/iac/resources", m.listResources)
 	mux.HandleFunc("GET /api/iac/settings", m.readSettings)
 	mux.HandleFunc("PUT /api/iac/settings", m.saveSettings)
 }
@@ -344,6 +405,7 @@ func (m *Module) RegisterHooks(mux *http.ServeMux) {
 // plan files past their time.
 func (m *Module) Start(ctx context.Context) error {
 	go func() {
+		m.backfillResources(ctx)
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {

@@ -23,6 +23,7 @@ import {
   Settings2,
   ShieldCheck,
   Unlink,
+  HeartPulse,
   Upload,
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -55,6 +56,7 @@ import {
 import { AssetsDialog, PageAssets, RunbookDialog } from "./Live";
 import { ExportDialog, GitSyncDialog, ImportDialog } from "./Imports";
 import { PublicSiteDialog } from "./PublicSite";
+import { HealthDialog } from "./Health";
 import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
@@ -305,6 +307,7 @@ type Dialog =
   | { kind: "properties" }
   | { kind: "aliases" }
   | { kind: "links" }
+  | { kind: "health" }
   | { kind: "assets" }
   | { kind: "runbook" }
   | { kind: "imports" }
@@ -660,6 +663,15 @@ function SpaceView({
             >
               <Unlink size={16} aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Page Health"
+              title="Page Health"
+              onClick={() => setDialog({ kind: "health" })}
+            >
+              <HeartPulse size={16} aria-hidden="true" />
+            </button>
             {spaceAdmin && (
               <>
                 <button
@@ -897,6 +909,9 @@ function SpaceView({
       )}
       {dialog?.kind === "links" && (
         <BrokenLinksDialog space={space} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "health" && (
+        <HealthDialog space={space} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "move" && page && (
         <MovePage

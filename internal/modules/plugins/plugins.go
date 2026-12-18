@@ -92,8 +92,11 @@ type Module struct {
 	// installed plugins change, so the Builder's node types follow.
 	Credentials  credentials.Service
 	NodesChanged func()
-	consumers    map[string]Consumer
-	nodes        nodeCache
+	// Builtins stand in for retired plugins Core now does itself, by
+	// plugin ID (builtins.go).
+	Builtins  map[string]*Builtin
+	consumers map[string]Consumer
+	nodes     nodeCache
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {

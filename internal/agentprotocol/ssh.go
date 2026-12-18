@@ -18,6 +18,11 @@ type SSHHost struct {
 	// Logins are the Unix users certificates may log in as: each gets a
 	// principals file naming itself, and every other file is removed.
 	Logins []string `json:"logins"`
+	// ServerID is this Server's ID in Core. Each login's principals file
+	// also names login@ServerID, the only principal automated runs'
+	// certificates (Ansible) carry, so such a certificate is valid on the
+	// run's own Servers only.
+	ServerID string `json:"serverId,omitempty"`
 }
 
 // SSHHostState is what an "inspect" or "install" returns.

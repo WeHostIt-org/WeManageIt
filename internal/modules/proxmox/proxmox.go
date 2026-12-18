@@ -4,10 +4,6 @@ package proxmox
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +51,25 @@ type Module struct {
 	PollEvery    time.Duration
 	Tick         time.Duration
 	alerts       alertState
+	// Proxmox Backup Server (pbs*.go). Relay reaches a server through a
+	// Server's agent; Recent asks for a recent sign-in; ChangeGate asks
+	// the Change Calendar; EventAlert raises or resolves an event's alert
+	// and FireEvent starts the triggers and Flows listening for it, both
+	// under the retired plugin's names so they keep working.
+	Relay      func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
+	Recent     func(w http.ResponseWriter, r *http.Request) bool
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string) error
+	EventAlert func(ctx context.Context, key, kind, level, title, message string, raise bool) error
+	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
+	// PBSPollEvery is how often each backup server's health is read.
+	PBSPollEvery time.Duration
+	// CanExecute says whether a person may run things on a Server, for a
+	// backup server reached through its agent. ScopeOf and ExplicitScopes
+	// check an API key's scopes against a route the request did not come
+	// in on (the retired plugin's call route).
+	CanExecute     func(ctx context.Context, userID, kind, id string) bool
+	ScopeOf        func(method, path string) string
+	ExplicitScopes []string
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -129,7 +144,7 @@ type Guest struct {
 }
 
 // guestMAC finds a NIC's address in a net<N> value such as
-// "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or (LXC) "name=eth0,hwaddr=…".
+// "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or (LXC) "name=eth0,hwaddr=â€¦".
 var guestMAC = regexp.MustCompile(`(?i)(?:^|,)(?:[a-z0-9]+|hwaddr)=([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?:,|$)`)
 
 // guestIdentity reads a guest configuration's SMBIOS UUID and NIC
@@ -201,7 +216,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -231,6 +246,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 			m.Jobs.Handle(kind, m.runBackupOp)
 		}
 	}
+}
+
+// RegisterBackups adds the clusters' list and their vzdump backups alone,
+// for an edition with backups but not the Proxmox area (WeRecoverIt).
+func (m *Module) RegisterBackups(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/proxmox", m.list)
+	mux.HandleFunc("GET /api/proxmox/{id}/inventory", m.inventory)
+	mux.HandleFunc("GET /api/proxmox/{id}/backups", m.archives)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups", m.backupGuest)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
+	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
 }
 
 // normalizeFingerprint accepts a SHA-256 fingerprint with or without
@@ -293,6 +319,32 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	address := u.Scheme + "://" + u.Host
 	id := r.PathValue("id")
 	version := 1
+	// A new address or pin drops the saved secret, so a token is never sent
+	// somewhere it was not entered for; it needs a recent sign-in and is
+	// audited with the old and new values.
+	changes := map[string]any{"url": address, "fingerprint": in.Fingerprint, "tokenId": in.TokenID}
+	if id != "" {
+		var oldURL, oldPin, oldToken string
+		if m.DB.QueryRow(r.Context(), `SELECT url,fingerprint,token_id FROM proxmox_integrations WHERE id::text=$1`, id).Scan(&oldURL, &oldPin, &oldToken) != nil {
+			platform.Error(w, 404, "Integration not found")
+			return
+		}
+		changes = map[string]any{}
+		for _, c := range [][3]string{{"url", oldURL, address}, {"fingerprint", oldPin, in.Fingerprint}, {"tokenId", oldToken, in.TokenID}} {
+			if c[1] != c[2] {
+				changes[c[0]] = map[string]string{"old": c[1], "new": c[2]}
+			}
+		}
+		if oldURL != address || oldPin != in.Fingerprint {
+			if in.TokenSecret == "" {
+				platform.Error(w, 400, "The address or the fingerprint changed: enter the token's secret again")
+				return
+			}
+			if m.Recent != nil && !m.Recent(w, r) {
+				return
+			}
+		}
+	}
 	if id == "" {
 		if in.TokenSecret == "" {
 			platform.Error(w, 400, "Enter the token's secret")
@@ -321,7 +373,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the integration")
 		return
 	}
-	platform.Audit(m.DB, r, "proxmox.save", id, "success")
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.save", id, "success", map[string]any{"changes": changes}))
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
 
@@ -334,6 +386,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Integration not found")
 		return
 	}
+	forgetTransport("pve:" + r.PathValue("id"))
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -355,23 +408,11 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if fingerprint != "" {
-		// A self-signed cluster is trusted by its pinned certificate alone.
-		tlsConfig.InsecureSkipVerify = true
-		tlsConfig.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
-				return errors.New("no certificate")
-			}
-			sum := sha256.Sum256(raw[0])
-			if hex.EncodeToString(sum[:]) != fingerprint {
-				return errors.New("The cluster's certificate does not match the pinned fingerprint")
-			}
-			return nil
-		}
-	}
 	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
-		http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}}}, name, nil
+		// Every connection passes the outbound address guard (transport.go):
+		// the address an administrator typed may be private, cloud
+		// metadata never.
+		http: &http.Client{Timeout: 30 * time.Second, Transport: sharedTransport("pve:"+id, address, fingerprint, "The cluster's certificate does not match the pinned fingerprint")}}, name, nil
 }
 
 // Delete removes something through an API path, reading the answer's

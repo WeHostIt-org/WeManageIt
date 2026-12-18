@@ -138,7 +138,10 @@ func TestProxmoxDiscovery(t *testing.T) {
 		Error   string
 	}
 	json.Unmarshal(f.call("GET", "/api/proxmox", nil, 200), &saved)
-	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 200)
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 400)
+	// A new pin needs the secret again (security review).
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!discovery", "tokenSecret": "00000000-1111-2222-3333-444444444444",
+		"fingerprint": strings.Repeat("ab", 32), "version": saved[0].Version}, 200)
 	if msg := string(f.call("POST", "/api/proxmox/"+id+"/discover", nil, 502)); !strings.Contains(msg, "does not match the pinned fingerprint") {
 		t.Fatal(msg)
 	}
@@ -150,5 +153,15 @@ func TestProxmoxDiscovery(t *testing.T) {
 	if !strings.Contains(saved[0].Error, "refused the token") {
 		t.Fatalf("error kept %+v", saved)
 	}
+	// A change that keeps the address and the pin (here the name, and the
+	// pin written with colons and capitals) keeps the saved secret.
+	var pinned strings.Builder
+	for i := 0; i < len(fingerprint); i += 2 {
+		if i > 0 {
+			pinned.WriteByte(':')
+		}
+		pinned.WriteString(strings.ToUpper(fingerprint[i : i+2]))
+	}
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "lab-renamed", "url": pve.URL + "/", "tokenId": "wemanageit@pve!discovery", "fingerprint": pinned.String(), "version": saved[0].Version}, 200)
 	f.call("DELETE", "/api/proxmox/"+id, nil, 200)
 }

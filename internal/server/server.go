@@ -108,10 +108,12 @@ import (
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
+	"wemanageit/internal/modules/work"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
@@ -384,6 +386,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(route("proxmox", private))
+	// Proxmox Backup Server is part of the Proxmox area and, with the
+	// vzdump backups, of the WeRecoverIt edition.
+	if has("proxmox") || has("recovery") {
+		proxmoxModule.RegisterPBS(private, public)
+		if !has("proxmox") {
+			proxmoxModule.RegisterBackups(private)
+		}
+	}
 	// Plugins add Integrations pages whose handlers run in Deno like Actions,
 	// and API 3 plugins extend Core: alerts, Procedure steps, Resource Sync
 	// tables, vulnerability ingress and containment, identity and hooks.
@@ -393,6 +403,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	proxmoxModule.Recent = a.Recent
+	proxmoxModule.Relay = func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error) {
+		return agentModule.Relay(ctx, environmentID, method, target, header, body)
+	}
 	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
@@ -699,7 +713,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.ProxmoxHealth, Level: level, Title: title, Message: message, ResourceKind: "proxmox", ResourceID: cluster, ResourceName: name})
 	}
 	proxmoxModule.OpenAlerts = alertModule.OpenKeys
-	lead("proxmox", func(ctx context.Context) error { proxmoxModule.Start(ctx); return nil })
+	// Proxmox Backup Server events keep the retired plugin's alert names,
+	// so silences and incident rules made for them still match.
+	proxmoxModule.EventAlert = func(ctx context.Context, key, kind, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: plugins.AlertType(proxmox.PBSPlugin, kind), Level: level, Title: title, Message: message})
+	}
+	// Backup servers poll with the cluster work, or with recovery in an
+	// edition without the Proxmox page.
+	lead("proxmox", func(ctx context.Context) error { proxmoxModule.Start(ctx); proxmoxModule.StartPBS(ctx); return nil })
+	if !has("proxmox") {
+		// WeRecoverIt serves the clusters' vzdump backups and Proxmox
+		// Backup Server without the Proxmox area: the inventory poll runs
+		// too, as the backups read the guests and storages it finds.
+		lead("recovery", func(ctx context.Context) error { proxmoxModule.Start(ctx); proxmoxModule.StartPBS(ctx); return nil })
+	}
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
 	}
@@ -1358,6 +1388,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.Operations = func() []auth.Operation { return apimodule.AuthOperationsFor(opts.Edition) }
 	// API key scopes come from the catalog (one model for every module).
 	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScopeFor(opts.Edition)
+	proxmoxModule.ScopeOf, proxmoxModule.ExplicitScopes, proxmoxModule.CanExecute = apimodule.ScopeOf, apimodule.ExplicitScopes, a.CanExecute
 	// GET /api/auth/status names the edition before sign-in.
 	a.Edition = opts.Edition
 	// Executions queued through a permission or right are checked again
@@ -1597,6 +1628,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	remoteModule.Running, remoteModule.Terminate, remoteModule.Watch = terminalModule.Running, terminalModule.Terminate, terminalModule.Watch
+	// Shared typing in live terminal sessions (RA5).
+	remoteModule.Invite, remoteModule.Uninvite = terminalModule.Invite, terminalModule.Uninvite
+	remoteModule.Typing, remoteModule.Typists = terminalModule.Typing, terminalModule.Typists
+	// SFTP files sessions and port forwards (RA5).
+	remoteModule.Backend, remoteModule.Secure = terminalModule.Backend, secure
 	if has("remote") {
 		terminalModule.Remote = remoteModule
 		terminalModule.Recorder = remoteModule
@@ -1700,6 +1736,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// The assistant's retention and turns a stopped replica left running.
 		go aiModule.WatchAssistant(ctx)
 		go aiModule.WatchDigests(ctx)
+		go aiModule.WatchModelServers(ctx)
 		// Unused OAuth clients, spent codes and tokens, and old grants.
 		go aiModule.SweepOAuth(ctx)
 		return nil
@@ -1831,6 +1868,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
 	}
+	metricsModule.Registry.Collect(aiModule.ModelSamples)
 	if has("fail2ban") {
 		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
 		firewallModule.AddEventSource(firewall.Fail2banEvents(db))
@@ -1876,11 +1914,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Remote Access scans SFTP downloads with the same malware scanner when
+	// an access policy asks (RA5).
+	remoteModule.Scanner = docsModule
 	docsModule.Register(route("docs", private))
 	docsModule.RegisterPublic(route("docs", public))
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
 	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
+	// Work workspace (docs/WORK.md): projects of issues with custom fields,
+	// screens and rights per project. Closed inside tenants.
+	workModule, err := work.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	workModule.Inbox = workInbox(db)
+	workModule.Register(route("work", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
@@ -2004,6 +2053,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		n, err := triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
 		return n + flowModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload), err
 	}
+	// The built-in Proxmox Backup Server stands in for its retired plugin:
+	// its events start the plugin's triggers and Flows, and the plugin's
+	// Flow steps and webhook address keep working.
+	proxmoxModule.FireEvent = func(ctx context.Context, e proxmox.PBSFired) (int, error) {
+		return pluginModule.Host.Fire(ctx, plugins.FiredEvent{Plugin: proxmox.PBSPlugin, PluginName: "Proxmox Backup Server", Connection: e.Connection,
+			ConnectionName: e.ConnectionName, Source: e.Source, Event: e.Event, Label: e.Label, ID: e.ID, Key: e.Key, Title: e.Title, Message: e.Message,
+			Resolve: e.Resolve, Data: e.Data, At: e.At})
+	}
+	if has("proxmox") || has("recovery") {
+		var pbsManifest pluginkit.Manifest
+		if err := json.Unmarshal([]byte(proxmox.PBSManifest), &pbsManifest); err != nil {
+			return nil, err
+		}
+		pluginModule.Builtins = map[string]*plugins.Builtin{proxmox.PBSPlugin: {Manifest: pbsManifest, Connection: proxmoxModule.PBSConnection,
+			List: proxmoxModule.PBSConnections, Call: proxmoxModule.CallPBSStep, Webhook: proxmoxModule.PBSWebhook, Handle: proxmoxModule.PBSCompat}}
+	}
 	// Plugin API 7: plugin nodes, with workspace Credentials.
 	pluginModule.Credentials = connModule
 	flowModule.UsePlugins(pluginModule)
@@ -2089,6 +2154,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return alertModule.SendThrough(ctx, a, alerts.Notification{Event: "ai_digest", Key: key, Title: title, Body: text,
 				Alert: alerts.Alert{Type: "ai_digest", Level: "info", Title: title, Message: text, StartedAt: time.Now()}})
 		}
+		aiModule.ModelAlert = func(ctx context.Context, key, typ, level, title, message string, resolved bool) error {
+			if resolved {
+				return alertModule.Resolve(ctx, key, message)
+			}
+			return alertModule.Raise(ctx, alerts.Event{Key: key, Type: typ, Level: level, ResourceKind: "ai_model_server", Title: title, Message: message})
+		}
+		aiModule.InstallOllama = func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error) {
+			id, err := addonModule.InstallFor(r, "ollama", environmentID, name, values)
+			if err != nil {
+				return "", ai.StatusError(templates.ErrorStatus(err), err.Error())
+			}
+			return id, nil
+		}
+		aiModule.ServerAddresses = aiServerAddresses(db, agentModule)
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
@@ -2097,6 +2176,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
 	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
 	docsModule.UserCan = a.UserCan
+	// Work's Infrastructure panel and references read as the reader too.
+	workModule.API = auditModule.Outer(a.InProcess(auditModule.Inner(guarded)))
 	wireDocsSources(docsModule, gitModule, connModule)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
@@ -2111,6 +2192,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	// Comments, mentions, watched pages and the owners' digest reach the
+	// people's inboxes (docs/DOCS-WORKSPACE.md).
+	docsModule.Inbox = func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error {
+		return alertModule.AddInbox(ctx, tx, alerts.InboxEntry{UserID: userID, Title: title, Body: body, Link: link, Severity: "info", Context: "Docs"})
+	}
 	// Public Docs sites neither claim nor answer on a tenant's domain, a
 	// status page's, the File Share page's or a website preview's; those
 	// in turn never take a name a Docs site proved.
@@ -2193,6 +2279,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	// Access policies may use Change Calendar windows as their hours and
+	// close connections during freezes (Remote Access RA5).
+	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
 	if !has("changes") {
@@ -2249,6 +2338,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				return errors.New(d.Reason)
 			}
 			return nil
+		}
+		proxmoxModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string) error {
+			return pluginModule.Host.ChangeGate(ctx, u, kind, label, nil)
 		}
 	}
 	a.PluginRights = func(ctx context.Context) []auth.Right {
@@ -2367,11 +2459,40 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		n, v, at, err := containerModule.Workload(ctx, server, fresh)
 		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
 	}
+	// Cloud asks IaC which servers it manages, and IaC pools queue plans
+	// (never applies) through it.
+	if has("iac") {
+		cloudModule.Iac = cloud.IacHooks{
+			Managed: func(ctx context.Context, provider string, ids []string) map[string]cloud.IacRef {
+				out := map[string]cloud.IacRef{}
+				for id, r := range iacModule.Managed(ctx, provider, ids) {
+					out[id] = cloud.IacRef{ProjectID: r.ProjectID, Project: r.Project, EnvironmentID: r.EnvironmentID, Environment: r.Environment, Address: r.Address}
+				}
+				return out
+			},
+			Readable: iacModule.Readable, Members: iacModule.Members, Target: iacModule.AutoscaleTarget, Pending: iacModule.AutoscalePending,
+			Settled: iacModule.AutoscaleSettled,
+			Plan: func(ctx context.Context, userID, env, variable string, from, count int, pool, reason string) (string, error) {
+				run, err := iacModule.AutoscalePlan(ctx, userID, env, variable, from, count, pool, reason)
+				switch {
+				case errors.Is(err, iac.ErrAutoscalePending):
+					return "", cloud.ErrIacPending
+				case errors.Is(err, iac.ErrAutoscaleRefused):
+					return "", cloud.IacRefused(err)
+				}
+				return run, err
+			},
+		}
+	}
 	cloudModule.Register(route("cloud", private))
 	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
 	if has("cloud") {
 		inventoryModule.AddSource(cloudModule.InventorySource())
 		metricsModule.Registry.Collect(cloudModule.ObserveSamples)
+	}
+	if has("iac") {
+		inventoryModule.AddSource(iacModule.InventorySource())
+		metricsModule.Registry.Collect(iacModule.ObserveSamples)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
@@ -2782,6 +2903,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	// Cutover steps need the plugins that switch traffic; an edition without
@@ -2805,6 +2927,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	lead("teleport", func(ctx context.Context) error { go teleportModule.Run(ctx); return nil })
+	// Remote Access lists Teleport sessions beside its own (RA5).
+	remoteModule.Teleport = teleportModule.RecentSessions
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -3000,6 +3124,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// when they start.
 	iacModule.ApprovalOpen, iacModule.ApprovalClose, iacModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
 	approvalModule.RegisterKind(iac.ApprovalKind, approvals.Kind{StepUp: true, Permit: iacModule.ApprovalPermit, Resolved: iacModule.ApprovalResolved})
+	// Ansible runs reach their hosts with a short-lived SSH certificate
+	// step-ca signs for the person the run acts as.
+	iacModule.SSHCertMax = stepca.RunnerCertMax
+	iacModule.Alert = func(ctx context.Context, key, environmentID, name, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.IacDrift, Level: level, Title: title, Message: message,
+			ResourceKind: "iac-environment", ResourceID: environmentID, ResourceName: name})
+	}
+	iacModule.RunnerSSH = func(ctx context.Context, u platform.User, servers []string, login, keyID string, lifetime time.Duration) (iac.SSHAccess, error) {
+		g, err := stepcaModule.RunnerAccess(ctx, u, servers, login, keyID, lifetime)
+		a := iac.SSHAccess{Hosts: map[string]iac.SSHHost{}, Skipped: g.Skipped, PrivateKey: g.PrivateKey, Certificate: g.Certificate, KnownHosts: g.KnownHosts}
+		for id, h := range g.Hosts {
+			a.Hosts[id] = iac.SSHHost{Address: h.Address, Port: h.Port}
+		}
+		return a, err
+	}
 	if has("changes") {
 		iacModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, automatic bool) error {
 			origin := platform.OriginManual

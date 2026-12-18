@@ -28,6 +28,11 @@ func TestClassify(t *testing.T) {
 			t.Errorf("Classify(%q) = %q, want %q", kind, got, want)
 		}
 	}
+	// Proxmox Backup Server changes keep the retired plugin's class, so
+	// freezes and overrides written for either kind hold both.
+	if Classify("proxmox.pbs.startGc") != Classify("plugin.wemanageit.pbs.startGc") || !Classified("proxmox.pbs.forgetSnapshot") || !Classified("plugin.wemanageit.pbs.forgetSnapshot") {
+		t.Fatal("Proxmox Backup Server kinds")
+	}
 	if !Classified("compose.deploy") || !Classified("checkout.x") || Classified("something.unknown") {
 		t.Fatal("Classified")
 	}

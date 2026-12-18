@@ -42,6 +42,7 @@ var alertLabels = map[string]string{
 	alerts.TenantQuota:             "Tenant Quota Reached",
 	alerts.SwarmHealth:             "Swarm Degraded or Down",
 	alerts.ProxmoxHealth:           "Proxmox Cluster, Node or Storage Problem",
+	alerts.IacDrift:                "Infrastructure Drift Detected",
 	alerts.UptimeMonitor:           "Uptime Monitor Down",
 	alerts.UptimeCertificate:       "Certificate or Domain Expiring",
 	alerts.UptimePath:              "Service Unreachable From WeManageIt",

@@ -61,7 +61,7 @@ var Modules = []string{
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
-	"workers", "workspaces",
+	"work", "workers", "workspaces",
 }
 
 // Platform are the modules every edition serves: sign-in, users and

@@ -320,6 +320,30 @@ func TestInfrastructureStateGuards(t *testing.T) {
 		t.Fatal("the lock was freed after an unknown outcome")
 	}
 	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state/unlock", map[string]any{}, 200)
+	// The runner's Server drops mid-apply: Outcome Unknown with the lock
+	// kept, not a failure or a hang; once it is back, Reap reads the state
+	// from the stopped container and keeps it, marked interrupted.
+	engine.Tool = iactest.FakeProvider
+	pd := plan(staging)
+	engine.Tool = func(files map[string][]byte) iactest.Outcome {
+		return iactest.Outcome{Logs: "WMI_STEP apply\n", Offline: true,
+			Files: map[string][]byte{"/work/.wmi-state/terraform.tfstate": []byte(`{"version":4,"serial":5,"lineage":"lin-1","resources":[]}`)}}
+	}
+	if r := applyNow(pd); r.State != "outcome_unknown" {
+		t.Fatalf("a dropped Server %+v", r)
+	}
+	db.QueryRow(f.ctx, `SELECT count(*) FROM iac_state_locks WHERE environment_id=$1`, staging).Scan(&locks)
+	if locks != 1 {
+		t.Fatal("the lock was freed after the Server dropped")
+	}
+	engine.SetOffline(false)
+	f.app.IaC.Reap(f.ctx)
+	var rescued string
+	db.QueryRow(f.ctx, `SELECT source FROM iac_state_versions WHERE environment_id=$1 ORDER BY created_at DESC LIMIT 1`, staging).Scan(&rescued)
+	if rescued != "interrupted" {
+		t.Fatalf("the state was not rescued once the Server was back: newest from %q", rescued)
+	}
+	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state/unlock", map[string]any{}, 200)
 	// An apply that ended badly: its state is read back and kept, marked.
 	engine.Tool = iactest.FakeProvider
 	p2 := plan(staging)
@@ -348,6 +372,14 @@ func TestInfrastructureStateGuards(t *testing.T) {
 	var adminID string
 	db.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&adminID)
 	admin := platform.User{ID: adminID, Username: "inc-admin", Role: "admin"}
+	// The apply's own execution ends just after its run is marked applied.
+	var doneJob string
+	db.QueryRow(f.ctx, `SELECT job_id FROM iac_runs WHERE id=$1`, done.ID).Scan(&doneJob)
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if got, _ := f.app.Jobs.Get(f.ctx, doneJob); got.State != "pending" && got.State != "running" {
+			break
+		}
+	}
 	j, err := f.app.Jobs.Enqueue(platform.WithUser(f.ctx, admin), admin, iac.ApplyKind, "iac-run:"+done.ID, "again", map[string]string{"runId": done.ID})
 	if err != nil {
 		t.Fatal(err)

@@ -224,3 +224,43 @@ test("changeBlock follows the server's power state and pool", () => {
   assert.ok(changeBlock(on, conn, true, "stop"));
   assert.equal(opVerbs.resize[1], "Resizing");
 });
+
+test("the IaC filter splits servers by whether IaC manages them", () => {
+  const list = [
+    server({}),
+    server({
+      id: "2",
+      managedBy: {
+        projectId: "p1",
+        project: "network",
+        environmentId: "e1",
+        environment: "staging",
+        address: "hcloud_server.web",
+      },
+    }),
+  ];
+  assert.equal(filterServers(list, { ...noFilters, iac: "managed" }).length, 1);
+  assert.equal(
+    filterServers(list, { ...noFilters, iac: "unmanaged" }).length,
+    1,
+  );
+  assert.equal(filterServers(list, noFilters).length, 2);
+});
+
+test("an IaC pool needs its environment and a variable name", () => {
+  const ok = {
+    ...emptyPool("c1"),
+    name: "web",
+    type: "cx22",
+    location: "fsn1",
+    image: "debian-12",
+    backend: "iac" as const,
+    iacEnvironmentId: "e1",
+    iacVariable: "server_count",
+  };
+  assert.equal(poolProblem(ok), "");
+  assert.ok(poolProblem({ ...ok, iacEnvironmentId: "" }));
+  assert.ok(poolProblem({ ...ok, iacVariable: "" }));
+  assert.ok(poolProblem({ ...ok, iacVariable: "1count" }));
+  assert.ok(poolProblem({ ...ok, iacVariable: "a-b" }));
+});

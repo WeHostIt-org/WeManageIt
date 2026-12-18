@@ -92,7 +92,7 @@ A client's tool list is computed for its person on every `tools/list`. A tool is
 3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.
 
-Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), ask for, review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, or change AI settings, digests or previews; restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
+Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording. Nor do they start, approve or decide [recovery runs or drills](RECOVERY.md#drills) or set Servers apart as drill targets, start or approve [IaC](IAC.md) plans (which run with Credentials), review or revoke [remote access](REMOTE-ACCESS.md#access-policies), use break-glass or change access policies or the gateway, apply [IaC](IAC.md) runs or manage state and state tokens, answer any Approval, use Docs page actions, set up or publish on a Docs public site, change AI settings, digests or previews, change [Work](WORK.md), or set up a [Proxmox Backup Server](PBS.md); restricted Docs spaces stay away from cloud models (see [Docs](DOCS-WORKSPACE.md#ai-clients)).
 
 Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
 
@@ -113,6 +113,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Alerts | `wmi_alerts_list` |
 | Incidents and On-Call | `wmi_incidents_list`, `wmi_incidents_get`, `wmi_incidents_timeline`, `wmi_oncall_now` |
 | Backups | `wmi_backups_overview`, `wmi_backups_list_policies`, `wmi_backups_coverage` |
+| Recovery | `wmi_recovery_overview`, `wmi_recovery_plans_list`, `wmi_recovery_plans_get`, `wmi_recovery_runs_list`, `wmi_recovery_runs_get`, `wmi_recovery_drill_results`, `wmi_recovery_report`: read only, as you; AI never starts, approves or decides runs or drills, and sees no cutover records or values |
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |
@@ -121,7 +122,8 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Databases | `wmi_databases_list` |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
-| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential |
+| Infrastructure as Code | `wmi_iac_list_projects` (without variables), `wmi_iac_list_runs`, `wmi_iac_get_run` (masked output), `wmi_iac_list_drift`, `wmi_iac_list_resources`. There is no tool to plan or apply, or to read state, outputs or plan files |
+| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 
 The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.
@@ -138,6 +140,7 @@ A read tool's calls can only read: anything but `GET` (and the read-only Observe
 | `wmi_observe_propose_alert_rule` | Propose | The alert rule is created **paused**, for review |
 | `wmi_dashboards_propose` | Propose | The dashboard is created as the person's own |
 | `wmi_automation_propose_item` | Propose | The item is validated when proposed (the approver sees the change) and saved as a new version on approval, through the workspace's protection rules |
+| `wmi_remote_request_access` | Act | An access request for the connection opens as the person, for its approvers to answer as usual; it never opens a session and is never break-glass |
 | `wmi_containers_restart` | Act | The container restarts |
 | `wmi_backups_run_policy` | Act | The backup policy runs |
 | `wmi_alerts_resolve` | Act | The alert is resolved |
@@ -187,6 +190,81 @@ There is no server-initiated stream (`GET /api/mcp` answers 405). The specificat
 - **Command-line agents and editors** take the endpoint and an `Authorization` header, as in [AI Keys](#ai-keys). Some add it with a command, for example `claude mcp add --transport http wemanageit https://wmi.example.com/api/mcp --header "Authorization: Bearer wmik_…"`.
 - **Hosted connectors** need OAuth and an instance they can reach over the internet.
 - **Clients that only call a model API** (chat front-ends without MCP support) cannot use WeManageIt's tools. Use one with MCP over Streamable HTTP.
+The guides below use `https://wmi.example.com/api/mcp` as the address and `wmik_…` as an AI key made on **Connect a Client**. Use your instance's address, and keep the key out of files you share or commit.
+
+### Claude Code
+
+Run in a terminal:
+
+```
+claude mcp add --transport http wemanageit https://wmi.example.com/api/mcp --header "Authorization: Bearer wmik_…"
+```
+
+Start Claude Code and run `/mcp` to check that WeManageIt is connected.
+
+### Cursor
+
+Add to `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project:
+
+```json
+{
+  "mcpServers": {
+    "wemanageit": {
+      "url": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then open Cursor's MCP settings to check that it is connected.
+
+### VS Code
+
+Add to `.vscode/mcp.json` in your workspace:
+
+```json
+{
+  "servers": {
+    "wemanageit": {
+      "type": "http",
+      "url": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then start it from the MCP servers list.
+
+### Gemini CLI
+
+Add to `~/.gemini/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "wemanageit": {
+      "httpUrl": "https://wmi.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer wmik_…" }
+    }
+  }
+}
+```
+
+Then run `/mcp` in Gemini CLI to list its tools.
+
+### Hosted Connectors
+
+In the client's connector or app settings, add a custom connector with the address `https://wmi.example.com/api/mcp`. The client sends you to WeManageIt to sign in: check the client's name, the tier and the scopes, then approve ([OAuth](#oauth)). Your instance must be reachable from the internet over https.
+
+### Other MCP Clients
+
+Use Streamable HTTP with the address and the header `Authorization: Bearer wmik_…`.
+
+### Local Models
+
+An AI client that runs its own model, such as one using a model server on your network, connects the same way: the model stays with the client, and WeManageIt only answers the client's tool calls. To let WeManageIt's own assistant and helpers use your model servers, see [AI Local Models](AI-LOCAL-MODELS.md).
 
 ## Clients From Before AI Keys
 

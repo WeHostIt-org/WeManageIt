@@ -940,6 +940,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	}
 	u := realUser(r)
 	run.Steps = []RunStep{}
+	cutoverSteps := map[string]bool{}
 	for _, row := range list {
 		p, ok := steps[row.StepID]
 		if !ok {
@@ -962,7 +963,15 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 			if json.Unmarshal(row.Cutover, &st) == nil && st.Records != nil {
 				st.Switched = st.switched()
 				st.CanRevert = run.Kind == kindLive && run.CanAct && isAdmin(r) && st.Switched && row.State != stStarting
+				// AI clients learn where traffic stands, not the records and values.
+				if isAI(ctx) {
+					st = CutoverState{Minutes: st.Minutes, AppliedAt: st.AppliedAt, RevertedAt: st.RevertedAt, History: st.History, Switched: st.Switched, Records: []SavedRecord{}}
+				}
 				rs.Cutover = &st
+			}
+			if isAI(ctx) {
+				rs.Message, rs.Evidence, rs.Link = cutoverStepWords(row.State), []Evidence{}, ""
+				cutoverSteps[s.ID] = true
 			}
 		}
 		if s.Type == StepManual && row.State == stWaiting {
@@ -987,6 +996,9 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		if err := evRows.Scan(&e.ID, &e.At, &e.Actor, &e.Kind, &e.StepID, &e.Message); err != nil {
 			evRows.Close()
 			return run, err
+		}
+		if isAI(ctx) && (cutoverSteps[e.StepID] || strings.HasPrefix(e.Kind, "cutover.")) {
+			e.Message = cutoverEventWords(e.Kind)
 		}
 		run.Events = append(run.Events, e)
 	}
@@ -1218,6 +1230,10 @@ func (m *Module) finishAction(w http.ResponseWriter, r *http.Request, tx pgx.Tx,
 		details["step"] = stepID
 	}
 	if err := platform.AuditTx(ctx, tx, r, "recovery."+action, "recovery-run:"+run.ID, "success", nil, details); err != nil {
+		platform.Error(w, 500, "Could not change the run")
+		return false
+	}
+	if err := m.seal(ctx, tx, pc.t, run.ID); err != nil {
 		platform.Error(w, 500, "Could not change the run")
 		return false
 	}

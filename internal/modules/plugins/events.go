@@ -289,6 +289,14 @@ func (m *Module) webhookURL(ctx context.Context, plugin, source, conn string) st
 func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	notFound := func() { platform.Error(w, 404, "Not found") }
 	p, _, err := m.Plugin(r.Context(), r.PathValue("plugin"))
+	if err != nil {
+		// A retired plugin's webhook address keeps working while Core does
+		// its work, so the service sending to it needs no change.
+		if b, ok := m.builtin(r.Context(), r.PathValue("plugin")); ok && b.Webhook != nil {
+			b.Webhook(w, r, r.PathValue("source"), r.PathValue("conn"))
+			return
+		}
+	}
 	if err != nil || p.Manifest.API < 4 {
 		notFound()
 		return
@@ -637,7 +645,11 @@ var errNoEvent = errors.New("That plugin does not report this event")
 func (m *Module) CheckEvent(ctx context.Context, plugin, event string) error {
 	p, _, err := m.Plugin(ctx, plugin)
 	if err != nil {
-		return err
+		b, ok := m.builtin(ctx, plugin)
+		if !ok {
+			return err
+		}
+		p = *builtinInstalled(plugin, b)
 	}
 	if _, ok := p.Manifest.Event(event); !ok || p.Manifest.API < 4 {
 		return errNoEvent

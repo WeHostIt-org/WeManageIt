@@ -3603,7 +3603,7 @@ impl Client {
 
     /// Update a Proxmox cluster.
     ///
-    /// Current version required. An empty tokenSecret keeps the saved one.
+    /// Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
     ///
     /// `PUT /api/proxmox/{id}` · requires administrator.
     ///
@@ -3839,6 +3839,120 @@ impl Client {
     /// Body schema: `ProxmoxUpdateSettings` in the OpenAPI contract.
     pub async fn save_guest_update_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/proxmox-updates/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox Backup Servers.
+    ///
+    /// Backup servers read with API tokens; the token's secret and the webhook's secret are never returned. clusterId links one to a Proxmox VE cluster; carriedFrom says whether it came from the retired PBS plugin (plugin) or the earlier built-in page (core).
+    ///
+    /// `GET /api/proxmox-pbs` · requires administrator.
+    pub async fn list_proxmox_backup_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs", query, None).await
+    }
+
+    /// Add a Proxmox Backup Server.
+    ///
+    /// url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent the caller may run things on (not with fingerprint). allowChanges or viaServer need a recent sign-in.
+    ///
+    /// `POST /api/proxmox-pbs` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSInput` in the OpenAPI contract.
+    pub async fn add_proxmox_backup_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-pbs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Proxmox Backup Server.
+    ///
+    /// Current version required. An empty tokenSecret keeps the saved one, unless url, viaServer or fingerprint changes: then the secret must be entered again (400). Those changes and turning allowChanges on need a recent sign-in and are audited with old and new values. viaServer must be a Server the caller may run things on, and cannot be combined with fingerprint. clusterStore and clusterNs name the datastore and namespace the linked cluster backs up to. Never raised by permissions or rights.
+    ///
+    /// `PUT /api/proxmox-pbs/{id}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSInput` in the OpenAPI contract.
+    pub async fn update_proxmox_backup_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-pbs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox Backup Server.
+    ///
+    /// Removes it and its recorded events from WeManageIt; nothing changes on the server.
+    ///
+    /// `DELETE /api/proxmox-pbs/{id}` · requires administrator.
+    pub async fn remove_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-pbs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a Proxmox Backup Server.
+    ///
+    /// Reads the version and the datastores the token may see. 502 with why when it cannot be read.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/test` · requires administrator.
+    pub async fn test_proxmox_backup_server(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a Proxmox Backup Server operation.
+    ///
+    /// handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm: the value of the handler's confirm input, followed by ' in <store>' or ' in <store>/<ns>' when it is inside a datastore (pruneDatastore: <store> or <store>/<ns>; deleteNamespace: <store>/<ns>), and for apiConsole changes METHOD path; the API console never changes the token WeManageIt uses or its user (403). Prune dry runs are reads. Downloads (downloadFile, downloadPath, taskLogFile, report) are audited with store, snapshot, path and size, never contents. Access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/call/{handler}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxPBSCall` in the OpenAPI contract.
+    pub async fn run_proxmox_backup_server_operation<B: Serialize + ?Sized>(&self, id: &str, handler: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox Backup Server's events.
+    ///
+    /// The 200 latest events from the health poll (every 5 minutes) and the notifications webhook, newest first, with what each did: alert raised or resolved, triggers started.
+    ///
+    /// `GET /api/proxmox-pbs/{id}/events` · requires administrator.
+    pub async fn list_proxmox_backup_server_s_events(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-pbs/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Make a Proxmox Backup Server webhook secret.
+    ///
+    /// Needs a recent sign-in. Shown once: give it to the server's webhook target as Authorization: Bearer <secret>, with the body template returned. Replaces the earlier secret.
+    ///
+    /// `POST /api/proxmox-pbs/{id}/webhook-secret` · requires administrator.
+    pub async fn make_proxmox_backup_server_webhook_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-pbs/{id}/webhook-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// List Proxmox Backup Server operations.
+    ///
+    /// Each operation's name and label, whether it changes something, the input its confirmation repeats and whether it needs a recent sign-in.
+    ///
+    /// `GET /api/proxmox-pbs-handlers` · requires administrator.
+    pub async fn list_proxmox_backup_server_operations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs-handlers", query, None).await
+    }
+
+    /// Read the Proxmox Backup Server carry-over.
+    ///
+    /// Whether the retired PBS plugin is still installed, its connections and the earlier built-in servers, and how many wait to be carried over.
+    ///
+    /// `GET /api/proxmox-pbs-migration` · requires administrator.
+    pub async fn read_proxmox_backup_server_carry_over(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-pbs-migration", query, None).await
+    }
+
+    /// Carry Proxmox Backup Servers over.
+    ///
+    /// Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are, and a server carried over once is never carried over again, even after it is removed. Core also does this once, the first time it starts with the built-in.
+    ///
+    /// `POST /api/proxmox-pbs-migration` · requires administrator.
+    pub async fn carry_proxmox_backup_servers_over(&self) -> Result<Value> {
+        self.call("POST", "/api/proxmox-pbs-migration", &[], None).await
+    }
+
+    /// Read which guests a backup server protects.
+    ///
+    /// The cluster's own guests' backup groups (vm/<vmid> for virtual machines, ct/<vmid> for containers) on the backup servers linked to it, in the datastore and namespace each link names (links), as the last health poll read them, with their snapshot count and latest backup; problems lists servers that could not be read.
+    ///
+    /// `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
+    pub async fn read_which_guests_backup_server_protects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/pbs-protection", &[("id", id)]), query, None).await
     }
 
     /// Check pending package updates.
@@ -5949,7 +6063,7 @@ impl Client {
 
     /// List cloud servers.
     ///
-    /// Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+    /// Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones; iac=managed or unmanaged for those an IaC environment does or does not manage, managedBy naming it: only for callers with iac.read who see the project, and only when the environment's built-in state holds the server and its provider labels carry the environment's wmi_environment_id). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
     ///
     /// `GET /api/cloud/servers` · requires any role.
     pub async fn list_cloud_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6061,7 +6175,7 @@ impl Client {
 
     /// List cloud pools.
     ///
-    /// Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+    /// Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud. An IaC pool's iacTarget is empty for callers who may not see its environment (iac.read and the project's Access list).
     ///
     /// `GET /api/cloud/pools` · requires any role.
     pub async fn list_cloud_pools(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6070,7 +6184,7 @@ impl Client {
 
     /// Add a cloud pool.
     ///
-    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. backend iac (with iacEnvironmentId and iacVariable) scales through an IaC environment instead: the environment must keep built-in state; the pool's members are the connection's servers its built-in state holds and whose provider labels carry the environment's wmi_environment_id, and growing or shrinking queues a plan with the variable set to the new size (trigger autoscale), as the administrator who saved the pool, who must be able to plan the environment (400 otherwise); the plan is reviewed and applied in IaC and never applies by itself, the pool waits while one is pending, and a person who lost the right stops the pool. A pool keeps its backend (409). Mode starts Off; Propose and Act of a Cloud pool need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
     ///
     /// `POST /api/cloud/pools` · requires administrator.
     ///
@@ -6719,6 +6833,178 @@ impl Client {
     /// `GET /api/ai/digests/alerters` · requires any role.
     pub async fn list_alerters_for_ops_digests(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/ai/digests/alerters", query, None).await
+    }
+
+    /// List local model servers.
+    ///
+    /// Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way (with when it started and its progress) and the provider that points at it. A server's own error text is shown to administrators only; others see a fixed phrase.
+    ///
+    /// `GET /api/ai/model-servers` · requires any role.
+    pub async fn list_local_model_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/model-servers", query, None).await
+    }
+
+    /// Add a local model server.
+    ///
+    /// name, kind (ollama, vllm, lmstudio or llamacpp), endpoint (private or loopback only; public, link-local and metadata addresses are refused), enabled, gpuMemoryMb and gpuAlertPercent (50 to 100). At most 20. Audited.
+    ///
+    /// `POST /api/ai/model-servers` · requires administrator.
+    ///
+    /// Body schema: `AIModelServerInput` in the OpenAPI contract.
+    pub async fn add_local_model_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/model-servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a local model server.
+    ///
+    /// As adding, with the current version (409). A new endpoint or kind is another server: its models, state, speed test, pending and running pulls are cleared and its open alerts resolved. Audited.
+    ///
+    /// `PUT /api/ai/model-servers/{id}` · requires administrator.
+    ///
+    /// Body schema: `AIModelServerInput` in the OpenAPI contract.
+    pub async fn change_local_model_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/model-servers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a local model server.
+    ///
+    /// Stops checking it; the server and an add-on it came from are not changed. Audited.
+    ///
+    /// `DELETE /api/ai/model-servers/{id}` · requires administrator.
+    pub async fn remove_local_model_server(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai/model-servers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a local model server now.
+    ///
+    /// Needs Manage AI; 403 while the kill switch is on. Raises or resolves the model server down and GPU memory alerts.
+    ///
+    /// `POST /api/ai/model-servers/{id}/check` · requires any role.
+    pub async fn check_local_model_server_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// Measure a model's tokens per second.
+    ///
+    /// model must be one of the server's. Sends a fixed sentence only. 403 while the kill switch is on; 502 when the server fails. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/speed` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    pub async fn measure_model_s_tokens_per_second<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/speed", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Pull a model onto an Ollama server.
+    ///
+    /// Ollama only. model as Ollama names it. One pull at a time per server (409 when the server holds another claim), streamed in the background with its progress, up to two hours; a claim not renewed for two minutes is taken over. 403 while the kill switch is on. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/pull` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn pull_model_onto_ollama_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/pull", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a model pull.
+    ///
+    /// Clears the pull's claim at once and stops it; the model leaves the pending list. 409 when nothing is pulling. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/pull/cancel` · requires administrator.
+    pub async fn cancel_model_pull(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/pull/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a model from an Ollama server.
+    ///
+    /// Ollama only; model must be one of the server's. Audited.
+    ///
+    /// `POST /api/ai/model-servers/{id}/remove-model` · requires administrator.
+    ///
+    /// Body schema: `AIModelInput` in the OpenAPI contract.
+    pub async fn remove_model_from_ollama_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/model-servers/{id}/remove-model", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Deploy Ollama on a Server.
+    ///
+    /// Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress and port (127.0.0.1 only when the Server is the host Core runs on; otherwise a private address WeManageIt knows the Server has, from its agent; an IPv6 address is written in brackets), with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. The name (409), the limit of 20 (409) and the address are checked before anything is installed. Audited.
+    ///
+    /// `POST /api/ai/model-servers/deploy` · requires administrator.
+    ///
+    /// Body schema: `AIModelDeployInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_ollama_on_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/model-servers/deploy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List assistant and helper evaluations.
+    ///
+    /// Needs Use AI and Manage AI or administrator. Each with its cases, version, hash (of the definition and the evaluation itself), canEdit and the reader's own last run (an administrator's: anyone's).
+    ///
+    /// `GET /api/ai/evals` · requires any role.
+    pub async fn list_assistant_and_helper_evaluations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/evals", query, None).await
+    }
+
+    /// Add an assistant or helper evaluation.
+    ///
+    /// As listing. name, target (assistant or a helper key), provider and model (empty uses the runner's default), maxTokens (1,000 to 500,000) and 1 to 20 cases. At most 50. Audited.
+    ///
+    /// `POST /api/ai/evals` · requires any role.
+    ///
+    /// Body schema: `AIEvalInput` in the OpenAPI contract.
+    pub async fn add_assistant_or_helper_evaluation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/evals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an evaluation.
+    ///
+    /// As adding, with the current version (409). Only its creator or an administrator (403). Audited.
+    ///
+    /// `PUT /api/ai/evals/{id}` · requires any role.
+    ///
+    /// Body schema: `AIEvalInput` in the OpenAPI contract.
+    pub async fn change_evaluation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/evals/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an evaluation.
+    ///
+    /// Only its creator or an administrator (403). Removes its runs in the same change; one recreated under the name is another evaluation with another hash. Audited.
+    ///
+    /// `DELETE /api/ai/evals/{id}` · requires any role.
+    pub async fn remove_evaluation(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ai/evals/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run an evaluation.
+    ///
+    /// Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends, with this request's own run. version and hash pin the definition: 409 when the evaluation is not at them. The run records the version and hash it used. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
+    ///
+    /// `POST /api/ai/evals/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_evaluation(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/evals/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// List an evaluation's runs.
+    ///
+    /// The latest 20 the caller may see (their own; an administrator's: everyone's), with each case's checks and tools; never the answer's text.
+    ///
+    /// `GET /api/ai/evals/{id}/runs` · requires any role.
+    pub async fn list_evaluation_s_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai/evals/{id}/runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read an evaluation run.
+    ///
+    /// As listing runs: another person's run is 404 unless the caller is an administrator.
+    ///
+    /// `GET /api/ai/eval-runs/{run}` · requires any role.
+    pub async fn read_evaluation_run(&self, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai/eval-runs/{run}", &[("run", run)]), query, None).await
     }
 
     /// Test the redaction rules.
@@ -14173,7 +14459,7 @@ impl Client {
 
     /// Read live blocks.
     ///
-    /// At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
+    /// At most 20 blocks (kind asset, monitor, slo, runbook, action, flow, recovery-plan or iac-project, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
     ///
     /// `POST /api/docs/live` · requires any role.
     ///
@@ -14499,7 +14785,7 @@ impl Client {
 
     /// Import an uploaded archive.
     ///
-    /// Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. Unsafe names, links, special files and archives that unpack past their limits are skipped and named. Audited.
+    /// Space administrators. The body is a zip or tar.gz of a Wiki.js Git storage folder or export, at most 256 MB; space, root, locale and name are query parameters. The upload is stored as it arrives (415 as soon as it is not an archive; 503 when four archive uploads are already arriving) and read one file at a time. Unsafe names, links, special files and entries packed too far are skipped and named; an archive that unpacks past its limits, or to more than 100 times its size, fails the import. Audited.
     ///
     /// `POST /api/docs/imports/upload` · requires any role.
     /// Returns the queued execution; see [`Client::wait_for_job`].
@@ -14630,6 +14916,73 @@ impl Client {
         self.call("POST", &crate::path("/api/docs/pages/{id}/unpublish", &[("id", id)]), &[], None).await
     }
 
+    /// Report a space's page health.
+    ///
+    /// Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. At most 2000 pages, 500 host names (Inventory read page by page) and 50 runbooks are checked; unchecked says what was not, and inventory is true only when every Inventory query answered. Each list holds at most 100 pages. 10 a minute per person (429).
+    ///
+    /// `GET /api/docs/spaces/{space}/health` · requires any role.
+    pub async fn report_space_s_page_health(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/health", &[("space", space)]), query, None).await
+    }
+
+    /// List a page's comments.
+    ///
+    /// Page readers. Oldest first, at most 1000; deleted comments keep their place without text, with deletedBy and deletedAt. earlier holds a comment's earlier texts, for the page's administrators only. watching says the caller watches the page.
+    ///
+    /// `GET /api/docs/pages/{id}/comments` · requires any role.
+    pub async fn list_page_s_comments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), query, None).await
+    }
+
+    /// Comment on a page.
+    ///
+    /// Page readers. body 1 to 4000 characters; parentId answers a top-level comment that was not deleted. @username (people of the organisation or tenant) tells that person, at most 20 mentions an hour each, and watchers hear of it; notifications are sent by background work after the comment is saved, each only to people who may read the page then. Commenting watches the page. 30 comments a minute per person, counted across Core nodes. Audited with the comment named.
+    ///
+    /// `POST /api/docs/pages/{id}/comments` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn comment_on_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a comment.
+    ///
+    /// Its author only; the earlier text is kept for the page's administrators; at most 50 edits (409). Audited with the comment named.
+    ///
+    /// `PUT /api/docs/comments/{id}` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn edit_comment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a comment.
+    ///
+    /// Its author or the page's administrators. The text is no longer shown; the row is kept with who deleted it. Audited with the comment named.
+    ///
+    /// `DELETE /api/docs/comments/{id}` · requires any role.
+    pub async fn delete_comment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Watch a page.
+    ///
+    /// Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn watch_page(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
+    /// Stop watching a page.
+    ///
+    /// Always allowed for one's own watch. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn stop_watching_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
     /// Start a Runbook run.
     ///
     /// Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
@@ -14639,6 +14992,638 @@ impl Client {
     /// Body schema: `RunbookStart` in the OpenAPI contract.
     pub async fn start_runbook_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/runbooks/{id}/runs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Work settings.
+    ///
+    /// Everyone signed in. canCreateProjects and canAdminister say what the caller may do. The tenant's built-in issue types, statuses and link types are made on first use.
+    ///
+    /// `GET /api/work/settings` · requires any role.
+    pub async fn read_work_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/settings", query, None).await
+    }
+
+    /// Change the Work settings.
+    ///
+    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+    ///
+    /// `PUT /api/work/settings` · requires any role.
+    ///
+    /// Body schema: `WorkSettingsInput` in the OpenAPI contract.
+    pub async fn change_work_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/work/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List people and groups for Work pickers.
+    ///
+    /// With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each.
+    ///
+    /// `GET /api/work/principals` · requires any role.
+    pub async fn list_people_and_groups_for_work_pickers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/principals", query, None).await
+    }
+
+    /// List your work.
+    ///
+    /// Open issues assigned to the caller, open issues they watch and issues they opened lately, in projects they may browse.
+    ///
+    /// `GET /api/work/my-work` · requires any role.
+    pub async fn list_your_work(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/my-work", query, None).await
+    }
+
+    /// List Work projects.
+    ///
+    /// Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+    ///
+    /// `GET /api/work/projects` · requires any role.
+    pub async fn list_work_projects(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/projects", query, None).await
+    }
+
+    /// Create a Work project.
+    ///
+    /// Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+    ///
+    /// `POST /api/work/projects` · requires any role.
+    ///
+    /// Body schema: `WorkProjectInput` in the OpenAPI contract.
+    pub async fn create_work_project<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/projects", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Work project.
+    ///
+    /// project is the ID or key. 404 when the caller may not browse it.
+    ///
+    /// `GET /api/work/projects/{project}` · requires any role.
+    pub async fn read_work_project(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}", &[("project", project)]), query, None).await
+    }
+
+    /// Change a Work project.
+    ///
+    /// Administer permission. Name, description, category, icon, lead and the enabled issue types; the key and template stay. Current version required. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}` · requires any role.
+    ///
+    /// Body schema: `WorkProjectInput` in the OpenAPI contract.
+    pub async fn change_work_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a Work project.
+    ///
+    /// Administer permission. Its issues stay and become read-only; nothing is deleted. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/archive` · requires any role.
+    pub async fn archive_work_project(&self, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/archive", &[("project", project)]), &[], None).await
+    }
+
+    /// Restore an archived Work project.
+    ///
+    /// Administer permission. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/restore` · requires any role.
+    pub async fn restore_archived_work_project(&self, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/restore", &[("project", project)]), &[], None).await
+    }
+
+    /// Read a project's rights.
+    ///
+    /// Administer permission. The rules with the fingerprint to send when changing them, and every permission there is.
+    ///
+    /// `GET /api/work/projects/{project}/rules` · requires any role.
+    pub async fn read_project_s_rights(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/rules", &[("project", project)]), query, None).await
+    }
+
+    /// Set a project's rights.
+    ///
+    /// Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.
+    ///
+    /// `PUT /api/work/projects/{project}/rules` · requires any role.
+    ///
+    /// Body schema: `WorkRulesInput` in the OpenAPI contract.
+    pub async fn set_project_s_rights<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a project's components.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/projects/{project}/components` · requires any role.
+    pub async fn list_project_s_components(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/components", &[("project", project)]), query, None).await
+    }
+
+    /// Add a component.
+    ///
+    /// Administer permission. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/components` · requires any role.
+    ///
+    /// Body schema: `WorkComponentInput` in the OpenAPI contract.
+    pub async fn add_component<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/components", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a component.
+    ///
+    /// Administer permission in its project. Archive instead of removing. Audited.
+    ///
+    /// `PUT /api/work/components/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkComponentInput` in the OpenAPI contract.
+    pub async fn change_component<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/components/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a project's versions.
+    ///
+    /// Browse permission. Unreleased first.
+    ///
+    /// `GET /api/work/projects/{project}/versions` · requires any role.
+    pub async fn list_project_s_versions(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/versions", &[("project", project)]), query, None).await
+    }
+
+    /// Add a version.
+    ///
+    /// Administer permission. Dates are written 2006-01-02. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/versions` · requires any role.
+    ///
+    /// Body schema: `WorkVersionInput` in the OpenAPI contract.
+    pub async fn add_version<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/versions", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a version.
+    ///
+    /// Administer permission in its project. Audited.
+    ///
+    /// `PUT /api/work/versions/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkVersionInput` in the OpenAPI contract.
+    pub async fn change_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/versions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List issue types.
+    ///
+    /// Everyone signed in. level -1 is a sub-task, 0 a standard issue, 1 an epic and higher levels above.
+    ///
+    /// `GET /api/work/issue-types` · requires any role.
+    pub async fn list_issue_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/issue-types", query, None).await
+    }
+
+    /// Add an issue type.
+    ///
+    /// Administrators. level from -1 to the settings' maxLevel. Audited.
+    ///
+    /// `POST /api/work/issue-types` · requires any role.
+    ///
+    /// Body schema: `WorkIssueTypeInput` in the OpenAPI contract.
+    pub async fn add_issue_type<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/issue-types", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an issue type.
+    ///
+    /// Administrators. The level stays once issues use the type; archive instead of removing. Audited.
+    ///
+    /// `PUT /api/work/issue-types/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkIssueTypeInput` in the OpenAPI contract.
+    pub async fn change_issue_type<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issue-types/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List statuses.
+    ///
+    /// Everyone signed in. category is todo, in_progress or done.
+    ///
+    /// `GET /api/work/statuses` · requires any role.
+    pub async fn list_statuses(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/statuses", query, None).await
+    }
+
+    /// Add a status.
+    ///
+    /// Administrators. Audited.
+    ///
+    /// `POST /api/work/statuses` · requires any role.
+    ///
+    /// Body schema: `WorkStatusInput` in the OpenAPI contract.
+    pub async fn add_status<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/statuses", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a status.
+    ///
+    /// Administrators. At least one status stays. Audited.
+    ///
+    /// `PUT /api/work/statuses/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkStatusInput` in the OpenAPI contract.
+    pub async fn change_status<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/statuses/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List link types.
+    ///
+    /// Everyone signed in.
+    ///
+    /// `GET /api/work/link-types` · requires any role.
+    pub async fn list_link_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/link-types", query, None).await
+    }
+
+    /// Add a link type.
+    ///
+    /// Administrators. outward and inward are how each side reads it (blocks, is blocked by). Audited.
+    ///
+    /// `POST /api/work/link-types` · requires any role.
+    ///
+    /// Body schema: `WorkLinkTypeInput` in the OpenAPI contract.
+    pub async fn add_link_type<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/link-types", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a link type.
+    ///
+    /// Administrators. Audited.
+    ///
+    /// `PUT /api/work/link-types/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkLinkTypeInput` in the OpenAPI contract.
+    pub async fn change_link_type<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/link-types/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List custom fields.
+    ///
+    /// Everyone signed in. Values follow each field's viewAccess.
+    ///
+    /// `GET /api/work/fields` · requires any role.
+    pub async fn list_custom_fields(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/fields", query, None).await
+    }
+
+    /// Add a custom field.
+    ///
+    /// Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+    ///
+    /// `POST /api/work/fields` · requires any role.
+    ///
+    /// Body schema: `WorkFieldInput` in the OpenAPI contract.
+    pub async fn add_custom_field<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/fields", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a custom field.
+    ///
+    /// Administrators. Options stay (disable them instead). Current version required. Audited.
+    ///
+    /// `PUT /api/work/fields/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkFieldInput` in the OpenAPI contract.
+    pub async fn change_custom_field<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/fields/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a screen.
+    ///
+    /// kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).
+    ///
+    /// `GET /api/work/screens` · requires any role.
+    pub async fn read_screen(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/screens", query, None).await
+    }
+
+    /// Set a screen.
+    ///
+    /// Administrators for every project; project administrators for their project. fields are system field names and cf:<field ID>; empty returns the scope to the one above it. Audited.
+    ///
+    /// `PUT /api/work/screens` · requires any role.
+    ///
+    /// Body schema: `WorkScreenInput` in the OpenAPI contract.
+    pub async fn set_screen<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/work/screens", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List and search issues.
+    ///
+    /// Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
+    ///
+    /// `GET /api/work/issues` · requires any role.
+    pub async fn list_and_search_issues(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/issues", query, None).await
+    }
+
+    /// Create an issue.
+    ///
+    /// Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.
+    ///
+    /// `POST /api/work/issues` · requires any role.
+    ///
+    /// Body schema: `WorkIssueInput` in the OpenAPI contract.
+    pub async fn create_issue<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/issues", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an issue.
+    ///
+    /// issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.
+    ///
+    /// `GET /api/work/issues/{issue}` · requires any role.
+    pub async fn read_issue(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}", &[("issue", issue)]), query, None).await
+    }
+
+    /// Change an issue.
+    ///
+    /// Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+    ///
+    /// `PUT /api/work/issues/{issue}` · requires any role.
+    ///
+    /// Body schema: `WorkIssueUpdate` in the OpenAPI contract.
+    pub async fn change_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an issue's status.
+    ///
+    /// Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/transition` · requires any role.
+    ///
+    /// Body schema: `WorkTransitionInput` in the OpenAPI contract.
+    pub async fn change_issue_s_status<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/transition", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move an issue to the trash.
+    ///
+    /// Delete permission. Not while it has child issues. Nothing is removed; restore brings it back. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}` · requires any role.
+    pub async fn move_issue_to_trash(&self, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Restore an issue from the trash.
+    ///
+    /// Delete permission. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/restore` · requires any role.
+    pub async fn restore_issue_from_trash(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/restore", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Read an issue's history.
+    ///
+    /// Browse permission. Changes to fields the caller may not see are left out.
+    ///
+    /// `GET /api/work/issues/{issue}/history` · requires any role.
+    pub async fn read_issue_s_history(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/history", &[("issue", issue)]), query, None).await
+    }
+
+    /// List an issue's comments.
+    ///
+    /// Browse permission. Oldest first, with reactions.
+    ///
+    /// `GET /api/work/issues/{issue}/comments` · requires any role.
+    pub async fn list_issue_s_comments(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/comments", &[("issue", issue)]), query, None).await
+    }
+
+    /// Comment on an issue.
+    ///
+    /// Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/comments` · requires any role.
+    ///
+    /// Body schema: `WorkCommentInput` in the OpenAPI contract.
+    pub async fn comment_on_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/comments", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a comment.
+    ///
+    /// The author with comment permission, or a project administrator. Audited.
+    ///
+    /// `PUT /api/work/comments/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkCommentInput` in the OpenAPI contract.
+    pub async fn edit_comment_2<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/comments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a comment.
+    ///
+    /// The author with comment permission, or a project administrator. The comment is hidden, not erased. Audited.
+    ///
+    /// `DELETE /api/work/comments/{id}` · requires any role.
+    pub async fn remove_comment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/comments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Toggle a reaction.
+    ///
+    /// Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.
+    ///
+    /// `POST /api/work/comments/{id}/reactions` · requires any role.
+    ///
+    /// Body schema: `WorkReactionInput` in the OpenAPI contract.
+    pub async fn toggle_reaction<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/comments/{id}/reactions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an issue's work logs.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/issues/{issue}/worklogs` · requires any role.
+    pub async fn list_issue_s_work_logs(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/worklogs", &[("issue", issue)]), query, None).await
+    }
+
+    /// Log work.
+    ///
+    /// Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/worklogs` · requires any role.
+    ///
+    /// Body schema: `WorkWorklogInput` in the OpenAPI contract.
+    pub async fn log_work<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/worklogs", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a work log.
+    ///
+    /// The person who logged it with edit permission, or a project administrator. Audited.
+    ///
+    /// `DELETE /api/work/worklogs/{id}` · requires any role.
+    pub async fn remove_work_log(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/worklogs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List an issue's files.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/issues/{issue}/attachments` · requires any role.
+    pub async fn list_issue_s_files(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/attachments", &[("issue", issue)]), query, None).await
+    }
+
+    /// Attach a file.
+    ///
+    /// Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/attachments` · requires any role.
+    ///
+    /// Body schema: `WebsiteImage` in the OpenAPI contract.
+    pub async fn attach_file<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/attachments", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Download an issue's file.
+    ///
+    /// Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
+    ///
+    /// `GET /api/work/attachments/{id}` · requires any role.
+    pub async fn download_issue_s_file(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/attachments/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Remove a file.
+    ///
+    /// The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited.
+    ///
+    /// `DELETE /api/work/attachments/{id}` · requires any role.
+    pub async fn remove_file(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/attachments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List an issue's links.
+    ///
+    /// Browse permission. Only linked issues the caller may browse, so a link never shows an issue of another project.
+    ///
+    /// `GET /api/work/issues/{issue}/links` · requires any role.
+    pub async fn list_issue_s_links(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/links", &[("issue", issue)]), query, None).await
+    }
+
+    /// Link two issues.
+    ///
+    /// Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/links` · requires any role.
+    ///
+    /// Body schema: `WorkLinkInput` in the OpenAPI contract.
+    pub async fn link_two_issues<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/links", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a link.
+    ///
+    /// Edit permission on either issue. Audited.
+    ///
+    /// `DELETE /api/work/links/{id}` · requires any role.
+    pub async fn remove_link(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/links/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List an issue's watchers.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/issues/{issue}/watchers` · requires any role.
+    pub async fn list_issue_s_watchers(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/watchers", &[("issue", issue)]), query, None).await
+    }
+
+    /// Watch an issue.
+    ///
+    /// Browse permission to watch it yourself (empty userId); manage watchers to add someone who may browse the project. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/watchers` · requires any role.
+    ///
+    /// Body schema: `WorkWatcherInput` in the OpenAPI contract.
+    pub async fn watch_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/watchers", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop watching an issue.
+    ///
+    /// Yourself, or userId= with manage watchers. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}/watchers` · requires any role.
+    pub async fn stop_watching_issue(&self, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/watchers", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Vote for an issue.
+    ///
+    /// Browse permission.
+    ///
+    /// `POST /api/work/issues/{issue}/vote` · requires any role.
+    pub async fn vote_for_issue(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/vote", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Take back your vote.
+    ///
+    /// Browse permission.
+    ///
+    /// `DELETE /api/work/issues/{issue}/vote` · requires any role.
+    pub async fn take_back_your_vote(&self, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/vote", &[("issue", issue)]), &[], None).await
+    }
+
+    /// List an issue's references.
+    ///
+    /// Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).
+    ///
+    /// `GET /api/work/issues/{issue}/refs` · requires any role.
+    pub async fn list_issue_s_references(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/refs", &[("issue", issue)]), query, None).await
+    }
+
+    /// Add a reference.
+    ///
+    /// Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/refs` · requires any role.
+    ///
+    /// Body schema: `WorkRefInput` in the OpenAPI contract.
+    pub async fn add_reference<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/refs", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a reference.
+    ///
+    /// Edit permission. kind= and ref= name it. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}/refs` · requires any role.
+    pub async fn remove_reference(&self, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/refs", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Read an issue's Infrastructure panel.
+    ///
+    /// Browse permission. The live state of linked assets, linked alerts and open alerts on those assets, Runbooks, deployments and development items, all read as the caller: what they may not read shows as unavailable.
+    ///
+    /// `GET /api/work/issues/{issue}/infrastructure` · requires any role.
+    pub async fn read_issue_s_infrastructure_panel(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/infrastructure", &[("issue", issue)]), query, None).await
     }
 
     /// List Runbook runs.
@@ -15343,7 +16328,7 @@ impl Client {
     /// Newest first (at most 100): the version run, state, score, cases passed, time and AI cost. Read access.
     ///
     /// `GET /api/flows/{id}/evaluations/{evaluation}/runs` · requires administrator.
-    pub async fn list_evaluation_s_runs(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn list_evaluation_s_runs_2(&self, id: &str, evaluation: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), query, None).await
     }
 
@@ -15355,7 +16340,7 @@ impl Client {
     ///
     /// Body schema: `FlowEvalRunInput` in the OpenAPI contract.
     /// Returns the queued execution; see [`Client::wait_for_job`].
-    pub async fn run_evaluation<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
+    pub async fn run_evaluation_2<B: Serialize + ?Sized>(&self, id: &str, evaluation: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/flows/{id}/evaluations/{evaluation}/runs", &[("id", id), ("evaluation", evaluation)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -15364,7 +16349,7 @@ impl Client {
     /// With each case's output, expected output, checks, score and execution. Read access.
     ///
     /// `GET /api/flows/{id}/evaluation-runs/{run}` · requires administrator.
-    pub async fn read_evaluation_run(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_evaluation_run_2(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/flows/{id}/evaluation-runs/{run}", &[("id", id), ("run", run)]), query, None).await
     }
 
@@ -17825,6 +18810,26 @@ impl Client {
     /// `GET /api/recovery/drill-results` · requires administrator.
     pub async fn list_drill_results(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/recovery/drill-results", query, None).await
+    }
+
+    /// Read a quarterly recovery report.
+    ///
+    /// One quarter (quarter=2026-Q4; this quarter by default, in UTC): the runs and drills that ended in it, each with whether its record is intact (event hashes and the audit trail's seal); each drilled service's median and worst measured recovery time and data loss against its RTO and RPO; gaps (changed run records, times over objectives, failed drills, services with objectives that no counted drill measured, uncounted results, drilled services without objectives); the trend over the quarter and the three before; and links to the plans' documentation and to Compliance controls the report was recorded for. format=json (default), csv or pdf; csv and pdf are downloads, audited as recovery.report.export and limited to 30 an hour per person (429 past that). Lists are newest first; past 500 runs or 20000 drill results the report is marked truncated. Holders of only recovery.drill get drills only (drillsOnly), never live runs. 400 for a quarter that has not started. Reused for 30 seconds per person and quarter. Only what the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    ///
+    /// `GET /api/recovery/reports/quarter` · requires administrator.
+    pub async fn read_quarterly_recovery_report(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/reports/quarter", query, None).await
+    }
+
+    /// Record a quarterly report as Compliance evidence.
+    ///
+    /// Saves a summary of the quarter's report (counts only, no service or plan names, since every Compliance reader reads evidence), marked as Recovery's, with a link to the Recovery Reports page when Core's public address is https, as the evidence of one Compliance control for that quarter, replacing evidence already recorded for that control and quarter. Compliance's rules apply: the caller's own role must be operator or administrator. Platform tenant only; 404 for a control that does not exist; 400 for a quarter that has not started; 429 past 30 reports an hour; 409 in editions without Compliance. AI principals are refused. Audited as recovery.report.evidence and compliance.evidence.save.
+    ///
+    /// `POST /api/recovery/reports/quarter/evidence` · requires administrator.
+    ///
+    /// Body schema: `RecoveryEvidenceInput` in the OpenAPI contract.
+    pub async fn record_quarterly_report_as_compliance_evidence<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/reports/quarter/evidence", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Pause a recovery run.
@@ -21611,7 +22616,7 @@ impl Client {
 
     /// Save a remote connection.
     ///
-    /// environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
+    /// environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh opens a terminal, rdp and vnc a desktop, sftp a files session (an SSH Credential) and tcp a port forward (a host and port, no Credential, always an approved access request); telnet is catalogued only. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
     ///
     /// `POST /api/remote/connections` · requires administrator.
     ///
@@ -21741,6 +22746,75 @@ impl Client {
         self.call("POST", &crate::path("/api/remote/sessions/{id}/terminate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Let a person type in your session.
+    ///
+    /// Shared typing. Only the session's owner, for a live terminal session opened from a connection, when every access policy that covers it allows shared typing for the owner and for the person. The person needs Watch access to the connection and must be able to open it now; up to 3 people. Everyone in the session sees who may type, the recording marks who typed, and the person types through the watch socket. Audited as remote.session.typist.add.
+    ///
+    /// `POST /api/remote/sessions/{id}/typists` · requires any role.
+    ///
+    /// Body schema: `RemoteTypistInput` in the OpenAPI contract.
+    pub async fn let_person_type_in_your_session<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/sessions/{id}/typists", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take typing back.
+    ///
+    /// The session's owner or an administrator. Takes effect at once. Audited as remote.session.typist.remove.
+    ///
+    /// `DELETE /api/remote/sessions/{id}/typists/{user}` · requires any role.
+    pub async fn take_typing_back(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/sessions/{id}/typists/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// List Teleport sessions.
+    ///
+    /// Administrators of the platform organisation only (404 to anyone else): the sessions of connected Teleport clusters, from their audit logs, newest first. state live, before and limit as for remote sessions. They run under Teleport's own controls and replay in Teleport; Core does not import their recordings.
+    ///
+    /// `GET /api/remote/teleport-sessions` · requires administrator.
+    pub async fn list_teleport_sessions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/teleport-sessions", query, None).await
+    }
+
+    /// List Change Calendar windows for access policies.
+    ///
+    /// The enabled freeze windows an access policy may name as its hours.
+    ///
+    /// `GET /api/remote/change-windows` · requires administrator.
+    pub async fn list_change_calendar_windows_for_access_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/change-windows", query, None).await
+    }
+
+    /// List a folder in a files session.
+    ///
+    /// The caller's own running SFTP files session only (404 otherwise). path defaults to the login's home folder; up to 1000 entries, folders first. Each listing goes into the session's activity log, which is its recording. The response also says whether files may move, the size limit, the blocked extensions and whether downloads are scanned.
+    ///
+    /// `GET /api/remote/files/{terminal}` · requires any role.
+    pub async fn list_folder_in_files_session(&self, terminal: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/files/{terminal}", &[("terminal", terminal)]), query, None).await
+    }
+
+    /// Upload a file in a files session.
+    ///
+    /// The raw file as the body; path names the file to write. Refuses an existing file unless overwrite=true. Same rights, limits and blocked extensions as downloads; a file over the limit or cut short is removed. Audited as remote.session.file with path, size and SHA-256.
+    ///
+    /// `PUT /api/remote/files/{terminal}/upload` · requires any role.
+    ///
+    /// Body schema: `FlowFile` in the OpenAPI contract.
+    pub async fn upload_file_in_files_session<B: Serialize + ?Sized>(&self, terminal: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/files/{terminal}/upload", &[("terminal", terminal)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a folder in a files session.
+    ///
+    /// Needs the File Transfer right. Audited as remote.session.folder.
+    ///
+    /// `POST /api/remote/files/{terminal}/folders` · requires any role.
+    ///
+    /// Body schema: `RemoteNewFolderInput` in the OpenAPI contract.
+    pub async fn make_folder_in_files_session<B: Serialize + ?Sized>(&self, terminal: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/files/{terminal}/folders", &[("terminal", terminal)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List session recordings.
     ///
     /// The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
@@ -21828,7 +22902,7 @@ impl Client {
 
     /// Create an access policy.
     ///
-    /// principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.
+    /// principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default. sharedTyping lets session owners let others type (every policy must allow it). commands are up to 50 rules {pattern (RE2, up to 300 characters), action allow, deny or alert} checked against typed terminal lines: a guard rail, not a security boundary. blockedExtensions (up to 50, without dots) and scanFiles apply to SFTP transfers. changeWindows names Change Calendar freeze windows during which the policy's hours are open (with days, if set); changeFreezes closes the connections while a block, approval or defer freeze covers their Server (break-glass goes through).
     ///
     /// `POST /api/remote/policies` · requires administrator.
     ///
@@ -22008,7 +23082,7 @@ impl Client {
 
     /// Create an infrastructure-as-code project.
     ///
-    /// repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create.
+    /// repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image; with an Ansible image, playbook names the playbook file in path. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create.
     ///
     /// `POST /api/iac/projects` · requires administrator.
     ///
@@ -22046,6 +23120,15 @@ impl Client {
         self.call("DELETE", &crate::path("/api/iac/projects/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read an infrastructure-as-code project's README.
+    ///
+    /// The README.md (or README) of the project's folder as the newest trusted plan of its branch read it, at most 16 KB, as text; empty until one has. Plans of merge requests and commits off the branch never replace it. 404 for a project the caller may not see.
+    ///
+    /// `GET /api/iac/projects/{id}/readme` · requires administrator.
+    pub async fn read_infrastructure_as_code_project_s_r_e_a_d_m_e(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/iac/projects/{id}/readme", &[("id", id)]), query, None).await
+    }
+
     /// Set or turn off an infrastructure-as-code webhook.
     ///
     /// Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off. Merge request plans are always untrusted until approved; push plans run only when the pushed commit is the branch's head at the Git host; a repeated delivery ID is ignored.
@@ -22068,7 +23151,7 @@ impl Client {
 
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.
+    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -22099,7 +23182,7 @@ impl Client {
 
     /// Add a variable to a project.
     ///
-    /// kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
+    /// kind terraform (TF_VAR_<name>), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
     ///
     /// `POST /api/iac/projects/{id}/variables` · requires administrator.
     ///
@@ -22128,7 +23211,7 @@ impl Client {
 
     /// Start a plan.
     ///
-    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.
+    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check mode; --diff only with showDiff) on the environment's Servers. A check is not read-only: it connects as the environment's checkLogin when a person starts it, or when an administrator set autoHostChecks for webhooks, schedules and Flows; otherwise it connects to no host and only checks the syntax and lists the hosts and tasks (hostAccess none). limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.
     ///
     /// `POST /api/iac/environments/{id}/plan` · requires administrator.
     ///
@@ -22184,6 +23267,18 @@ impl Client {
     /// `POST /api/iac/runs/{id}/cancel` · requires administrator.
     pub async fn stop_plan_run(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/iac/runs/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Ask for a Check On Hosts.
+    ///
+    /// An Ansible check that connects to the environment's Servers with its sshLogin: a check is not read-only (it gathers facts and runs tasks marked to run in check mode). Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients and Flows are refused. commit, when given, must be on the project's branch. The run waits (state waiting) for the environment's Approvals and then runs once inside the Change Calendar, with hostAccess login. Refused when the environment's time limit is longer than a run's SSH certificate may last (55 minutes).
+    ///
+    /// `POST /api/iac/environments/{id}/check-on-hosts` · requires administrator.
+    ///
+    /// Body schema: `IacPlanInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_check_on_hosts<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/environments/{id}/check-on-hosts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Ask for an apply of a plan.
@@ -22287,7 +23382,7 @@ impl Client {
 
     /// Add a runner image.
     ///
-    /// image must name its digest (…@sha256:<64 hex>). tool tofu or terraform.
+    /// image must name its digest (…@sha256:<64 hex>). tool tofu, terraform or ansible.
     ///
     /// `POST /api/iac/runner-images` · requires administrator.
     ///
@@ -22363,6 +23458,134 @@ impl Client {
     /// Body schema: `IacDigestInput` in the OpenAPI contract.
     pub async fn look_up_image_s_digest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/iac/runner-images/digest", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List infrastructure-as-code policies.
+    ///
+    /// Administrators' Rego policies (package wmi, deny and warn rules) that every plan of the environments they name must pass before it is applied.
+    ///
+    /// `GET /api/iac/policies` · requires administrator.
+    pub async fn list_infrastructure_as_code_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/policies", query, None).await
+    }
+
+    /// Add an infrastructure-as-code policy.
+    ///
+    /// Administrators only, never AI clients. rego is checked when saved, in a bounded child process: package wmi, at most 64 KB, and only pure builtins (data, strings, numbers, sets, objects, regular expressions and time; nothing that reaches the network, files or the runtime). enforcement deny blocks an apply when the policy fails or cannot run; warn only reports. environments are environment IDs (empty: every environment); environmentNames name the ones the reader sees. At most 50 policies are enabled (400 past it). Audited as iac.policy.create.
+    ///
+    /// `POST /api/iac/policies` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyInput` in the OpenAPI contract.
+    pub async fn add_infrastructure_as_code_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Try a policy on a plan.
+    ///
+    /// Administrators only, never AI clients, at most 10 a minute per person (429). Evaluates rego on a run's masked changes, cost estimate, project and environment, as a plan's policies are, and returns its deny and warn messages. 400 when it cannot run.
+    ///
+    /// `POST /api/iac/policies/test` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyTest` in the OpenAPI contract.
+    pub async fn try_policy_on_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an infrastructure-as-code policy.
+    ///
+    /// Administrators only; current version required (409 when it changed). Audited as iac.policy.update.
+    ///
+    /// `PUT /api/iac/policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `IacPolicyInput` in the OpenAPI contract.
+    pub async fn update_infrastructure_as_code_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/iac/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an infrastructure-as-code policy.
+    ///
+    /// Administrators only. Its waivers go with it. Audited as iac.policy.delete.
+    ///
+    /// `DELETE /api/iac/policies/{id}` · requires administrator.
+    pub async fn remove_infrastructure_as_code_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/iac/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a plan's policy results.
+    ///
+    /// Each policy's verdict on the plan (of an apply: on its plan): pass, fail, warn, error, or waived while a waiver covers a failure of an administrator's policy in the environment. source repository marks policies from the project's policy folder, which only add failures and are never waived. A failing or erroring enforced policy that no waiver covers blocks the apply, when it is asked for and again when it starts.
+    ///
+    /// `GET /api/iac/runs/{id}/policies` · requires administrator.
+    pub async fn read_plan_s_policy_results(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/iac/runs/{id}/policies", &[("id", id)]), query, None).await
+    }
+
+    /// List policy waivers.
+    ///
+    /// The newest 200, of environments of projects the caller may see.
+    ///
+    /// `GET /api/iac/waivers` · requires administrator.
+    pub async fn list_policy_waivers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/waivers", query, None).await
+    }
+
+    /// Waive a policy for an environment.
+    ///
+    /// Administrators only; AI clients are refused. Lets a failing administrator's policy pass in one environment until expiresAt, at most 90 days ahead; reason 5 to 500 characters. Audited as iac.policy.waive.
+    ///
+    /// `POST /api/iac/waivers` · requires administrator.
+    ///
+    /// Body schema: `IacWaiverInput` in the OpenAPI contract.
+    pub async fn waive_policy_for_environment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/waivers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a policy waiver.
+    ///
+    /// Administrators only. The policy blocks applies again, also of plans already made. Audited as iac.policy.waiver_revoke.
+    ///
+    /// `POST /api/iac/waivers/{id}/revoke` · requires administrator.
+    pub async fn revoke_policy_waiver(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/waivers/{id}/revoke", &[("id", id)]), &[], None).await
+    }
+
+    /// List IaC-managed resources.
+    ///
+    /// The resources the newest built-in state of each environment manages, of the projects the caller may see: address, type, provider, the provider's ID (its id attribute, kept only for cloud resource types), the Cloud provider when it is one of Cloud's servers (hetzner, digitalocean) and its addresses. Other attributes are never read, nor values the state marks sensitive. environment and project (IDs) and cloud narrow it; at most 2,000. State kept in the repository's backend is not indexed.
+    ///
+    /// `GET /api/iac/resources` · requires administrator.
+    pub async fn list_ia_c_managed_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/resources", query, None).await
+    }
+
+    /// List drift reports.
+    ///
+    /// What environments' scheduled plans (and Ansible checks on their hosts) found to differ from the configuration, of the projects the caller may see. state current (open and accepted, the default), open, accepted, resolved or all. A report resolves when a scheduled run finds nothing different; an iac_drift_detected alert is open while a report is.
+    ///
+    /// `GET /api/iac/drift` · requires administrator.
+    pub async fn list_drift_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/drift", query, None).await
+    }
+
+    /// Accept drift.
+    ///
+    /// Needs Apply infrastructure changes (iac.apply). note 3 to 500 characters; days 1 to 90; updatedAt is the report as read. 409 when the report changed since, and nothing is closed. Closes the alert; a drift that changes, or still differs after days, opens again. Audited as iac.drift.accept.
+    ///
+    /// `POST /api/iac/drift/{id}/accept` · requires administrator.
+    ///
+    /// Body schema: `IacDriftAccept` in the OpenAPI contract.
+    pub async fn accept_drift<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/drift/{id}/accept", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reconcile drift.
+    ///
+    /// Starts a plan of the environment as the caller (the right to plan the project and execute rights on its runner); applying it goes through its Approvals as any apply. Audited as iac.drift.reconcile.
+    ///
+    /// `POST /api/iac/drift/{id}/reconcile` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn reconcile_drift(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/drift/{id}/reconcile", &[("id", id)]), &[], None).await
     }
 
     /// Read the infrastructure-as-code settings.

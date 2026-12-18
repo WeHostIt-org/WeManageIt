@@ -17,6 +17,7 @@ export const workspaceAreas = [
   "Docs",
   "Artificial intelligence",
   "Infrastructure as code",
+  "Work",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -41,6 +42,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Docs: "docs",
   "Artificial intelligence": "ai",
   "Infrastructure as code": "iac",
+  Work: "work",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -131,12 +133,14 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  "Proxmox Backup Server": "Backup & recovery",
   // Recovery orchestration (docs/RECOVERY.md).
   Recovery: "Backup & recovery",
   "Recovery objectives": "Backup & recovery",
   "Recovery plans": "Backup & recovery",
   "Recovery runs": "Backup & recovery",
   "Recovery drills": "Backup & recovery",
+  "Recovery reports": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -250,12 +254,22 @@ export const pageAreas = {
   "AI policy": "Artificial intelligence",
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
+  "AI local models": "Artificial intelligence",
   // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
   // or Terraform configuration, run on runners and never applied (IC1).
   "IaC overview": "Infrastructure as code",
   "IaC projects": "Infrastructure as code",
   "IaC runs": "Infrastructure as code",
+  "IaC drift": "Infrastructure as code",
+  "IaC resources": "Infrastructure as code",
+  "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
+  // Work (docs/WORK.md): projects of issues with custom fields and rights
+  // per project. An issue opens over Issues: #work/<KEY>.
+  "Your work": "Work",
+  "Work projects": "Work",
+  Issues: "Work",
+  "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -312,10 +326,16 @@ const navNames: Partial<Record<Page, string>> = {
   "AI policy": "Policy",
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
+  "AI local models": "Local Models",
   "IaC overview": "Overview",
   "IaC projects": "Projects",
   "IaC runs": "Runs",
+  "IaC drift": "Drift",
+  "IaC resources": "Resources",
+  "IaC policies": "Policies",
   "IaC runners": "Runners",
+  "Work projects": "Projects",
+  "Work settings": "Settings",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -410,10 +430,42 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "AI local models": [
+    "ollama",
+    "vllm",
+    "lm studio",
+    "llama.cpp",
+    "gpu",
+    "model server",
+  ],
   "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
   "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
-  "IaC runs": ["plans", "plan output", "resource changes", "drift"],
+  "IaC runs": ["plans", "plan output", "resource changes", "cost estimate"],
+  "IaC drift": ["drift", "drift detection", "reconcile", "accept drift"],
+  "IaC resources": [
+    "managed resources",
+    "state resources",
+    "unmanaged servers",
+    "import",
+  ],
+  "IaC policies": ["policy", "opa", "rego", "conftest", "waivers"],
   "IaC runners": ["runner images", "opentofu image", "limits"],
+  "Your work": ["assigned to me", "my issues", "watching", "recent issues"],
+  "Work projects": [
+    "projects",
+    "project keys",
+    "project rights",
+    "components",
+    "versions",
+  ],
+  Issues: ["tickets", "tasks", "bugs", "stories", "epics", "backlog"],
+  "Work settings": [
+    "issue types",
+    "statuses",
+    "custom fields",
+    "screens",
+    "link types",
+  ],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
@@ -523,11 +575,18 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  "Proxmox Backup Server": [
+    "pbs",
+    "datastores",
+    "vzdump",
+    "garbage collection",
+  ],
   Recovery: ["disaster recovery", "readiness", "dr"],
   "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
   "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
   "Recovery runs": ["disaster", "failover", "declare", "rollback"],
   "Recovery drills": ["drill", "rehearsal", "rto", "rpo", "test"],
+  "Recovery reports": ["quarterly", "audit", "pdf", "evidence", "trend"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
@@ -914,6 +973,8 @@ function routeFromLocation(): Page | null {
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
   // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
   if (location.hash.startsWith("#docs/")) return "Spaces";
+  // A Work issue (#work/<KEY>) opens over Issues.
+  if (location.hash.startsWith("#work/")) return "Issues";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
@@ -932,8 +993,6 @@ function routeFromLocation(): Page | null {
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
-    // Proxmox Backup Server moved to a plugin; Backups says where it went.
-    if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Resources") return "Inventory";
     // Builders were renamed Build runners (Automation v2, open question A2).
     if (value === "Builders") return "Build runners";

@@ -76,6 +76,7 @@ Retired official plugins:
 | Plugin | Reason | Instead |
 |---|---|---|
 | CrowdSec | Built into Core | [CrowdSec](CROWDSEC.md): add the Local API the plugin used with **Add Connection** on **Security & Access → CrowdSec**, check its decisions there, then uninstall the plugin. |
+| Proxmox Backup Server | Built into Core | [Proxmox Backup Server](PBS.md): Core carries the plugin's connections over under the same IDs when it starts; check them on **Backup & Recovery → Proxmox Backup Server**, then uninstall the plugin. Its Flow steps, events, alerts and webhook address keep working. |
 
 ### Catalogs
 

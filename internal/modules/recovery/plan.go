@@ -28,7 +28,23 @@ type Definition struct {
 	// ParallelRuns lets the plan run more than once at a time; by default
 	// a plan has at most one active run.
 	ParallelRuns bool `json:"parallelRuns,omitempty" yaml:"parallelRuns,omitempty"`
+	// Docs are the plan's documentation: pages of the Docs workspace
+	// (#docs/space/path) or https pages, shown with the plan, its runs and
+	// the quarterly report.
+	Docs []DocLink `json:"docs,omitempty" yaml:"docs,omitempty"`
 }
+
+// DocLink is one page of a plan's documentation.
+type DocLink struct {
+	Title string `json:"title" yaml:"title"`
+	Link  string `json:"link" yaml:"link"`
+}
+
+// maxDocs bounds a plan's documentation links.
+const maxDocs = 10
+
+// docLinkPattern is a Docs workspace page or an https page.
+var docLinkPattern = regexp.MustCompile(`^(#docs/[A-Za-z0-9._~-]{1,100}/[^\s<>]{1,400}|https://[^\s<>]{1,490})$`)
 
 // Variable is one plan variable and its default value.
 type Variable struct {
@@ -376,6 +392,21 @@ func normalize(d *Definition) error {
 	}
 	if len(d.Environments) > maxEnvironments {
 		return planErr("A plan has at most %d environments", maxEnvironments)
+	}
+	if len(d.Docs) > maxDocs {
+		return planErr("A plan links at most %d documentation pages", maxDocs)
+	}
+	for i := range d.Docs {
+		x := &d.Docs[i]
+		x.Title, x.Link = strings.TrimSpace(x.Title), strings.TrimSpace(x.Link)
+		switch {
+		case x.Title == "" || len(x.Title) > 120:
+			return planErr("Each documentation link has a title of up to 120 characters")
+		case !docLinkPattern.MatchString(x.Link):
+			return planErr("Documentation link %s is a Docs page (#docs/space/page) or an https address", x.Title)
+		case secretLike(x.Link) || secretLike(x.Title):
+			return planErr("Documentation link %s holds what looks like a secret", x.Title)
+		}
 	}
 	vars := map[string]bool{}
 	for i := range d.Variables {

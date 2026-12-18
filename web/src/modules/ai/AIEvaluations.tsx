@@ -1,12 +1,14 @@
 // AI Evaluations (docs/FLOW-EVALUATIONS.md): every Evaluation of the Flows
 // in a workspace that you may read, with its last run. Each opens in its
-// Flow's builder, where cases are kept and runs started.
+// Flow's builder, where cases are kept and runs started. Below them,
+// evaluations of the assistant and the helpers (AssistantEvals.tsx).
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import type { Workspace } from "../workspaces/shared";
+import { AssistantEvals } from "./AssistantEvals";
 import "./ai.css";
 
 type Evaluation = {
@@ -141,6 +143,7 @@ export default function AIEvaluations({
           </table>
         </TableWrap>
       )}
+      <AssistantEvals />
     </section>
   );
 }

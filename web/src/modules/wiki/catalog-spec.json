@@ -211,7 +211,20 @@
         {
           "file": "IAC.md",
           "label": "Infrastructure as code",
-          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC runners"]
+          "pages": [
+            "IaC overview",
+            "IaC projects",
+            "IaC runs",
+            "IaC drift",
+            "IaC resources",
+            "IaC policies",
+            "IaC runners"
+          ]
+        },
+        {
+          "file": "WORK.md",
+          "label": "Work",
+          "pages": ["Your work", "Work projects", "Issues", "Work settings"]
         },
         {
           "file": "REMOTE-ACCESS.md",
@@ -785,6 +798,15 @@
           "file": "AI-ASSISTANT.md",
           "label": "AI assistant",
           "pages": ["AI assistant"]
+        },
+        {
+          "file": "AI-LOCAL-MODELS.md",
+          "label": "AI local models",
+          "pages": ["AI local models"]
+        },
+        {
+          "file": "AI-EVALUATIONS.md",
+          "label": "Assistant and helper evaluations"
         }
       ]
     },

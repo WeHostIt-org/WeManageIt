@@ -177,3 +177,59 @@
 code.iac-secret {
   overflow-wrap: anywhere;
 }
+.iac-server-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-8);
+  max-height: 14rem;
+  overflow: auto;
+}
+.iac-code {
+  width: 100%;
+  font-family: Consolas, monospace;
+  font-size: 0.875rem;
+  tab-size: 2;
+}
+.iac-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.iac-fieldset {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.iac-code-text {
+  font-family: Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.iac-search {
+  margin-block: var(--space-12);
+}
+.iac-search input {
+  min-width: 0;
+  width: min(24rem, 100%);
+}
+.iac-readme summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.iac-readme pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.iac-warning {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--status-warn);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8) var(--space-12);
+  margin: var(--space-8) 0;
+}

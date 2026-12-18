@@ -55,12 +55,16 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 	// under the lock and before anything else, so two at once cannot both
 	// pass; from here on, however this attachment ends, so does the desktop.
 	s.mu.Lock()
-	state, attached, graphical, opened := s.info.State, s.info.Attached, s.info.Graphical != "", s.opened
+	state, attached, graphical, opened, service := s.info.State, s.info.Attached, s.info.Graphical != "", s.opened, s.info.Service
 	claimed := graphical && state != "starting" && attached == 0 && !opened
 	if claimed {
 		s.opened = true
 	}
 	s.mu.Unlock()
+	if service != "" {
+		platform.Error(w, 409, "This session has no terminal: open it from Remote Connections")
+		return
+	}
 	if state == "starting" {
 		platform.Error(w, 409, "The terminal is still starting")
 		return
@@ -138,6 +142,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer m.unsubscribe(s, ch)
+	me := platform.CurrentUser(r)
 	go func() {
 		defer cancel()
 		for {
@@ -153,17 +158,30 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if kind == websocket.MessageBinary {
-				if !graphical {
+				if graphical {
 					// Typed input of a desktop (key events) is never recorded.
-					s.input(data)
+					if _, err := backend.Write(data); err != nil {
+						return
+					}
+					continue
 				}
-				if _, err := backend.Write(data); err != nil && graphical {
-					return
-				}
+				// In a session Remote Access launched or records, only its
+				// owner and the people they let type may type; everyone
+				// else sees it read only.
+				// The right is checked inside typed, under the session's lock.
+				_ = m.typed(s, me.ID, me.Username, data, false)
 				continue
 			}
 			var c terminal.Control
 			if json.Unmarshal(data, &c) == nil && c.Type == "resize" {
+				// Only the owner's window sizes a session others watch or
+				// type in.
+				s.mu.Lock()
+				may := s.mayResize(me.ID)
+				s.mu.Unlock()
+				if !may {
+					continue
+				}
 				cols, rows := terminal.Size(c.Cols, c.Rows)
 				s.resize(cols, rows)
 				_ = backend.Resize(cols, rows)
@@ -268,13 +286,22 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 	if len(f.Backlog) > 0 && conn.Write(ctx, websocket.MessageBinary, f.Backlog) != nil {
 		return
 	}
+	me := platform.CurrentUser(r)
 	go func() {
-		// Read only to notice the watcher leaving; input is dropped.
+		// Input reaches the terminal only from a person its owner lets type
+		// (shared typing), checked on every message; anything else a
+		// watcher sends is dropped.
 		defer cancel()
 		for {
-			if _, _, err := conn.Read(ctx); err != nil {
+			kind, data, err := conn.Read(ctx)
+			if err != nil {
 				return
 			}
+			if kind != websocket.MessageBinary {
+				continue
+			}
+			// typed checks the right under the session's lock.
+			_ = m.typed(s, me.ID, me.Username, data, true)
 		}
 	}()
 	for {
@@ -346,6 +373,31 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
+	}
+	me := platform.CurrentUser(r)
+	s.mu.Lock()
+	may, rules, rec, graphical, running := s.typingAllowed(me.ID, false), s.commands, s.rec, s.info.Graphical != "", s.info.State == "running"
+	s.mu.Unlock()
+	// An ended session refuses everyone alike; typingAllowed is false then
+	// too, which is not a matter of who asks.
+	if !running {
+		platform.Error(w, 409, "The terminal has ended")
+		return
+	}
+	if !may || graphical {
+		platform.Error(w, 403, "Only the person who opened this session may run commands in it")
+		return
+	}
+	if action, pattern := CheckCommand(rules, in.Command); action != "" {
+		if c, ok := rec.(interface {
+			Command(userID, name, line, action, pattern string)
+		}); ok {
+			c.Command(me.ID, me.Username, in.Command, action, pattern)
+		}
+		if action == CommandDeny {
+			platform.Error(w, 403, "The command policy refused this command")
+			return
+		}
 	}
 	if !s.exec.TryLock() {
 		platform.Error(w, 409, "Another command is running in this terminal")

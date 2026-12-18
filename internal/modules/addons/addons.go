@@ -681,3 +681,27 @@ func (m *Module) health(ctx context.Context, envs map[string]bool) map[string]se
 }
 
 var errUnavailable = &inputError{"container listing is unavailable"}
+
+// InstallFor installs a plain add-on (no Core-provided values, lifecycle
+// or privileges) for another module as the request's administrator, with
+// the same checks and audit as the Add-ons page, and answers the
+// installation's ID. AI Local Models deploys Ollama with it.
+func (m *Module) InstallFor(r *http.Request, id, environmentID, name string, entered map[string]string) (string, error) {
+	if platform.CurrentUser(r).Role != "admin" {
+		return "", &inputError{"Only administrators install add-ons"}
+	}
+	a, ok := m.find(id)
+	if !ok || a.Retired != "" || len(a.Provided) > 0 || a.Lifecycle != "" || a.Privileged {
+		return "", &inputError{"That add-on cannot be installed here"}
+	}
+	values, err := a.values(entered)
+	if err != nil {
+		return "", err
+	}
+	d, err := m.Templates.DeployAddon(r.Context(), platform.CurrentUser(r), templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: environmentID, Name: name, Values: values})
+	if err != nil {
+		return "", err
+	}
+	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
+	return d.ID, nil
+}

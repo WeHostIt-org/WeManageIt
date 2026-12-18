@@ -175,7 +175,7 @@ func (m *Module) install(ctx context.Context, s state, c *ca.Client, id, name st
 	if err != nil {
 		return err
 	}
-	if _, err = m.Agents.SSHHost(ctx, id, "install", &agentprotocol.SSHHost{Certificate: authorized(cert), UserCAs: []string{s.SSHUserCA}, Logins: logins}); err != nil {
+	if _, err = m.Agents.SSHHost(ctx, id, "install", &agentprotocol.SSHHost{Certificate: authorized(cert), UserCAs: []string{s.SSHUserCA}, Logins: logins, ServerID: id}); err != nil {
 		return err
 	}
 	port := st.Port

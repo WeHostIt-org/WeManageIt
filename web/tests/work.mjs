@@ -1,0 +1,203 @@
+import { chromium, expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+// Work in a browser: create a project and an issue, see its description
+// rendered safely, comment, log work, move it to done, and check that
+// nothing scrolls sideways on a phone. Use a fresh workspace: set
+// WMI_BASE_URL and WMI_SETUP_TOKEN; WMI_BROWSER_EXECUTABLE picks the
+// browser, and WMI_SHOTS names a folder for screenshots at 1440 and 390
+// pixels.
+const expect = baseExpect.configure({ timeout: 15000 });
+const base = process.env.WMI_BASE_URL;
+const token = process.env.WMI_SETUP_TOKEN;
+// WMI_TEST_PASSWORD_FILE keeps work-admin's password, so a later run signs
+// in again on a workspace this test set up before.
+const passwordFile = process.env.WMI_TEST_PASSWORD_FILE;
+const again =
+  passwordFile && fs.existsSync(passwordFile)
+    ? fs.readFileSync(passwordFile, "utf8").trim()
+    : "";
+if (!base || (!token && !again))
+  throw new Error(
+    "Set WMI_BASE_URL and WMI_SETUP_TOKEN for a disposable test workspace",
+  );
+const shots = process.env.WMI_SHOTS;
+if (shots) fs.mkdirSync(shots, { recursive: true });
+
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.WMI_BROWSER_EXECUTABLE
+    ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
+    : {}),
+});
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+let dialogs = 0;
+page.on("dialog", (d) => {
+  dialogs++;
+  void d.dismiss();
+});
+async function request(route, method = "GET", data) {
+  const r = await context.request.fetch(base + "/api" + route, {
+    method,
+    data,
+    headers: { "X-WMI-Request": "1" },
+  });
+  assert.ok(r.ok(), `${method} ${route}: ${r.status()} ${await r.text()}`);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+async function shot(name) {
+  if (!shots) return;
+  await page.mouse.move(1000, 5);
+  await page.waitForTimeout(400);
+  await page.screenshot({
+    path: path.join(shots, name + ".png"),
+    // Full-page captures of the wide layout misplace the sticky sidebar.
+    fullPage: page.viewportSize().width < 1000,
+  });
+}
+async function noSidewaysScroll(label) {
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  assert.ok(wide <= 1, `${label} scrolls sideways by ${wide}px`);
+}
+
+const login = {
+  username: "work-admin",
+  password: again || crypto.randomBytes(18).toString("base64url"),
+};
+// Each run uses its own project key, so a workspace can be reused.
+const key =
+  "W" +
+  Array.from(crypto.randomBytes(3), (b) =>
+    String.fromCharCode(65 + (b % 26)),
+  ).join("");
+try {
+  if (!again) {
+    await request("/auth/setup", "POST", { setupToken: token, ...login });
+    if (passwordFile) fs.writeFileSync(passwordFile, login.password);
+  }
+  await request("/auth/login", "POST", login);
+
+  // A project, created on Work Projects.
+  await page.goto(base + "/#Work%20projects");
+  await page.getByRole("button", { name: "Create Project" }).first().click();
+  await page.getByLabel(/^Name/).fill("Operations");
+  await expect(page.getByLabel(/^Key/)).toHaveValue("OPERAT");
+  await page.getByLabel(/^Key/).fill(key);
+  await page.getByRole("button", { name: "Create Project" }).last().click();
+  await expect(
+    page.getByRole("heading", { name: new RegExp(key + " · Operations") }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Rights" }).click();
+  await expect(page.getByRole("button", { name: "Add Rule" })).toBeVisible();
+  await shot("work-project-1440");
+
+  // Seed issues through the API, one with hostile text.
+  const types = await request("/work/issue-types");
+  const typeId = (n) => types.find((t) => t.name === n).id;
+  const bug = await request("/work/issues", "POST", {
+    projectId: key,
+    typeId: typeId("Bug"),
+    summary: "Disk full on db1 <script>alert(1)</script>",
+    description:
+      "Logs filled `/var`.\n\n<img src=x onerror=alert(1)> [bad](javascript:alert(1))\n\n- rotate logs\n- add an alert",
+    priority: "high",
+    labels: ["storage"],
+  });
+  assert.equal(bug.key, key + "-1");
+  for (const s of ["Rotate logs", "Add disk alert", "Review retention"])
+    await request("/work/issues", "POST", {
+      projectId: key,
+      typeId: typeId("Task"),
+      summary: s,
+    });
+
+  // Issues lists them; the hostile summary stays text.
+  await page.goto(base + "/#Issues");
+  await expect(page.getByRole("link", { name: key + "-1" })).toBeVisible();
+  await expect(page.getByText(/Disk full on db1 <script>/)).toBeVisible();
+  await shot("work-issues-1440");
+
+  // One issue: rendered safely, commented on, work logged, moved to done.
+  await page.getByRole("link", { name: key + "-1" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Disk full on db1/, level: 1 }),
+  ).toBeVisible();
+  const prose = page.locator(".docs-prose").first();
+  await expect(prose.getByText("rotate logs")).toBeVisible();
+  assert.equal(await prose.locator("img").count(), 0);
+  assert.equal(await prose.locator('a[href^="javascript"]').count(), 0);
+  await page.getByLabel(/^Add a Comment/).fill("Looking at it now.");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await expect(page.getByText("Looking at it now.")).toBeVisible();
+  await page.getByRole("tab", { name: "Work Log" }).click();
+  await page.getByLabel(/^Time Spent/).fill("1h 30m");
+  await page.getByRole("button", { name: "Log Work" }).click();
+  await expect(page.getByText("1h 30m").first()).toBeVisible();
+  await page
+    .getByLabel("Status", { exact: true })
+    .selectOption({ label: "Done" });
+  await page.getByRole("button", { name: "Move to Done" }).click();
+  await expect(
+    page.locator(".work-issue-side .badge", { hasText: "Done" }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByText(/changed Status/).first()).toBeVisible();
+  await shot("work-issue-1440");
+  assert.equal(dialogs, 0, "no script ran");
+
+  // Your Work and Work Settings.
+  await request(`/work/issues/${key}-2`, "PUT", {
+    revision: 1,
+    assigneeId: (await request("/me")).id,
+  });
+  await page.goto(base + "/#Your%20work");
+  await expect(
+    page.getByRole("region", { name: "Assigned to You" }).getByRole("link", {
+      name: key + "-2",
+    }),
+  ).toBeVisible();
+  await shot("work-your-work-1440");
+  await page.goto(base + "/#Work%20settings");
+  await page.getByRole("tab", { name: "Custom Fields" }).click();
+  await page.getByRole("button", { name: "Add Field" }).click();
+  await page.getByLabel(/^Name/).fill("Severity " + key);
+  await page.getByLabel(/^Type/).selectOption("select");
+  await page.getByLabel(/^Options/).fill("Minor\nMajor");
+  await page.getByRole("button", { name: "Save Field" }).click();
+  await expect(
+    page.getByRole("cell", { name: new RegExp("Severity " + key) }),
+  ).toBeVisible();
+  await shot("work-settings-1440");
+
+  // Phones: nothing scrolls sideways at 390 or 320 pixels.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [hash, name] of [
+      ["#Your%20work", "your-work"],
+      ["#Work%20projects", "projects"],
+      ["#Issues", "issues"],
+      ["#work/" + key + "-1", "issue"],
+      ["#Work%20settings", "settings"],
+    ]) {
+      await page.goto(base + "/" + hash);
+      await page.waitForLoadState("networkidle");
+      await noSidewaysScroll(`${name} at ${width}px`);
+      if (width === 390) await shot(`work-${name}-390`);
+    }
+  }
+  assert.deepEqual(errors, []);
+  console.log("work: ok");
+} finally {
+  await browser.close();
+}

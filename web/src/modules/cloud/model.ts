@@ -88,6 +88,17 @@ export type CloudServer = {
   createdBy: string;
   createdAt: string;
   version: number;
+  /** The IaC environment whose built-in state holds the server. */
+  managedBy?: IacRef;
+};
+
+/** An IaC environment that manages a cloud server. */
+export type IacRef = {
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  address: string;
 };
 
 export type ServerList = { servers: CloudServer[]; restricted: boolean };
@@ -217,12 +228,15 @@ export type ServerFilters = {
   search: string;
   connection: string;
   kind: "" | Kind;
+  /** managed: an IaC environment manages it; unmanaged: none does. */
+  iac: "" | "managed" | "unmanaged";
 };
 
 export const noFilters: ServerFilters = {
   search: "",
   connection: "",
   kind: "",
+  iac: "",
 };
 
 export function filterServers(list: CloudServer[], f: ServerFilters) {
@@ -231,6 +245,7 @@ export function filterServers(list: CloudServer[], f: ServerFilters) {
     (s) =>
       (!f.connection || s.providerId === f.connection) &&
       (!f.kind || s.kind === f.kind) &&
+      (!f.iac || !!s.managedBy === (f.iac === "managed")) &&
       (!q ||
         [s.name, s.externalId, s.ipv4, s.ipv6, s.type, s.location]
           .concat(s.environmentName)
@@ -452,7 +467,18 @@ export type Pool = {
   createdBy: string;
   updatedBy: string;
   updatedAt: string | null;
+  /** cloud: the pool creates and destroys servers; iac: it asks an IaC
+   * environment for a plan with iacVariable set to the new size. */
+  backend: PoolBackend;
+  iacEnvironmentId: string;
+  iacVariable: string;
+  /** project / environment of an IaC pool. */
+  iacTarget: string;
+  /** An autoscale plan of the environment waits for review or apply. */
+  iacPending: boolean;
 };
+
+export type PoolBackend = "cloud" | "iac";
 
 export type PoolInput = {
   name: string;
@@ -473,6 +499,9 @@ export type PoolInput = {
   scaleIn: boolean;
   drainMinutes: number;
   version: number;
+  backend: PoolBackend;
+  iacEnvironmentId: string;
+  iacVariable: string;
 };
 
 export type PoolBudget = {
@@ -569,6 +598,9 @@ export const emptyPool = (connection: string): PoolInput => ({
   scaleIn: false,
   drainMinutes: 15,
   version: 0,
+  backend: "cloud",
+  iacEnvironmentId: "",
+  iacVariable: "",
 });
 
 export const poolToInput = (p: Pool): PoolInput => ({
@@ -590,6 +622,9 @@ export const poolToInput = (p: Pool): PoolInput => ({
   scaleIn: p.scaleIn,
   drainMinutes: p.drainMinutes,
   version: p.version,
+  backend: p.backend ?? "cloud",
+  iacEnvironmentId: p.iacEnvironmentId ?? "",
+  iacVariable: p.iacVariable ?? "",
 });
 
 /** POOL_NAME is the rule for a pool's name; its servers are named after it. */
@@ -601,6 +636,13 @@ export function poolProblem(v: PoolInput) {
     return "The name is 1 to 32 lower-case letters, digits and hyphens.";
   if (!v.type || !v.location || !v.image)
     return "Choose a size, a location and an image.";
+  if (v.backend === "iac" && (!v.iacEnvironmentId || !v.iacVariable))
+    return "Choose the IaC environment and the variable that holds the number of servers.";
+  if (
+    v.backend === "iac" &&
+    !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(v.iacVariable)
+  )
+    return "The count variable is a Terraform variable name, such as server_count.";
   if (
     v.maxSize < 1 ||
     v.maxSize > 100 ||

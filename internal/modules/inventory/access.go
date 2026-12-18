@@ -31,6 +31,8 @@ const (
 	RightInfrastructure = "infrastructure.admin"
 	RightBackup         = "backup.operate"
 	RightDeployment     = "deployment.operate"
+	RightIacRead        = "iac.read"
+	RightIacManage      = "iac.manage"
 )
 
 // resourceKinds are permission kinds of resource mode; userListed ones
@@ -52,6 +54,9 @@ type viewer struct {
 	// hidden are the keys of workspace items in restricted folders the
 	// person may not read (folderItems), whatever else would show them.
 	hidden map[string]bool
+	// iac are the IaC projects whose Access list shows them to the person
+	// (or that have none), for the iac permission kind.
+	iac map[string]bool
 }
 
 // folderItems are the inventory kinds that are workspace items, which a
@@ -117,7 +122,7 @@ func (m *Module) viewerFor(r *http.Request) *viewer {
 }
 
 func (m *Module) viewerOf(ctx context.Context, u platform.User) *viewer {
-	v := &viewer{workspaces: map[string]bool{}, sites: map[string]bool{}, fleets: map[string]bool{}, kube: map[string][]string{}, hidden: map[string]bool{}}
+	v := &viewer{workspaces: map[string]bool{}, sites: map[string]bool{}, fleets: map[string]bool{}, kube: map[string][]string{}, hidden: map[string]bool{}, iac: map[string]bool{}}
 	if m.GrantsFor != nil {
 		v.g = m.GrantsFor(ctx, u)
 	} else {
@@ -149,6 +154,10 @@ func (m *Module) viewerOf(ctx context.Context, u platform.User) *viewer {
 	principals := []string{"user:" + u.ID}
 	for _, g := range v.g.Groups {
 		principals = append(principals, "group:"+g)
+	}
+	if v.g.Rights[RightIacRead] || v.g.Rights[RightIacManage] {
+		// Editions without IaC have no such table: nothing is shown.
+		load(`SELECT id::text FROM iac_projects WHERE cardinality(access)=0 OR access && $1::text[]`, v.iac, principals)
 	}
 	if rows, err := m.DB.Query(ctx, `SELECT environment_id::text,namespaces FROM kube_access WHERE principal=ANY($1) AND (expires_at IS NULL OR expires_at>now())`, principals); err == nil {
 		for rows.Next() {
@@ -240,6 +249,10 @@ func (v *viewer) can(a row) bool {
 		return v.workspaces[a.permID]
 	case a.permKind == "infrastructure":
 		return v.right(RightInfrastructure)
+	case a.permKind == "iac":
+		// Infrastructure as code: Read infrastructure as code, and the
+		// project's Access list (permID is the project).
+		return v.right(RightIacRead) && v.iac[a.permID]
 	case a.permKind == "backup":
 		return v.right(RightBackup)
 	case a.permKind == "plugin":
@@ -353,7 +366,15 @@ func (m *Module) visible(ctx context.Context, v *viewer) (*visibility, error) {
 // for its area, or a manager of the group that owns it (for criticality
 // and stage, ownerOnly).
 func (m *Module) canWrite(ctx context.Context, v *viewer, a row, ownerGroup string) bool {
-	if v.g.Admin || v.g.Rights[RightInventory] {
+	if v.g.Admin {
+		return true
+	}
+	if a.permKind == "iac" {
+		// Only with Manage infrastructure as code and the project's Access
+		// list; the Inventory right does not reach IaC's assets.
+		return v.g.Rights[RightIacManage] && v.iac[a.permID]
+	}
+	if v.g.Rights[RightInventory] {
 		return true
 	}
 	if slices.Contains(resourceKinds, a.permKind) && v.g.Permit != nil && v.g.Permit(a.permKind, a.permID, "write") {

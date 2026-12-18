@@ -34,6 +34,10 @@ type incidentFixture struct {
 
 func newIncidentFixture(t *testing.T) *incidentFixture { return newIncidentFixtureWith(t, nil) }
 
+// incidentFixtureFor bounds a fixture's setup and test; preparing every
+// module's tables takes longer on a busy shared database.
+var incidentFixtureFor = 4 * time.Minute
+
 // newIncidentFixtureWith runs before on the App before its background
 // work starts: the place to set module hooks that work reads.
 func newIncidentFixtureWith(t *testing.T, before func(*App)) *incidentFixture {
@@ -41,7 +45,7 @@ func newIncidentFixtureWith(t *testing.T, before func(*App)) *incidentFixture {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), incidentFixtureFor)
 	t.Cleanup(cancel)
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {

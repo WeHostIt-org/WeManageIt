@@ -133,6 +133,17 @@ type Pool struct {
 	CreatedBy   string     `json:"createdBy"`
 	UpdatedBy   string     `json:"updatedBy"`
 	UpdatedAt   *time.Time `json:"updatedAt"`
+	// Backend is cloud (the pool creates and destroys servers) or iac (it
+	// asks an IaC environment for a plan with IacVariable set to the new
+	// size; see iacpool.go). IacTarget names the environment; IacPending
+	// says an autoscale plan of it waits for review or apply.
+	Backend          string `json:"backend"`
+	IacEnvironmentID string `json:"iacEnvironmentId"`
+	IacVariable      string `json:"iacVariable"`
+	IacTarget        string `json:"iacTarget"`
+	IacPending       bool   `json:"iacPending"`
+	// iacBy is who set the IaC backend up; plans act as them.
+	iacBy string
 }
 
 const poolColumns = `l.id::text,l.name,l.provider_id::text,p.name,p.currency,l.type,l.location,l.image,l.min_size,l.max_size,l.mode,l.metric,l.out_above,l.in_below,
@@ -142,7 +153,8 @@ const poolColumns = `l.id::text,l.name,l.provider_id::text,p.name,p.currency,l.t
  (SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state='enrolled'),
  (SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state IN ('requested','creating','booting')),
  (SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.drain_at IS NOT NULL AND s.state = ANY($1)),
- (SELECT COALESCE(sum(s.monthly),0) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($1))`
+ (SELECT COALESCE(sum(s.monthly),0) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($1)),
+ l.backend,l.iac_environment_id,l.iac_variable,l.iac_target,l.iac_by_id`
 
 func scanPool(row pgx.Row) (Pool, error) {
 	var p Pool
@@ -150,7 +162,8 @@ func scanPool(row pgx.Row) (Pool, error) {
 	err := row.Scan(&p.ID, &p.Name, &p.ProviderID, &p.Connection, &p.Currency, &p.Type, &p.Location, &p.Image, &p.MinSize, &p.MaxSize, &p.Mode, &p.Metric, &p.OutAbove, &p.InBelow,
 		&p.SustainMinutes, &p.CooldownOutMinutes, &p.CooldownInMinutes, &p.MaxStep, &p.ScaleIn, &p.DrainMinutes, &p.State, &p.StopReason, &p.StoppedAt, &p.Errors, &p.BackoffUntil,
 		&p.LastOutAt, &p.LastInAt, &p.EvaluatedAt, &p.Decision, &p.Signal, &p.Target, &unit, &p.Version, &p.CreatedBy, &p.UpdatedBy, &p.UpdatedAt,
-		&p.Size, &p.Enrolled, &p.Pending, &p.Draining, &monthly)
+		&p.Size, &p.Enrolled, &p.Pending, &p.Draining, &monthly,
+		&p.Backend, &p.IacEnvironmentID, &p.IacVariable, &p.IacTarget, &p.iacBy)
 	p.UnitMonthly, p.AtMax, p.Monthly = formatMicros(unit), formatMicros(unit*int64(p.MaxSize)), formatMicros(monthly)
 	return p, err
 }
@@ -169,13 +182,24 @@ func (m *Module) pools(ctx context.Context) ([]Pool, error) {
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		m.fillIac(ctx, &out[i])
+	}
+	return out, nil
 }
 
 func (m *Module) pool(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, id string) (Pool, error) {
-	return scanPool(q.QueryRow(ctx, `SELECT `+poolColumns+` FROM cloud_pools l JOIN cloud_providers p ON p.id=l.provider_id WHERE l.id::text=$2 AND l.archived_at IS NULL`, liveStates, id))
+	p, err := scanPool(q.QueryRow(ctx, `SELECT `+poolColumns+` FROM cloud_pools l JOIN cloud_providers p ON p.id=l.provider_id WHERE l.id::text=$2 AND l.archived_at IS NULL`, liveStates, id))
+	if err == nil {
+		m.fillIac(ctx, &p)
+	}
+	return p, err
 }
 
 // PoolInput adds or changes a pool.
@@ -198,6 +222,11 @@ type PoolInput struct {
 	ScaleIn            bool   `json:"scaleIn"`
 	DrainMinutes       int    `json:"drainMinutes"`
 	Version            int    `json:"version"`
+	// Backend is cloud (the default) or iac, with the IaC environment and
+	// the Terraform variable that holds the server count.
+	Backend          string `json:"backend"`
+	IacEnvironmentID string `json:"iacEnvironmentId"`
+	IacVariable      string `json:"iacVariable"`
 }
 
 // check validates a pool's own fields; the rails are checked by budget.
@@ -208,6 +237,18 @@ func (in *PoolInput) check() error {
 	}
 	if in.Metric == "" {
 		in.Metric = "cpu"
+	}
+	if in.Backend == "" {
+		in.Backend = "cloud"
+	}
+	in.IacVariable = strings.TrimSpace(in.IacVariable)
+	switch {
+	case in.Backend != "cloud" && in.Backend != "iac":
+		return errors.New("The pool scales through Cloud or through IaC")
+	case in.Backend == "cloud":
+		in.IacEnvironmentID, in.IacVariable = "", ""
+	case in.IacEnvironmentID == "" || in.IacVariable == "":
+		return errors.New("Choose the IaC environment and the variable that holds the number of servers")
 	}
 	switch {
 	case !poolName.MatchString(in.Name):
@@ -405,6 +446,10 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		}
 		// A pool stays on its connection: its servers' records are there.
 		in.Connection = p.ProviderID
+		if p.Backend != in.Backend {
+			platform.Error(w, 409, "A pool keeps how it scales; add another pool to scale the other way")
+			return
+		}
 		before = &p
 	}
 	c, err := m.connection(ctx, in.Connection)
@@ -420,7 +465,21 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 	}
-	if modeRank(in.Mode) >= modeRank("propose") && !c.Actions {
+	// An IaC pool changes nothing through the connection: IaC's applies do,
+	// with IaC's Approvals. It is checked as the person saving it, whom its
+	// plans act as.
+	iacTarget := ""
+	if in.Backend == "iac" {
+		if m.Iac.Target == nil {
+			platform.Error(w, 400, "IaC is not available in this edition")
+			return
+		}
+		if iacTarget, err = m.Iac.Target(ctx, u.ID, in.IacEnvironmentID, in.IacVariable); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
+	if in.Backend == "cloud" && modeRank(in.Mode) >= modeRank("propose") && !c.Actions {
 		platform.Error(w, 409, "The connection does not allow changes; an administrator turns them on before a pool may propose or act")
 		return
 	}
@@ -457,17 +516,19 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 	if id == "" {
 		id, action = platform.ID(), "cloud.pool.add"
 		_, err = tx.Exec(ctx, `INSERT INTO cloud_pools(id,name,provider_id,type,location,image,unit_monthly,min_size,max_size,mode,metric,out_above,in_below,sustain_minutes,
- cooldown_out_minutes,cooldown_in_minutes,max_step,scale_in,drain_minutes,created_by,updated_by,updated_at)
- VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21)`,
+ cooldown_out_minutes,cooldown_in_minutes,max_step,scale_in,drain_minutes,created_by,updated_by,updated_at,backend,iac_environment_id,iac_variable,iac_target,iac_by_id)
+ VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,$23,$24,$25,$26)`,
 			id, in.Name, c.ID, in.Type, in.Location, in.Image, price, in.MinSize, in.MaxSize, in.Mode, in.Metric, in.OutAbove, in.InBelow, in.SustainMinutes,
-			in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now)
+			in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Backend, in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID))
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		tag, err = tx.Exec(ctx, `UPDATE cloud_pools SET name=$2,type=$3,location=$4,image=$5,unit_monthly=$6,min_size=$7,max_size=$8,mode=$9,metric=$10,out_above=$11,in_below=$12,
- sustain_minutes=$13,cooldown_out_minutes=$14,cooldown_in_minutes=$15,max_step=$16,scale_in=$17,drain_minutes=$18,updated_by=$19,updated_at=$20,version=version+1
+ sustain_minutes=$13,cooldown_out_minutes=$14,cooldown_in_minutes=$15,max_step=$16,scale_in=$17,drain_minutes=$18,updated_by=$19,updated_at=$20,version=version+1,
+ iac_environment_id=$22,iac_variable=$23,iac_target=$24,iac_by_id=$25
  WHERE id::text=$1 AND version=$21 AND archived_at IS NULL`,
 			id, in.Name, in.Type, in.Location, in.Image, price, in.MinSize, in.MaxSize, in.Mode, in.Metric, in.OutAbove, in.InBelow,
-			in.SustainMinutes, in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Version)
+			in.SustainMinutes, in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Version,
+			in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID))
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "The pool changed since you opened it; reload and try again")
 			return
@@ -533,7 +594,8 @@ func poolLoosens(before *Pool, in PoolInput) bool {
 		(in.ScaleIn && !b.ScaleIn) || in.MaxSize > b.MaxSize || in.MinSize > b.MinSize || in.MaxStep > b.MaxStep ||
 		in.Type != b.Type || in.Location != b.Location || in.Image != b.Image || in.Metric != b.Metric ||
 		in.OutAbove < b.OutAbove || in.InBelow > b.InBelow || in.SustainMinutes < b.SustainMinutes ||
-		in.CooldownOutMinutes < b.CooldownOutMinutes || in.CooldownInMinutes < b.CooldownInMinutes || in.DrainMinutes < b.DrainMinutes
+		in.CooldownOutMinutes < b.CooldownOutMinutes || in.CooldownInMinutes < b.CooldownInMinutes || in.DrainMinutes < b.DrainMinutes ||
+		in.IacEnvironmentID != b.IacEnvironmentID || in.IacVariable != b.IacVariable
 }
 
 func auditPool(p Pool) map[string]any {
@@ -545,7 +607,8 @@ func auditPool(p Pool) map[string]any {
 func auditPoolInput(in PoolInput, connection string) map[string]any {
 	return map[string]any{"name": in.Name, "connection": connection, "type": in.Type, "location": in.Location, "image": in.Image, "minSize": in.MinSize, "maxSize": in.MaxSize,
 		"mode": in.Mode, "metric": in.Metric, "outAbove": in.OutAbove, "inBelow": in.InBelow, "sustainMinutes": in.SustainMinutes, "cooldownOutMinutes": in.CooldownOutMinutes,
-		"cooldownInMinutes": in.CooldownInMinutes, "maxStep": in.MaxStep, "scaleIn": in.ScaleIn, "drainMinutes": in.DrainMinutes}
+		"cooldownInMinutes": in.CooldownInMinutes, "maxStep": in.MaxStep, "scaleIn": in.ScaleIn, "drainMinutes": in.DrainMinutes,
+		"backend": in.Backend, "iacEnvironmentId": in.IacEnvironmentID, "iacVariable": in.IacVariable}
 }
 
 // archivePool retires a pool. While it still has servers, archiving is

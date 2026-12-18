@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -9,6 +10,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/backuppolicies"
+	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/recovery"
@@ -170,4 +172,33 @@ func recoveryParts(parts []backuppolicies.CoveredPart) []recovery.PartFacts {
 		return 0
 	})
 	return out
+}
+
+// wireRecoveryReports connects the quarterly report to Compliance, where
+// the edition has it: a report is recorded as a control's evidence for its
+// quarter, and the report lists the controls it was recorded for to people
+// who may read Compliance.
+func wireRecoveryReports(m *recovery.Module, c *compliance.Module, base func(context.Context) string, has func(string) bool) {
+	m.Base = base
+	if c == nil || !has("compliance") {
+		return
+	}
+	m.RecordEvidence = func(r *http.Request, framework, control, period, evidence, link string) error {
+		return c.RecordEvidence(r, recovery.EvidenceSource, framework, control, period, evidence, link)
+	}
+	m.ReportLinks = func(ctx context.Context, u platform.User, quarter string) []recovery.ReportReference {
+		if u.Role != "viewer" && u.Role != "operator" && u.Role != "admin" {
+			return nil
+		}
+		refs, err := c.EvidenceFrom(ctx, quarter, recovery.EvidenceSource)
+		if err != nil {
+			return nil
+		}
+		out := []recovery.ReportReference{}
+		for _, e := range refs {
+			out = append(out, recovery.ReportReference{Kind: "Compliance", Title: e.FrameworkName + " " + e.Control + ": recorded by " + e.Actor,
+				Link: "#Compliance"})
+		}
+		return out
+	}
 }

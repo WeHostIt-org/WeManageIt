@@ -317,7 +317,9 @@ func TestProxmoxPolling(t *testing.T) {
 	// poll resolves it.
 	var saved []struct{ Version int }
 	json.Unmarshal(f.call("GET", "/api/proxmox", nil, 200), &saved)
-	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "acme", "url": "https://127.0.0.1:1", "tokenId": "wemanageit@pve!ops", "version": saved[0].Version}, 200)
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "acme", "url": "https://127.0.0.1:1", "tokenId": "wemanageit@pve!ops", "version": saved[0].Version}, 400)
+	// A moved cluster needs its secret again (security review).
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "acme", "url": "https://127.0.0.1:1", "tokenId": "wemanageit@pve!ops", "tokenSecret": "secret", "version": saved[0].Version}, 200)
 	for i := 0; i < 3; i++ {
 		if poll(false) == nil {
 			t.Fatal("polled an unreachable cluster")

@@ -41,6 +41,12 @@ export type RunnerServer = { id: string; name: string; kind?: string };
 
 const pinned = /@sha256:[0-9a-f]{64}$/;
 
+const toolName: Record<string, string> = {
+  tofu: "OpenTofu",
+  terraform: "Terraform",
+  ansible: "Ansible",
+};
+
 /** IacRunners keeps the tool images plans run from, each pinned by digest,
  * and the area's limits. Runners themselves are each environment's choice
  * of Docker Server or Build Runner pool. */
@@ -151,7 +157,8 @@ export default function IacRunners({
         pool each environment chooses, never on Core. OpenTofu (MPL-2.0) is the
         default tool. Terraform 1.6 and later is under the Business Source
         License (BUSL-1.1): WeManageIt does not ship it, but you may add an
-        image you obtain yourself where its licence allows your use.
+        image you obtain yourself where its licence allows your use. Ansible
+        (GPL-3.0) runs from an image you supply, to check and run playbooks.
       </p>
       {images === null ? (
         !error && <p className="muted">Loading images…</p>
@@ -190,9 +197,8 @@ export default function IacRunners({
                   </td>
                   <td>
                     <span className="iac-tags">
-                      <Badge tone={i.tool === "tofu" ? "good" : "warn"}>
-                        {i.tool === "tofu" ? "OpenTofu" : "Terraform"}{" "}
-                        {i.version}
+                      <Badge tone={i.tool === "terraform" ? "warn" : "good"}>
+                        {toolName[i.tool] ?? i.tool} {i.version}
                       </Badge>
                       <small className="iac-sub">{i.licence}</small>
                       {i.approved ? (
@@ -473,6 +479,7 @@ function ImageForm({
               <option value="terraform">
                 Terraform (BUSL-1.1, Your Own Image)
               </option>
+              <option value="ansible">Ansible (GPL-3.0, Your Own Image)</option>
             </select>
           </Field>
           <Field label="Version" hint="For your reference, such as 1.9.0.">
@@ -523,6 +530,13 @@ function ImageForm({
               </button>
             </div>
           </div>
+        )}
+        {form.tool === "ansible" && (
+          <p>
+            Use an image you built or obtained with ansible-playbook on its
+            path. Projects with this image check and run playbooks on Servers
+            over SSH certificates.
+          </p>
         )}
         {form.tool === "terraform" && (
           <p>

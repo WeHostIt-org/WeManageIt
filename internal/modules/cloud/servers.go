@@ -72,11 +72,13 @@ type Server struct {
 	Bound           string     `json:"bound"`
 	DrainAt         *time.Time `json:"drainAt"`
 	ProviderCreated *time.Time `json:"providerCreated"`
-	SeenAt          *time.Time `json:"seenAt"`
-	GoneAt          *time.Time `json:"goneAt"`
-	CreatedBy       string     `json:"createdBy"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	Version         int        `json:"version"`
+	// ManagedBy is the IaC environment whose state holds the server.
+	ManagedBy *IacRef    `json:"managedBy,omitempty"`
+	SeenAt    *time.Time `json:"seenAt"`
+	GoneAt    *time.Time `json:"goneAt"`
+	CreatedBy string     `json:"createdBy"`
+	CreatedAt time.Time  `json:"createdAt"`
+	Version   int        `json:"version"`
 }
 
 const serverColumns = `s.id::text,s.provider_id::text,p.provider,p.name,s.external_id,s.name,s.origin,s.ownership,s.state,s.status,s.type,s.location,s.image,
@@ -199,6 +201,8 @@ func (m *Module) listServers(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the cloud servers")
 		return
 	}
+	m.markManaged(r.Context(), list)
+	list = filterManaged(list, q.Get("iac"))
 	platform.JSON(w, 200, ServerList{Servers: list, Restricted: !v.admin})
 }
 
@@ -225,7 +229,9 @@ func (m *Module) getServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	platform.JSON(w, 200, s)
+	one := []Server{s}
+	m.markManaged(r.Context(), one)
+	platform.JSON(w, 200, one[0])
 }
 
 // Overview is the Overview tab.

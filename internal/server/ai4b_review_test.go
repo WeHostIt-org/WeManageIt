@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,26 +11,6 @@ import (
 	"testing"
 	"time"
 )
-
-// ai4RawCall makes a request and answers its status and body, whatever they
-// are.
-func ai4RawCall(f *incidentFixture, c *http.Client, method, path string, body any) (int, string) {
-	var reader io.Reader
-	if body != nil {
-		b, _ := json.Marshal(body)
-		reader = bytes.NewReader(b)
-	}
-	req, _ := http.NewRequestWithContext(f.ctx, method, f.srv.URL+path, reader)
-	req.Header.Set("X-WMI-Request", "1")
-	req.Header.Set("Content-Type", "application/json")
-	res, err := c.Do(req)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(data)
-}
 
 // TestAI4PartTwoReviewFixes keeps the second AI4 security review's
 // findings fixed (the reviewer's proofs, turned into checks): digests never
@@ -57,7 +36,7 @@ func TestAI4PartTwoReviewFixes(t *testing.T) {
 
 	// 3. A per-item deny holds for every spelling of the item.
 	newIncident := func(title string) (string, string) {
-		code, body := ai4RawCall(f, f.admin, "POST", "/api/incidents", map[string]any{"title": title, "severity": 3})
+		code, body := rawCall(f, f.admin, "POST", "/api/incidents", map[string]any{"title": title, "severity": 3})
 		if code >= 300 {
 			t.Fatalf("create incident: %d %s", code, body)
 		}
@@ -73,7 +52,7 @@ func TestAI4PartTwoReviewFixes(t *testing.T) {
 	f.call(f.admin, "PUT", "/api/ai/permissions/rules", map[string]any{"layer": "instance", "reason": "Test", "version": rulesVersion(t, f),
 		"changes": []map[string]string{{"node": "incidents/incidents", "itemKind": "incident", "itemId": num, "capability": "explain", "effect": "deny"}}}, 200)
 	preview := func(id string) (int, string) {
-		return ai4RawCall(f, f.operator, "POST", "/api/ai/helpers/preview", map[string]any{"helper": "incident_status_update",
+		return rawCall(f, f.operator, "POST", "/api/ai/helpers/preview", map[string]any{"helper": "incident_status_update",
 			"item": map[string]string{"kind": "incident", "id": id, "name": "x"}, "provider": "ai_ollama", "model": "fake-chat"})
 	}
 	for _, id := range []string{num, "INC-" + num, "inc-" + num, incID, " " + num} {
@@ -233,7 +212,7 @@ func TestAI4PartTwoReviewFixes(t *testing.T) {
 	f.call(f.admin, "PUT", "/api/ai/permissions/rules", map[string]any{"layer": "instance", "reason": "Test", "version": rulesVersion(t, f),
 		"changes": []map[string]string{{"node": "infrastructure/servers", "itemKind": "server", "itemId": "denied-server", "capability": "logs", "effect": "deny"}}}, 200)
 	observe := func(query string) (int, string) {
-		return ai4RawCall(f, f.operator, "POST", "/api/ai/help/preview", map[string]any{"kind": "logs", "node": "observe/logs-browser", "title": "logs",
+		return rawCall(f, f.operator, "POST", "/api/ai/help/preview", map[string]any{"kind": "logs", "node": "observe/logs-browser", "title": "logs",
 			"logs": map[string]any{"kind": "observe", "datasource": "wmi-logs", "query": query}, "provider": "ai_ollama", "model": "fake-chat"})
 	}
 	for _, q := range []string{`{level="error"}`, `{wmi_environment=~"denied.*"}`, `{wmi_environment="denied-server"}`} {
