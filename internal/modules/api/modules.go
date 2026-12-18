@@ -179,6 +179,7 @@ var moduleRules = map[string]string{
 	"/api/oncall":                                 "incidents",
 	"/api/openapi.json":                           "api",
 	"/api/opentelemetry":                          "opentelemetry",
+	"/api/performance":                            "performance",
 	"/api/pipelines":                              "pipelines",
 	"/api/plugin-runtime":                         "plugins",
 	"/api/plugins":                                "plugins",

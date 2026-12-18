@@ -60638,6 +60638,144 @@ pub struct PasswordResetRequest {
     pub account: ::std::string::String,
 }
 
+/// `PerformanceSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceSettings {
+    #[serde(rename = "cacheMemoryPercent")]
+    pub cache_memory_percent: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "lifetimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lifetimes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "liveState")]
+    pub live_state: bool,
+    #[serde(rename = "sampleBatchSeconds")]
+    pub sample_batch_seconds: i64,
+    #[serde(rename = "seenBatchSeconds")]
+    pub seen_batch_seconds: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `PerformanceSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceSettingsInput {
+    #[serde(rename = "cacheMemoryPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cache_memory_percent: ::std::option::Option<i64>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "lifetimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lifetimes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "liveState", skip_serializing_if = "::std::option::Option::is_none")]
+    pub live_state: ::std::option::Option<bool>,
+    #[serde(rename = "sampleBatchSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample_batch_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "seenBatchSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seen_batch_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `PerformanceStatus` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceStatus {
+    #[serde(rename = "connection")]
+    pub connection: PerformanceStatusConnection,
+    #[serde(rename = "lastFlush", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_flush: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "liveState")]
+    pub live_state: bool,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<PerformanceStatusMemory>,
+    #[serde(rename = "sampleBatching")]
+    pub sample_batching: bool,
+    #[serde(rename = "seenBatching")]
+    pub seen_batching: bool,
+    #[serde(rename = "stats")]
+    pub stats: PerformanceStatusStats,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceStatusConnection {
+    #[serde(rename = "cachePassword")]
+    pub cache_password: bool,
+    #[serde(rename = "cacheTLS")]
+    pub cache_tls: bool,
+    #[serde(rename = "configured")]
+    pub configured: bool,
+    #[serde(rename = "password")]
+    pub password: bool,
+    #[serde(rename = "separate")]
+    pub separate: bool,
+    #[serde(rename = "tls")]
+    pub tls: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceStatusMemory {
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "over")]
+    pub over: bool,
+    #[serde(rename = "policy")]
+    pub policy: ::std::string::String,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceStatusStats {
+    #[serde(rename = "budgetSkips")]
+    pub budget_skips: i64,
+    #[serde(rename = "bypasses")]
+    pub bypasses: i64,
+    #[serde(rename = "down")]
+    pub down: bool,
+    #[serde(rename = "errors")]
+    pub errors: i64,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<PerformanceStatusStatsKindsItem>>,
+    #[serde(rename = "lastError")]
+    pub last_error: ::std::string::String,
+    #[serde(rename = "liveHits")]
+    pub live_hits: i64,
+    #[serde(rename = "liveMisses")]
+    pub live_misses: i64,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "rejected")]
+    pub rejected: i64,
+    #[serde(rename = "sampleBuffered")]
+    pub sample_buffered: i64,
+    #[serde(rename = "sampleDirect")]
+    pub sample_direct: i64,
+    #[serde(rename = "sampleFlushed")]
+    pub sample_flushed: i64,
+    #[serde(rename = "seenBuffered")]
+    pub seen_buffered: i64,
+    #[serde(rename = "seenDirect")]
+    pub seen_direct: i64,
+    #[serde(rename = "seenFlushed")]
+    pub seen_flushed: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PerformanceStatusStatsKindsItem {
+    #[serde(rename = "hits")]
+    pub hits: i64,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "misses")]
+    pub misses: i64,
+}
+
 /// `Permission` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

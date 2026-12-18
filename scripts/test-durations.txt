@@ -324,3 +324,4 @@ TestInfrastructureAnsibleSealsVariables 120
 TestProxmoxBackupServer 150
 TestRemoteAccessRA5 200
 TestInfrastructurePolicies 150
+TestPerformanceSettings 30

@@ -76,6 +76,7 @@ import (
 	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
+	"wemanageit/internal/modules/performance"
 	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
@@ -125,6 +126,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/statecache"
 	"wemanageit/internal/platform/valkey"
 )
@@ -232,6 +234,9 @@ type App struct {
 	Addons *addons.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
+	// Performance is the performance layer's settings; Run its flush of
+	// batched writes on every Core (docs/PERFORMANCE.md).
+	Performance *performance.Module
 
 	leader []func(ctx context.Context) error
 	// leaderModules are the modules leader's work belongs to, in order.
@@ -256,8 +261,13 @@ type Options struct {
 	Edition edition.Edition
 	// Valkey is where Core keeps each Server's last known state and shares
 	// state with other Cores (docs/CACHE.md). cmd/server requires it; nil
-	// keeps the cache in this process, as tests do.
+	// keeps the cache in this process, as tests do, and leaves the
+	// performance layer out (docs/PERFORMANCE.md).
 	Valkey *valkey.Options
+	// ValkeyCache, when set, is a separate Valkey for the performance
+	// layer's cached answers and live state, which may evict them
+	// (VALKEY_CACHE_URL); batched writes stay in Valkey.
+	ValkeyCache *valkey.Options
 	// StartLeaderLater leaves the background work to the caller's
 	// StartLeader without HighAvailability too, so fields set on the App
 	// after New (Actions.APIBase, Plugins, Certificates) are in place before
@@ -325,6 +335,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	metricsModule.Register(private, public)
 	queue.Observe = metricsModule.Execution
+	// The performance layer on Valkey (docs/PERFORMANCE.md): its settings
+	// first, as modules below are handed the layer.
+	performanceModule, err := performance.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	performanceModule.Register(route("performance", private))
+	perf, perfConnection, err := newPerfLayer(migrationCtx, db, vault, opts, performanceModule.Settings)
+	if err != nil {
+		return nil, err
+	}
+	performanceModule.Layer, performanceModule.Connection = perf, perfConnection
 	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
 	if err != nil {
 		return nil, err
@@ -2504,6 +2526,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	liveModule.CanReadPath, liveModule.Sockets, liveModule.Readable = a.CanReadPath, live, tenancy.Readable
 	liveModule.Register(private)
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
+	// The performance layer reaches the modules that use it
+	// (docs/PERFORMANCE.md).
+	env.Perf, agentModule.Perf, monitorModule.Perf = perf, perf, perf
+	proxmoxModule.Perf, registryModule.Perf, cloudModule.Perf, firewallModule.Perf = perf, perf, perf, perf
+	performanceModule.WriteSeen, performanceModule.WriteSamples = agentModule.WriteSeen, monitorModule.WriteSamples
 	// A Server's cached state that changed is announced to open pages.
 	stateCache.Changed = func(server, kind string) {
 		liveModule.StateChanged(context.Background(), statePath(server, kind), kind)
@@ -2521,6 +2548,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// A change a tenant's quota refuses answers 409 with the limit, whatever
 	// error the handler wrote (docs/TENANCY.md, "Quotas").
 	watched = platform.QuotaRefusals(watched)
+	// Page reads may be answered from the performance layer's cache;
+	// a refresh reads past it.
+	watched = perfcache.Middleware(watched)
 	watched = liveModule.Watch(stateWrites(stateCache, watched))
 	if has("search") {
 		watched = searchModule.Watch(watched)
@@ -3158,7 +3188,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

@@ -9,6 +9,8 @@ import (
 
 	"wemanageit/internal/hoststats"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Latest struct {
@@ -107,29 +109,57 @@ type AgentState struct {
 	Revoked  bool      `json:"revoked"`
 }
 
-// servers lists the servers reach allows with their latest sample (a live
-// sample when it is newer than history), thresholds and active alerts.
-func (m *Module) servers(ctx context.Context, reach platform.Reach) ([]ServerState, error) {
-	rows, err := m.DB.Query(ctx, `SELECT e.id,e.name,e.tags,e.endpoint LIKE 'agent://%',e.kind,t.last_attempt,COALESCE(t.last_error,''),
- h.at,h.cpu,h.memory_used,h.memory_total,h.disk_used,h.disk_total,h.disks,
+// latestJoin is a Server's latest sample: a live sample when it is newer
+// than history.
+const latestJoin = `LEFT JOIN LATERAL (SELECT * FROM (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics_live WHERE environment_id=e.id
+ UNION ALL (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics WHERE environment_id=e.id ORDER BY at DESC LIMIT 1)) x ORDER BY at DESC LIMIT 1) h ON true`
+
+// serversQuery lists Servers with their thresholds, agent and, unless live
+// state comes from Valkey, their latest sample.
+func serversQuery(withLatest bool) string {
+	latest, join := `NULL::timestamptz,NULL::real,NULL::bigint,NULL::bigint,NULL::bigint,NULL::bigint,NULL::jsonb`, ``
+	if withLatest {
+		latest, join = `h.at,h.cpu,h.memory_used,h.memory_total,h.disk_used,h.disk_total,h.disks`, latestJoin
+	}
+	return `SELECT e.id,e.name,e.tags,e.endpoint LIKE 'agent://%',e.kind,t.last_attempt,COALESCE(t.last_error,''),
+ ` + latest + `,
  COALESCE(th.cpu_warning,$1),COALESCE(th.cpu_critical,$2),COALESCE(th.memory_warning,$3),COALESCE(th.memory_critical,$4),COALESCE(th.disk_warning,$5),COALESCE(th.disk_critical,$6),
- a.id IS NOT NULL,a.last_seen,a.mode,a.approved,a.revoked,
- -- Like Servers: online while seen in the last minute, or for asynchronous
- -- servers until a check-in is overdue.
- a.id IS NOT NULL AND NOT a.revoked AND a.last_seen > now() - CASE WHEN a.mode='async' THEN make_interval(secs=>a.checkin_seconds*2+60) ELSE interval '60 seconds' END
+ a.id IS NOT NULL,a.last_seen,a.mode,a.approved,a.revoked,COALESCE(a.checkin_seconds,0),e.tenant_id
 FROM environments e
 LEFT JOIN monitoring_targets t ON t.environment_id=e.id
 LEFT JOIN monitoring_thresholds th ON th.environment_id=e.id
 LEFT JOIN agents a ON a.id=e.id
-LEFT JOIN LATERAL (SELECT * FROM (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics_live WHERE environment_id=e.id
- UNION ALL (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics WHERE environment_id=e.id ORDER BY at DESC LIMIT 1)) x ORDER BY at DESC LIMIT 1) h ON true
-ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, DefaultThresholds.MemoryWarning, DefaultThresholds.MemoryCritical, DefaultThresholds.DiskWarning, DefaultThresholds.DiskCritical)
+` + join + `
+ORDER BY e.name`
+}
+
+// online is whether an agent counts as connected: seen in the last minute,
+// or for asynchronous servers until a check-in is overdue (as Servers
+// shows it).
+func online(revoked bool, mode string, checkin int, seen time.Time) bool {
+	window := 60 * time.Second
+	if mode == "async" {
+		window = time.Duration(checkin*2+60) * time.Second
+	}
+	return !revoked && time.Since(seen) < window
+}
+
+// servers lists the servers reach allows with their latest sample (a live
+// sample when it is newer than history), thresholds and active alerts.
+// With live state on, the latest samples, agents' last-seen times not yet
+// written and the active alerts come from Valkey; whatever Valkey does not
+// have is read from PostgreSQL, as without it.
+func (m *Module) servers(ctx context.Context, reach platform.Reach) ([]ServerState, error) {
+	live := m.Perf.LiveEnabled()
+	rows, err := m.DB.Query(ctx, serversQuery(!live), DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, DefaultThresholds.MemoryWarning, DefaultThresholds.MemoryCritical, DefaultThresholds.DiskWarning, DefaultThresholds.DiskCritical)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []ServerState{}
 	index := map[string]int{}
+	tenants := map[string]tenant.ID{}
+	checkins := map[string]int{}
 	for rows.Next() {
 		var s ServerState
 		var at, seen *time.Time
@@ -139,10 +169,11 @@ ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, D
 		var agent bool
 		var mode *string
 		var approved, revoked *bool
-		var online bool
-		t := &s.Thresholds
-		if err = rows.Scan(&s.EnvironmentID, &s.Name, &s.Tags, &s.Supported, &s.Kind, &s.LastAttempt, &s.LastError, &at, &cpu, &memUsed, &memTotal, &diskUsed, &diskTotal, &disks, &t.CPUWarning, &t.CPUCritical, &t.MemoryWarning, &t.MemoryCritical, &t.DiskWarning, &t.DiskCritical,
-			&agent, &seen, &mode, &approved, &revoked, &online); err != nil {
+		var checkin int
+		var t int64
+		th := &s.Thresholds
+		if err = rows.Scan(&s.EnvironmentID, &s.Name, &s.Tags, &s.Supported, &s.Kind, &s.LastAttempt, &s.LastError, &at, &cpu, &memUsed, &memTotal, &diskUsed, &diskTotal, &disks, &th.CPUWarning, &th.CPUCritical, &th.MemoryWarning, &th.MemoryCritical, &th.DiskWarning, &th.DiskCritical,
+			&agent, &seen, &mode, &approved, &revoked, &checkin, &t); err != nil {
 			return nil, err
 		}
 		if !reach("server", s.EnvironmentID) {
@@ -153,33 +184,154 @@ ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, D
 			_ = json.Unmarshal(disks, &s.Latest.Disks)
 		}
 		if agent {
-			s.Agent = &AgentState{Online: online, LastSeen: *seen, Mode: *mode, Approved: *approved, Revoked: *revoked}
+			s.Agent = &AgentState{Online: online(*revoked, *mode, checkin, *seen), LastSeen: *seen, Mode: *mode, Approved: *approved, Revoked: *revoked}
 		}
 		s.Alerts = []Alert{}
 		index[s.EnvironmentID] = len(out)
+		tenants[s.EnvironmentID] = tenant.ID(t)
+		checkins[s.EnvironmentID] = checkin
 		out = append(out, s)
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
-	active, err := m.DB.Query(ctx, `SELECT `+alertColumns+` FROM monitoring_alerts a JOIN environments e ON e.id=a.environment_id WHERE a.resolved_at IS NULL ORDER BY a.started_at`)
+	if err = m.overlay(ctx, out, tenants, checkins, live); err != nil {
+		return nil, err
+	}
+	alerts, err := m.activeAlerts(ctx, live)
 	if err != nil {
 		return nil, err
 	}
-	defer active.Close()
-	for active.Next() {
-		a, err := scanAlert(active)
-		if err != nil {
-			return nil, err
-		}
+	for _, a := range alerts {
 		if i, ok := index[a.EnvironmentID]; ok {
 			out[i].Alerts = append(out[i].Alerts, a)
 		}
 	}
-	return out, active.Err()
+	return out, nil
 }
 
+// overlay adds what Valkey holds to the Servers read from PostgreSQL: the
+// latest samples (when live state is on; those Valkey lacks are read from
+// PostgreSQL) and agents' last-seen times that are newer than the
+// database's because they wait for a batched write. A last-seen time only
+// moves a Server's time forward and is re-checked against the same rule,
+// so Valkey can never make an agent look connected beyond what it
+// reported.
+func (m *Module) overlay(ctx context.Context, out []ServerState, tenants map[string]tenant.ID, checkins map[string]int, live bool) error {
+	if m.Perf == nil {
+		return nil
+	}
+	byTenant := map[tenant.ID][]int{}
+	for i := range out {
+		t := tenants[out[i].EnvironmentID]
+		byTenant[t] = append(byTenant[t], i)
+	}
+	missing := []string{}
+	for t, list := range byTenant {
+		var ids, agents []string
+		for _, i := range list {
+			ids = append(ids, out[i].EnvironmentID)
+			if out[i].Agent != nil {
+				agents = append(agents, out[i].EnvironmentID)
+			}
+		}
+		seen := m.Perf.LastSeen(ctx, t, agents)
+		var latest map[string]perfcache.LiveValue
+		if live {
+			latest = m.Perf.Live(ctx, t, liveUsage, ids)
+		}
+		for _, i := range list {
+			s := &out[i]
+			if a := s.Agent; a != nil {
+				if at, ok := seen[s.EnvironmentID]; ok && at.After(a.LastSeen) && !at.After(time.Now().Add(5*time.Second)) {
+					a.LastSeen = at
+					a.Online = online(a.Revoked, a.Mode, checkins[s.EnvironmentID], at)
+				}
+			}
+			if !live {
+				continue
+			}
+			if v, ok := latest[s.EnvironmentID]; ok {
+				var l Latest
+				if json.Unmarshal(v.Value, &l) == nil {
+					if l.Disks == nil {
+						l.Disks = []hoststats.Disk{}
+					}
+					s.Latest = &l
+					continue
+				}
+			}
+			missing = append(missing, s.EnvironmentID)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	// What Valkey does not hold (a restart, a Server sampled before live
+	// state was on) is read as without it.
+	rows, err := m.DB.Query(ctx, `SELECT e.id,h.at,h.cpu,h.memory_used,h.memory_total,h.disk_used,h.disk_total,h.disks FROM environments e `+latestJoin+` WHERE e.id::text=ANY($1) AND h.at IS NOT NULL`, missing)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	at := map[string]int{}
+	for i := range out {
+		at[out[i].EnvironmentID] = i
+	}
+	for rows.Next() {
+		var id string
+		var l Latest
+		var disks []byte
+		if err = rows.Scan(&id, &l.At, &l.CPU, &l.MemoryUsed, &l.MemoryTotal, &l.DiskUsed, &l.DiskTotal, &disks); err != nil {
+			return err
+		}
+		l.Disks = []hoststats.Disk{}
+		_ = json.Unmarshal(disks, &l.Disks)
+		if i, ok := at[id]; ok {
+			out[i].Latest = &l
+		}
+	}
+	return rows.Err()
+}
+
+// activeAlerts are the active usage alerts the request's tenant sees: from
+// Valkey when live state is on and it holds them, otherwise from
+// PostgreSQL (and then kept in Valkey for a few seconds). Every change of
+// an alert forgets them (record).
+func (m *Module) activeAlerts(ctx context.Context, live bool) ([]Alert, error) {
+	t := tenant.Of(ctx)
+	if live {
+		if v, ok := m.Perf.Live(ctx, t, liveAlerts, []string{"active"})["active"]; ok {
+			var out []Alert
+			if json.Unmarshal(v.Value, &out) == nil {
+				return out, nil
+			}
+		}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT `+alertColumns+` FROM monitoring_alerts a JOIN environments e ON e.id=a.environment_id WHERE a.resolved_at IS NULL ORDER BY a.started_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Alert{}
+	for rows.Next() {
+		a, err := scanAlert(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if live {
+		if raw, err := json.Marshal(out); err == nil {
+			m.Perf.PutLive(ctx, t, liveAlerts, "active", time.Now(), raw, 15*time.Second)
+		}
+	}
+	return out, nil
+}
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("range")
 	if name == "" {

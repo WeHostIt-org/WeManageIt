@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -58,6 +59,9 @@ type Input struct {
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Perf, when set, keeps registry answers for pages for a while
+	// (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// Transport, HubURL and ECREndpoint are replaced in tests.
 	Transport   http.RoundTripper
 	HubURL      string

@@ -32,6 +32,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 const schema = `
@@ -160,6 +161,9 @@ const (
 // Module is Firewall Management.
 type Module struct {
 	DB *pgxpool.Pool
+	// Perf, when set, keeps reverse DNS answers for a while
+	// (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// State reads a Server's firewall through its agent.
 	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
 	// CanRead checks a person's read access to a Server.

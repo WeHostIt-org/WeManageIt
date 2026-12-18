@@ -57,7 +57,7 @@ var Modules = []string{
 	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
-	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
+	"monitoring", "moves", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
@@ -68,12 +68,12 @@ var Modules = []string{
 // security (with the report of how each network path is encrypted), the
 // audit trail, settings, executions and their schedules,
 // live updates, Core's own metrics, logs, traces, certificates, health,
-// replicas and upgrades, alerts and notification channels, the API and
+// replicas and upgrades, the performance layer on Valkey, alerts and notification channels, the API and
 // its catalog, tenants (docs/TENANCY.md), and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
 	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "encryption", "health", "jobs", "live",
-	"metrics", "notify", "opentelemetry", "procedures", "replicas", "resources", "schedules", "servicelogs",
+	"metrics", "notify", "opentelemetry", "performance", "procedures", "replicas", "resources", "schedules", "servicelogs",
 	"settings", "tenancy", "versions",
 }
 

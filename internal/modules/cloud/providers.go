@@ -371,7 +371,7 @@ func (m *Module) provider(ctx context.Context, id string) (Provider, string, err
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the provider token")
 	}
-	p, err := newProvider(kind, token, m.client())
+	p, err := newProvider(kind, token, m.client(), cacheFor{m.Perf, id})
 	return p, kind, err
 }
 

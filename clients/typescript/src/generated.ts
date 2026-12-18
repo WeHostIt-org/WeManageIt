@@ -1241,6 +1241,9 @@ export type PasskeyOptions = { challenge: string; options: Record<string, unknow
 export type Password = { current?: string; password: string; };
 export type PasswordResetConfirm = { password: string; token: string; };
 export type PasswordResetRequest = { account: string; };
+export type PerformanceSettings = { cacheMemoryPercent: number; enabled: boolean; lifetimes: Record<string, number> | null; liveState: boolean; sampleBatchSeconds: number; seenBatchSeconds: number; version: number; };
+export type PerformanceSettingsInput = { cacheMemoryPercent?: number; enabled?: boolean; lifetimes: Record<string, number> | null; liveState?: boolean; sampleBatchSeconds?: number; seenBatchSeconds?: number; version: number; };
+export type PerformanceStatus = { connection: { cachePassword: boolean; cacheTLS: boolean; configured: boolean; password: boolean; separate: boolean; tls: boolean; }; lastFlush: string | null; liveState: boolean; memory: { limit: number; over: boolean; policy: string; used: number; } | null; sampleBatching: boolean; seenBatching: boolean; stats: { budgetSkips: number; bypasses: number; down: boolean; errors: number; kinds: ({ hits: number; kind: string; misses: number; })[] | null; lastError: string; liveHits: number; liveMisses: number; refused: number; rejected: number; sampleBuffered: number; sampleDirect: number; sampleFlushed: number; seenBuffered: number; seenDirect: number; seenFlushed: number; }; };
 export type Permission = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; kind: string; level: string; note: string; principal: string; principalName: string; specific: string[] | null; target: string; targetName: string; };
 export type PermissionInput = { expiresAt?: string | null; kind?: string; level?: string; note?: string; principal?: string; specific?: string[] | null; target?: string; };
 export type PinInput = { pinned?: boolean; };
@@ -12385,6 +12388,24 @@ export interface Operations {
    */
   sendTestTraceAndLog(): Promise<OpenTelemetry>;
   /**
+   * Read performance settings.
+   * The performance layer on Valkey (docs/PERFORMANCE.md): whether it is on, how long answers from other systems are kept for pages per kind (proxmox, registry, versions, cloud, dns; seconds, 0 reads live), how often agents' last-seen times and usage samples are written to PostgreSQL in batches (0 writes each at once), whether live Server state is served from Valkey, and the cache's share of Valkey's memory.
+   * `GET /api/performance/settings` · requires administrator.
+   */
+  readPerformanceSettings(query?: Query): Promise<PerformanceSettings>;
+  /**
+   * Change performance settings.
+   * Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90. Current version required (409 otherwise). Audited.
+   * `PUT /api/performance/settings` · requires administrator.
+   */
+  changePerformanceSettings(body: PerformanceSettingsInput): Promise<PerformanceSettings>;
+  /**
+   * Read performance status.
+   * How Core reaches Valkey (password and TLS, whether the cache has its own instance; never the address or password), the cache Valkey's memory and policy, and this Core's counters since it started: cache hits and live reads per kind, refreshes, Valkey errors and refusals, values rejected for not opening under their key, last-seen times and samples batched or written at once, and the last batched write.
+   * `GET /api/performance/status` · requires administrator.
+   */
+  readPerformanceStatus(query?: Query): Promise<PerformanceStatus>;
+  /**
    * Read Prometheus metrics settings.
    * Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
    * `GET /api/metrics/settings` · requires administrator.
@@ -16588,6 +16609,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeNotificationsSettings: ["PUT","/api/notify/settings",[],true],
   changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
   changeOpsDigest: ["PUT","/api/ai/digests/{id}",["id"],true],
+  changePerformanceSettings: ["PUT","/api/performance/settings",[],true],
   changePlan: ["PUT","/api/tenancy/plans/{plan}",["plan"],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
@@ -17927,6 +17949,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPageSRights: ["GET","/api/docs/pages/{id}/permissions",["id"],false],
   readPageVersion: ["GET","/api/docs/pages/{id}/versions/{revision}",["id","revision"],false],
   readPangolinAndProxyView: ["GET","/api/firewall/proxy",[],false],
+  readPerformanceSettings: ["GET","/api/performance/settings",[],false],
+  readPerformanceStatus: ["GET","/api/performance/status",[],false],
   readPersonSSections: ["GET","/api/sections/people/{id}",["id"],false],
   readPipeline: ["GET","/api/pipelines/{id}",["id"],false],
   readPipelineRun: ["GET","/api/pipelines/{id}/runs/{run}",["id","run"],false],

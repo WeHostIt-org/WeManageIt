@@ -1,0 +1,58 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  answerKinds,
+  formatBytes,
+  memoryShare,
+  sameSettings,
+  type PerformanceSettings,
+} from "./performance-model";
+
+const settings = (
+  over: Partial<PerformanceSettings> = {},
+): PerformanceSettings => ({
+  enabled: true,
+  lifetimes: { proxmox: 15, registry: 120, versions: 300, cloud: 30, dns: 600 },
+  seenBatchSeconds: 10,
+  sampleBatchSeconds: 10,
+  liveState: true,
+  cacheMemoryPercent: 50,
+  version: 1,
+  ...over,
+});
+
+test("settings that differ only in version are the same", () => {
+  assert.ok(sameSettings(settings(), settings({ version: 7 })));
+});
+
+test("a changed lifetime or switch is a change to save", () => {
+  assert.ok(
+    !sameSettings(
+      settings(),
+      settings({ lifetimes: { ...settings().lifetimes, dns: 0 } }),
+    ),
+  );
+  assert.ok(!sameSettings(settings(), settings({ liveState: false })));
+  assert.ok(!sameSettings(settings(), settings({ cacheMemoryPercent: 60 })));
+});
+
+test("a missing lifetime counts as 0", () => {
+  const a = settings({ lifetimes: { proxmox: 15 } });
+  const b = settings({
+    lifetimes: { proxmox: 15, registry: 0, versions: 0, cloud: 0, dns: 0 },
+  });
+  assert.ok(sameSettings(a, b));
+});
+
+test("every kind has a Title Case label", () => {
+  assert.equal(answerKinds.length, 5);
+  for (const k of answerKinds)
+    assert.match(k.label, /^([A-Z][a-zA-Z]*)( [A-Z][a-zA-Z]*)*$/);
+});
+
+test("memory reads in plain units and shares", () => {
+  assert.equal(formatBytes(512), "512 B");
+  assert.equal(formatBytes(2048), "2 KB");
+  assert.equal(formatBytes(268435456), "256.0 MB");
+  assert.equal(memoryShare({ used: 128, limit: 256 }), "50%");
+  assert.equal(memoryShare({ used: 128, limit: 0 }), "no limit set");
+});

@@ -28,6 +28,8 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 // pending is a task from queueing until it ends. Its hand-over and lease
@@ -170,18 +172,92 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if p, ok := peerAddress(r, transport); ok {
 		peer = &p
 	}
-	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
+	// With batching on, a request that reports nothing new only refreshes
+	// the agent's last-seen time in Valkey, for the next batched write;
+	// what it reports is written at once when it changed, and at least
+	// every fullSeenWrite (seenWrite).
+	report := seenReport(agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy)
+	if m.seenBatched(r.Context(), id, report) {
+		return id, nil
+	}
+	var owner int64
+	err = m.DB.QueryRow(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
  container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
  docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,
  peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END,
- tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked`,
-		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy)
-	if err != nil {
+ tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked RETURNING tenant_id`,
+		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy).Scan(&owner)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// Revoked as this request arrived: nothing was recorded.
+		m.seenWrites.Delete(id)
+	case err != nil:
 		return "", errBusy
+	default:
+		m.seenWrites.Store(id, seenWrite{report: report, tenant: tenant.ID(owner), at: time.Now()})
 	}
 	return id, nil
+}
+
+// fullSeenWrite is how often what an agent reports is written although it
+// did not change: it keeps the times that come with it (when it last used
+// mutual TLS, and from where) current, and clears a reported trust problem.
+const fullSeenWrite = time.Minute
+
+// seenWrite is what this Core last wrote to the agents table for an agent.
+type seenWrite struct {
+	report string
+	tenant tenant.ID
+	at     time.Time
+}
+
+// seenReport is what an agent request reports, as one comparable string.
+func seenReport(version, platform, container, image, transport, trust, install, note string, restricted *bool, options []string, peer *string, tenancyPolicy *int) string {
+	r, p, t := "-", "-", "-"
+	if restricted != nil {
+		r = strconv.FormatBool(*restricted)
+	}
+	if peer != nil {
+		p = *peer
+	}
+	if tenancyPolicy != nil {
+		t = strconv.Itoa(*tenancyPolicy)
+	}
+	o := "-"
+	if options != nil {
+		o = strings.Join(options, ",")
+	}
+	return strings.Join([]string{version, platform, container, image, transport, trust, install, note, r, o, p, t}, "\x00")
+}
+
+// seenBatched keeps a verified agent request's last-seen time in Valkey
+// instead of writing the agents table, when batching is on, this Core
+// wrote the agent's row less than fullSeenWrite ago and the request
+// reports nothing new. It reports false when the caller must write.
+func (m *Module) seenBatched(ctx context.Context, id, report string) bool {
+	if !m.Perf.SeenBatching() {
+		return false
+	}
+	v, ok := m.seenWrites.Load(id)
+	if !ok {
+		return false
+	}
+	last := v.(seenWrite)
+	if last.report != report || time.Since(last.at) >= fullSeenWrite {
+		return false
+	}
+	return m.Perf.Seen(ctx, last.tenant, id, time.Now())
+}
+
+// WriteSeen writes a batch of last-seen times kept in Valkey
+// (perfcache.Layer.FlushSeen): only later times than the row's, never for
+// a revoked agent, and only for agents of the batch's tenant.
+func (m *Module) WriteSeen(ctx context.Context, p perfcache.Pending) error {
+	_, err := m.DB.Exec(ctx, `UPDATE agents a SET last_seen=v.at FROM unnest($1::uuid[],$2::timestamptz[]) v(id,at)
+ WHERE a.id=v.id AND a.tenant_id=$3 AND NOT a.revoked AND a.last_seen<v.at AND v.at<=now()+interval '5 seconds'`, p.IDs, p.At, int64(p.Tenant))
+	return err
 }
 
 // errBusy is a verified request Core could not finish checking because its

@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -31,6 +32,9 @@ const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY 
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Perf, when set, keeps clusters' read answers for pages for a few
+	// seconds (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// Guest updates: Jobs runs them; BackupGate judges a linked server's
 	// backups; PackageCheck, PackageUpgrade and Reachable act through the
 	// WeManageIt agent in a guest (its environment).
@@ -395,6 +399,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 type Client struct {
 	base, token string
 	http        *http.Client
+	// id is the integration; cache, when set, keeps its read answers for
+	// pages (docs/PERFORMANCE.md).
+	id    string
+	cache *perfcache.Layer
 }
 
 // Connect makes a client for an integration.
@@ -408,7 +416,7 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf,
 		// Every connection passes the outbound address guard (transport.go):
 		// the address an administrator typed may be private, cloud
 		// metadata never.
@@ -418,18 +426,55 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 // Delete removes something through an API path, reading the answer's
 // data (often a task's UPID) into out when it is not nil.
 func (c *Client) Delete(ctx context.Context, p string, out any) error {
-	return c.do(ctx, "DELETE", p, nil, out)
+	return c.change(ctx, "DELETE", p, nil, out)
 }
 
-// Get reads an API path (below /api2/json) into out's data.
+// Get reads an API path (below /api2/json) into out's data. A page's read
+// may be answered from the cache for a few seconds (docs/PERFORMANCE.md),
+// except a task's progress and what an operation needs current.
 func (c *Client) Get(ctx context.Context, p string, out any) error {
-	return c.do(ctx, "GET", p, nil, out)
+	if c.cache == nil || !cacheablePath(p) {
+		return c.do(ctx, "GET", p, nil, out)
+	}
+	raw, err := c.cache.Remember(ctx, perfcache.Proxmox, "pve:"+c.id, []string{c.base, p}, func(ctx context.Context) ([]byte, error) {
+		var data json.RawMessage
+		if err := c.do(ctx, "GET", p, nil, &data); err != nil {
+			return nil, err
+		}
+		return data, nil
+	})
+	if err != nil || out == nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// cacheablePath reports whether a read may be cached: not a task's status
+// or log, a guest agent command's status, the next free ID or a migration
+// check, which follow an operation as it runs.
+func cacheablePath(p string) bool {
+	for _, live := range []string{"/tasks/", "exec-status", "/cluster/nextid", "/migrate"} {
+		if strings.Contains(p, live) {
+			return false
+		}
+	}
+	return true
 }
 
 // Post changes something through an API path with form values, reading
 // the answer's data (often a task's UPID) into out when it is not nil.
 func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) error {
-	return c.do(ctx, "POST", p, form, out)
+	return c.change(ctx, "POST", p, form, out)
+}
+
+// change sends a change and forgets the integration's cached answers, so
+// the next page shows what it did.
+func (c *Client) change(ctx context.Context, method, p string, form url.Values, out any) error {
+	err := c.do(ctx, method, p, form, out)
+	if c.cache != nil {
+		c.cache.Forget(ctx, perfcache.Proxmox, "pve:"+c.id)
+	}
+	return err
 }
 
 func (c *Client) do(ctx context.Context, method, p string, form url.Values, out any) error {

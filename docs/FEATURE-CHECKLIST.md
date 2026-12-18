@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 112 | 117 |
+| Platform | 119 | 117 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1448** | **371** |
+| **Total** | **1455** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1993,6 +1993,18 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
 - [x] WMI-2703 — Assignment and mention notices decided per recipient when sent, after the change commits, only to people who may browse the project.
+
+#### Performance
+
+[Performance layer](PERFORMANCE.md)
+
+- [x] WMI-2800 — Answers from Proxmox clusters, registries, image version checks, cloud providers and reverse DNS kept in Valkey for pages, with a lifetime per kind; Refresh and API callers read live, and background work and changes never use a cached answer.
+- [x] WMI-2801 — Agents' last-seen times kept in Valkey and written in batches, never backwards, never for a revoked agent and only within the tenant they were kept for; a Server is shown online only from a verified request.
+- [x] WMI-2802 — Usage samples kept in Valkey and inserted in batches, with their alerts still decided when the sample arrives.
+- [x] WMI-2803 — Each Server's latest usage and the active usage alerts served from Valkey, with the alert list replaced as soon as an alert changes.
+- [x] WMI-2804 — Every cached key expires; Core stops caching above a configurable share of Valkey's memory so rate limits and batched writes always fit, and cached answers can have a separate Valkey that evicts (`VALKEY_CACHE_URL`, password required).
+- [x] WMI-2805 — Cached values sealed for their own key and tenant, key names hashed, and no secrets or tokens cached, so a value copied, moved or written by someone without the master key is ignored.
+- [x] WMI-2806 — Performance settings and status for administrators (lifetimes, batch intervals, live state, memory share, connection and counters), audited, with Core reading and writing PostgreSQL directly while Valkey is off or down.
 
 ### Artificial intelligence
 
