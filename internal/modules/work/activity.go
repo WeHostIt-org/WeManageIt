@@ -1,0 +1,1416 @@
+package work
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Comment is a comment on an issue. Internal comments are for staff;
+// public ones will also show to customers once the service desk exists.
+type Comment struct {
+	ID         string     `json:"id"`
+	IssueID    string     `json:"issueId"`
+	Body       string     `json:"body"`
+	Visibility string     `json:"visibility"`
+	AuthorID   string     `json:"authorId"`
+	AuthorName string     `json:"authorName"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	EditedAt   *time.Time `json:"editedAt"`
+	Reactions  []Reaction `json:"reactions"`
+	CanEdit    bool       `json:"canEdit"`
+}
+
+// Reaction counts one emoji on a comment.
+type Reaction struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
+	Mine  bool   `json:"mine"`
+}
+
+// CommentInput adds or edits a comment.
+type CommentInput struct {
+	Body       string `json:"body"`
+	Visibility string `json:"visibility"`
+}
+
+// ReactionInput toggles the caller's reaction.
+type ReactionInput struct {
+	Emoji string `json:"emoji"`
+}
+
+// Emojis are the reactions offered.
+var Emojis = []string{"thumbs-up", "thumbs-down", "heart", "party", "eyes", "check"}
+
+// Worklog is time logged on an issue.
+type Worklog struct {
+	ID        string    `json:"id"`
+	IssueID   string    `json:"issueId"`
+	UserID    string    `json:"userId"`
+	UserName  string    `json:"userName"`
+	Minutes   int       `json:"minutes"`
+	StartedAt time.Time `json:"startedAt"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// WorklogInput logs time.
+type WorklogInput struct {
+	Minutes   int        `json:"minutes"`
+	StartedAt *time.Time `json:"startedAt"`
+	Note      string     `json:"note"`
+}
+
+// Attachment is a file on an issue.
+type Attachment struct {
+	ID            string    `json:"id"`
+	IssueID       string    `json:"issueId"`
+	Name          string    `json:"name"`
+	ContentType   string    `json:"contentType"`
+	Size          int       `json:"size"`
+	SHA256        string    `json:"sha256"`
+	CreatedBy     string    `json:"createdBy"`
+	CreatedByName string    `json:"createdByName"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// Link is a link between two issues, as the issue it is listed on reads it.
+type Link struct {
+	ID        string   `json:"id"`
+	TypeID    string   `json:"typeId"`
+	Direction string   `json:"direction"`
+	Label     string   `json:"label"`
+	Issue     IssueRow `json:"issue"`
+}
+
+// LinkInput links an issue to another: outward reads "this issue blocks
+// the other", inward "this issue is blocked by the other".
+type LinkInput struct {
+	TypeID    string `json:"typeId"`
+	IssueID   string `json:"issueId"`
+	Direction string `json:"direction"`
+}
+
+// Watcher is a person who watches an issue.
+type Watcher struct {
+	UserID string `json:"userId"`
+	Name   string `json:"name"`
+}
+
+// WatcherInput adds a watcher; empty userId is the caller.
+type WatcherInput struct {
+	UserID string `json:"userId"`
+}
+
+// Ref is a link from an issue to something outside Work: an Inventory
+// asset, an alert or a Runbook (checked as the person who adds it), or a
+// development item (branch, commit, merge request, pipeline, deployment).
+type Ref struct {
+	Kind      string    `json:"kind"`
+	Ref       string    `json:"ref"`
+	Title     string    `json:"title"`
+	URL       string    `json:"url"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// RefInput adds a reference.
+type RefInput struct {
+	Kind  string `json:"kind"`
+	Ref   string `json:"ref"`
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// Infrastructure is the live state of what an issue names, read as the
+// caller: assets they may not read show as unavailable.
+type Infrastructure struct {
+	Assets      []AssetState `json:"assets"`
+	Alerts      []AlertState `json:"alerts"`
+	Runbooks    []Ref        `json:"runbooks"`
+	Deployments []Ref        `json:"deployments"`
+	Development []Ref        `json:"development"`
+}
+
+// AssetState is a linked asset now.
+type AssetState struct {
+	ID        string `json:"id"`
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	State     string `json:"state"`
+	Health    string `json:"health"`
+	Location  string `json:"location"`
+	Available bool   `json:"available"`
+}
+
+// AlertState is an alert about the issue or its assets.
+type AlertState struct {
+	ID           int64      `json:"id"`
+	Title        string     `json:"title"`
+	Level        string     `json:"level"`
+	ResourceName string     `json:"resourceName"`
+	StartedAt    time.Time  `json:"startedAt"`
+	ResolvedAt   *time.Time `json:"resolvedAt"`
+}
+
+// mention is a notice for a person named with @ in text.
+type mention struct {
+	Notice
+	mention string
+}
+
+func noticesOf(list []mention) []Notice {
+	out := make([]Notice, 0, len(list))
+	for _, x := range list {
+		out = append(out, x.Notice)
+	}
+	return out
+}
+
+// mentions finds people named with @username in text, other than the
+// author. Whether each may see the issue is decided when the notice is sent.
+func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summary string) []mention {
+	var out []mention
+	seen := map[string]bool{}
+	for _, x := range mentionPattern.FindAllStringSubmatch(text, 50) {
+		name := strings.TrimRight(x[1], ".")
+		if seen[strings.ToLower(name)] {
+			continue
+		}
+		seen[strings.ToLower(name)] = true
+		var id string
+		if m.DB.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE lower(u.username)=lower($2) AND u.status='active' AND `+memberOf, tenantOf(ctx), name).Scan(&id) != nil || id == v.UserID {
+			continue
+		}
+		out = append(out, mention{Notice{UserID: id, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
+	}
+	return out
+}
+
+// send delivers notices after the change has committed, each only to a
+// person who may browse the project at the time it is sent.
+func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
+	if m.Inbox == nil || len(notices) == 0 {
+		return
+	}
+	rules, err := m.rules(ctx, m.DB, p.ID)
+	if err != nil {
+		return
+	}
+	var lead string
+	_ = m.DB.QueryRow(ctx, `SELECT lead_id FROM work_projects WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), p.ID).Scan(&lead)
+	done := map[string]bool{}
+	for _, n := range notices {
+		if done[n.UserID+n.Title] {
+			continue
+		}
+		done[n.UserID+n.Title] = true
+		var role, name string
+		if m.DB.QueryRow(ctx, `SELECT role,username FROM users WHERE id::text=$1 AND status='active'`, n.UserID).Scan(&role, &name) != nil {
+			continue
+		}
+		pv := m.viewerOf(ctx, platform.User{ID: n.UserID, Username: name, Role: role})
+		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
+			continue
+		}
+		if err := m.Inbox(ctx, n); err != nil {
+			slog.Warn("work: notice not sent", "error", err)
+		}
+	}
+}
+
+// Comments.
+
+func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Comment, error) {
+	t := tenantOf(ctx)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at FROM work_comments
+ WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND ($3='' OR id::text=$3) ORDER BY created_at,id LIMIT 2000`, t, issueID, only)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Comment, error) {
+		var c Comment
+		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt)
+		c.Reactions = []Reaction{}
+		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
+		return c, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rrows, err := m.DB.Query(ctx, `SELECT r.comment_id::text,r.emoji,count(*),bool_or(r.user_id=$3) FROM work_reactions r JOIN work_comments c ON c.id=r.comment_id AND c.tenant_id=r.tenant_id
+ WHERE r.tenant_id=$1 AND c.issue_id::text=$2 GROUP BY 1,2 ORDER BY 2`, t, issueID, v.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rrows.Close()
+	for rrows.Next() {
+		var id string
+		var x Reaction
+		if err := rrows.Scan(&id, &x.Emoji, &x.Count, &x.Mine); err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(list, func(c Comment) bool { return c.ID == id }); i >= 0 {
+			list[i].Reactions = append(list[i].Reactions, x)
+		}
+	}
+	if list == nil {
+		list = []Comment{}
+	}
+	return list, rrows.Err()
+}
+
+func (m *Module) listComments(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	list, err := m.comments(ctx, v, can, x.id, "")
+	if err != nil {
+		fail(w, err, "Comments")
+		return
+	}
+	platform.JSON(w, 200, list)
+}
+
+func commentInput(in CommentInput) (CommentInput, error) {
+	var err error
+	if in.Body, err = clean(in.Body, 65536, "Comment"); err != nil {
+		return in, err
+	}
+	if in.Body == "" {
+		return in, refuse(400, "The comment is empty")
+	}
+	if in.Visibility == "" {
+		in.Visibility = "internal"
+	}
+	if in.Visibility != "internal" && in.Visibility != "public" {
+		return in, refuse(400, "visibility must be internal or public")
+	}
+	return in, nil
+}
+
+func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["comment"] {
+		platform.Error(w, 403, "You may not comment in this project")
+		return
+	}
+	var in CommentInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in, err = commentInput(in); err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	id := platform.ID()
+	var summary string
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_comments(tenant_id,id,issue_id,body,visibility,author_id,author_name) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+			tenantOf(ctx), id, x.id, in.Body, in.Visibility, v.UserID, v.Name); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": in.Visibility})
+	})
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
+	list, err := m.comments(ctx, v, can, x.id, id)
+	if err != nil || len(list) == 0 {
+		fail(w, err, "Comment")
+		return
+	}
+	platform.JSON(w, 201, list[0])
+}
+
+// comment finds a comment and its issue for the caller.
+func (m *Module) comment(r *http.Request) (Comment, issueRef, projectRow, Can, error) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	var c Comment
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT id::text,issue_id::text,author_id,body FROM work_comments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
+		tenantOf(ctx), id).Scan(&c.ID, &c.IssueID, &c.AuthorID, &c.Body) != nil {
+		return c, issueRef{}, projectRow{}, nil, errNotFound
+	}
+	x, p, can, err := m.issue(ctx, m.viewer(r), c.IssueID)
+	return c, x, p, can, err
+}
+
+func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	c, x, p, can, err := m.comment(r)
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !((c.AuthorID == v.UserID && can["comment"]) || can["administer"]) {
+		platform.Error(w, 403, "Only the author or a project administrator changes a comment")
+		return
+	}
+	var in CommentInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in, err = commentInput(in); err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", nil, map[string]string{"comment": c.ID, "visibility": in.Visibility})
+	})
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	list, err := m.comments(ctx, v, can, x.id, c.ID)
+	if err != nil || len(list) == 0 {
+		fail(w, err, "Comment")
+		return
+	}
+	platform.JSON(w, 200, list[0])
+}
+
+func (m *Module) deleteComment(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	c, x, p, can, err := m.comment(r)
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !((c.AuthorID == v.UserID && can["comment"]) || can["administer"]) {
+		platform.Error(w, 403, "Only the author or a project administrator removes a comment")
+		return
+	}
+	// The comment is kept, hidden, so it can be brought back by an
+	// administrator from the database if needed.
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE work_comments SET deleted_at=now(),deleted_by=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, v.Name); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.delete", x.key, "success", nil, map[string]string{"comment": c.ID})
+	})
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (m *Module) react(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	c, x, p, can, err := m.comment(r)
+	if err != nil {
+		fail(w, err, "Comment")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["comment"] {
+		platform.Error(w, 403, "You may not comment in this project")
+		return
+	}
+	var in ReactionInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if !slices.Contains(Emojis, in.Emoji) {
+		platform.Error(w, 400, "emoji must be one of "+strings.Join(Emojis, ", "))
+		return
+	}
+	t := tenantOf(ctx)
+	tag, err := m.DB.Exec(ctx, `DELETE FROM work_reactions WHERE tenant_id=$1 AND comment_id::text=$2 AND user_id=$3 AND emoji=$4`, t, c.ID, v.UserID, in.Emoji)
+	if err == nil && tag.RowsAffected() == 0 {
+		_, err = m.DB.Exec(ctx, `INSERT INTO work_reactions(tenant_id,comment_id,user_id,emoji) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, t, c.ID, v.UserID, in.Emoji)
+	}
+	if err != nil {
+		fail(w, err, "Reaction")
+		return
+	}
+	list, err := m.comments(ctx, v, can, x.id, c.ID)
+	if err != nil || len(list) == 0 {
+		fail(w, err, "Comment")
+		return
+	}
+	platform.JSON(w, 200, list[0])
+}
+
+// Work logs.
+
+func (m *Module) listWorklogs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,user_id,user_name,minutes,started_at,note,created_at FROM work_worklogs WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY started_at,id LIMIT 2000`,
+		tenantOf(ctx), x.id)
+	if err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Worklog])
+	if err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	if list == nil {
+		list = []Worklog{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+func (m *Module) addWorklog(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["edit"] {
+		platform.Error(w, 403, "You may not log work in this project")
+		return
+	}
+	var in WorklogInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Minutes < 1 || in.Minutes > 100000 {
+		platform.Error(w, 400, "minutes must be between 1 and 100000")
+		return
+	}
+	if in.Note, err = clean(in.Note, 2000, "Note"); err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	started := m.now()
+	if in.StartedAt != nil {
+		started = *in.StartedAt
+	}
+	if started.After(m.now().Add(24 * time.Hour)) {
+		platform.Error(w, 400, "Work cannot start in the future")
+		return
+	}
+	id := platform.ID()
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_worklogs(tenant_id,id,issue_id,user_id,user_name,minutes,started_at,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			tenantOf(ctx), id, x.id, v.UserID, v.Name, in.Minutes, started, in.Note); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE work_issues SET time_spent=time_spent+$3,remaining_estimate=CASE WHEN remaining_estimate IS NULL THEN NULL ELSE greatest(remaining_estimate-$3,0) END,
+ updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, in.Minutes); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "worklog", "", (time.Duration(in.Minutes) * time.Minute).String()); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.worklog.create", x.key, "success", nil, map[string]any{"minutes": in.Minutes})
+	})
+	if err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	platform.JSON(w, 201, Worklog{ID: id, IssueID: x.id, UserID: v.UserID, UserName: v.Name, Minutes: in.Minutes, StartedAt: started, Note: in.Note, CreatedAt: m.now()})
+}
+
+func (m *Module) deleteWorklog(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	id := r.PathValue("id")
+	var issueID, owner string
+	var minutes int
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT issue_id::text,user_id,minutes FROM work_worklogs WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), id).Scan(&issueID, &owner, &minutes) != nil {
+		fail(w, errNotFound, "Work log")
+		return
+	}
+	x, p, can, err := m.issue(ctx, v, issueID)
+	if err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !((owner == v.UserID && can["edit"]) || can["administer"]) {
+		platform.Error(w, 403, "Only the person who logged it or a project administrator removes a work log")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE work_worklogs SET deleted_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE work_issues SET time_spent=greatest(time_spent-$3,0),updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, minutes); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.worklog.delete", x.key, "success", nil, map[string]any{"worklog": id})
+	})
+	if err != nil {
+		fail(w, err, "Work log")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Attachments.
+
+var (
+	extPattern = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
+	// blockedTypes are never accepted, whatever the settings say: files a
+	// browser or desktop would run or render as a page.
+	blockedTypes = []string{"html", "htm", "xhtml", "svg", "js", "mjs", "exe", "bat", "cmd", "com", "msi", "ps1", "sh", "vbs", "jar", "scr", "hta", "xml"}
+	nameClean    = regexp.MustCompile(`[^\p{L}\p{N} ._()+-]+`)
+)
+
+// cleanName keeps the last part of a file name, without characters that
+// could mean something to a shell, a path or a header.
+func cleanName(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	name = path.Base(name)
+	name = strings.TrimSpace(nameClean.ReplaceAllString(name, ""))
+	name = strings.Trim(name, ".")
+	if len(name) > 200 {
+		name = name[len(name)-200:]
+	}
+	if name == "" {
+		return "file"
+	}
+	return name
+}
+
+func (m *Module) listAttachments(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at FROM work_attachments
+ WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, tenantOf(ctx), x.id)
+	if err != nil {
+		fail(w, err, "Attachments")
+		return
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+	if err != nil {
+		fail(w, err, "Attachments")
+		return
+	}
+	if list == nil {
+		list = []Attachment{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+// upload stores the request body as a file on the issue: ?name= names it.
+// The settings decide the largest size and the file types allowed; files
+// that run or render as pages never are.
+func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["edit"] {
+		platform.Error(w, 403, "You may not attach files in this project")
+		return
+	}
+	s, err := m.settings(ctx)
+	if err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	name := cleanName(r.URL.Query().Get("name"))
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
+	if ext == "" || !slices.Contains(s.AttachmentTypes, ext) || slices.Contains(blockedTypes, ext) {
+		platform.Error(w, 415, "Files of this type are not allowed here")
+		return
+	}
+	max := int64(s.MaxAttachmentMb) << 20
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max+1))
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) || int64(len(data)) > max {
+		platform.Error(w, 413, "The file is larger than the limit in the settings")
+		return
+	}
+	if err != nil || len(data) == 0 {
+		platform.Error(w, 400, "The file is empty")
+		return
+	}
+	// The type is read from the bytes, never taken from the request.
+	ctype := http.DetectContentType(data)
+	if t, _, err := mime.ParseMediaType(ctype); err == nil {
+		ctype = t
+	}
+	if !strings.HasPrefix(ctype, "image/") || ctype == "image/svg+xml" {
+		if ctype != "application/pdf" && ctype != "application/zip" && !strings.HasPrefix(ctype, "text/plain") {
+			ctype = "application/octet-stream"
+		}
+	}
+	sum := sha256.Sum256(data)
+	id := platform.ID()
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), x.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= 100 {
+			return refuse(409, "An issue holds at most 100 files")
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,data,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			tenantOf(ctx), id, x.id, name, ctype, len(data), hex.EncodeToString(sum[:]), data, v.UserID, v.Name); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"name": name, "size": len(data)})
+	})
+	if err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: len(data), SHA256: hex.EncodeToString(sum[:]), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now()})
+}
+
+func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRow, Can, error) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	var a Attachment
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT id::text,issue_id::text,name,content_type,size,created_by FROM work_attachments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
+		tenantOf(ctx), id).Scan(&a.ID, &a.IssueID, &a.Name, &a.ContentType, &a.Size, &a.CreatedBy) != nil {
+		return a, issueRef{}, projectRow{}, nil, errNotFound
+	}
+	x, p, can, err := m.issue(ctx, m.viewer(r), a.IssueID)
+	return a, x, p, can, err
+}
+
+// download sends a file as a download, never as a page: the type is the
+// stored (sniffed) one, the browser may not guess another, and nothing in
+// it may run.
+func (m *Module) download(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	a, _, _, _, err := m.attachmentRow(r)
+	if err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	var data []byte
+	if err := m.DB.QueryRow(ctx, `SELECT data FROM work_attachments WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID).Scan(&data); err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", a.ContentType)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("Cache-Control", "private, no-store")
+	disposition := "attachment"
+	if strings.HasPrefix(a.ContentType, "image/") && r.URL.Query().Get("inline") == "true" {
+		disposition = "inline"
+	}
+	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": a.Name}))
+	w.WriteHeader(200)
+	_, _ = w.Write(data)
+}
+
+func (m *Module) deleteAttachment(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	a, x, p, can, err := m.attachmentRow(r)
+	if err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !((a.CreatedBy == v.UserID && can["edit"]) || can["administer"]) {
+		platform.Error(w, 403, "Only the person who attached it or a project administrator removes a file")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE work_attachments SET deleted_at=now(),deleted_by=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID, v.Name); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "attachment", a.Name, ""); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.attachment.delete", x.key, "success", nil, map[string]string{"attachment": a.ID})
+	})
+	if err != nil {
+		fail(w, err, "Attachment")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Links.
+
+func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, _, _, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Links")
+		return
+	}
+	ids := make([]string, 0, len(cans))
+	for id := range cans {
+		ids = append(ids, id)
+	}
+	t := tenantOf(ctx)
+	// Only linked issues the caller may browse: a link never tells them an
+	// issue of another project exists.
+	rows, err := m.DB.Query(ctx, `SELECT l.id::text,l.type_id::text,CASE WHEN l.source_id::text=$2 THEN 'outward' ELSE 'inward' END,
+ CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
+ JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
+ JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id::text=ANY($3) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+	if err != nil {
+		fail(w, err, "Links")
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Link, error) {
+		var l Link
+		var is IssueRow
+		err := row.Scan(&l.ID, &l.TypeID, &l.Direction, &l.Label, &is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel,
+			&is.StatusID, &is.StatusName, &is.StatusCategory, &is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID,
+			&is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
+		if is.Labels == nil {
+			is.Labels = []string{}
+		}
+		l.Issue = is
+		return l, err
+	})
+	if err != nil {
+		fail(w, err, "Links")
+		return
+	}
+	if list == nil {
+		list = []Link{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+func (m *Module) addLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["edit"] {
+		platform.Error(w, 403, "You may not link issues in this project")
+		return
+	}
+	var in LinkInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	other, _, _, err := m.issue(ctx, v, in.IssueID)
+	if err != nil || other.deleted {
+		fail(w, errNotFound, "Linked issue")
+		return
+	}
+	if other.id == x.id {
+		platform.Error(w, 400, "An issue cannot link to itself")
+		return
+	}
+	types, err := m.linkTypes(ctx)
+	if err != nil {
+		fail(w, err, "Link")
+		return
+	}
+	if !slices.ContainsFunc(types, func(t LinkType) bool { return t.ID == in.TypeID && !t.Archived }) {
+		platform.Error(w, 400, "Unknown link type")
+		return
+	}
+	source, target := x.id, other.id
+	switch in.Direction {
+	case "", "outward":
+	case "inward":
+		source, target = target, source
+	default:
+		platform.Error(w, 400, "direction must be outward or inward")
+		return
+	}
+	id := platform.ID()
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_links WHERE tenant_id=$1 AND (source_id::text=$2 OR target_id::text=$2)`, tenantOf(ctx), x.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= 500 {
+			return refuse(409, "An issue has at most 500 links")
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_links(tenant_id,id,type_id,source_id,target_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`, tenantOf(ctx), id, in.TypeID, source, target, v.UserID); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "link", "", other.key); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.link.create", x.key, "success", nil, map[string]string{"other": other.key, "type": in.TypeID})
+	})
+	if err != nil {
+		fail(w, err, "Link")
+		return
+	}
+	platform.JSON(w, 201, map[string]string{"id": id})
+}
+
+func (m *Module) removeLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	id := r.PathValue("id")
+	var source, target string
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT source_id::text,target_id::text FROM work_links WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&source, &target) != nil {
+		fail(w, errNotFound, "Link")
+		return
+	}
+	// Edit on either issue removes the link.
+	var x issueRef
+	allowed := false
+	for _, ref := range []string{source, target} {
+		ix, p, can, err := m.issue(ctx, v, ref)
+		if err == nil && can["edit"] && writable(ix, p) == nil {
+			x, allowed = ix, true
+			break
+		}
+	}
+	if !allowed {
+		fail(w, errNotFound, "Link")
+		return
+	}
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM work_links WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, "link", id, ""); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.link.delete", x.key, "success", nil, map[string]string{"link": id})
+	})
+	if err != nil {
+		fail(w, err, "Link")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Watchers and votes.
+
+func (m *Module) listWatchers(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT w.user_id,COALESCE(u.username,'') FROM work_watchers w LEFT JOIN users u ON u.id::text=w.user_id WHERE w.tenant_id=$1 AND w.issue_id::text=$2 ORDER BY lower(u.username)`,
+		tenantOf(ctx), x.id)
+	if err != nil {
+		fail(w, err, "Watchers")
+		return
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Watcher])
+	if err != nil {
+		fail(w, err, "Watchers")
+		return
+	}
+	if list == nil {
+		list = []Watcher{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+func (m *Module) watch(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	var in WatcherInput
+	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
+		return
+	}
+	user := v.UserID
+	if in.UserID != "" && in.UserID != v.UserID {
+		if !can["watchers"] {
+			platform.Error(w, 403, "You may not manage watchers in this project")
+			return
+		}
+		if _, err := m.assignable(ctx, p, in.UserID); err != nil {
+			platform.Error(w, 400, "That person may not browse this project")
+			return
+		}
+		user = in.UserID
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO work_watchers(tenant_id,issue_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, tenantOf(ctx), x.id, user); err != nil {
+		fail(w, err, "Watcher")
+		return
+	}
+	platform.Audit(m.DB, r, "work.watcher.add", x.key, "success")
+	m.listWatchers(w, r)
+}
+
+func (m *Module) unwatch(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	user := r.URL.Query().Get("userId")
+	if user == "" {
+		user = v.UserID
+	}
+	if user != v.UserID && !can["watchers"] {
+		platform.Error(w, 403, "You may not manage watchers in this project")
+		return
+	}
+	if _, err := m.DB.Exec(ctx, `DELETE FROM work_watchers WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3`, tenantOf(ctx), x.id, user); err != nil {
+		fail(w, err, "Watcher")
+		return
+	}
+	platform.Audit(m.DB, r, "work.watcher.remove", x.key, "success")
+	m.listWatchers(w, r)
+}
+
+func (m *Module) vote(w http.ResponseWriter, r *http.Request)   { m.setVote(w, r, true) }
+func (m *Module) unvote(w http.ResponseWriter, r *http.Request) { m.setVote(w, r, false) }
+
+func (m *Module) setVote(w http.ResponseWriter, r *http.Request, on bool) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, _, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var tag interface{ RowsAffected() int64 }
+		var err error
+		if on {
+			tag, err = tx.Exec(ctx, `INSERT INTO work_votes(tenant_id,issue_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, tenantOf(ctx), x.id, v.UserID)
+		} else {
+			tag, err = tx.Exec(ctx, `DELETE FROM work_votes WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3`, tenantOf(ctx), x.id, v.UserID)
+		}
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE work_issues SET votes=(SELECT count(*) FROM work_votes WHERE tenant_id=$1 AND issue_id::text=$2) WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id)
+		return err
+	})
+	if err != nil {
+		fail(w, err, "Vote")
+		return
+	}
+	m.respondIssue(w, ctx, v, x.id, 200)
+}
+
+// References.
+
+var devKinds = []string{"branch", "commit", "merge_request", "pipeline", "deployment"}
+
+func (m *Module) refs(ctx context.Context, issueID string) ([]Ref, error) {
+	rows, err := m.DB.Query(ctx, `SELECT kind,ref,title,url,created_by,created_at FROM work_refs WHERE tenant_id=$1 AND issue_id::text=$2 ORDER BY created_at DESC,kind,ref`, tenantOf(ctx), issueID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Ref])
+	if list == nil {
+		list = []Ref{}
+	}
+	return list, err
+}
+
+func (m *Module) listRefs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	list, err := m.refs(ctx, x.id)
+	if err != nil {
+		fail(w, err, "References")
+		return
+	}
+	platform.JSON(w, 200, list)
+}
+
+func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["edit"] {
+		platform.Error(w, 403, "You may not edit issues in this project")
+		return
+	}
+	var in RefInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Ref = strings.TrimSpace(in.Ref)
+	if !refPattern.MatchString(in.Ref) {
+		platform.Error(w, 400, "ref is an ID of at most 300 letters, digits and _ . : / @ # + = -")
+		return
+	}
+	if in.Title, err = line(in.Title, 300, "Title"); err != nil {
+		fail(w, err, "Reference")
+		return
+	}
+	switch {
+	case slices.Contains([]string{"asset", "alert", "runbook"}, in.Kind):
+		// Checked as the person adding it: one answer for anything they
+		// may not see.
+		title, ok := m.reference(ctx, r, in.Kind, in.Ref)
+		if !ok {
+			platform.Error(w, 404, "Not found")
+			return
+		}
+		in.Title, in.URL = title, ""
+	case slices.Contains(devKinds, in.Kind):
+		if in.URL != "" {
+			u, err := url.Parse(in.URL)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || len(in.URL) > 2000 {
+				platform.Error(w, 400, "url must be an http or https address")
+				return
+			}
+		}
+	default:
+		platform.Error(w, 400, "kind must be asset, alert, runbook, branch, commit, merge_request, pipeline or deployment")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_refs WHERE tenant_id=$1 AND issue_id::text=$2`, tenantOf(ctx), x.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= 200 {
+			return refuse(409, "An issue has at most 200 references")
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url`,
+			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name); err != nil {
+			return err
+		}
+		if err := historyTx(ctx, tx, x.id, v, in.Kind, "", in.Ref); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.ref.create", x.key, "success", nil, map[string]string{"kind": in.Kind, "ref": in.Ref})
+	})
+	if err != nil {
+		fail(w, err, "Reference")
+		return
+	}
+	list, err := m.refs(ctx, x.id)
+	if err != nil {
+		fail(w, err, "References")
+		return
+	}
+	platform.JSON(w, 201, list)
+}
+
+func (m *Module) removeRef(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	if !can["edit"] {
+		platform.Error(w, 403, "You may not edit issues in this project")
+		return
+	}
+	kind, ref := r.URL.Query().Get("kind"), r.URL.Query().Get("ref")
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM work_refs WHERE tenant_id=$1 AND issue_id::text=$2 AND kind=$3 AND ref=$4`, tenantOf(ctx), x.id, kind, ref)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNotFound
+		}
+		if err := historyTx(ctx, tx, x.id, v, kind, ref, ""); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.ref.delete", x.key, "success", nil, map[string]string{"kind": kind, "ref": ref})
+	})
+	if err != nil {
+		fail(w, err, "Reference")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Reading the rest of Core as the reader.
+
+const (
+	callTimeout = 10 * time.Second
+	maxCallBody = 4 << 20
+)
+
+var errCall = errors.New("the answer was too large")
+
+// call runs a request through Core's API as the person making r: their
+// rights decide what it answers, as if they had asked themselves.
+func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (int, []byte, error) {
+	if m.API == nil {
+		return 0, nil, errors.New("not wired")
+	}
+	c := platform.WithoutFlowRun(ctx)
+	u := platform.CurrentUser(r)
+	if d, ok := platform.DelegationFrom(c); ok {
+		u.Role = d.Role
+		c = platform.WithUser(platform.WithoutDelegation(c), u)
+	}
+	c, cancel := context.WithTimeout(c, callTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(c, method, "http://core"+p, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	rec := &capped{header: http.Header{}, code: 200}
+	m.API.ServeHTTP(rec, req)
+	if rec.over {
+		return 0, nil, errCall
+	}
+	return rec.code, rec.body.Bytes(), nil
+}
+
+type capped struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+	over   bool
+}
+
+func (c *capped) Header() http.Header  { return c.header }
+func (c *capped) WriteHeader(code int) { c.code = code }
+func (c *capped) Write(p []byte) (int, error) {
+	if c.body.Len()+len(p) > maxCallBody {
+		c.over = true
+		return 0, errCall
+	}
+	return c.body.Write(p)
+}
+
+func (m *Module) read(ctx context.Context, r *http.Request, p string, v any) error {
+	code, body, err := m.call(ctx, r, "GET", p)
+	if err != nil {
+		return err
+	}
+	if code != 200 {
+		return errNotFound
+	}
+	return json.Unmarshal(body, v)
+}
+
+// reference checks an asset, alert or Runbook the caller may read and
+// answers its name.
+func (m *Module) reference(ctx context.Context, r *http.Request, kind, id string) (string, bool) {
+	if !refPattern.MatchString(id) {
+		return "", false
+	}
+	switch kind {
+	case "asset":
+		var a AssetState
+		if m.read(ctx, r, "/api/inventory/assets/"+url.PathEscape(id), &a) != nil || a.ID == "" {
+			return "", false
+		}
+		return a.Name, true
+	case "runbook":
+		var rb struct{ ID, Name, Title string }
+		if m.read(ctx, r, "/api/runbooks/"+url.PathEscape(id), &rb) != nil || rb.ID == "" {
+			return "", false
+		}
+		if rb.Name == "" {
+			rb.Name = rb.Title
+		}
+		return rb.Name, true
+	case "alert":
+		for _, a := range m.alerts(ctx, r, "") {
+			if strconv.FormatInt(a.ID, 10) == id {
+				return a.Title, true
+			}
+		}
+	}
+	return "", false
+}
+
+type alertRow struct {
+	ID           int64      `json:"id"`
+	Title        string     `json:"title"`
+	Level        string     `json:"level"`
+	ResourceID   string     `json:"resourceId"`
+	ResourceName string     `json:"resourceName"`
+	StartedAt    time.Time  `json:"startedAt"`
+	ResolvedAt   *time.Time `json:"resolvedAt"`
+}
+
+// alerts reads the alerts the caller may see.
+func (m *Module) alerts(ctx context.Context, r *http.Request, state string) []alertRow {
+	var list []alertRow
+	q := "/api/alerts?limit=1000"
+	if state != "" {
+		q += "&state=" + url.QueryEscape(state)
+	}
+	if m.read(ctx, r, q, &list) != nil {
+		return nil
+	}
+	return list
+}
+
+// infrastructure answers the live state of the assets, alerts and
+// Runbooks an issue names, and its development items, read as the caller.
+func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	refs, err := m.refs(ctx, x.id)
+	if err != nil {
+		fail(w, err, "Infrastructure")
+		return
+	}
+	out := Infrastructure{Assets: []AssetState{}, Alerts: []AlertState{}, Runbooks: []Ref{}, Deployments: []Ref{}, Development: []Ref{}}
+	alertIDs := map[string]bool{}
+	assetRefs := map[string]bool{}
+	for _, ref := range refs {
+		switch ref.Kind {
+		case "asset":
+			if len(out.Assets) >= 50 {
+				continue
+			}
+			a := AssetState{ID: ref.Ref, Name: ref.Title}
+			if m.API != nil && m.read(ctx, r, "/api/inventory/assets/"+url.PathEscape(ref.Ref), &a) == nil && a.ID != "" {
+				a.Available = true
+				if _, id, ok := strings.Cut(a.Key, ":"); ok {
+					assetRefs[id] = true
+				}
+				assetRefs[a.Name] = true
+			} else {
+				a = AssetState{ID: ref.Ref}
+			}
+			out.Assets = append(out.Assets, a)
+		case "alert":
+			alertIDs[ref.Ref] = true
+		case "runbook":
+			out.Runbooks = append(out.Runbooks, ref)
+		case "deployment":
+			out.Deployments = append(out.Deployments, ref)
+		default:
+			out.Development = append(out.Development, ref)
+		}
+	}
+	if m.API != nil && (len(alertIDs) > 0 || len(assetRefs) > 0) {
+		for _, a := range m.alerts(ctx, r, "") {
+			open := a.ResolvedAt == nil
+			if alertIDs[strconv.FormatInt(a.ID, 10)] || (open && (assetRefs[a.ResourceID] || assetRefs[a.ResourceName])) {
+				out.Alerts = append(out.Alerts, AlertState{ID: a.ID, Title: a.Title, Level: a.Level, ResourceName: a.ResourceName, StartedAt: a.StartedAt, ResolvedAt: a.ResolvedAt})
+				if len(out.Alerts) >= 50 {
+					break
+				}
+			}
+		}
+	}
+	platform.JSON(w, 200, out)
+}

@@ -1,0 +1,530 @@
+// Package work is the Work workspace (docs/WORK.md): projects of issues
+// that people track together, with issue types in a hierarchy, custom
+// fields, screens, comments, work logs, attachments, links and the
+// infrastructure an issue is about.
+//
+// WK1 is the issue core: projects (key, lead, template, category, icon,
+// components, versions, archive), issue types with hierarchy levels,
+// statuses, issues with every system field and a history of each change,
+// the custom field engine (types, contexts per project and issue type,
+// defaults, required rules, validation, field-level access), screens,
+// comments (internal or public) with @mentions and reactions, work logs,
+// attachments, links, watchers, votes, references to infrastructure and
+// development items, and rights per project (browse, create, edit,
+// assign, transition, comment, delete, manage watchers, administer) with
+// Applies To rules.
+//
+// Every table is tenant-owned: rows carry tenant_id, every query names the
+// caller's tenant (tenant.Of), and the tables are in the tenancy registry.
+// The module is closed inside tenants until the service desk opens it.
+//
+// Text from people is data: Markdown that the web app renders as React
+// elements, never as HTML. Core never fetches anything an issue names.
+package work
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy"
+)
+
+// Tables lists the module's tables, all tenant-owned.
+var Tables = []string{"work_settings", "work_projects", "work_project_rules", "work_issue_types", "work_statuses", "work_link_types",
+	"work_components", "work_versions", "work_issues", "work_field_defs", "work_field_values", "work_screens", "work_comments",
+	"work_reactions", "work_worklogs", "work_attachments", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent"}
+
+// schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
+// its policies, and the indexes that name it come after (indexesV1).
+// Rules are Go's: no functions, triggers, identity or generated columns
+// (database snapshots refuse them).
+const schemaV1 = `
+CREATE TABLE work_settings(
+ id uuid PRIMARY KEY,
+ create_role text NOT NULL DEFAULT 'operator' CHECK(create_role IN ('viewer','operator','admin')),
+ max_attachment_mb integer NOT NULL DEFAULT 10 CHECK(max_attachment_mb BETWEEN 1 AND 100),
+ attachment_types text[] NOT NULL DEFAULT '{png,jpg,jpeg,gif,webp,pdf,txt,log,md,csv,json,yaml,yml,zip}',
+ max_level integer NOT NULL DEFAULT 2 CHECK(max_level BETWEEN 1 AND 5),
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_projects(
+ id uuid PRIMARY KEY,
+ key text NOT NULL CHECK(key ~ '^[A-Z][A-Z0-9]{1,9}$'),
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=2000),
+ template text NOT NULL CHECK(template IN ('software','kanban','tasks','incident')),
+ category text NOT NULL DEFAULT '' CHECK(length(category)<=60),
+ icon text NOT NULL DEFAULT 'folder-kanban' CHECK(icon ~ '^[a-z-]{1,30}$'),
+ lead_id text NOT NULL DEFAULT '',
+ lead_name text NOT NULL DEFAULT '',
+ issue_type_ids uuid[] NOT NULL DEFAULT '{}',
+ next_number bigint NOT NULL DEFAULT 1,
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ archived_at timestamptz,
+ archived_by text NOT NULL DEFAULT '');
+CREATE TABLE work_project_rules(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ principal_kind text NOT NULL CHECK(principal_kind IN ('everyone','group','user')),
+ principal_id text NOT NULL DEFAULT '',
+ principal_name text NOT NULL DEFAULT '',
+ permissions text[] NOT NULL DEFAULT '{}',
+ deny boolean NOT NULL DEFAULT false,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((principal_kind='everyone')=(principal_id='')));
+CREATE TABLE work_issue_types(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ icon text NOT NULL DEFAULT 'square-check' CHECK(icon ~ '^[a-z-]{1,30}$'),
+ level integer NOT NULL DEFAULT 0 CHECK(level BETWEEN -1 AND 5),
+ position integer NOT NULL DEFAULT 0,
+ archived boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_statuses(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+ category text NOT NULL CHECK(category IN ('todo','in_progress','done')),
+ position integer NOT NULL DEFAULT 0,
+ archived boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_link_types(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+ outward text NOT NULL CHECK(length(outward) BETWEEN 1 AND 60),
+ inward text NOT NULL CHECK(length(inward) BETWEEN 1 AND 60),
+ archived boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_components(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ lead_id text NOT NULL DEFAULT '',
+ lead_name text NOT NULL DEFAULT '',
+ archived boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_versions(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ start_date date,
+ release_date date,
+ released boolean NOT NULL DEFAULT false,
+ archived boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_issues(
+ id uuid PRIMARY KEY,
+ project_id uuid NOT NULL REFERENCES work_projects(id) ON DELETE RESTRICT,
+ number bigint NOT NULL,
+ key text NOT NULL,
+ type_id uuid NOT NULL REFERENCES work_issue_types(id) ON DELETE RESTRICT,
+ summary text NOT NULL CHECK(length(summary) BETWEEN 1 AND 255),
+ description text NOT NULL DEFAULT '',
+ status_id uuid NOT NULL REFERENCES work_statuses(id) ON DELETE RESTRICT,
+ resolution text NOT NULL DEFAULT '' CHECK(resolution IN ('','done','wont_do','duplicate','cannot_reproduce')),
+ priority text NOT NULL DEFAULT 'medium' CHECK(priority IN ('highest','high','medium','low','lowest')),
+ reporter_id text NOT NULL DEFAULT '',
+ reporter_name text NOT NULL DEFAULT '',
+ assignee_id text NOT NULL DEFAULT '',
+ assignee_name text NOT NULL DEFAULT '',
+ labels text[] NOT NULL DEFAULT '{}' CHECK(cardinality(labels)<=20),
+ component_ids uuid[] NOT NULL DEFAULT '{}',
+ fix_version_ids uuid[] NOT NULL DEFAULT '{}',
+ affected_version_ids uuid[] NOT NULL DEFAULT '{}',
+ due_date date,
+ original_estimate integer CHECK(original_estimate IS NULL OR original_estimate BETWEEN 0 AND 10000000),
+ remaining_estimate integer CHECK(remaining_estimate IS NULL OR remaining_estimate BETWEEN 0 AND 10000000),
+ time_spent integer NOT NULL DEFAULT 0,
+ parent_id uuid REFERENCES work_issues(id) ON DELETE RESTRICT CHECK(parent_id IS NULL OR parent_id<>id),
+ votes integer NOT NULL DEFAULT 0,
+ revision integer NOT NULL DEFAULT 1,
+ search tsvector,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ resolved_at timestamptz,
+ deleted_at timestamptz,
+ deleted_by text NOT NULL DEFAULT '');
+CREATE TABLE work_field_defs(
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=500),
+ type text NOT NULL CHECK(type IN ('text','longtext','number','date','datetime','select','multiselect','cascading','user','group','label','checkbox','url','version','asset','alert','runbook','money','duration')),
+ options jsonb NOT NULL DEFAULT '[]',
+ project_ids uuid[] NOT NULL DEFAULT '{}',
+ type_ids uuid[] NOT NULL DEFAULT '{}',
+ default_value jsonb,
+ required boolean NOT NULL DEFAULT false,
+ validation jsonb NOT NULL DEFAULT '{}',
+ view_access text NOT NULL DEFAULT 'browse' CHECK(view_access IN ('browse','administer')),
+ edit_access text NOT NULL DEFAULT 'edit' CHECK(edit_access IN ('edit','administer')),
+ position integer NOT NULL DEFAULT 0,
+ archived boolean NOT NULL DEFAULT false,
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_field_values(
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ field_id uuid NOT NULL REFERENCES work_field_defs(id) ON DELETE RESTRICT,
+ value jsonb NOT NULL,
+ text_value text,
+ num_value numeric,
+ date_value timestamptz,
+ PRIMARY KEY(issue_id,field_id));
+CREATE TABLE work_screens(
+ id uuid PRIMARY KEY,
+ project_id uuid REFERENCES work_projects(id) ON DELETE RESTRICT,
+ type_id uuid REFERENCES work_issue_types(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('create','edit','view','transition')),
+ fields text[] NOT NULL DEFAULT '{}' CHECK(cardinality(fields)<=100),
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_comments(
+ id uuid PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 65536),
+ visibility text NOT NULL DEFAULT 'internal' CHECK(visibility IN ('internal','public')),
+ author_id text NOT NULL DEFAULT '',
+ author_name text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ edited_at timestamptz,
+ deleted_at timestamptz,
+ deleted_by text NOT NULL DEFAULT '');
+CREATE TABLE work_reactions(
+ comment_id uuid NOT NULL REFERENCES work_comments(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ emoji text NOT NULL CHECK(emoji IN ('thumbs-up','thumbs-down','heart','party','eyes','check')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(comment_id,user_id,emoji));
+CREATE TABLE work_worklogs(
+ id uuid PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ user_name text NOT NULL DEFAULT '',
+ minutes integer NOT NULL CHECK(minutes BETWEEN 1 AND 100000),
+ started_at timestamptz NOT NULL,
+ note text NOT NULL DEFAULT '' CHECK(length(note)<=2000),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ deleted_at timestamptz);
+CREATE TABLE work_attachments(
+ id uuid PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 200),
+ content_type text NOT NULL,
+ size integer NOT NULL,
+ sha256 text NOT NULL,
+ data bytea NOT NULL,
+ created_by text NOT NULL DEFAULT '',
+ created_by_name text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ deleted_at timestamptz,
+ deleted_by text NOT NULL DEFAULT '');
+CREATE TABLE work_links(
+ id uuid PRIMARY KEY,
+ type_id uuid NOT NULL REFERENCES work_link_types(id) ON DELETE RESTRICT,
+ source_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ target_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK(source_id<>target_id));
+CREATE TABLE work_watchers(
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(issue_id,user_id));
+CREATE TABLE work_votes(
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ user_id text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(issue_id,user_id));
+CREATE TABLE work_history(
+ id bigserial PRIMARY KEY,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ field text NOT NULL,
+ from_value text NOT NULL DEFAULT '',
+ to_value text NOT NULL DEFAULT '',
+ actor_id text NOT NULL DEFAULT '',
+ actor_name text NOT NULL DEFAULT '',
+ at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE work_refs(
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ kind text NOT NULL CHECK(kind IN ('asset','alert','runbook','branch','commit','merge_request','pipeline','deployment')),
+ ref text NOT NULL CHECK(length(ref) BETWEEN 1 AND 300),
+ title text NOT NULL DEFAULT '' CHECK(length(title)<=300),
+ url text NOT NULL DEFAULT '' CHECK(length(url)<=2000),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(issue_id,kind,ref));
+CREATE TABLE work_recent(
+ user_id text NOT NULL,
+ issue_id uuid NOT NULL REFERENCES work_issues(id) ON DELETE RESTRICT,
+ viewed_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,issue_id));`
+
+// indexesV1 are the uniqueness rules and the hot paths, per tenant.
+const indexesV1 = `
+CREATE UNIQUE INDEX work_settings_tenant ON work_settings(tenant_id);
+CREATE UNIQUE INDEX work_projects_key ON work_projects(tenant_id,key);
+CREATE UNIQUE INDEX work_rules_principal ON work_project_rules(tenant_id,project_id,principal_kind,principal_id);
+CREATE UNIQUE INDEX work_issue_types_name ON work_issue_types(tenant_id,lower(name));
+CREATE UNIQUE INDEX work_statuses_name ON work_statuses(tenant_id,lower(name));
+CREATE UNIQUE INDEX work_link_types_name ON work_link_types(tenant_id,lower(name));
+CREATE UNIQUE INDEX work_components_name ON work_components(tenant_id,project_id,lower(name));
+CREATE UNIQUE INDEX work_versions_name ON work_versions(tenant_id,project_id,lower(name));
+CREATE UNIQUE INDEX work_issues_number ON work_issues(tenant_id,project_id,number);
+CREATE UNIQUE INDEX work_issues_key ON work_issues(tenant_id,key);
+CREATE INDEX work_issues_project ON work_issues(tenant_id,project_id,updated_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX work_issues_assignee ON work_issues(tenant_id,assignee_id,updated_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX work_issues_parent ON work_issues(tenant_id,parent_id) WHERE parent_id IS NOT NULL;
+CREATE INDEX work_issues_search ON work_issues USING gin(search);
+CREATE INDEX work_issues_labels ON work_issues USING gin(labels);
+CREATE INDEX work_field_values_text ON work_field_values(tenant_id,field_id,text_value);
+CREATE INDEX work_field_values_num ON work_field_values(tenant_id,field_id,num_value);
+CREATE INDEX work_field_values_date ON work_field_values(tenant_id,field_id,date_value);
+CREATE UNIQUE INDEX work_screens_scope ON work_screens(tenant_id,COALESCE(project_id,'00000000-0000-0000-0000-000000000000'::uuid),COALESCE(type_id,'00000000-0000-0000-0000-000000000000'::uuid),kind);
+CREATE INDEX work_comments_issue ON work_comments(tenant_id,issue_id,created_at);
+CREATE INDEX work_worklogs_issue ON work_worklogs(tenant_id,issue_id,started_at);
+CREATE INDEX work_attachments_issue ON work_attachments(tenant_id,issue_id);
+CREATE INDEX work_links_source ON work_links(tenant_id,source_id);
+CREATE INDEX work_links_target ON work_links(tenant_id,target_id);
+CREATE UNIQUE INDEX work_links_unique ON work_links(tenant_id,type_id,source_id,target_id);
+CREATE INDEX work_watchers_user ON work_watchers(tenant_id,user_id);
+CREATE INDEX work_history_issue ON work_history(tenant_id,issue_id,at);
+CREATE INDEX work_refs_ref ON work_refs(tenant_id,kind,ref);
+CREATE INDEX work_recent_user ON work_recent(tenant_id,user_id,viewed_at DESC);
+INSERT INTO module_migrations VALUES('work',1);`
+
+// Module serves the Work workspace API.
+type Module struct {
+	DB *pgxpool.Pool
+	// Now is the clock, for tests.
+	Now func() time.Time
+	// API is Core's API behind authorization and the audit trail: the
+	// Infrastructure panel and asset, alert and runbook references read
+	// through it as the reader. Nil turns those reads off.
+	API http.Handler
+	// Inbox puts a notice in a person's notification inbox after the
+	// change that caused it has committed. Nil sends none.
+	Inbox func(ctx context.Context, n Notice) error
+	// seeded remembers the tenants whose defaults exist.
+	seeded sync.Map
+}
+
+// Notice is one inbox entry for one person.
+type Notice struct {
+	UserID, Title, Body, Link string
+}
+
+// New prepares the module's tables.
+func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.work.schema'))`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS module_migrations(module text NOT NULL,version integer NOT NULL,PRIMARY KEY(module,version))`); err != nil {
+		return nil, err
+	}
+	var applied bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=1)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV1); err != nil {
+			return nil, err
+		}
+	}
+	// Every start: the tables are the tenant's (tenant_id and its policies).
+	for _, t := range Tables {
+		var exists bool
+		if err = tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, t).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			continue
+		}
+		if err = tenancy.Own(ctx, tx, t); err != nil {
+			return nil, err
+		}
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, indexesV1); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Now: time.Now}, nil
+}
+
+// Register adds the Work API to the private mux.
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/work/settings", m.getSettings)
+	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
+	mux.HandleFunc("GET /api/work/principals", m.principals)
+	mux.HandleFunc("GET /api/work/my-work", m.myWork)
+	mux.HandleFunc("GET /api/work/projects", m.listProjects)
+	mux.HandleFunc("POST /api/work/projects", m.createProject)
+	mux.HandleFunc("GET /api/work/projects/{project}", m.getProject)
+	mux.HandleFunc("PUT /api/work/projects/{project}", m.updateProject)
+	mux.HandleFunc("POST /api/work/projects/{project}/archive", m.archiveProject)
+	mux.HandleFunc("POST /api/work/projects/{project}/restore", m.restoreProject)
+	mux.HandleFunc("GET /api/work/projects/{project}/rules", m.getRules)
+	mux.HandleFunc("PUT /api/work/projects/{project}/rules", m.putRules)
+	mux.HandleFunc("GET /api/work/projects/{project}/components", m.listComponents)
+	mux.HandleFunc("POST /api/work/projects/{project}/components", m.createComponent)
+	mux.HandleFunc("PUT /api/work/components/{id}", m.updateComponent)
+	mux.HandleFunc("GET /api/work/projects/{project}/versions", m.listVersions)
+	mux.HandleFunc("POST /api/work/projects/{project}/versions", m.createVersion)
+	mux.HandleFunc("PUT /api/work/versions/{id}", m.updateVersion)
+	mux.HandleFunc("GET /api/work/issue-types", m.listIssueTypes)
+	mux.HandleFunc("POST /api/work/issue-types", m.createIssueType)
+	mux.HandleFunc("PUT /api/work/issue-types/{id}", m.updateIssueType)
+	mux.HandleFunc("GET /api/work/statuses", m.listStatuses)
+	mux.HandleFunc("POST /api/work/statuses", m.createStatus)
+	mux.HandleFunc("PUT /api/work/statuses/{id}", m.updateStatus)
+	mux.HandleFunc("GET /api/work/link-types", m.listLinkTypes)
+	mux.HandleFunc("POST /api/work/link-types", m.createLinkType)
+	mux.HandleFunc("PUT /api/work/link-types/{id}", m.updateLinkType)
+	mux.HandleFunc("GET /api/work/fields", m.listFields)
+	mux.HandleFunc("POST /api/work/fields", m.createField)
+	mux.HandleFunc("PUT /api/work/fields/{id}", m.updateField)
+	mux.HandleFunc("GET /api/work/screens", m.getScreen)
+	mux.HandleFunc("PUT /api/work/screens", m.putScreen)
+	mux.HandleFunc("GET /api/work/issues", m.listIssues)
+	mux.HandleFunc("POST /api/work/issues", m.createIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}", m.getIssue)
+	mux.HandleFunc("PUT /api/work/issues/{issue}", m.updateIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/transition", m.transitionIssue)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}", m.deleteIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/restore", m.restoreIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}/history", m.history)
+	mux.HandleFunc("GET /api/work/issues/{issue}/comments", m.listComments)
+	mux.HandleFunc("POST /api/work/issues/{issue}/comments", m.addComment)
+	mux.HandleFunc("PUT /api/work/comments/{id}", m.editComment)
+	mux.HandleFunc("DELETE /api/work/comments/{id}", m.deleteComment)
+	mux.HandleFunc("POST /api/work/comments/{id}/reactions", m.react)
+	mux.HandleFunc("GET /api/work/issues/{issue}/worklogs", m.listWorklogs)
+	mux.HandleFunc("POST /api/work/issues/{issue}/worklogs", m.addWorklog)
+	mux.HandleFunc("DELETE /api/work/worklogs/{id}", m.deleteWorklog)
+	mux.HandleFunc("GET /api/work/issues/{issue}/attachments", m.listAttachments)
+	mux.HandleFunc("POST /api/work/issues/{issue}/attachments", m.upload)
+	mux.HandleFunc("GET /api/work/attachments/{id}", m.download)
+	mux.HandleFunc("DELETE /api/work/attachments/{id}", m.deleteAttachment)
+	mux.HandleFunc("GET /api/work/issues/{issue}/links", m.listLinks)
+	mux.HandleFunc("POST /api/work/issues/{issue}/links", m.addLink)
+	mux.HandleFunc("DELETE /api/work/links/{id}", m.removeLink)
+	mux.HandleFunc("GET /api/work/issues/{issue}/watchers", m.listWatchers)
+	mux.HandleFunc("POST /api/work/issues/{issue}/watchers", m.watch)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/watchers", m.unwatch)
+	mux.HandleFunc("POST /api/work/issues/{issue}/vote", m.vote)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/vote", m.unvote)
+	mux.HandleFunc("GET /api/work/issues/{issue}/refs", m.listRefs)
+	mux.HandleFunc("POST /api/work/issues/{issue}/refs", m.addRef)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/refs", m.removeRef)
+	mux.HandleFunc("GET /api/work/issues/{issue}/infrastructure", m.infrastructure)
+}
+
+// tenantOf is the caller's tenant, which every query names.
+func tenantOf(ctx context.Context) int64 { return int64(tenant.Of(ctx)) }
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+var (
+	uuidPattern    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	projectKeyPat  = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
+	issueKeyPat    = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,11})$`)
+	iconPattern    = regexp.MustCompile(`^[a-z-]{1,30}$`)
+	labelPattern   = regexp.MustCompile(`^[\p{L}\p{N}_.:/+-]{1,50}$`)
+	mentionPattern = regexp.MustCompile(`(?:^|[\s(])@([A-Za-z0-9_.@-]{1,64})`)
+	refPattern     = regexp.MustCompile(`^[A-Za-z0-9_.:/@#+=-]{1,300}$`)
+)
+
+// errNotFound answers 404 for anything the caller may not see, so an issue
+// they may not browse is indistinguishable from one that does not exist.
+var errNotFound = errors.New("not found")
+
+type httpError struct {
+	status  int
+	message string
+}
+
+func (e httpError) Error() string { return e.message }
+
+func refuse(status int, message string) error { return httpError{status, message} }
+
+// fail answers an error from the helpers.
+func fail(w http.ResponseWriter, err error, what string) {
+	var he httpError
+	switch {
+	case errors.Is(err, errNotFound), errors.Is(err, pgx.ErrNoRows):
+		platform.Error(w, 404, what+" not found")
+	case errors.As(err, &he):
+		platform.Error(w, he.status, he.message)
+	case isUnique(err):
+		platform.Error(w, 409, what+" already exists")
+	default:
+		slog.Error("work: request failed", "what", what, "error", err)
+		platform.Error(w, 500, "Work could not complete the request")
+	}
+}
+
+func isUnique(err error) bool {
+	type coded interface{ SQLState() string }
+	var c coded
+	return errors.As(err, &c) && c.SQLState() == "23505"
+}
+
+// clean trims text and refuses control characters other than tabs and line
+// breaks, and text longer than max runes.
+func clean(s string, max int, what string) (string, error) {
+	s = strings.TrimSpace(s)
+	if !utf8.ValidString(s) {
+		return "", refuse(400, what+" is not valid text")
+	}
+	if utf8.RuneCountInString(s) > max {
+		return "", refuse(400, what+" is too long")
+	}
+	for _, r := range s {
+		if r < 32 && r != '\n' && r != '\t' && r != '\r' {
+			return "", refuse(400, what+" holds a control character")
+		}
+	}
+	return s, nil
+}
+
+// line is clean for one-line text: line breaks are refused too.
+func line(s string, max int, what string) (string, error) {
+	s, err := clean(s, max, what)
+	if err == nil && strings.ContainsAny(s, "\r\n") {
+		return "", refuse(400, what+" must be one line")
+	}
+	return s, err
+}

@@ -1,0 +1,282 @@
+package work
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Permissions are what a person may do in a project. Browse is needed for
+// everything else: without it the project and its issues do not exist for
+// them.
+var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "administer"}
+
+func knownPermission(p string) bool { return slices.Contains(Permissions, p) }
+
+// Viewer is the person whose rights are decided.
+type Viewer struct {
+	UserID string
+	Name   string
+	// Admin is an instance administrator, who administers every project of
+	// the tenant.
+	Admin  bool
+	Role   string
+	Groups map[string]bool
+}
+
+// Rule is one entry of a project's rights: a principal (everyone signed
+// in, a group or a person: Applies To) and the permissions it grants, or a
+// deny, which removes every permission.
+type Rule struct {
+	ID            string   `json:"id"`
+	PrincipalKind string   `json:"principalKind"`
+	PrincipalID   string   `json:"principalId"`
+	PrincipalName string   `json:"principalName"`
+	Permissions   []string `json:"permissions"`
+	Deny          bool     `json:"deny"`
+}
+
+func (r Rule) matches(v Viewer) bool {
+	switch r.PrincipalKind {
+	case "everyone":
+		return v.UserID != ""
+	case "group":
+		return v.Groups[r.PrincipalID]
+	case "user":
+		return r.PrincipalID != "" && r.PrincipalID == v.UserID
+	}
+	return false
+}
+
+// Can is a set of permissions.
+type Can map[string]bool
+
+// List is the set in Permissions order, for answers.
+func (c Can) List() []string {
+	out := []string{}
+	for _, p := range Permissions {
+		if c[p] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Evaluate decides a person's permissions in a project:
+//
+//  1. Nobody signed in has none.
+//  2. Instance administrators and the project's lead hold every one.
+//  3. A deny that matches the person removes every one.
+//  4. Otherwise the union of every matching rule's permissions; any
+//     permission without browse is none (browse comes first).
+func Evaluate(v Viewer, leadID string, rules []Rule) Can {
+	can := Can{}
+	if v.UserID == "" {
+		return can
+	}
+	if v.Admin || (leadID != "" && leadID == v.UserID) {
+		for _, p := range Permissions {
+			can[p] = true
+		}
+		return can
+	}
+	for _, r := range rules {
+		if !r.matches(v) {
+			continue
+		}
+		if r.Deny {
+			return Can{}
+		}
+		for _, p := range r.Permissions {
+			can[p] = true
+		}
+	}
+	if !can["browse"] {
+		return Can{}
+	}
+	if can["administer"] {
+		for _, p := range Permissions {
+			can[p] = true
+		}
+	}
+	return can
+}
+
+// viewer loads the caller's groups.
+func (m *Module) viewer(r *http.Request) Viewer {
+	return m.viewerOf(r.Context(), platform.CurrentUser(r))
+}
+
+func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
+	v := Viewer{UserID: u.ID, Name: u.Username, Admin: u.Role == "admin", Role: u.Role, Groups: map[string]bool{}}
+	if u.ID == "" {
+		return v
+	}
+	rows, err := m.DB.Query(ctx, `SELECT group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(ctx), u.ID)
+	if err != nil {
+		return v
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g string
+		if rows.Scan(&g) == nil {
+			v.Groups[g] = true
+		}
+	}
+	return v
+}
+
+// projectRow is a project with the rights that decide access to it.
+type projectRow struct {
+	Project
+	rules []Rule
+}
+
+const projectColumns = `p.id::text,p.key,p.name,p.description,p.template,p.category,p.icon,p.lead_id,p.lead_name,
+ COALESCE((SELECT array_agg(x::text) FROM unnest(p.issue_type_ids) x),'{}'),p.version,p.created_at,p.updated_at,p.archived_at`
+
+func scanProject(row pgx.Row) (projectRow, error) {
+	var p projectRow
+	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Template, &p.Category, &p.Icon, &p.LeadID, &p.LeadName,
+		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt)
+	return p, err
+}
+
+// projects loads every project of the tenant with its rules.
+func (m *Module) projects(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}) ([]projectRow, error) {
+	t := tenantOf(ctx)
+	rows, err := q.Query(ctx, `SELECT `+projectColumns+` FROM work_projects p WHERE p.tenant_id=$1 ORDER BY p.name`, t)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (projectRow, error) { return scanProject(row) })
+	if err != nil {
+		return nil, err
+	}
+	rules, err := m.rules(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].rules = rules[list[i].ID]
+	}
+	return list, nil
+}
+
+// rules loads the rules of one project, or of every project.
+func (m *Module) rules(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, projectID string) (map[string][]Rule, error) {
+	rows, err := q.Query(ctx, `SELECT project_id::text,id::text,principal_kind,principal_id,principal_name,permissions,deny
+ FROM work_project_rules WHERE tenant_id=$1 AND ($2='' OR project_id::text=$2) ORDER BY principal_kind,principal_name,id`, tenantOf(ctx), projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]Rule{}
+	for rows.Next() {
+		var pid string
+		var r Rule
+		if err := rows.Scan(&pid, &r.ID, &r.PrincipalKind, &r.PrincipalID, &r.PrincipalName, &r.Permissions, &r.Deny); err != nil {
+			return nil, err
+		}
+		out[pid] = append(out[pid], r)
+	}
+	return out, rows.Err()
+}
+
+// project loads one project by ID or key and decides the caller's
+// permissions; a project they may not browse is not found.
+func (m *Module) project(ctx context.Context, v Viewer, ref string) (projectRow, Can, error) {
+	t := tenantOf(ctx)
+	ref = strings.TrimSpace(ref)
+	var p projectRow
+	var err error
+	switch {
+	case uuidPattern.MatchString(ref):
+		p, err = scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+` FROM work_projects p WHERE p.tenant_id=$1 AND p.id=$2`, t, ref))
+	case projectKeyPat.MatchString(strings.ToUpper(ref)):
+		p, err = scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+` FROM work_projects p WHERE p.tenant_id=$1 AND p.key=$2`, t, strings.ToUpper(ref)))
+	default:
+		return p, nil, errNotFound
+	}
+	if err != nil {
+		return p, nil, errNotFound
+	}
+	rules, err := m.rules(ctx, m.DB, p.ID)
+	if err != nil {
+		return p, nil, err
+	}
+	p.rules = rules[p.ID]
+	can := Evaluate(v, p.LeadID, p.rules)
+	if !can["browse"] {
+		return p, nil, errNotFound
+	}
+	return p, can, nil
+}
+
+// browsable lists the projects the caller may browse, with their
+// permissions; queries over issues name these projects, so issues of other
+// projects are never read for them.
+func (m *Module) browsable(ctx context.Context, v Viewer) (map[string]Can, []projectRow, error) {
+	list, err := m.projects(ctx, m.DB)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := map[string]Can{}
+	var seen []projectRow
+	for _, p := range list {
+		if can := Evaluate(v, p.LeadID, p.rules); can["browse"] {
+			out[p.ID] = can
+			seen = append(seen, p)
+		}
+	}
+	return out, seen, nil
+}
+
+// fingerprint names a set of rules, so a change made from a stale copy is
+// refused rather than overwriting someone else's.
+func fingerprint(rules []Rule) string {
+	keys := make([]string, 0, len(rules))
+	for _, r := range rules {
+		perms := slices.Clone(r.Permissions)
+		sort.Strings(perms)
+		keys = append(keys, r.PrincipalKind+"\x00"+r.PrincipalID+"\x00"+strings.Join(perms, ",")+"\x00"+boolString(r.Deny))
+	}
+	sort.Strings(keys)
+	sum := sha256.Sum256([]byte(strings.Join(keys, "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
+func boolString(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+// mayCreateProjects says whether a person's role may create projects.
+func mayCreateProjects(v Viewer, createRole string) bool {
+	return v.Admin || roleRank(v.Role) >= roleRank(createRole)
+}
+
+func roleRank(role string) int {
+	switch role {
+	case "admin":
+		return 3
+	case "operator":
+		return 2
+	case "viewer":
+		return 1
+	}
+	return 0
+}
