@@ -246,7 +246,7 @@ Each kind of finding is its own alert type, with the normal silences and inciden
 - **Capacity** (`proxmox_capacity`): a node or storage over its overcommit limit, or forecast to fill within the days you set (below).
 - **Snapshots** (`proxmox_snapshots`) and **Drift** (`proxmox_drift`): old snapshots and onboarding drift, which were health alerts before.
 
-Set a value to 0 to turn its alert off. Turning an alert off (a switch, a value set to 0 or a new skip tag) needs a recent sign-in. Settings changes are audited as `proxmox.monitor.settings` with the settings before and after. Monitoring settings, the node checks and costs need an administrator and are never given to others through rights or delegation; these alerts are about the cluster, not a Server, so only administrators see them in Alerts and the inbox.
+Set a value to 0 to turn its alert off. Turning an alert off (a switch, a value set to 0 or a new skip tag) needs a recent sign-in. Settings changes are audited as `proxmox.monitor.settings` with the settings before and after. Monitoring settings, the node checks and costs need an administrator and are never given to others through rights or delegation; these alerts are about the cluster, not a Server, so only administrators see them in Alerts, the inbox, **Needs Attention** and the infrastructure overview.
 
 ### Metrics
 
