@@ -240,6 +240,20 @@ func TestRemoteRecording(t *testing.T) {
 	exec(`UPDATE remote_recordings SET state='complete' WHERE state='recording'`)
 	go func() { _, _ = host.Write([]byte("more output\r\n")) }()
 	waitFor(t, func() bool { return !f.app.Terminals.Running(term["id"].(string)) })
+	// The terminal leaves the list at once; its session row is ended after
+	// the recording's last output is stored, by the session's own reader.
+	// Wait for that row (End allows the recording 45 s to finish), then
+	// read the reason it was given.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		var ended bool
+		_ = db.QueryRow(ctx, `SELECT ended_at IS NOT NULL FROM remote_sessions WHERE terminal_id=$1`, term["id"]).Scan(&ended)
+		if ended {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the session that lost its required recording was never recorded as ended")
+		}
+	}
 	_ = db.QueryRow(ctx, `SELECT end_reason FROM remote_sessions WHERE terminal_id=$1`, term["id"]).Scan(&reason)
 	if !strings.Contains(reason, "recording stopped") {
 		t.Fatalf("required recording failed, session reason %q", reason)

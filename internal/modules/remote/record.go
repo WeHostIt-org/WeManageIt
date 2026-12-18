@@ -856,7 +856,11 @@ func (r *recording) End(exitCode int, reason string) {
 	r.ended = true
 	r.mu.Unlock()
 	close(r.done)
-	r.m.unfollow(r)
+	// The recording stays followed until the session's row is ended below:
+	// the sweep ends rows of this Core's sessions nobody follows, and would
+	// otherwise give an ending session "its terminal is gone" instead of
+	// its own reason.
+	defer r.m.unfollow(r)
 	timedOut := false
 	select {
 	case <-r.finished:
