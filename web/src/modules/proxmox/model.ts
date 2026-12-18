@@ -902,3 +902,172 @@ export type AdminSettings = {
   expectedHours: string;
   version: number;
 };
+
+export type MonitorSettings = {
+  metrics: boolean;
+  monitorMinutes: number;
+  stoppedAlert: boolean;
+  backupDays: number;
+  backupSkipTag: string;
+  updateDays: number;
+  diskAlert: boolean;
+  certDays: number;
+  templateDays: number;
+  cpuOvercommit: number;
+  memoryOvercommit: number;
+  diskOvercommit: number;
+  forecastDays: number;
+  rightSizing: boolean;
+  rightSizePercent: number;
+  costRule: string;
+  costGroupBy: string;
+  fixedShares: Record<string, number>;
+  version: number;
+};
+
+export type NodeFacts = {
+  node: string;
+  updates: number;
+  updatesSince: string | null;
+  disks: { path: string; model: string; health: string; wear: string }[];
+  zfs: {
+    name: string;
+    health: string;
+    size: number;
+    alloc: number;
+    free: number;
+    frag: number;
+  }[];
+  certificates: { file: string; subject: string; notAfter: number }[];
+  errors: string[];
+  checkedAt: string;
+};
+
+export type NodeCapacity = {
+  node: string;
+  online: boolean;
+  cpus: number;
+  vcpus: number;
+  cpuRatio: number;
+  cpuUsed: number;
+  memoryTotal: number;
+  memoryAllocated: number;
+  memoryUsed: number;
+  memoryRatio: number;
+  guests: number;
+  forecastDays: number | null;
+  over: string[];
+};
+
+export type StorageCapacity = {
+  key: string;
+  name: string;
+  node: string;
+  shared: boolean;
+  total: number;
+  used: number;
+  allocated: number;
+  ratio: number;
+  forecastDays: number | null;
+  over: boolean;
+};
+
+export type Capacity = {
+  nodes: NodeCapacity[];
+  storage: StorageCapacity[];
+  rightSizing: {
+    vmid: number;
+    name: string;
+    node: string;
+    cpus: number;
+    memory: number;
+    cpuAverage: number;
+    memoryAverage: number;
+    suggestCpus: number;
+    suggestMemory: number;
+    samples: number;
+  }[];
+  settings: MonitorSettings;
+};
+
+export type Fit = {
+  fits: boolean;
+  warnings: string[];
+  node: NodeCapacity;
+  storage: StorageCapacity | null;
+};
+
+export type Costs = {
+  month: string;
+  currency: string;
+  rule: string;
+  groupBy: string;
+  nodes: {
+    node: string;
+    cost: number;
+    allocated: number;
+    unallocated: number;
+  }[];
+  guests: {
+    vmid: number;
+    name: string;
+    node: string;
+    group: string;
+    share: number;
+    cost: number;
+    idle: boolean;
+    oversized: boolean;
+  }[];
+  groups: { group: string; cost: number; guests: number }[];
+  total: number;
+  unallocated: number;
+  missing: string[];
+};
+
+/** Chart is a guest metrics chart: PromQL per legend. */
+export type Chart = {
+  id: string;
+  title: string;
+  unit: string;
+  exprs: [string, string][];
+};
+
+export function guestCharts(cluster: string, vmid: number): Chart[] {
+  const m = (n: string) =>
+    `wmi_proxmox_guest_${n}{cluster_id="${cluster}",vmid="${vmid}"}`;
+  return [
+    {
+      id: "cpu",
+      title: "CPU",
+      unit: "percentunit",
+      exprs: [["CPU", m("cpu_ratio")]],
+    },
+    {
+      id: "memory",
+      title: "Memory",
+      unit: "bytes",
+      exprs: [
+        ["Used", m("memory_used_bytes")],
+        ["Total", m("memory_total_bytes")],
+      ],
+    },
+    {
+      id: "network",
+      title: "Network",
+      unit: "Bps",
+      exprs: [
+        ["In", m("net_in_bytes_per_second")],
+        ["Out", m("net_out_bytes_per_second")],
+      ],
+    },
+    {
+      id: "disk",
+      title: "Disk Throughput",
+      unit: "Bps",
+      exprs: [
+        ["Read", m("disk_read_bytes_per_second")],
+        ["Write", m("disk_write_bytes_per_second")],
+      ],
+    },
+  ];
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FitCheck, GuestMetrics } from "./Capacity";
 import { Camera, MoveRight, RotateCcw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -414,6 +415,7 @@ export function GuestPage({
                 badge: detail.snapshots.length,
               },
               { id: "operations", label: "Operations" },
+              ...(g.template ? [] : [{ id: "metrics", label: "Metrics" }]),
               ...(g.template
                 ? []
                 : [{ id: "onboarding", label: "Onboarding" }]),
@@ -598,6 +600,9 @@ export function GuestPage({
             )}
             {tab === "operations" && (
               <OperationsTable cluster={cluster} vmid={vmid} />
+            )}
+            {tab === "metrics" && (
+              <GuestMetrics cluster={cluster} vmid={vmid} />
             )}
             {tab === "configuration" && (
               <GuestConfigTab
@@ -844,6 +849,7 @@ function MigrateDialog({
               )}
               {check.ha && <li>Proxmox HA manages it and moves it.</li>}
             </ul>
+            <FitCheck cluster={cluster} node={target} vmid={guest.vmid} />
           </>
         )}
         <div className="form-actions">

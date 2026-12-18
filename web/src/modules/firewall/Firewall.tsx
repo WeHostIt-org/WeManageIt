@@ -45,6 +45,7 @@ import {
 import { CloudflareTab, ProxyTab } from "./Proxy";
 import { TrafficTab } from "./Traffic";
 import { ExposureTab } from "./Exposure";
+import { PathsTab } from "./Paths";
 import { ManagedPanel, RuleChangesSettings, RuleSetsTab } from "./Managed";
 import { LiveBar, useLiveRead, useNow } from "./live";
 import { ThreatIntelTab } from "./ThreatIntel";
@@ -59,6 +60,7 @@ type TabId =
   | "traffic"
   | "proxy"
   | "exposure"
+  | "paths"
   | "rulesets"
   | "threat"
   | "response"
@@ -77,6 +79,7 @@ function tabFromHash(): TabId {
     t === "traffic" ||
     t === "proxy" ||
     t === "exposure" ||
+    t === "paths" ||
     t === "rulesets" ||
     t === "threat" ||
     t === "response" ||
@@ -1202,6 +1205,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "traffic", label: "Traffic" },
     { id: "proxy", label: "Pangolin and Proxy" },
     { id: "exposure", label: "Exposure" },
+    { id: "paths", label: "Network Paths" },
     { id: "rulesets", label: "Rule Sets" },
     { id: "threat", label: "Threat Intel" },
     { id: "response", label: "Active Response" },
@@ -1314,6 +1318,7 @@ export default function FirewallPage({ user }: { user: User }) {
         {tab === "reports" && <ReportsTab admin={admin} />}
         {tab === "alerts" && <AlertsTab />}
         {tab === "exposure" && <ExposureTab user={user} />}
+        {tab === "paths" && <PathsTab user={user} />}
         {tab === "rulesets" && (
           <RuleSetsTab
             onOpenServer={(id) => {

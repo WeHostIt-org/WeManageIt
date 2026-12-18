@@ -16,6 +16,7 @@ import {
   tokenReason,
   type ConfigEntry,
   type Guest,
+  guestCharts,
 } from "./model";
 
 const guest = (over: Partial<Guest>): Guest => ({
@@ -218,4 +219,15 @@ test("firewall scopes and rules read plainly", () => {
       enable: true,
     }) === "IN ACCEPT SSH",
   );
+});
+
+test("guest metrics query one guest of one cluster", () => {
+  const charts = guestCharts("c1", 101);
+  assert.deepEqual(
+    charts.map((c) => c.id),
+    ["cpu", "memory", "network", "disk"],
+  );
+  for (const c of charts)
+    for (const [, expr] of c.exprs)
+      assert.ok(expr.endsWith('{cluster_id="c1",vmid="101"}'), expr);
 });
