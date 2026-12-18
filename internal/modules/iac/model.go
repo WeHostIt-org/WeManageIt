@@ -55,18 +55,18 @@ type Project struct {
 	WorkspaceID  string   `json:"workspaceId"`
 	Access       []string `json:"access"`
 	// Webhook says a webhook secret is set (never shown again).
-	Webhook           bool          `json:"webhook"`
-	WebhookOwner      string        `json:"webhookOwner,omitempty"`
-	PushPlans         bool          `json:"pushPlans"`
-	MergeRequestPlans bool          `json:"mergeRequestPlans"`
-	ForkPlans         bool          `json:"forkPlans"`
+	Webhook           bool   `json:"webhook"`
+	WebhookOwner      string `json:"webhookOwner,omitempty"`
+	PushPlans         bool   `json:"pushPlans"`
+	MergeRequestPlans bool   `json:"mergeRequestPlans"`
+	ForkPlans         bool   `json:"forkPlans"`
 	// RequestComments posts each merge request plan's summary as a comment.
-	RequestComments bool `json:"requestComments"`
-	Version         int  `json:"version"`
-	CreatedAt         time.Time     `json:"createdAt"`
-	UpdatedAt         time.Time     `json:"updatedAt"`
-	Environments      []Environment `json:"environments"`
-	Variables         []Variable    `json:"variables"`
+	RequestComments bool          `json:"requestComments"`
+	Version         int           `json:"version"`
+	CreatedAt       time.Time     `json:"createdAt"`
+	UpdatedAt       time.Time     `json:"updatedAt"`
+	Environments    []Environment `json:"environments"`
+	Variables       []Variable    `json:"variables"`
 	// LastRun is the newest run, in lists.
 	LastRun *Run `json:"lastRun,omitempty"`
 }
@@ -122,19 +122,19 @@ type Environment struct {
 
 // EnvironmentInput creates or changes an environment.
 type EnvironmentInput struct {
-	Name           string  `json:"name"`
-	RunnerKind     string  `json:"runnerKind"`
-	RunnerID       string  `json:"runnerId"`
-	Network        string  `json:"network"`
-	ProxyURL       string  `json:"proxyUrl"`
-	CPUs           float64 `json:"cpus"`
-	MemoryMB       int     `json:"memoryMb"`
-	DiskMB         int     `json:"diskMb"`
-	Pids           int     `json:"pids"`
-	TimeoutMinutes int     `json:"timeoutMinutes"`
-	DiskQuota      bool    `json:"diskQuota"`
-	Backend        string  `json:"backend"`
-	WorkspaceName  string  `json:"workspaceName"`
+	Name           string   `json:"name"`
+	RunnerKind     string   `json:"runnerKind"`
+	RunnerID       string   `json:"runnerId"`
+	Network        string   `json:"network"`
+	ProxyURL       string   `json:"proxyUrl"`
+	CPUs           float64  `json:"cpus"`
+	MemoryMB       int      `json:"memoryMb"`
+	DiskMB         int      `json:"diskMb"`
+	Pids           int      `json:"pids"`
+	TimeoutMinutes int      `json:"timeoutMinutes"`
+	DiskQuota      bool     `json:"diskQuota"`
+	Backend        string   `json:"backend"`
+	WorkspaceName  string   `json:"workspaceName"`
 	CredentialID   string   `json:"credentialId"`
 	Approvals      int      `json:"approvals"`
 	ApproverGroups []string `json:"approverGroups"`
