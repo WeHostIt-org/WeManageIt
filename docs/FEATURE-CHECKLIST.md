@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 99 | 124 |
+| Platform | 100 | 123 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1259** | **445** |
+| **Total** | **1260** | **444** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2581,7 +2581,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2460 — Comments on pages with one level of answers, edited by their author and deleted by their author or the page's administrators, keeping the row.
 - [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
 - [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
-- [ ] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
 
 #### Work management
 

@@ -19,9 +19,15 @@ import (
 // absolute paths, drive letters, backslashes, "..", control characters or
 // deep nesting), links and special files are skipped, every file and the
 // whole are capped as they are unpacked (not by the sizes the archive
-// claims), a file packed beyond importMaxRatio to one is skipped, and
-// archives inside are kept as files, never opened. What is skipped is
-// named in the import's notes, so nothing is lost without a word.
+// claims), a file packed beyond importMaxRatio to one is skipped, the
+// whole may not unpack beyond importMaxRatio times its size, and archives
+// inside are kept as files, never opened. What is skipped is named in the
+// import's notes, so nothing is lost without a word.
+//
+// An archive is read entry by entry from where it is stored (an
+// io.ReaderAt over its stored chunks, importchunks.go): each file is
+// handed on and let go before the next is read, so memory holds one file
+// at a time, never the archive or what it unpacks to.
 
 // srcFile is one file read from an import's source.
 type srcFile struct {
@@ -41,8 +47,12 @@ const (
 	importMaxArchive = 256 << 20
 	// importMaxDepth is how many folders deep a source path may go.
 	importMaxDepth = 32
-	// importMaxRatio is how far one file may be packed.
+	// importMaxRatio is how far one file, or the whole archive, may be
+	// packed.
 	importMaxRatio = 100
+	// importRatioFloor is the unpacked size below which the ratio is not
+	// checked (a few small, very repetitive files are normal).
+	importRatioFloor = 1 << 20
 )
 
 // defaultImportLimits are the bounds every import uses.
@@ -72,6 +82,9 @@ func cleanSourcePath(p string) (string, bool) {
 		if len(out) == 0 && len(s) >= 2 && s[1] == ':' {
 			return "", false
 		}
+		if len(s) > 255 {
+			return "", false
+		}
 		out = append(out, s)
 	}
 	if len(out) == 0 || len(out) > importMaxDepth {
@@ -80,45 +93,109 @@ func cleanSourcePath(p string) (string, bool) {
 	return strings.Join(out, "/"), true
 }
 
-// readArchive unpacks a zip, tar or tar.gz archive in memory.
+// readArchive reads a whole archive held in memory, sorted by path. Only
+// tests and small sources use it; imports stream (streamArchive).
 func readArchive(data []byte, lim importLimits) ([]srcFile, []string, error) {
-	switch {
-	case bytes.HasPrefix(data, []byte("PK\x03\x04")) || bytes.HasPrefix(data, []byte("PK\x05\x06")):
-		return readZip(data, lim)
-	case bytes.HasPrefix(data, []byte{0x1f, 0x8b}):
-		gz, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return nil, nil, errNotArchive
-		}
-		defer gz.Close()
-		return readTar(gz, lim)
-	case len(data) > 262 && string(data[257:262]) == "ustar":
-		return readTar(bytes.NewReader(data), lim)
+	var files []srcFile
+	notes, err := streamArchive(bytes.NewReader(data), int64(len(data)), lim, func(f srcFile) error {
+		files = append(files, f)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
-	return nil, nil, errNotArchive
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	return files, notes, nil
 }
 
-// archiveFiles collects files as they are read, with their notes.
+// streamArchive reads a zip, tar or tar.gz archive of size bytes from ra
+// one file at a time, handing each to visit; a file's bytes are not kept
+// once visit returns. It returns the notes on what was skipped.
+func streamArchive(ra io.ReaderAt, size int64, lim importLimits, visit func(srcFile) error) ([]string, error) {
+	head := make([]byte, 512)
+	n, err := ra.ReadAt(head, 0)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	kind, _, err := readArchiveHead(head[:n])
+	if err != nil {
+		return nil, err
+	}
+	a := newArchiveFiles(lim, size, visit)
+	switch kind {
+	case "zip":
+		err = readZip(ra, size, a)
+	case "tar.gz":
+		gz, gerr := gzip.NewReader(io.NewSectionReader(ra, 0, size))
+		if gerr != nil {
+			return nil, errNotArchive
+		}
+		defer gz.Close()
+		err = readTar(gz, a)
+	default:
+		err = readTar(io.NewSectionReader(ra, 0, size), a)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return a.done(), nil
+}
+
+// archiveFiles hands on files as they are read, and keeps the notes.
 type archiveFiles struct {
 	lim   importLimits
-	files []srcFile
-	notes []string
+	visit func(srcFile) error
+	// size is the archive's own size: the whole may unpack to at most
+	// importMaxRatio times it.
+	size  int64
+	files int
 	seen  map[string]bool
+	// total is every byte unpacked so far, from files kept or not.
 	total int64
 	// skipped counts files skipped for each reason, so a large archive
 	// gives a short note rather than thousands.
 	skipped map[string][]string
 }
 
-func newArchiveFiles(lim importLimits) *archiveFiles {
-	return &archiveFiles{lim: lim, seen: map[string]bool{}, skipped: map[string][]string{}}
+func newArchiveFiles(lim importLimits, size int64, visit func(srcFile) error) *archiveFiles {
+	return &archiveFiles{lim: lim, size: size, visit: visit, seen: map[string]bool{}, skipped: map[string][]string{}}
 }
 
 func (a *archiveFiles) skip(reason, name string) {
-	a.skipped[reason] = append(a.skipped[reason], name)
+	if len(a.skipped[reason]) < 5 {
+		a.skipped[reason] = append(a.skipped[reason], name)
+	} else {
+		// Past five, only the count is shown: keep a placeholder.
+		a.skipped[reason] = append(a.skipped[reason], "")
+	}
 }
 
-// add keeps one regular file; r is read at most to the file limit.
+// unpacked is the most the whole archive may unpack to.
+func (a *archiveFiles) unpacked() int64 {
+	return min(a.lim.Total, max(a.size*importMaxRatio, importRatioFloor))
+}
+
+// errUnpacked is the error for an archive that unpacks to too much.
+func (a *archiveFiles) errUnpacked() error {
+	if a.unpacked() < a.lim.Total {
+		return fmt.Errorf("The archive unpacks to more than %d times its size, which looks like an archive built to fill the server; it was not read", importMaxRatio)
+	}
+	return fmt.Errorf("The archive unpacks to more than %d MB; import it in parts", a.lim.Total>>20)
+}
+
+// countingReader counts what is read through it.
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// add reads one regular file, at most to the file limit, and hands it on.
 func (a *archiveFiles) add(name string, r io.Reader) error {
 	p, ok := cleanSourcePath(name)
 	if !ok {
@@ -129,10 +206,16 @@ func (a *archiveFiles) add(name string, r io.Reader) error {
 		a.skip("files whose name repeats one already read (letter case aside)", p)
 		return nil
 	}
-	if len(a.files) >= a.lim.Files {
+	if a.files >= a.lim.Files {
 		return fmt.Errorf("The archive holds more than %d files; import it in parts", a.lim.Files)
 	}
-	b, err := io.ReadAll(io.LimitReader(r, a.lim.File+1))
+	cr := &countingReader{r: r}
+	b, err := io.ReadAll(io.LimitReader(cr, a.lim.File+1))
+	// Whatever was unpacked counts, kept or not.
+	a.total += cr.n
+	if a.total > a.unpacked() {
+		return a.errUnpacked()
+	}
 	if err != nil {
 		a.skip("files that could not be read", p)
 		return nil
@@ -141,21 +224,18 @@ func (a *archiveFiles) add(name string, r io.Reader) error {
 		a.skip(fmt.Sprintf("files larger than %d MB", a.lim.File>>20), p)
 		return nil
 	}
-	a.total += int64(len(b))
-	if a.total > a.lim.Total {
-		return fmt.Errorf("The archive unpacks to more than %d MB; import it in parts", a.lim.Total>>20)
-	}
 	a.seen[strings.ToLower(p)] = true
-	a.files = append(a.files, srcFile{Path: p, Data: b})
-	return nil
+	a.files++
+	return a.visit(srcFile{Path: p, Data: b})
 }
 
-func (a *archiveFiles) done() ([]srcFile, []string) {
+func (a *archiveFiles) done() []string {
 	reasons := make([]string, 0, len(a.skipped))
 	for r := range a.skipped {
 		reasons = append(reasons, r)
 	}
 	sort.Strings(reasons)
+	var notes []string
 	for _, r := range reasons {
 		names := a.skipped[r]
 		shown := names
@@ -166,10 +246,9 @@ func (a *archiveFiles) done() ([]srcFile, []string) {
 		if len(names) > len(shown) {
 			more = fmt.Sprintf(" and %d more", len(names)-len(shown))
 		}
-		a.notes = append(a.notes, fmt.Sprintf("Skipped %d %s: %s%s", len(names), r, strings.Join(shown, ", "), more))
+		notes = append(notes, fmt.Sprintf("Skipped %d %s: %s%s", len(names), r, strings.Join(shown, ", "), more))
 	}
-	sort.Slice(a.files, func(i, j int) bool { return a.files[i].Path < a.files[j].Path })
-	return a.files, a.notes
+	return notes
 }
 
 // printable shows an unsafe name in a note without control characters.
@@ -187,16 +266,20 @@ func printable(s string) string {
 	return s
 }
 
-func readZip(data []byte, lim importLimits) ([]srcFile, []string, error) {
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+// readZip reads the entries in the order of their names, from the
+// archive's directory; an entry is opened only when it passes the checks
+// its header allows.
+func readZip(ra io.ReaderAt, size int64, a *archiveFiles) error {
+	zr, err := zip.NewReader(ra, size)
 	if err != nil {
-		return nil, nil, errNotArchive
+		return errNotArchive
 	}
-	if len(zr.File) > lim.Files*2 {
-		return nil, nil, fmt.Errorf("The archive holds more than %d files; import it in parts", lim.Files)
+	if len(zr.File) > a.lim.Files*2 {
+		return fmt.Errorf("The archive holds more than %d files; import it in parts", a.lim.Files)
 	}
-	a := newArchiveFiles(lim)
-	for _, f := range zr.File {
+	list := append([]*zip.File(nil), zr.File...)
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	for _, f := range list {
 		mode := f.Mode()
 		switch {
 		case mode.IsDir() || strings.HasSuffix(f.Name, "/"):
@@ -207,10 +290,10 @@ func readZip(data []byte, lim importLimits) ([]srcFile, []string, error) {
 		case f.Flags&0x1 != 0:
 			a.skip("encrypted files", printable(f.Name))
 			continue
-		case f.UncompressedSize64 > uint64(lim.File):
-			a.skip(fmt.Sprintf("files larger than %d MB", lim.File>>20), printable(f.Name))
+		case f.UncompressedSize64 > uint64(a.lim.File):
+			a.skip(fmt.Sprintf("files larger than %d MB", a.lim.File>>20), printable(f.Name))
 			continue
-		case f.UncompressedSize64 > 1<<20 && f.CompressedSize64 > 0 && f.UncompressedSize64/f.CompressedSize64 > importMaxRatio:
+		case f.UncompressedSize64 > importRatioFloor && (f.CompressedSize64 == 0 || f.UncompressedSize64/f.CompressedSize64 > importMaxRatio):
 			a.skip(fmt.Sprintf("files packed beyond %d to 1", importMaxRatio), printable(f.Name))
 			continue
 		}
@@ -219,14 +302,15 @@ func readZip(data []byte, lim importLimits) ([]srcFile, []string, error) {
 			a.skip("files that could not be read", printable(f.Name))
 			continue
 		}
+		// The reader stops at the size the directory gives, so a file
+		// cannot unpack to more than it claims.
 		err = a.add(f.Name, rc)
 		rc.Close()
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
 	}
-	files, notes := a.done()
-	return files, notes, nil
+	return nil
 }
 
 // boundedReader fails once more than n bytes were read: the archive's
@@ -250,9 +334,9 @@ func (b *boundedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func readTar(r io.Reader, lim importLimits) ([]srcFile, []string, error) {
-	tr := tar.NewReader(&boundedReader{r: r, n: lim.Total + 64<<20})
-	a := newArchiveFiles(lim)
+func readTar(r io.Reader, a *archiveFiles) error {
+	// Headers, padding and skipped entries count towards the whole too.
+	tr := tar.NewReader(&boundedReader{r: r, n: a.unpacked() + 1<<20})
 	entries := 0
 	for {
 		h, err := tr.Next()
@@ -260,17 +344,17 @@ func readTar(r io.Reader, lim importLimits) ([]srcFile, []string, error) {
 			break
 		}
 		if errors.Is(err, errArchiveLarge) {
-			return nil, nil, fmt.Errorf("The archive unpacks to more than %d MB; import it in parts", lim.Total>>20)
+			return a.errUnpacked()
 		}
 		if err != nil {
 			if entries == 0 {
-				return nil, nil, errNotArchive
+				return errNotArchive
 			}
-			return nil, nil, errors.New("The archive is damaged or cut short")
+			return errors.New("The archive is damaged or cut short")
 		}
 		entries++
-		if entries > lim.Files*2 {
-			return nil, nil, fmt.Errorf("The archive holds more than %d files; import it in parts", lim.Files)
+		if entries > a.lim.Files*2 {
+			return fmt.Errorf("The archive holds more than %d files; import it in parts", a.lim.Files)
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
@@ -285,14 +369,16 @@ func readTar(r io.Reader, lim importLimits) ([]srcFile, []string, error) {
 			a.skip("links and special files (never followed)", printable(h.Name))
 			continue
 		}
-		if h.Size > lim.File {
-			a.skip(fmt.Sprintf("files larger than %d MB", lim.File>>20), printable(h.Name))
+		if h.Size > a.lim.File {
+			a.skip(fmt.Sprintf("files larger than %d MB", a.lim.File>>20), printable(h.Name))
 			continue
 		}
 		if err := a.add(h.Name, tr); err != nil {
-			return nil, nil, err
+			if errors.Is(err, errArchiveLarge) {
+				return a.errUnpacked()
+			}
+			return err
 		}
 	}
-	files, notes := a.done()
-	return files, notes, nil
+	return nil
 }

@@ -209,6 +209,8 @@ Archives are treated as hostile:
 - These are skipped and named in the preview: names that leave the folder, links, special files, encrypted entries, and entries that unpack more than 100 times their packed size.
 - Archives inside the archive are kept as files and never opened.
 - The total, each file and the number of files are capped as the archive unpacks, whatever its headers claim.
+- An archive that unpacks to more than 100 times its own size is refused as a whole, even when every entry looks harmless on its own. Names deeper than 32 folders, or with a part longer than 255 characters, are skipped too.
+- The upload is stored as it arrives and read one file at a time, so neither the upload nor the import holds the whole archive or everything it unpacks to in memory. Docs takes four archive uploads at once; more are asked to try again shortly. The stored copy is removed once the import has read it, or when the import is cancelled or fails.
 
 ### Git Sync
 

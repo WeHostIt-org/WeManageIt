@@ -41,7 +41,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests", "docs_import_chunks"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -422,7 +422,7 @@ CREATE INDEX IF NOT EXISTS docs_public_sites_claims ON docs_public_sites(hostnam
 CREATE INDEX IF NOT EXISTS docs_public_pages_space ON docs_public_pages(tenant_id,space_id);
 INSERT INTO module_migrations VALUES('docs',8) ON CONFLICT DO NOTHING;`
 
-// schemaV9 is DW6: comments, page watching and the owners' weekly digest.
+// schemaV9 is DW6: comments, page watching, the owners' weekly digest\n// and uploaded archives stored in chunks as they arrive (importchunks.go).
 // A deleted comment keeps its row (deleted_at); only its text is no
 // longer shown.
 const schemaV9 = `
@@ -447,7 +447,13 @@ CREATE TABLE IF NOT EXISTS docs_digests(
  owner_id text NOT NULL,
  week text NOT NULL,
  pages integer NOT NULL DEFAULT 0,
- sent_at timestamptz NOT NULL DEFAULT now());`
+ sent_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS docs_import_chunks(
+ job_id uuid NOT NULL,
+ n integer NOT NULL CHECK(n>=0),
+ data bytea NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(job_id,n));`
 
 const indexesV9 = `
 CREATE INDEX IF NOT EXISTS docs_comments_page ON docs_comments(tenant_id,page_id,created_at);
@@ -659,7 +665,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		if _, err = tx.Exec(ctx, schemaV9); err != nil {
 			return nil, err
 		}
-		for _, table := range []string{"docs_comments", "docs_watches", "docs_digests"} {
+		for _, table := range []string{"docs_comments", "docs_watches", "docs_digests", "docs_import_chunks"} {
 			if err = tenancy.Own(ctx, tx, table); err != nil {
 				return nil, err
 			}

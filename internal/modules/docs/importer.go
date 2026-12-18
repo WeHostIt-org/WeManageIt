@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/csv"
@@ -231,7 +232,7 @@ func (m *Module) createImport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "source is git or api; upload an archive to /api/docs/imports/upload")
 		return
 	}
-	job, err := m.newImport(ctx, r, wd, in.Source, label, opts, nil)
+	job, err := m.newImport(ctx, r, wd, in.Source, label, opts, "", 0)
 	if err != nil {
 		fail(w, err, "Import")
 		return
@@ -270,25 +271,39 @@ func (m *Module) uploadImport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 413, fmt.Sprintf("Archives are at most %d MB; import a large wiki from its Git repository or in parts", importMaxArchive>>20))
 		return
 	}
-	data, held, err := readUpload(ctx, w, http.MaxBytesReader(w, r.Body, importMaxArchive+1), importMaxArchive)
-	defer uploads.less(held)
+	// Refuse before the upload is read when the tenant or person is at
+	// their limits already.
+	t := tenantOf(ctx)
+	if err := importQuota(ctx, m.DB, t, platform.CurrentUser(r).ID, "", max(r.ContentLength, 0)); err != nil {
+		fail(w, err, "Import")
+		return
+	}
+	// The archive is stored as it arrives and read entry by entry later:
+	// it is never held in memory whole.
+	id := platform.ID()
+	size, err := m.spoolUpload(ctx, w, http.MaxBytesReader(w, r.Body, importMaxArchive+1), t, id, importMaxArchive)
+	var tooBig *http.MaxBytesError
 	switch {
+	case errors.Is(err, errNotArchive) || (err == nil && size == 0):
+		platform.Error(w, 415, errNotArchive.Error())
+		return
 	case errors.Is(err, errUploadBusy):
 		platform.Error(w, 503, "Docs is receiving many uploads at once; try again shortly")
 		return
 	case errors.Is(err, errUploadSlow):
 		platform.Error(w, 408, "The upload arrived too slowly; try again")
 		return
-	case err != nil || int64(len(data)) > importMaxArchive:
+	case errors.As(err, &tooBig) || (err != nil && err.Error() == "too large") || size > importMaxArchive:
+		m.dropChunks(context.WithoutCancel(ctx), t, id)
 		platform.Error(w, 413, fmt.Sprintf("Archives are at most %d MB; import a large wiki from its Git repository or in parts", importMaxArchive>>20))
 		return
-	}
-	if _, _, err := readArchiveHead(data); err != nil {
-		platform.Error(w, 415, err.Error())
+	case err != nil:
+		fail(w, err, "Import")
 		return
 	}
-	job, err := m.newImport(ctx, r, wd, "upload", cleanName(q.Get("name")), opts, data)
+	job, err := m.newImport(ctx, r, wd, "upload", cleanName(q.Get("name")), opts, id, size)
 	if err != nil {
+		m.dropChunks(context.WithoutCancel(ctx), t, id)
 		fail(w, err, "Import")
 		return
 	}
@@ -334,6 +349,9 @@ func clearImportData(ctx context.Context, q interface {
 	if _, err := q.Exec(ctx, `UPDATE docs_import_jobs SET archive=NULL WHERE tenant_id=$1 AND id=$2`, t, id); err != nil {
 		return err
 	}
+	if _, err := q.Exec(ctx, `DELETE FROM docs_import_chunks WHERE tenant_id=$1 AND job_id=$2`, t, id); err != nil {
+		return err
+	}
 	_, err := q.Exec(ctx, `UPDATE docs_import_items SET body='',data=NULL WHERE tenant_id=$1 AND job_id=$2 AND (body<>'' OR data IS NOT NULL)`, t, id)
 	return err
 }
@@ -362,35 +380,56 @@ func (m *Module) expireImports(ctx context.Context) error {
 			return err
 		}
 	}
+	// Chunks of an upload that never became an import (Core stopped
+	// while it arrived).
+	_, err = m.DB.Exec(ctx, `DELETE FROM docs_import_chunks c WHERE created_at<now()-interval '1 hour' AND NOT EXISTS(SELECT 1 FROM docs_import_jobs j WHERE j.tenant_id=c.tenant_id AND j.id=c.job_id)`)
+	return err
+}
+
+// importQuota refuses a new import when the person or the tenant has too
+// many unfinished, or unfinished imports would hold too much data with
+// adding more bytes. except is an upload's own job, whose stored archive
+// adding already counts.
+func importQuota(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, t int64, userID, except string, adding int64) error {
+	var active, mine int
+	var stored int64
+	if err := q.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE created_by=$2),
+ COALESCE(sum(octet_length(archive)),0)+COALESCE((SELECT sum(octet_length(i.body)+COALESCE(octet_length(i.data),0)) FROM docs_import_items i JOIN docs_import_jobs k ON k.tenant_id=i.tenant_id AND k.id=i.job_id WHERE i.tenant_id=$1 AND k.state IN `+unfinished+`),0)
+ +COALESCE((SELECT sum(octet_length(c.data)) FROM docs_import_chunks c WHERE c.tenant_id=$1 AND c.job_id::text<>$3),0)
+ FROM docs_import_jobs WHERE tenant_id=$1 AND state IN `+unfinished, t, userID, except).Scan(&active, &mine, &stored); err != nil {
+		return err
+	}
+	switch {
+	case mine >= maxPersonImports:
+		return refuse(429, fmt.Sprintf("You have %s that have not finished; start, cancel or finish one first", plural(mine, "import", "imports")))
+	case active >= maxActiveImports:
+		return refuse(429, fmt.Sprintf("%s have not finished yet; start, cancel or finish one first", plural(active, "import", "imports")))
+	case stored+adding > maxImportStore:
+		return refuse(429, "Unfinished imports hold too much data; start, cancel or finish one first")
+	}
 	return nil
 }
 
-func (m *Module) newImport(ctx context.Context, r *http.Request, wd *world, source, label string, opts importOptions, archive []byte) (ImportJob, error) {
+// newImport starts an import. An upload's archive is stored already, as
+// the chunks of job id (archiveSize bytes); other sources pass "" and 0.
+func (m *Module) newImport(ctx context.Context, r *http.Request, wd *world, source, label string, opts importOptions, id string, archiveSize int64) (ImportJob, error) {
 	u := platform.CurrentUser(r)
 	t := tenantOf(ctx)
-	id := platform.ID()
+	if id == "" {
+		id = platform.ID()
+	}
 	o, _ := json.Marshal(opts)
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.docs.imports:' || $1::bigint::text))`, t); err != nil {
 			return err
 		}
-		var active, mine int
-		var stored int64
-		if err := tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE created_by=$2),
- COALESCE(sum(octet_length(archive)),0)+COALESCE((SELECT sum(octet_length(i.body)+COALESCE(octet_length(i.data),0)) FROM docs_import_items i JOIN docs_import_jobs k ON k.tenant_id=i.tenant_id AND k.id=i.job_id WHERE i.tenant_id=$1 AND k.state IN `+unfinished+`),0)
- FROM docs_import_jobs WHERE tenant_id=$1 AND state IN `+unfinished, t, u.ID).Scan(&active, &mine, &stored); err != nil {
+		if err := importQuota(ctx, tx, t, u.ID, id, archiveSize); err != nil {
 			return err
 		}
-		switch {
-		case mine >= maxPersonImports:
-			return refuse(429, fmt.Sprintf("You have %s that have not finished; start, cancel or finish one first", plural(mine, "import", "imports")))
-		case active >= maxActiveImports:
-			return refuse(429, fmt.Sprintf("%s have not finished yet; start, cancel or finish one first", plural(active, "import", "imports")))
-		case stored+int64(len(archive)) > maxImportStore:
-			return refuse(429, "Unfinished imports hold too much data; start, cancel or finish one first")
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO docs_import_jobs(id,tenant_id,space_id,source,label,options,archive,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			id, t, wd.space.ID, source, label, o, archive, u.ID, u.Username)
+		_, err := tx.Exec(ctx, `INSERT INTO docs_import_jobs(id,tenant_id,space_id,source,label,options,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			id, t, wd.space.ID, source, label, o, u.ID, u.Username)
 		return err
 	})
 	if err != nil {
@@ -813,17 +852,34 @@ func (m *Module) readStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 	}
 	switch j.source {
 	case "upload":
-		var data []byte
-		if err := tx.QueryRow(ctx, `SELECT archive FROM docs_import_jobs WHERE tenant_id=$1 AND id=$2`, j.t, j.id).Scan(&data); err != nil {
+		ra, size, ok, err := storedArchive(ctx, tx, j.t, j.id)
+		if err != nil {
 			return err
 		}
-		files, notes, err := readArchive(data, defaultImportLimits)
-		// The archive's bytes are not needed past this point.
-		data = nil
-		if err != nil {
-			return plain("%s", err.Error())
+		if !ok {
+			// An import uploaded before archives were stored in chunks.
+			var data []byte
+			if err := tx.QueryRow(ctx, `SELECT archive FROM docs_import_jobs WHERE tenant_id=$1 AND id=$2`, j.t, j.id).Scan(&data); err != nil {
+				return err
+			}
+			ra, size = bytes.NewReader(data), int64(len(data))
 		}
-		return m.storeFiles(ctx, tx, j, files, notes)
+		// Each file is stored as an item as it is read, and let go.
+		err = m.storeStream(ctx, tx, j, func(visit func(srcFile) error) ([]string, error) {
+			notes, err := streamArchive(ra, size, defaultImportLimits, visit)
+			if err != nil && !isPlainMessage(err) && !errors.Is(err, errNotArchive) && !strings.HasPrefix(err.Error(), "The archive") {
+				return nil, err
+			}
+			if err != nil {
+				return nil, plain("%s", err.Error())
+			}
+			return notes, nil
+		})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM docs_import_chunks WHERE tenant_id=$1 AND job_id=$2`, j.t, j.id)
+		return err
 	case "git":
 		files, skipped, err := m.GitFiles(ctx, j.opts.RepositoryID, j.opts.Root, defaultImportLimits.File, defaultImportLimits.Files)
 		if err != nil {
@@ -846,7 +902,15 @@ func (m *Module) readStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 		notes = append(notes, "Links (symlinks) and submodules in the repository are never followed; repository hooks never run")
 		// The repository was read from its folder already.
 		j.opts.Root = ""
-		return m.storeFiles(ctx, tx, j, list, notes)
+		return m.storeStream(ctx, tx, j, func(visit func(srcFile) error) ([]string, error) {
+			for i := range list {
+				if err := visit(list[i]); err != nil {
+					return nil, err
+				}
+				list[i].Data = nil
+			}
+			return notes, nil
+		})
 	case "api":
 		return m.readAPI(ctx, tx, j)
 	}
@@ -860,22 +924,14 @@ func firstN(s []string, n int) []string {
 	return s
 }
 
-// storeFiles keeps the pages and uploads of a file source as items.
-func (m *Module) storeFiles(ctx context.Context, tx pgx.Tx, j *importRow, files []srcFile, notes []string) error {
-	pages, assets, more := wikiFiles(files, j.opts.Root, j.opts.Locale)
-	notes = append(notes, more...)
-	notes = append(notes, "Files carry no rights: every page imports as private, for the space's administrators, until you open it up")
-	if len(pages) == 0 {
-		return plain("No pages were found (Markdown .md or HTML .html files); check the folder and language")
-	}
-	seq := 0
-	for _, p := range pages {
-		seq++
-		if err := insertPageItem(ctx, tx, j, seq, p); err != nil {
-			return err
-		}
-	}
-	// Uploads go in batches, each file's bytes let go once sent.
+// storeStream keeps the pages and uploads of a file source as items, as
+// read emits them one at a time: a file's bytes are let go once sent, so
+// an import holds a few MB however large its source. read returns its own
+// notes.
+func (m *Module) storeStream(ctx context.Context, tx pgx.Tx, j *importRow, read func(visit func(srcFile) error) ([]string, error)) error {
+	sorter := newWikiSorter(j.opts.Root, j.opts.Locale)
+	seq, pages := 0, 0
+	// Uploads go in batches of at most importBatch bytes.
 	batch := &pgx.Batch{}
 	var held int
 	flush := func() error {
@@ -886,25 +942,41 @@ func (m *Module) storeFiles(ctx context.Context, tx pgx.Tx, j *importRow, files 
 		batch, held = &pgx.Batch{}, 0
 		return err
 	}
-	for i := range assets {
-		a := &assets[i]
-		seq++
-		batch.Queue(`INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,data,size,hash) VALUES($1,$2,$3,'asset',$4,$5,$6,$7)`,
-			j.id, j.t, seq, a.Path, a.Data, len(a.Data), hashOf(string(a.Data)))
-		held += len(a.Data)
-		if batch.Len() >= 50 || held >= 32<<20 {
-			if err := flush(); err != nil {
-				return err
+	notes, err := read(func(f srcFile) error {
+		page, asset := sorter.sort(f)
+		switch {
+		case page != nil:
+			seq++
+			pages++
+			return insertPageItem(ctx, tx, j, seq, *page)
+		case asset != nil:
+			seq++
+			batch.Queue(`INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,data,size,hash) VALUES($1,$2,$3,'asset',$4,$5,$6,$7)`,
+				j.id, j.t, seq, asset.Path, asset.Data, len(asset.Data), hashOf(string(asset.Data)))
+			held += len(asset.Data)
+			if batch.Len() >= 50 || held >= importBatch {
+				return flush()
 			}
 		}
-		a.Data = nil
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if err := flush(); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE docs_import_jobs SET phase='plan',archive=NULL,notes=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, notes)
+	notes = append(notes, sorter.notes()...)
+	notes = append(notes, "Files carry no rights: every page imports as private, for the space's administrators, until you open it up")
+	if pages == 0 {
+		return plain("No pages were found (Markdown .md or HTML .html files); check the folder and language")
+	}
+	_, err = tx.Exec(ctx, `UPDATE docs_import_jobs SET phase='plan',archive=NULL,notes=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, notes)
 	return err
 }
+
+// importBatch is the most upload bytes an import sends at once.
+const importBatch = 8 << 20
 
 func hashOf(s string) string {
 	sum := sha256.Sum256([]byte(s))
