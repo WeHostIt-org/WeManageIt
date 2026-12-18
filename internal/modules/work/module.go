@@ -781,6 +781,13 @@ type Module struct {
 	// serves no feed.
 	FeedOwner FeedOwner
 	ICal      ICal
+	// FeedCan says whether a feed's owner may still read the Work
+	// calendar (the route right); nil serves no feed.
+	FeedCan func(ctx context.Context, userID string) bool
+	// FeedTokens make calendar addresses; nil offers none.
+	FeedTokens FeedTokens
+	// Base is the configured public address of WeManageIt.
+	Base func(ctx context.Context) string
 	// Knowledge reads public Docs spaces for the portal's knowledge base
 	// (docs). Nil has no knowledge base.
 	Knowledge Knowledge
@@ -1150,6 +1157,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}", m.saveScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}", m.archiveScenario)
 	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
+	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
+	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
+	mux.HandleFunc("GET /api/work/ical-token", m.feedTokenStatus)
+	mux.HandleFunc("POST /api/work/ical-token", m.makeFeedToken)
 	mux.HandleFunc("POST /api/work/plans/{id}/risks", m.saveRisk)
 	mux.HandleFunc("PUT /api/work/plans/{id}/risks/{risk}", m.saveRisk)
 	mux.HandleFunc("GET /api/work/goals", m.listGoals)

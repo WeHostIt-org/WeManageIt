@@ -41,19 +41,20 @@ function WorkFeedDialog({
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
-    api<TokenStatus>("/changes/ical-token")
+    api<TokenStatus>("/work/ical-token")
       .then(setStatus)
       .catch((e) => setError(message(e)));
   }, []);
-  const feed = (token: string) =>
-    `${location.origin}/api/work/calendar.ics?token=${encodeURIComponent(token)}` +
-    (project ? `&projects=${encodeURIComponent(project)}` : "");
+  // The server gives the address on its configured public URL.
+  const feed = (url: string) =>
+    url + (project ? `&projects=${encodeURIComponent(project)}` : "");
   return (
     <Modal title="Subscribe to the Work Calendar" onClose={onClose}>
       <p className="help-text">
         Calendar apps read the Work calendar with your secret calendar address,
         the same one the Change Calendar uses. It shows what you may browse when
-        the app reads it, and works without signing in, so keep it private.
+        the app reads it, leaves out service desk requests unless a desk adds
+        them, and works without signing in, so keep it private.
       </p>
       {status?.active && !address && (
         <p className="work-note">
@@ -87,11 +88,11 @@ function WorkFeedDialog({
             )
               return;
             try {
-              const made = await api<{ token: string }>(
-                "/changes/ical-token",
+              const made = await api<{ token: string; url: string }>(
+                "/work/ical-token",
                 "POST",
               );
-              setAddress(feed(made.token));
+              setAddress(feed(made.url));
             } catch (e) {
               setError(message(e));
             }

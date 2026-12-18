@@ -710,8 +710,8 @@ func versionInput(in VersionInput) (VersionInput, error) {
 	}
 	for _, d := range []*string{in.StartDate, in.ReleaseDate} {
 		if d != nil && *d != "" {
-			if _, err := time.Parse("2006-01-02", *d); err != nil {
-				return in, refuse(400, "Dates are written 2006-01-02")
+			if _, ok := parseDay(*d); !ok {
+				return in, refuse(400, "Dates are written 2006-01-02, between 1970 and 2200")
 			}
 		}
 	}

@@ -55,6 +55,9 @@ type Desk struct {
 	// HideAgentNames shows every staff reply to customers as from Support;
 	// otherwise they see the display name of the member of staff.
 	HideAgentNames bool `json:"hideAgentNames"`
+	// InCalendarFeed puts the desk's requests in people's Work calendar
+	// feeds; by default calendar apps do not get them.
+	InCalendarFeed bool `json:"inCalendarFeed"`
 }
 
 // Desk limit defaults and bounds, used when a desk leaves them at zero.

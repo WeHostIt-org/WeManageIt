@@ -14,13 +14,17 @@ import (
 
 // Settings are the tenant's Work settings.
 type Settings struct {
-	CreateRole      string    `json:"createRole"`
-	MaxAttachmentMb int       `json:"maxAttachmentMb"`
-	AttachmentTypes []string  `json:"attachmentTypes"`
-	MaxLevel        int       `json:"maxLevel"`
-	Version         int       `json:"version"`
-	UpdatedBy       string    `json:"updatedBy"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	CreateRole      string   `json:"createRole"`
+	MaxAttachmentMb int      `json:"maxAttachmentMb"`
+	AttachmentTypes []string `json:"attachmentTypes"`
+	MaxLevel        int      `json:"maxLevel"`
+	// AbsenceVisibility says who sees the dates of a person's absences:
+	// team (the person, administrators and people sharing a team with
+	// them) or everyone. Notes stay private either way.
+	AbsenceVisibility string    `json:"absenceVisibility"`
+	Version           int       `json:"version"`
+	UpdatedBy         string    `json:"updatedBy"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 	// What the caller may do.
 	CanCreateProjects bool `json:"canCreateProjects"`
 	CanAdminister     bool `json:"canAdminister"`
@@ -32,7 +36,9 @@ type SettingsInput struct {
 	MaxAttachmentMb int      `json:"maxAttachmentMb"`
 	AttachmentTypes []string `json:"attachmentTypes"`
 	MaxLevel        int      `json:"maxLevel"`
-	Version         int      `json:"version"`
+	// AbsenceVisibility is team (the default) or everyone.
+	AbsenceVisibility string `json:"absenceVisibility"`
+	Version           int    `json:"version"`
 }
 
 // IssueType is a kind of issue at a level of the hierarchy: -1 for
@@ -191,8 +197,8 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	return s, err
 }
 
@@ -230,6 +236,13 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "maxLevel must be between 1 and 5")
 		return
 	}
+	if in.AbsenceVisibility == "" {
+		in.AbsenceVisibility = "team"
+	}
+	if in.AbsenceVisibility != "team" && in.AbsenceVisibility != "everyone" {
+		platform.Error(w, 400, "absenceVisibility must be team or everyone")
+		return
+	}
 	types := []string{}
 	for _, t := range in.AttachmentTypes {
 		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "."))
@@ -261,8 +274,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility)
 		if err != nil {
 			return err
 		}

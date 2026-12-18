@@ -132,16 +132,23 @@ func (m *Module) myToken(w http.ResponseWriter, r *http.Request) {
 
 // createToken makes your feed token, revoking the one you had (regenerate).
 func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	if u.ID == "" {
 		platform.Error(w, 401, "Sign in first")
 		return
 	}
+	t, token, err := m.makeToken(r.Context(), r, u)
+	if err != nil {
+		platform.Error(w, 500, "Could not make the calendar subscription")
+		return
+	}
+	platform.JSON(w, 201, ICalTokenCreated{ICalToken: t, Token: token, URL: m.feedBase(r) + "/api/changes/calendar.ics?token=" + url.QueryEscape(token)})
+}
+
+func (m *Module) makeToken(ctx context.Context, r *http.Request, u platform.User) (ICalToken, string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		platform.Error(w, 500, "Could not make a token")
-		return
+		return ICalToken{}, "", err
 	}
 	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(token))
@@ -160,11 +167,25 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		}
 		return platform.AuditTx(ctx, tx, r, action, t.ID, "success", nil, map[string]string{"user": u.Username, "hint": t.Hint})
 	})
-	if err != nil {
-		platform.Error(w, 500, "Could not make the calendar subscription")
-		return
+	return t, token, err
+}
+
+// MakeFeedToken makes the signed-in person's calendar feed token for
+// another feed (Work's), replacing the one they had for every feed.
+func (m *Module) MakeFeedToken(ctx context.Context, r *http.Request) (string, error) {
+	u := platform.CurrentUser(r)
+	if u.ID == "" {
+		return "", errFeedToken
 	}
-	platform.JSON(w, 201, ICalTokenCreated{ICalToken: t, Token: token, URL: m.feedBase(r) + "/api/changes/calendar.ics?token=" + url.QueryEscape(token)})
+	_, token, err := m.makeToken(ctx, r, u)
+	return token, err
+}
+
+// FeedTokenActive says whether a person has a live calendar feed token.
+func (m *Module) FeedTokenActive(ctx context.Context, userID string) (bool, error) {
+	var ok bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM change_ical_tokens WHERE user_id::text=$1 AND revoked_at IS NULL)`, userID).Scan(&ok)
+	return ok, err
 }
 
 // feedBase is the public address of WeManageIt, or the one the request

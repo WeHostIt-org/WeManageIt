@@ -51,6 +51,7 @@ export type WorkSettings = {
   maxAttachmentMb: number;
   attachmentTypes: string[];
   maxLevel: number;
+  absenceVisibility: "team" | "everyone";
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -1094,6 +1095,7 @@ export type Desk = {
   deskQuotaMb: number;
   requestsPerMinute: number;
   hideAgentNames: boolean;
+  inCalendarFeed: boolean;
 };
 export type ShowWhen = { fieldId: string; equals: string };
 export type RequestField = {
@@ -1571,22 +1573,35 @@ export const planApi = {
     id
       ? api<Plan>(`/work/plans/${id}`, "PUT", p)
       : api<Plan>("/work/plans", "POST", p),
-  saveScenario: (plan: string, s: Partial<Scenario>) =>
+  saveScenario: (plan: string, s: { id?: string; name: string }) =>
     s.id
       ? api<Scenario>(`/work/plans/${plan}/scenarios/${s.id}`, "PUT", {
           name: s.name,
-          changes: s.changes,
         })
       : api<Scenario>(`/work/plans/${plan}/scenarios`, "POST", {
           name: s.name,
-          changes: s.changes,
         }),
+  /** moveInScenario sets one issue's dates in a scenario; empty dates
+   * leave that side as the issue has it. */
+  moveInScenario: (
+    plan: string,
+    scenario: string,
+    key: string,
+    startDate: string,
+    dueDate: string,
+  ) =>
+    api<ScenarioChange>(
+      `/work/plans/${plan}/scenarios/${scenario}/moves/${encodeURIComponent(key)}`,
+      "PUT",
+      { startDate, dueDate },
+    ),
   archiveScenario: (plan: string, id: string) =>
     api(`/work/plans/${plan}/scenarios/${id}`, "DELETE"),
   applyScenario: (plan: string, id: string) =>
-    api<{ applied: string[]; skipped: string[] }>(
+    api<{ applied: string[]; skipped: string[]; conflicted: string[] }>(
       `/work/plans/${plan}/scenarios/${id}/apply`,
       "POST",
+      { confirm: true },
     ),
   saveRisk: (plan: string, r: Partial<Risk>) =>
     r.id

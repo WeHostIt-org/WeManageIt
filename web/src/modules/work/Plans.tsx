@@ -336,9 +336,7 @@ function PlanPage({
     try {
       if (current) {
         // In a scenario the dates change only in the scenario.
-        const changes = current.changes.filter((c) => c.issueId !== i.id);
-        changes.push({ issueId: i.id, startDate: start, dueDate: due });
-        await planApi.saveScenario(id, { ...current, changes });
+        await planApi.moveInScenario(id, current.id, i.key, start, due);
         setSaid(`Moved ${i.key} in ${current.name}; the issue is unchanged.`);
       } else {
         await workApi.schedule(i.key, start, due);
@@ -549,10 +547,7 @@ function PlanPage({
               disabled={!naming.trim()}
               onClick={async () => {
                 try {
-                  const s = await planApi.saveScenario(id, {
-                    name: naming,
-                    changes: [],
-                  });
+                  const s = await planApi.saveScenario(id, { name: naming });
                   setNaming(null);
                   await load();
                   setScenario(s.id);
@@ -573,7 +568,8 @@ function PlanPage({
         >
           <p>
             The {current.changes.length} changed dates are written to the
-            issues, as you. Issues you may not edit are skipped.
+            issues, as you. Issues you may not edit are skipped, and so are
+            issues changed since they were moved here.
           </p>
           <div className="work-actions">
             <button type="button" onClick={() => setApplying(false)}>
@@ -588,7 +584,10 @@ function PlanPage({
                   setSaid(
                     `Applied ${out.applied.length} dates` +
                       (out.skipped.length
-                        ? `; skipped ${out.skipped.length} you may not edit.`
+                        ? `; skipped ${out.skipped.length} you may not edit`
+                        : "") +
+                      (out.conflicted.length
+                        ? `; left ${out.conflicted.join(", ")}, changed since they were moved.`
                         : "."),
                   );
                   await load();

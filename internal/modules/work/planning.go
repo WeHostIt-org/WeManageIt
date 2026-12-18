@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -108,12 +109,47 @@ CREATE INDEX work_plan_risks_plan ON work_plan_risks(tenant_id,plan_id);
 CREATE INDEX work_goal_issues_issue ON work_goal_issues(tenant_id,issue_id);
 INSERT INTO module_migrations VALUES('work',11);`
 
+// schemaV12 is the planning review: a scenario row keeps the issue's
+// revision when it was moved and which dates it moves, and Work Settings
+// say who sees whose absences.
+const schemaV12 = `
+ALTER TABLE work_plan_changes ADD COLUMN base_revision integer NOT NULL DEFAULT 0,
+ ADD COLUMN moves_start boolean NOT NULL DEFAULT false,
+ ADD COLUMN moves_due boolean NOT NULL DEFAULT false;
+ALTER TABLE work_settings ADD COLUMN absence_visibility text NOT NULL DEFAULT 'team' CHECK(absence_visibility IN ('team','everyone'));`
+
+const indexesV12 = `
+CREATE INDEX work_plans_owner ON work_plans(tenant_id,owner_id);
+CREATE INDEX work_goals_owner ON work_goals(tenant_id,owner_id);
+INSERT INTO module_migrations VALUES('work',12);`
+
+// readKey holds the read-only transaction planning reads run in.
+type readKey struct{}
+
+// rq is the querier for planning reads: the bounded read transaction of
+// planRead when there is one, otherwise the pool.
+func (m *Module) rq(ctx context.Context) querier {
+	if q, ok := ctx.Value(readKey{}).(querier); ok {
+		return q
+	}
+	return m.DB
+}
+
+// planRead runs planning reads in a read-only transaction with the
+// search statement timeout, as Work's queries do.
+func (m *Module) planRead(ctx context.Context, f func(ctx context.Context) error) error {
+	return m.readQuery(ctx, func(q querier) error { return f(context.WithValue(ctx, readKey{}, q)) })
+}
+
 // Planning limits.
 const (
 	maxTimeline       = 500
 	timelinesPerMin   = 60
 	maxPlanChanges    = 500
 	maxCalendarDays   = 186
+	maxTimelineDays   = 732
+	plansPerOwner     = 200
+	goalsPerOwner     = 500
 	maxCalendarItems  = 2000
 	maxTeamMembers    = 100
 	maxGoalIssues     = 200
@@ -219,14 +255,18 @@ func pickProjects(seen []projectRow, refs []string) []projectRow {
 	return out
 }
 
+// parseDay reads a date between 1970 and 2200.
 func parseDay(s string) (time.Time, bool) {
 	t, err := time.Parse(dateLayout, strings.TrimSpace(s))
-	return t, err == nil
+	return t, err == nil && t.Year() >= minYear && t.Year() <= maxYear
 }
 
 // timeline loads the issues of projects at or above minLevel, with
 // rollups, dependencies among them and what the caller may change.
-func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []projectRow, minLevel int, q, category string) (Timeline, error) {
+// With a window, only dated issues that overlap it are loaded (the
+// Timeline page); without one, undated issues come too (a plan's rollup
+// counts them as unscheduled).
+func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []projectRow, minLevel int, q, category string, window *[2]time.Time) (Timeline, error) {
 	t := tenantOf(ctx)
 	out := Timeline{Items: []TimelineItem{}, Releases: []TimelineRelease{}}
 	if len(projects) == 0 {
@@ -248,11 +288,16 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 		args = append(args, category)
 		cond += ` AND s.category=$` + strconv.Itoa(len(args))
 	}
+	if window != nil {
+		args = append(args, window[0], window[1])
+		cond += ` AND (i.start_date IS NOT NULL OR i.due_date IS NOT NULL) AND COALESCE(i.start_date,i.due_date)<=$` + strconv.Itoa(len(args)) +
+			` AND COALESCE(i.due_date,i.start_date)>=$` + strconv.Itoa(len(args)-1)
+	}
 	args = append(args, maxTimeline+1)
-	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,t.name,t.icon,t.level,s.name,s.category,COALESCE(i.parent_id::text,''),i.assignee_name,
+	rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,t.name,t.icon,t.level,s.name,s.category,COALESCE(i.parent_id::text,''),i.assignee_name,
  COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(i.due_date,'YYYY-MM-DD'),''),COALESCE(i.story_points::float8,0),COALESCE(i.remaining_estimate,i.original_estimate,0)
  FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE `+cond+` ORDER BY t.level DESC,i.start_date NULLS LAST,i.due_date NULLS LAST,i.rank,i.id LIMIT $`+strconv.Itoa(len(args)), args...)
+ WHERE `+cond+` ORDER BY COALESCE(i.start_date,i.due_date) NULLS LAST,i.due_date NULLS LAST,t.level DESC,i.rank,i.id LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return out, err
 	}
@@ -287,7 +332,7 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 	for id := range cans {
 		browse = append(browse, id)
 	}
-	rows, err = m.DB.Query(ctx, `SELECT c.parent_id::text,count(*),count(*) FILTER (WHERE s.category='done'),COALESCE(sum(c.story_points),0)::float8,
+	rows, err = m.rq(ctx).Query(ctx, `SELECT c.parent_id::text,count(*),count(*) FILTER (WHERE s.category='done'),COALESCE(sum(c.story_points),0)::float8,
  COALESCE(sum(COALESCE(c.remaining_estimate,c.original_estimate,0)) FILTER (WHERE s.category<>'done'),0)
  FROM work_issues c JOIN work_statuses s ON s.id=c.status_id AND s.tenant_id=c.tenant_id
  WHERE c.tenant_id=$1 AND c.parent_id::text=ANY($2) AND c.project_id::text=ANY($3) AND c.deleted_at IS NULL GROUP BY c.parent_id`, t, itemIDs, browse)
@@ -317,7 +362,7 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 			x.Progress = 100
 		}
 	}
-	rows, err = m.DB.Query(ctx, `SELECT l.source_id::text,l.target_id::text FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
+	rows, err = m.rq(ctx).Query(ctx, `SELECT l.source_id::text,l.target_id::text FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  WHERE l.tenant_id=$1 AND lower(lt.outward)='blocks' AND l.source_id::text=ANY($2) AND l.target_id::text=ANY($2)`, t, itemIDs)
 	if err != nil {
 		return out, err
@@ -332,7 +377,7 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 	}
 	rows.Close()
 	markLate(out.Items)
-	rows, err = m.DB.Query(ctx, `SELECT id::text,project_id::text,name,to_char(release_date,'YYYY-MM-DD'),released FROM work_versions
+	rows, err = m.rq(ctx).Query(ctx, `SELECT id::text,project_id::text,name,to_char(release_date,'YYYY-MM-DD'),released FROM work_versions
  WHERE tenant_id=$1 AND project_id::text=ANY($2) AND release_date IS NOT NULL AND NOT archived ORDER BY release_date,lower(name) LIMIT 200`, t, ids)
 	if err != nil {
 		return out, err
@@ -384,6 +429,11 @@ func (m *Module) getTimeline(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Timeline")
 		return
 	}
+	from, to, err := m.rangeOf(r, maxTimelineDays)
+	if err != nil {
+		fail(w, err, "Timeline")
+		return
+	}
 	cans, seen, err := m.browsable(ctx, v)
 	if err != nil {
 		fail(w, err, "Timeline")
@@ -396,7 +446,12 @@ func (m *Module) getTimeline(w http.ResponseWriter, r *http.Request) {
 			level = n
 		}
 	}
-	out, err := m.timeline(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), level, q.Get("q"), q.Get("status"))
+	var out Timeline
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		out, err = m.timeline(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), level, q.Get("q"), q.Get("status"), &[2]time.Time{from, to})
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Timeline")
 		return
@@ -422,6 +477,10 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You may not edit issues in this project")
 		return
 	}
+	if err := m.allow(ctx, v.UserID, "plan-write", planWritesPerMin); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
 	var in ScheduleInput
 	if !platform.Decode(w, r, &in) {
 		return
@@ -436,34 +495,39 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	var curStart, curDue string
-	if err := m.DB.QueryRow(ctx, `SELECT COALESCE(to_char(start_date,'YYYY-MM-DD'),''),COALESCE(to_char(due_date,'YYYY-MM-DD'),'') FROM work_issues WHERE tenant_id=$1 AND id::text=$2`,
-		tenantOf(ctx), x.id).Scan(&curStart, &curDue); err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	newStart, newDue := curStart, curDue
-	if in.StartDate != nil {
-		newStart = deref(start)
-	}
-	if in.DueDate != nil {
-		newDue = deref(due)
-	}
-	if newStart != "" && newDue != "" && newStart > newDue {
-		platform.Error(w, 400, "The start date is after the due date")
-		return
-	}
-	if newStart == curStart && newDue == curDue {
-		platform.JSON(w, 200, map[string]string{"key": x.key, "startDate": newStart, "dueDate": newDue})
-		return
-	}
 	nullable := func(s string) any {
 		if s == "" {
 			return nil
 		}
 		return s
 	}
+	// One transaction reads and writes the dates under a row lock, so two
+	// moves cannot pass each other, and a trashed issue is not moved.
+	var newStart, newDue string
+	changed := false
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var curStart, curDue string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(to_char(start_date,'YYYY-MM-DD'),''),COALESCE(to_char(due_date,'YYYY-MM-DD'),'') FROM work_issues
+ WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL FOR UPDATE`, tenantOf(ctx), x.id).Scan(&curStart, &curDue); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errNotFound
+			}
+			return err
+		}
+		newStart, newDue = curStart, curDue
+		if in.StartDate != nil {
+			newStart = deref(start)
+		}
+		if in.DueDate != nil {
+			newDue = deref(due)
+		}
+		if newStart != "" && newDue != "" && newStart > newDue {
+			return refuse(400, "The start date is after the due date")
+		}
+		if newStart == curStart && newDue == curDue {
+			return nil
+		}
+		changed = true
 		if _, err := tx.Exec(ctx, `UPDATE work_issues SET start_date=$3::date,due_date=$4::date,due_breached_at=CASE WHEN due_date IS DISTINCT FROM $4::date THEN NULL ELSE due_breached_at END,
  revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, nullable(newStart), nullable(newDue)); err != nil {
 			return err
@@ -482,6 +546,10 @@ func (m *Module) scheduleIssue(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		fail(w, err, "Issue")
+		return
+	}
+	if !changed {
+		platform.JSON(w, 200, map[string]string{"key": x.key, "startDate": newStart, "dueDate": newDue})
 		return
 	}
 	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
@@ -514,7 +582,7 @@ type TeamInput struct {
 
 func (m *Module) teams(ctx context.Context, archived bool) ([]Team, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,description,archived FROM work_teams WHERE tenant_id=$1 AND ($2 OR NOT archived) ORDER BY lower(name)`, t, archived)
+	rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,name,description,archived FROM work_teams WHERE tenant_id=$1 AND ($2 OR NOT archived) ORDER BY lower(name)`, t, archived)
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +599,7 @@ func (m *Module) teams(ctx context.Context, archived bool) ([]Team, error) {
 		list = append(list, x)
 	}
 	rows.Close()
-	rows, err = m.DB.Query(ctx, `SELECT team_id::text,user_id,user_name,hours_per_week FROM work_team_members WHERE tenant_id=$1 ORDER BY lower(user_name)`, t)
+	rows, err = m.rq(ctx).Query(ctx, `SELECT team_id::text,user_id,user_name,hours_per_week FROM work_team_members WHERE tenant_id=$1 ORDER BY lower(user_name)`, t)
 	if err != nil {
 		return nil, err
 	}
@@ -705,8 +773,35 @@ func (m *Module) rangeOf(r *http.Request, maxDays int) (time.Time, time.Time, er
 	return from, to, nil
 }
 
+// absenceSeer says whose absence dates a person sees: their own, and,
+// as Work Settings say, everyone's or those of people they share a team
+// with; administrators see all.
+func (m *Module) absenceSeer(ctx context.Context, v Viewer) (func(userID string) bool, error) {
+	s, err := m.settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if v.Admin || s.AbsenceVisibility == "everyone" {
+		return func(string) bool { return true }, nil
+	}
+	rows, err := m.rq(ctx).Query(ctx, `SELECT DISTINCT o.user_id FROM work_team_members me JOIN work_team_members o ON o.team_id=me.team_id AND o.tenant_id=me.tenant_id
+ JOIN work_teams t ON t.id=me.team_id AND t.tenant_id=me.tenant_id AND NOT t.archived WHERE me.tenant_id=$1 AND me.user_id=$2`, tenantOf(ctx), v.UserID)
+	if err != nil {
+		return nil, err
+	}
+	mates, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	return func(u string) bool { return u == v.UserID || slices.Contains(mates, u) }, nil
+}
+
 func (m *Module) absences(ctx context.Context, v Viewer, from, to time.Time, users []string) ([]Absence, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,user_id,user_name,to_char(from_date,'YYYY-MM-DD'),to_char(to_date,'YYYY-MM-DD'),note FROM work_absences
+	sees, err := m.absenceSeer(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,user_id,user_name,to_char(from_date,'YYYY-MM-DD'),to_char(to_date,'YYYY-MM-DD'),note FROM work_absences
  WHERE tenant_id=$1 AND removed_at IS NULL AND from_date<=$3 AND to_date>=$2 AND (COALESCE(cardinality($4::text[]),0)=0 OR user_id=ANY($4)) ORDER BY from_date,lower(user_name) LIMIT 2000`,
 		tenantOf(ctx), from, to, users)
 	if err != nil {
@@ -718,6 +813,9 @@ func (m *Module) absences(ctx context.Context, v Viewer, from, to time.Time, use
 		var a Absence
 		if err := rows.Scan(&a.ID, &a.UserID, &a.UserName, &a.From, &a.To, &a.Note); err != nil {
 			return nil, err
+		}
+		if !sees(a.UserID) {
+			continue
 		}
 		a.Mine = a.UserID == v.UserID
 		if !a.Mine && !v.Admin {
@@ -743,7 +841,12 @@ func (m *Module) listAbsences(w http.ResponseWriter, r *http.Request) {
 	if u := r.URL.Query().Get("user"); u != "" {
 		users = []string{u}
 	}
-	out, err := m.absences(r.Context(), v, from, to, users)
+	var out []Absence
+	err = m.planRead(r.Context(), func(ctx context.Context) error {
+		var err error
+		out, err = m.absences(ctx, v, from, to, users)
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Absences")
 		return
@@ -791,6 +894,9 @@ func (m *Module) createAbsence(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('work-absences:'||$1::bigint::text||':'||$2,0))`, tenantOf(ctx), in.UserID); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_absences WHERE tenant_id=$1 AND user_id=$2 AND removed_at IS NULL`, tenantOf(ctx), in.UserID).Scan(&n); err != nil {
 			return err
@@ -884,9 +990,33 @@ func (m *Module) capacity(ctx context.Context, v Viewer, team Team, from, to tim
 	for _, mb := range team.Members {
 		users = append(users, mb.UserID)
 	}
-	absent, err := m.absences(ctx, v, from, to, users)
+	sees, err := m.absenceSeer(ctx, v)
 	if err != nil {
 		return out, err
+	}
+	// Every absence of the members in the range, read once and counted by
+	// day; nothing is cut off (members and absences are both bounded).
+	off := map[string]map[string]bool{}
+	if len(users) > 0 {
+		rows, err := m.rq(ctx).Query(ctx, `SELECT user_id,to_char(d,'YYYY-MM-DD') FROM work_absences a,
+ generate_series(GREATEST(a.from_date,$3::date),LEAST(a.to_date,$4::date),interval '1 day') d
+ WHERE a.tenant_id=$1 AND a.removed_at IS NULL AND a.user_id=ANY($2) AND a.from_date<=$4 AND a.to_date>=$3`, tenantOf(ctx), users, from, to)
+		if err != nil {
+			return out, err
+		}
+		for rows.Next() {
+			var u, d string
+			if rows.Scan(&u, &d) == nil {
+				if off[u] == nil {
+					off[u] = map[string]bool{}
+				}
+				off[u][d] = true
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return out, err
+		}
 	}
 	type load struct {
 		minutes, n, unestimated int
@@ -894,7 +1024,7 @@ func (m *Module) capacity(ctx context.Context, v Viewer, team Team, from, to tim
 	}
 	loads := map[string]load{}
 	if len(users) > 0 && len(browse) > 0 {
-		rows, err := m.DB.Query(ctx, `SELECT i.assignee_id,count(*),COALESCE(sum(COALESCE(i.remaining_estimate,i.original_estimate,0)),0),COALESCE(sum(i.story_points),0)::float8,
+		rows, err := m.rq(ctx).Query(ctx, `SELECT i.assignee_id,count(*),COALESCE(sum(COALESCE(i.remaining_estimate,i.original_estimate,0)),0),COALESCE(sum(i.story_points),0)::float8,
  count(*) FILTER (WHERE i.remaining_estimate IS NULL AND i.original_estimate IS NULL)
  FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND i.deleted_at IS NULL AND s.category<>'done' AND i.assignee_id=ANY($2) AND i.project_id::text=ANY($3)
@@ -915,12 +1045,14 @@ func (m *Module) capacity(ctx context.Context, v Viewer, team Team, from, to tim
 	for _, mb := range team.Members {
 		c := MemberCapacity{UserID: mb.UserID, Name: mb.Name, HoursPerWeek: mb.HoursPerWeek, WorkingDays: len(days)}
 		for _, d := range days {
-			for _, a := range absent {
-				if a.UserID == mb.UserID && a.From <= d.Format(dateLayout) && a.To >= d.Format(dateLayout) {
-					c.AbsentDays++
-					break
-				}
+			if off[mb.UserID][d.Format(dateLayout)] {
+				c.AbsentDays++
 			}
+		}
+		if !sees(mb.UserID) {
+			// Whose time is away is not named to people outside their
+			// teams; the numbers stay.
+			c.UserID, c.Name = "", "A Team Member"
 		}
 		c.CapacityHours = float64(c.WorkingDays-c.AbsentDays) * float64(mb.HoursPerWeek) / 5
 		l := loads[mb.UserID]
@@ -954,6 +1086,10 @@ func (m *Module) teamCapacity(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Team")
 		return
 	}
+	if err := m.allow(ctx, v.UserID, "timeline", timelinesPerMin); err != nil {
+		fail(w, err, "Capacity")
+		return
+	}
 	from, to, err := m.rangeOf(r, maxCalendarDays)
 	if err != nil {
 		fail(w, err, "Capacity")
@@ -974,7 +1110,12 @@ func (m *Module) teamCapacity(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Capacity")
 		return
 	}
-	out, err := m.capacity(ctx, v, list[i], from, to, browseIDs(cans))
+	var out TeamCapacity
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		out, err = m.capacity(ctx, v, list[i], from, to, browseIDs(cans))
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Capacity")
 		return
@@ -1016,17 +1157,30 @@ type Scenario struct {
 	Changes []ScenarioChange `json:"changes"`
 }
 
-// ScenarioChange moves one issue in a scenario.
+// ScenarioChange moves one issue in a scenario: an empty date is one the
+// scenario does not move.
 type ScenarioChange struct {
 	IssueID   string `json:"issueId"`
 	StartDate string `json:"startDate"`
 	DueDate   string `json:"dueDate"`
 }
 
-// ScenarioInput names a scenario and replaces its changes.
+// ScenarioInput names a scenario. Moves are changed one issue at a time
+// (ScenarioMove), so a save never drops moves the saver did not see.
 type ScenarioInput struct {
-	Name    string           `json:"name"`
-	Changes []ScenarioChange `json:"changes"`
+	Name string `json:"name"`
+}
+
+// ScenarioMove sets the dates a scenario gives one issue; an empty date
+// is not moved. Both empty removes the move.
+type ScenarioMove struct {
+	StartDate string `json:"startDate"`
+	DueDate   string `json:"dueDate"`
+}
+
+// ApplyInput confirms writing a scenario's dates to the issues.
+type ApplyInput struct {
+	Confirm bool `json:"confirm"`
 }
 
 // Risk is a risk to a plan, scored by likelihood and impact (1 to 5).
@@ -1094,14 +1248,18 @@ func scanPlan(row pgx.Row) (Plan, error) {
 	return p, err
 }
 
-// mayRead says whether a person sees a plan: its owner, administrators,
-// and, when shared, anyone who may browse one of its projects.
+// mayRead says whether a person sees a plan: its owner, and, when it is
+// shared, administrators and anyone who may browse one of its projects. A
+// plan that is not shared is its owner's alone, as a private filter is.
 func (p Plan) mayRead(v Viewer, cans map[string]Can) bool {
-	if p.OwnerID == v.UserID || v.Admin {
+	if p.OwnerID == v.UserID {
 		return true
 	}
 	if !p.Shared {
 		return false
+	}
+	if v.Admin {
+		return true
 	}
 	for _, id := range p.ProjectIDs {
 		if cans[id]["browse"] {
@@ -1116,7 +1274,7 @@ func (m *Module) plan(ctx context.Context, v Viewer, id string) (Plan, map[strin
 	if workUser(v) != nil || !uuidPattern.MatchString(id) {
 		return Plan{}, nil, nil, errNotFound
 	}
-	p, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM work_plans WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id))
+	p, err := scanPlan(m.rq(ctx).QueryRow(ctx, `SELECT `+planColumns+` FROM work_plans WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id))
 	if err != nil {
 		return p, nil, nil, errNotFound
 	}
@@ -1127,7 +1285,7 @@ func (m *Module) plan(ctx context.Context, v Viewer, id string) (Plan, map[strin
 	if !p.mayRead(v, cans) {
 		return p, nil, nil, errNotFound
 	}
-	p.CanEdit = p.OwnerID == v.UserID || v.Admin
+	p.CanEdit = p.OwnerID == v.UserID || (v.Admin && p.Shared)
 	return p, cans, seen, nil
 }
 
@@ -1143,12 +1301,22 @@ func (m *Module) listPlans(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Plans")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT `+planColumns+` FROM work_plans WHERE tenant_id=$1 AND ($2 OR NOT archived) ORDER BY lower(name) LIMIT 500`, tenantOf(ctx), r.URL.Query().Get("archived") == "true")
-	if err != nil {
+	if err := m.allow(ctx, v.UserID, "timeline", timelinesPerMin); err != nil {
 		fail(w, err, "Plans")
 		return
 	}
-	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Plan, error) { return scanPlan(row) })
+	// Visibility is decided in the query, before the limit, so plans the
+	// caller may not see never crowd out ones they may.
+	var list []Plan
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		rows, err := m.rq(ctx).Query(ctx, `SELECT `+planColumns+` FROM work_plans WHERE tenant_id=$1 AND ($2 OR NOT archived)
+ AND (owner_id=$3 OR (shared AND ($4 OR project_ids && $5::uuid[]))) ORDER BY lower(name) LIMIT 500`, tenantOf(ctx), r.URL.Query().Get("archived") == "true", v.UserID, v.Admin, browseIDs(cans))
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Plan, error) { return scanPlan(row) })
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Plans")
 		return
@@ -1156,7 +1324,7 @@ func (m *Module) listPlans(w http.ResponseWriter, r *http.Request) {
 	out := []Plan{}
 	for _, p := range list {
 		if p.mayRead(v, cans) {
-			p.CanEdit = p.OwnerID == v.UserID || v.Admin
+			p.CanEdit = p.OwnerID == v.UserID || (v.Admin && p.Shared)
 			// Only projects the caller may browse are named.
 			p.ProjectIDs = slices.DeleteFunc(p.ProjectIDs, func(id string) bool { return !cans[id]["browse"] })
 			out = append(out, p)
@@ -1206,7 +1374,7 @@ func (m *Module) planInput(ctx context.Context, v Viewer, in PlanInput, keep []s
 	}
 	for _, id := range teams {
 		var ok bool
-		if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT true FROM work_teams WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&ok) != nil {
+		if !uuidPattern.MatchString(id) || m.rq(ctx).QueryRow(ctx, `SELECT true FROM work_teams WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&ok) != nil {
 			return in, refuse(400, "A team is not known")
 		}
 	}
@@ -1236,6 +1404,16 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('work-plans:'||$1::bigint::text||':'||$2,0))`, tenantOf(ctx), v.UserID); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_plans WHERE tenant_id=$1 AND owner_id=$2`, tenantOf(ctx), v.UserID).Scan(&n); err != nil {
+			return err
+		}
+		if n >= plansPerOwner {
+			return refuse(409, "A person owns at most "+strconv.Itoa(plansPerOwner)+" plans; archive and reuse old ones")
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_plans(tenant_id,id,name,description,owner_id,owner_name,project_ids,team_ids,shared) VALUES($1,$2,$3,$4,$5,$6,$7::uuid[],$8::uuid[],$9)`,
 			tenantOf(ctx), id, in.Name, in.Description, v.UserID, v.Name, in.ProjectIDs, in.TeamIDs, in.Shared); err != nil {
 			return err
@@ -1294,9 +1472,11 @@ func (m *Module) updatePlan(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, p)
 }
 
-func (m *Module) scenarios(ctx context.Context, planID string) ([]Scenario, error) {
+// scenarios lists a plan's live scenarios with the moves of issues in
+// projects the caller may browse.
+func (m *Module) scenarios(ctx context.Context, planID string, cans map[string]Can) ([]Scenario, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM work_plan_scenarios WHERE tenant_id=$1 AND plan_id::text=$2 AND NOT archived ORDER BY created_at`, t, planID)
+	rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,name FROM work_plan_scenarios WHERE tenant_id=$1 AND plan_id::text=$2 AND NOT archived ORDER BY created_at`, t, planID)
 	if err != nil {
 		return nil, err
 	}
@@ -1311,26 +1491,27 @@ func (m *Module) scenarios(ctx context.Context, planID string) ([]Scenario, erro
 		}
 	}
 	rows.Close()
-	rows, err = m.DB.Query(ctx, `SELECT c.scenario_id::text,c.issue_id::text,COALESCE(to_char(c.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(c.due_date,'YYYY-MM-DD'),'')
- FROM work_plan_changes c JOIN work_plan_scenarios s ON s.id=c.scenario_id AND s.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND s.plan_id::text=$2`, t, planID)
+	rows, err = m.rq(ctx).Query(ctx, `SELECT c.scenario_id::text,c.issue_id::text,i.project_id::text,COALESCE(to_char(c.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(c.due_date,'YYYY-MM-DD'),'')
+ FROM work_plan_changes c JOIN work_plan_scenarios s ON s.id=c.scenario_id AND s.tenant_id=c.tenant_id
+ JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id AND i.deleted_at IS NULL
+ WHERE c.tenant_id=$1 AND s.plan_id::text=$2 AND i.project_id::text=ANY($3)`, t, planID, browseIDs(cans))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var sid string
+		var sid, pid string
 		var c ScenarioChange
-		if rows.Scan(&sid, &c.IssueID, &c.StartDate, &c.DueDate) == nil {
-			if i, ok := index[sid]; ok {
+		if rows.Scan(&sid, &c.IssueID, &pid, &c.StartDate, &c.DueDate) == nil {
+			if i, ok := index[sid]; ok && cans[pid]["browse"] {
 				list[i].Changes = append(list[i].Changes, c)
 			}
 		}
 	}
 	return list, rows.Err()
 }
-
 func (m *Module) risks(ctx context.Context, planID string, cans map[string]Can) ([]Risk, error) {
-	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.title,r.description,r.likelihood,r.impact,r.status,COALESCE(i.key,''),COALESCE(i.project_id::text,''),r.created_by,r.updated_at
+	rows, err := m.rq(ctx).Query(ctx, `SELECT r.id::text,r.title,r.description,r.likelihood,r.impact,r.status,COALESCE(i.key,''),COALESCE(i.project_id::text,''),r.created_by,r.updated_at
  FROM work_plan_risks r LEFT JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id AND i.deleted_at IS NULL
  WHERE r.tenant_id=$1 AND r.plan_id::text=$2 ORDER BY r.status='closed',r.likelihood*r.impact DESC,r.created_at`, tenantOf(ctx), planID)
 	if err != nil {
@@ -1382,46 +1563,39 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 			level = n
 		}
 	}
-	if out.Timeline, err = m.timeline(ctx, cans, projects, level, q.Get("q"), ""); err != nil {
-		fail(w, err, "Plan")
-		return
-	}
-	if out.Scenarios, err = m.scenarios(ctx, p.ID); err != nil {
-		fail(w, err, "Plan")
-		return
-	}
-	if sid := q.Get("scenario"); sid != "" {
-		if i := slices.IndexFunc(out.Scenarios, func(s Scenario) bool { return s.ID == sid }); i >= 0 {
-			out.Scenario = sid
-			applyScenario(out.Timeline.Items, out.Scenarios[i])
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		if out.Timeline, err = m.timeline(ctx, cans, projects, level, q.Get("q"), "", nil); err != nil {
+			return err
 		}
-	}
-	// Scenario changes name only issues the caller sees.
-	visible := map[string]bool{}
-	for _, x := range out.Timeline.Items {
-		visible[x.ID] = true
-	}
-	for i := range out.Scenarios {
-		out.Scenarios[i].Changes = slices.DeleteFunc(out.Scenarios[i].Changes, func(c ScenarioChange) bool { return !visible[c.IssueID] })
-	}
-	out.Rollup = rollup(out.Timeline.Items)
-	from, to := planRange(out.Rollup, m.now())
-	teams, err := m.teams(ctx, true)
-	if err != nil {
-		fail(w, err, "Plan")
-		return
-	}
-	for _, t := range teams {
-		if slices.Contains(p.TeamIDs, t.ID) {
-			c, err := m.capacity(ctx, v, t, from, to, browseIDs(cans))
-			if err != nil {
-				fail(w, err, "Plan")
-				return
+		if out.Scenarios, err = m.scenarios(ctx, p.ID, cans); err != nil {
+			return err
+		}
+		if sid := q.Get("scenario"); sid != "" {
+			if i := slices.IndexFunc(out.Scenarios, func(s Scenario) bool { return s.ID == sid }); i >= 0 {
+				out.Scenario = sid
+				applyScenario(out.Timeline.Items, out.Scenarios[i])
 			}
-			out.Capacity = append(out.Capacity, c)
 		}
-	}
-	if out.Risks, err = m.risks(ctx, p.ID, cans); err != nil {
+		out.Rollup = rollup(out.Timeline.Items)
+		from, to := planRange(out.Rollup, m.now())
+		teams, err := m.teams(ctx, true)
+		if err != nil {
+			return err
+		}
+		for _, t := range teams {
+			if slices.Contains(p.TeamIDs, t.ID) {
+				c, err := m.capacity(ctx, v, t, from, to, browseIDs(cans))
+				if err != nil {
+					return err
+				}
+				out.Capacity = append(out.Capacity, c)
+			}
+		}
+		out.Risks, err = m.risks(ctx, p.ID, cans)
+		return err
+	})
+	if err != nil {
 		fail(w, err, "Plan")
 		return
 	}
@@ -1436,7 +1610,13 @@ func applyScenario(items []TimelineItem, s Scenario) {
 	}
 	for i := range items {
 		if c, ok := byID[items[i].ID]; ok {
-			items[i].StartDate, items[i].DueDate, items[i].Changed = c.StartDate, c.DueDate, true
+			if c.StartDate != "" {
+				items[i].StartDate = c.StartDate
+			}
+			if c.DueDate != "" {
+				items[i].DueDate = c.DueDate
+			}
+			items[i].Changed = true
 		}
 	}
 	markLate(items)
@@ -1512,6 +1692,10 @@ func (m *Module) editablePlan(w http.ResponseWriter, r *http.Request) (Plan, map
 		platform.Error(w, 403, "Only the plan's owner or an administrator changes it")
 		return p, nil, false
 	}
+	if p.Archived {
+		platform.Error(w, 409, "The plan is archived; restore it first")
+		return p, nil, false
+	}
 	if err := m.allow(r.Context(), v.UserID, "plan-write", planWritesPerMin); err != nil {
 		fail(w, err, "Plan")
 		return p, nil, false
@@ -1519,48 +1703,9 @@ func (m *Module) editablePlan(w http.ResponseWriter, r *http.Request) (Plan, map
 	return p, cans, true
 }
 
-func (m *Module) scenarioInput(ctx context.Context, p Plan, cans map[string]Can, in ScenarioInput) (ScenarioInput, error) {
-	var err error
-	if in.Name, err = line(in.Name, 80, "Name"); err != nil {
-		return in, err
-	}
-	if in.Name == "" {
-		return in, refuse(400, "Name is required")
-	}
-	if len(in.Changes) > maxPlanChanges {
-		return in, refuse(400, "A scenario moves at most "+strconv.Itoa(maxPlanChanges)+" issues")
-	}
-	seen := map[string]bool{}
-	out := []ScenarioChange{}
-	for _, c := range in.Changes {
-		if !uuidPattern.MatchString(c.IssueID) || seen[c.IssueID] {
-			continue
-		}
-		seen[c.IssueID] = true
-		for _, d := range []string{c.StartDate, c.DueDate} {
-			if d != "" {
-				if _, ok := parseDay(d); !ok {
-					return in, refuse(400, "Dates are such as 2026-01-31")
-				}
-			}
-		}
-		if c.StartDate != "" && c.DueDate != "" && c.StartDate > c.DueDate {
-			return in, refuse(400, "A start date is after its due date")
-		}
-		var pid string
-		if m.DB.QueryRow(ctx, `SELECT project_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), c.IssueID).Scan(&pid) != nil ||
-			!slices.Contains(p.ProjectIDs, pid) || !cans[pid]["browse"] {
-			return in, refuse(400, "Move issues of the plan's projects you may browse")
-		}
-		out = append(out, c)
-	}
-	in.Changes = out
-	return in, nil
-}
-
 func (m *Module) saveScenario(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, cans, ok := m.editablePlan(w, r)
+	p, _, ok := m.editablePlan(w, r)
 	if !ok {
 		return
 	}
@@ -1568,9 +1713,13 @@ func (m *Module) saveScenario(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	in, err := m.scenarioInput(ctx, p, cans, in)
-	if err != nil {
+	var err error
+	if in.Name, err = line(in.Name, 80, "Name"); err != nil {
 		fail(w, err, "Scenario")
+		return
+	}
+	if in.Name == "" {
+		platform.Error(w, 400, "Name is required")
 		return
 	}
 	sid := r.PathValue("scenario")
@@ -1584,6 +1733,11 @@ func (m *Module) saveScenario(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		t := tenantOf(ctx)
 		if status == 201 {
+			// The limit is checked under a lock on the plan, so two saves
+			// cannot both pass it.
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('work-plan:'||$1::bigint::text||':'||$2,0))`, t, p.ID); err != nil {
+				return err
+			}
 			var n int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_plan_scenarios WHERE tenant_id=$1 AND plan_id::text=$2 AND NOT archived`, t, p.ID).Scan(&n); err != nil {
 				return err
@@ -1602,32 +1756,91 @@ func (m *Module) saveScenario(w http.ResponseWriter, r *http.Request) {
 			if tag.RowsAffected() == 0 {
 				return errNotFound
 			}
-			// Changes to issues the caller cannot see are kept.
-			if _, err := tx.Exec(ctx, `DELETE FROM work_plan_changes c USING work_issues i WHERE c.tenant_id=$1 AND c.scenario_id::text=$2 AND i.id=c.issue_id AND i.tenant_id=c.tenant_id
- AND i.project_id::text=ANY($3)`, t, sid, browseIDs(cans)); err != nil {
-				return err
-			}
 		}
-		for _, c := range in.Changes {
-			var start, due any
-			if c.StartDate != "" {
-				start = c.StartDate
-			}
-			if c.DueDate != "" {
-				due = c.DueDate
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO work_plan_changes(tenant_id,scenario_id,issue_id,start_date,due_date) VALUES($1,$2,$3,$4::date,$5::date)
- ON CONFLICT(scenario_id,issue_id) DO UPDATE SET start_date=EXCLUDED.start_date,due_date=EXCLUDED.due_date`, t, sid, c.IssueID, start, due); err != nil {
-				return err
-			}
-		}
-		return platform.AuditTx(ctx, tx, r, action, sid, "success", nil, map[string]any{"plan": p.ID, "name": in.Name, "changes": len(in.Changes)})
+		return platform.AuditTx(ctx, tx, r, action, sid, "success", nil, map[string]any{"plan": p.ID, "name": in.Name})
 	})
 	if err != nil {
 		fail(w, err, "Scenario")
 		return
 	}
-	platform.JSON(w, status, Scenario{ID: sid, Name: in.Name, Changes: in.Changes})
+	platform.JSON(w, status, Scenario{ID: sid, Name: in.Name, Changes: []ScenarioChange{}})
+}
+
+// moveInScenario sets or removes one issue's move in a scenario. The move
+// keeps the issue's revision, so applying it later skips an issue that
+// changed since.
+func (m *Module) moveInScenario(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	p, cans, ok := m.editablePlan(w, r)
+	if !ok {
+		return
+	}
+	var in ScenarioMove
+	if r.Method != http.MethodDelete && !platform.Decode(w, r, &in) {
+		return
+	}
+	for _, d := range []string{in.StartDate, in.DueDate} {
+		if d != "" {
+			if _, ok := parseDay(d); !ok {
+				platform.Error(w, 400, "Dates are such as 2026-01-31, between 1970 and 2200")
+				return
+			}
+		}
+	}
+	sid := r.PathValue("scenario")
+	x, pr, _, err := m.issue(ctx, v, r.PathValue("issue"))
+	if err != nil || !slices.Contains(p.ProjectIDs, pr.ID) || !cans[pr.ID]["browse"] {
+		platform.Error(w, 400, "Move issues of the plan's projects you may browse")
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		t := tenantOf(ctx)
+		var live bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM work_plan_scenarios WHERE tenant_id=$1 AND id::text=$2 AND plan_id::text=$3 AND NOT archived FOR UPDATE`, t, sid, p.ID).Scan(&live); err != nil {
+			return errNotFound
+		}
+		if in.StartDate == "" && in.DueDate == "" {
+			if _, err := tx.Exec(ctx, `DELETE FROM work_plan_changes WHERE tenant_id=$1 AND scenario_id::text=$2 AND issue_id::text=$3`, t, sid, x.id); err != nil {
+				return err
+			}
+			return platform.AuditTx(ctx, tx, r, "work.plan.scenario.unmove", sid, "success", nil, map[string]string{"plan": p.ID, "issue": x.key})
+		}
+		var revision int
+		var curStart, curDue string
+		if err := tx.QueryRow(ctx, `SELECT revision,COALESCE(to_char(start_date,'YYYY-MM-DD'),''),COALESCE(to_char(due_date,'YYYY-MM-DD'),'') FROM work_issues
+ WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`, t, x.id).Scan(&revision, &curStart, &curDue); err != nil {
+			return errNotFound
+		}
+		start, due := nonEmpty(in.StartDate, curStart), nonEmpty(in.DueDate, curDue)
+		if start != "" && due != "" && start > due {
+			return refuse(400, "The start date is after the due date")
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_plan_changes WHERE tenant_id=$1 AND scenario_id::text=$2 AND issue_id::text<>$3`, t, sid, x.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= maxPlanChanges {
+			return refuse(409, "A scenario moves at most "+strconv.Itoa(maxPlanChanges)+" issues")
+		}
+		date := func(s string) any {
+			if s == "" {
+				return nil
+			}
+			return s
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_plan_changes(tenant_id,scenario_id,issue_id,start_date,due_date,base_revision,moves_start,moves_due) VALUES($1,$2,$3,$4::date,$5::date,$6,$7,$8)
+ ON CONFLICT(scenario_id,issue_id) DO UPDATE SET start_date=EXCLUDED.start_date,due_date=EXCLUDED.due_date,base_revision=EXCLUDED.base_revision,moves_start=EXCLUDED.moves_start,moves_due=EXCLUDED.moves_due`,
+			t, sid, x.id, date(in.StartDate), date(in.DueDate), revision, in.StartDate != "", in.DueDate != ""); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.plan.scenario.move", sid, "success", nil, map[string]string{"plan": p.ID, "issue": x.key, "startDate": in.StartDate, "dueDate": in.DueDate})
+	})
+	if err != nil {
+		fail(w, err, "Scenario")
+		return
+	}
+	platform.JSON(w, 200, ScenarioChange{IssueID: x.id, StartDate: in.StartDate, DueDate: in.DueDate})
 }
 
 // archiveScenario drops a scenario from the plan; its rows stay.
@@ -1655,14 +1868,17 @@ func (m *Module) archiveScenario(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-// ApplyResult says which of a scenario's moves were written.
+// ApplyResult says which of a scenario's moves were written. Skipped are
+// issues the caller may not edit; Conflicted changed since they were
+// moved in the scenario, or would start after they are due.
 type ApplyResult struct {
-	Applied []string `json:"applied"`
-	Skipped []string `json:"skipped"`
+	Applied    []string `json:"applied"`
+	Skipped    []string `json:"skipped"`
+	Conflicted []string `json:"conflicted"`
 }
 
-// applyScenarioDates writes a scenario's dates to the issues the caller
-// may edit; the others are skipped and named.
+// applyScenarioDates writes a scenario's moved dates to the issues the
+// caller may edit and that have not changed since they were moved.
 func (m *Module) applyScenarioDates(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -1670,66 +1886,98 @@ func (m *Module) applyScenarioDates(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := m.scenarios(ctx, p.ID)
+	var in ApplyInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if !in.Confirm {
+		platform.Error(w, 400, "Confirm writing the scenario's dates to the issues")
+		return
+	}
+	sid := r.PathValue("scenario")
+	t := tenantOf(ctx)
+	type move struct {
+		issueID, start, due  string
+		base                 int
+		movesStart, movesDue bool
+	}
+	var moves []move
+	rows, err := m.DB.Query(ctx, `SELECT c.issue_id::text,COALESCE(to_char(c.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(c.due_date,'YYYY-MM-DD'),''),c.base_revision,c.moves_start,c.moves_due
+ FROM work_plan_changes c JOIN work_plan_scenarios s ON s.id=c.scenario_id AND s.tenant_id=c.tenant_id
+ WHERE c.tenant_id=$1 AND s.id::text=$2 AND s.plan_id::text=$3 AND NOT s.archived`, t, sid, p.ID)
 	if err != nil {
 		fail(w, err, "Scenario")
 		return
 	}
-	i := slices.IndexFunc(list, func(s Scenario) bool { return s.ID == r.PathValue("scenario") })
-	if i < 0 {
+	for rows.Next() {
+		var mv move
+		if rows.Scan(&mv.issueID, &mv.start, &mv.due, &mv.base, &mv.movesStart, &mv.movesDue) == nil {
+			moves = append(moves, mv)
+		}
+	}
+	rows.Close()
+	var live bool
+	if m.DB.QueryRow(ctx, `SELECT true FROM work_plan_scenarios WHERE tenant_id=$1 AND id::text=$2 AND plan_id::text=$3 AND NOT archived`, t, sid, p.ID).Scan(&live) != nil {
 		fail(w, errNotFound, "Scenario")
 		return
 	}
-	out := ApplyResult{Applied: []string{}, Skipped: []string{}}
+	out := ApplyResult{Applied: []string{}, Skipped: []string{}, Conflicted: []string{}}
 	type moved struct {
-		key  string
 		proj projectRow
 		id   string
 	}
 	var done []moved
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		for _, c := range list[i].Changes {
-			x, pr, can, err := m.issue(ctx, v, c.IssueID)
+		for _, c := range moves {
+			x, pr, can, err := m.issue(ctx, v, c.issueID)
 			if err != nil {
+				// Issues the caller may not see are neither named nor moved.
 				continue
 			}
 			if !can["edit"] || writable(x, pr) != nil || !cans[pr.ID]["browse"] {
 				out.Skipped = append(out.Skipped, x.key)
 				continue
 			}
+			var revision int
 			var curStart, curDue string
-			if err := tx.QueryRow(ctx, `SELECT COALESCE(to_char(start_date,'YYYY-MM-DD'),''),COALESCE(to_char(due_date,'YYYY-MM-DD'),'') FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`,
-				tenantOf(ctx), x.id).Scan(&curStart, &curDue); err != nil {
-				return err
-			}
-			if curStart == c.StartDate && curDue == c.DueDate {
+			if err := tx.QueryRow(ctx, `SELECT revision,COALESCE(to_char(start_date,'YYYY-MM-DD'),''),COALESCE(to_char(due_date,'YYYY-MM-DD'),'') FROM work_issues
+ WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL FOR UPDATE`, t, x.id).Scan(&revision, &curStart, &curDue); err != nil {
+				out.Skipped = append(out.Skipped, x.key)
 				continue
 			}
-			var start, due any
-			if c.StartDate != "" {
-				start = c.StartDate
+			newStart, newDue := curStart, curDue
+			if c.movesStart && c.start != "" {
+				newStart = c.start
 			}
-			if c.DueDate != "" {
-				due = c.DueDate
+			if c.movesDue && c.due != "" {
+				newDue = c.due
+			}
+			if revision != c.base || (newStart != "" && newDue != "" && newStart > newDue) {
+				out.Conflicted = append(out.Conflicted, x.key)
+				continue
+			}
+			if newStart == curStart && newDue == curDue {
+				continue
 			}
 			if _, err := tx.Exec(ctx, `UPDATE work_issues SET start_date=$3::date,due_date=$4::date,due_breached_at=CASE WHEN due_date IS DISTINCT FROM $4::date THEN NULL ELSE due_breached_at END,
- revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, start, due); err != nil {
+ revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, t, x.id, nullDate(newStart), nullDate(newDue)); err != nil {
 				return err
 			}
-			if curStart != c.StartDate {
-				if err := historyTx(ctx, tx, x.id, v, "startDate", curStart, c.StartDate); err != nil {
+			if newStart != curStart {
+				if err := historyTx(ctx, tx, x.id, v, "startDate", curStart, newStart); err != nil {
 					return err
 				}
 			}
-			if curDue != c.DueDate {
-				if err := historyTx(ctx, tx, x.id, v, "dueDate", curDue, c.DueDate); err != nil {
+			if newDue != curDue {
+				if err := historyTx(ctx, tx, x.id, v, "dueDate", curDue, newDue); err != nil {
 					return err
 				}
 			}
 			out.Applied = append(out.Applied, x.key)
-			done = append(done, moved{x.key, pr, x.id})
+			done = append(done, moved{pr, x.id})
 		}
-		return platform.AuditTx(ctx, tx, r, "work.plan.scenario.apply", list[i].ID, "success", nil, map[string]any{"plan": p.ID, "applied": out.Applied, "skipped": len(out.Skipped)})
+		return platform.AuditTx(ctx, tx, r, "work.plan.scenario.apply", sid, "success", nil,
+			map[string]any{"plan": p.ID, "applied": out.Applied, "skipped": len(out.Skipped), "conflicted": len(out.Conflicted)})
 	})
 	if err != nil {
 		fail(w, err, "Scenario")
@@ -1741,6 +1989,12 @@ func (m *Module) applyScenarioDates(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+func nullDate(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
 func (m *Module) riskInput(ctx context.Context, v Viewer, p Plan, cans map[string]Can, in RiskInput) (RiskInput, *string, error) {
 	var err error
 	if in.Title, err = line(in.Title, 120, "Title"); err != nil {
@@ -1798,6 +2052,9 @@ func (m *Module) saveRisk(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		t := tenantOf(ctx)
 		if status == 201 {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('work-plan:'||$1::bigint::text||':'||$2,0))`, t, p.ID); err != nil {
+				return err
+			}
 			var n int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_plan_risks WHERE tenant_id=$1 AND plan_id::text=$2`, t, p.ID).Scan(&n); err != nil {
 				return err
@@ -1810,6 +2067,15 @@ func (m *Module) saveRisk(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		} else {
+			if issueID == nil {
+				// A linked issue the editor may not see is not shown to
+				// them, so an edit without one keeps it.
+				var keep, pid string
+				if tx.QueryRow(ctx, `SELECT r.issue_id::text,i.project_id::text FROM work_plan_risks r JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id
+ WHERE r.tenant_id=$1 AND r.id::text=$2 AND r.plan_id::text=$3`, t, rid, p.ID).Scan(&keep, &pid) == nil && !cans[pid]["browse"] {
+					issueID = &keep
+				}
+			}
 			tag, err := tx.Exec(ctx, `UPDATE work_plan_risks SET title=$4,description=$5,likelihood=$6,impact=$7,status=$8,issue_id=$9,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND plan_id::text=$3`,
 				t, rid, p.ID, in.Title, in.Description, in.Likelihood, in.Impact, in.Status, issueID)
 			if err != nil {
@@ -1871,7 +2137,7 @@ var goalStatuses = []string{"on_track", "at_risk", "off_track", "done"}
 
 func (m *Module) goals(ctx context.Context, v Viewer, cans map[string]Can, archived bool, id string) ([]Goal, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,description,owner_id,owner_name,COALESCE(to_char(target_date,'YYYY-MM-DD'),''),status,archived FROM work_goals
+	rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,name,description,owner_id,owner_name,COALESCE(to_char(target_date,'YYYY-MM-DD'),''),status,archived FROM work_goals
  WHERE tenant_id=$1 AND ($2 OR NOT archived) AND ($3='' OR id::text=$3) ORDER BY archived,target_date NULLS LAST,lower(name) LIMIT 500`, t, archived, id)
 	if err != nil {
 		return nil, err
@@ -1894,7 +2160,7 @@ func (m *Module) goals(ctx context.Context, v Viewer, cans map[string]Can, archi
 	for _, g := range list {
 		ids = append(ids, g.ID)
 	}
-	rows, err = m.DB.Query(ctx, `SELECT g.goal_id::text,i.id::text,i.key,i.summary,s.name,s.category,
+	rows, err = m.rq(ctx).Query(ctx, `SELECT g.goal_id::text,i.id::text,i.key,i.summary,s.name,s.category,
  COALESCE((SELECT (count(*) FILTER (WHERE cs.category='done'))*100/NULLIF(count(*),0) FROM work_issues c JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
   WHERE c.tenant_id=i.tenant_id AND c.parent_id=i.id AND c.deleted_at IS NULL AND c.project_id::text=ANY($3)),CASE WHEN s.category='done' THEN 100 ELSE 0 END)
  FROM work_goal_issues g JOIN work_issues i ON i.id=g.issue_id AND i.tenant_id=g.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
@@ -1936,7 +2202,16 @@ func (m *Module) listGoals(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Goals")
 		return
 	}
-	list, err := m.goals(ctx, v, cans, r.URL.Query().Get("archived") == "true", "")
+	if err := m.allow(ctx, v.UserID, "timeline", timelinesPerMin); err != nil {
+		fail(w, err, "Goals")
+		return
+	}
+	var list []Goal
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		list, err = m.goals(ctx, v, cans, r.URL.Query().Get("archived") == "true", "")
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Goals")
 		return
@@ -2023,6 +2298,16 @@ func (m *Module) saveGoal(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		t := tenantOf(ctx)
 		if status == 201 {
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('work-goals:'||$1::bigint::text||':'||$2,0))`, t, v.UserID); err != nil {
+				return err
+			}
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_goals WHERE tenant_id=$1 AND owner_id=$2`, t, v.UserID).Scan(&n); err != nil {
+				return err
+			}
+			if n >= goalsPerOwner {
+				return refuse(409, "A person owns at most "+strconv.Itoa(goalsPerOwner)+" goals; archive and reuse old ones")
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO work_goals(tenant_id,id,name,description,owner_id,owner_name,target_date,status,archived) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,$9)`,
 				t, id, in.Name, in.Description, v.UserID, v.Name, target, in.Status, in.Archived); err != nil {
 				return err
@@ -2071,13 +2356,29 @@ type CalendarEntry struct {
 
 // calendar lists the due dates, sprints and releases of projects the
 // person may browse, from from to to.
-func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []projectRow, from, to time.Time, kinds []string) ([]CalendarEntry, bool, error) {
+// For the feed, service desk projects are left out unless their desk
+// puts them in it.
+func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []projectRow, from, to time.Time, kinds []string, feed bool) ([]CalendarEntry, bool, error) {
 	t := tenantOf(ctx)
 	out := []CalendarEntry{}
 	ids := []string{}
 	keys := map[string]string{}
+	skip := map[string]bool{}
+	if feed {
+		rows, err := m.rq(ctx).Query(ctx, `SELECT id::text FROM work_projects WHERE tenant_id=$1 AND desk->>'enabled'='true' AND COALESCE(desk->>'inCalendarFeed','false')<>'true'`, t)
+		if err != nil {
+			return nil, false, err
+		}
+		desks, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, false, err
+		}
+		for _, id := range desks {
+			skip[id] = true
+		}
+	}
 	for _, p := range seen {
-		if cans[p.ID]["browse"] {
+		if cans[p.ID]["browse"] && !skip[p.ID] {
 			ids = append(ids, p.ID)
 			keys[p.ID] = p.Key
 		}
@@ -2088,7 +2389,7 @@ func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []proje
 	want := func(k string) bool { return len(kinds) == 0 || slices.Contains(kinds, k) }
 	cut := false
 	if want("due") {
-		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,to_char(i.due_date,'YYYY-MM-DD'),s.category='done'
+		rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,to_char(i.due_date,'YYYY-MM-DD'),s.category='done'
  FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.due_date BETWEEN $3 AND $4 ORDER BY i.due_date,i.key LIMIT $5`, t, ids, from, to, maxCalendarItems+1)
 		if err != nil {
@@ -2108,7 +2409,7 @@ func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []proje
 		}
 	}
 	if want("sprint") {
-		rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,to_char(starts_on,'YYYY-MM-DD'),to_char(COALESCE(ends_on,starts_on),'YYYY-MM-DD'),state='closed'
+		rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,project_id::text,name,to_char(starts_on,'YYYY-MM-DD'),to_char(COALESCE(ends_on,starts_on),'YYYY-MM-DD'),state='closed'
  FROM work_sprints WHERE tenant_id=$1 AND project_id::text=ANY($2) AND starts_on IS NOT NULL AND starts_on<=$4 AND COALESCE(ends_on,starts_on)>=$3 ORDER BY starts_on LIMIT 500`, t, ids, from, to)
 		if err != nil {
 			return nil, false, err
@@ -2124,7 +2425,7 @@ func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []proje
 		rows.Close()
 	}
 	if want("release") {
-		rows, err := m.DB.Query(ctx, `SELECT id::text,project_id::text,name,to_char(release_date,'YYYY-MM-DD'),released FROM work_versions
+		rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,project_id::text,name,to_char(release_date,'YYYY-MM-DD'),released FROM work_versions
  WHERE tenant_id=$1 AND project_id::text=ANY($2) AND NOT archived AND release_date BETWEEN $3 AND $4 ORDER BY release_date LIMIT 500`, t, ids, from, to)
 		if err != nil {
 			return nil, false, err
@@ -2173,7 +2474,13 @@ func (m *Module) getCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	entries, cut, err := m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), from, to, splitList(q.Get("kinds"), 3))
+	var entries []CalendarEntry
+	var cut bool
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		entries, cut, err = m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), from, to, splitList(q.Get("kinds"), 3), false)
+		return err
+	})
 	if err != nil {
 		fail(w, err, "Calendar")
 		return
@@ -2189,6 +2496,59 @@ func (m *Module) getCalendar(w http.ResponseWriter, r *http.Request) {
 // (changes.Module.FeedOwner); the Work calendar feed takes the same
 // tokens. Nil serves no Work feed.
 type FeedOwner func(ctx context.Context, token string) (string, error)
+
+// FeedTokens are the calendar subscription tokens (the Change Calendar's
+// store): whether a person has one, and making a new one, which replaces
+// it for every feed.
+type FeedTokens interface {
+	Active(ctx context.Context, userID string) (bool, error)
+	Make(ctx context.Context, r *http.Request) (string, error)
+}
+
+// FeedTokenStatus says whether you have a calendar address.
+type FeedTokenStatus struct {
+	Active bool `json:"active"`
+}
+
+// FeedTokenCreated is a new calendar address, shown once.
+type FeedTokenCreated struct {
+	Token string `json:"token"`
+	URL   string `json:"url"`
+}
+
+func (m *Module) feedTokenStatus(w http.ResponseWriter, r *http.Request) {
+	v := m.viewer(r)
+	if workUser(v) != nil || m.FeedTokens == nil {
+		fail(w, errNotFound, "Calendar address")
+		return
+	}
+	ok, err := m.FeedTokens.Active(r.Context(), v.UserID)
+	if err != nil {
+		fail(w, err, "Calendar address")
+		return
+	}
+	platform.JSON(w, 200, FeedTokenStatus{Active: ok})
+}
+
+// makeFeedToken makes your calendar address for the Work calendar; people
+// without the Change Calendar get one here too.
+func (m *Module) makeFeedToken(w http.ResponseWriter, r *http.Request) {
+	v := m.viewer(r)
+	if workUser(v) != nil || m.FeedTokens == nil {
+		fail(w, errNotFound, "Calendar address")
+		return
+	}
+	if err := m.allow(r.Context(), v.UserID, "plan-write", planWritesPerMin); err != nil {
+		fail(w, err, "Calendar address")
+		return
+	}
+	token, err := m.FeedTokens.Make(r.Context(), r)
+	if err != nil {
+		fail(w, err, "Calendar address")
+		return
+	}
+	platform.JSON(w, 201, FeedTokenCreated{Token: token, URL: m.feedBase(r) + "/api/work/calendar.ics?token=" + url.QueryEscape(token)})
+}
 
 // ICal writes iCalendar text: Text escapes a value and Line ends and
 // folds a content line (changes.ICalText and changes.ICalLine).
@@ -2221,8 +2581,10 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "This calendar address is not valid or was revoked")
 		return
 	}
+	// The owner must still be allowed the Work calendar, checked on every
+	// read as the Change Calendar feed checks its route.
 	u, ok := m.ActiveUser(ctx, userID)
-	if !ok {
+	if !ok || m.FeedCan == nil || !m.FeedCan(ctx, userID) {
 		platform.Error(w, 401, "This calendar address is not valid or was revoked")
 		return
 	}
@@ -2239,7 +2601,12 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	now := m.now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	q := r.URL.Query()
-	entries, _, err := m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), today.AddDate(0, 0, -feedBackDays), today.AddDate(0, 0, feedAheadDays), splitList(q.Get("kinds"), 3))
+	var entries []CalendarEntry
+	err = m.planRead(ctx, func(ctx context.Context) error {
+		var err error
+		entries, _, err = m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), today.AddDate(0, 0, -feedBackDays), today.AddDate(0, 0, feedAheadDays), splitList(q.Get("kinds"), 3), true)
+		return err
+	})
 	if err != nil {
 		platform.Error(w, 500, "Could not build the calendar")
 		return
@@ -2250,8 +2617,14 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// feedBase is the address calendar apps link back to.
+// feedBase is the address calendar apps link back to: the configured
+// public address, or the one the request came to.
 func (m *Module) feedBase(r *http.Request) string {
+	if m.Base != nil {
+		if b := strings.TrimRight(m.Base(r.Context()), "/"); b != "" {
+			return b
+		}
+	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
@@ -2300,4 +2673,11 @@ func (m *Module) renderICS(entries []CalendarEntry, base string, now time.Time) 
 	}
 	line("END:VCALENDAR")
 	return []byte(b.String())
+}
+
+func nonEmpty(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }

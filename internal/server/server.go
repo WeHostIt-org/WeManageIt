@@ -2225,6 +2225,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// so a person keeps one calendar secret.
 	workModule.FeedOwner = changeModule.FeedOwner
 	workModule.ICal = work.ICal{Text: changes.ICalText, Line: changes.ICalLine}
+	workModule.FeedTokens = workFeedTokens{changeModule}
+	workModule.Base = actionModule.PublicURL
+	// The Work feed is read as its token's owner, allowed the Work
+	// calendar now, checked on every read.
+	workModule.FeedCan = func(ctx context.Context, userID string) bool {
+		return a.UserCan(ctx, userID, "GET", "/api/work/calendar", nil)
+	}
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
 	// agents and Local APIs, Ban and Unban behind the Block and Unblock
