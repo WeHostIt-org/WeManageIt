@@ -271,6 +271,9 @@ var (
 	raisedNeverDelete = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/[^/]+/?$`)
 	// raisedNeverCreate is creating a Proxmox guest.
 	raisedNeverCreate = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/?$`)
+	// raisedNeverChange are changes (any method but GET) to a node's
+	// network (create, change, delete, revert) and deleting storage content.
+	raisedNeverChange = regexp.MustCompile(`^/api/proxmox/[^/]+/nodes/[^/]+/(network(/[^/]+)?|storage/[^/]+/content(/.*)?)/?$`)
 )
 
 // neverRaised reports a path under raisedNever. It reads the raw path and
@@ -305,7 +308,8 @@ func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handl
 			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
 			return
 		} else if neverRaised(r.URL.Path) || ok && neverRaised(op.Path) || r.Method == "DELETE" && (raisedNeverDelete.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverDelete.MatchString(op.Path)) ||
-			r.Method == "POST" && (raisedNeverCreate.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverCreate.MatchString(op.Path)) {
+			r.Method == "POST" && (raisedNeverCreate.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverCreate.MatchString(op.Path)) ||
+			r.Method != "GET" && r.Method != "HEAD" && (raisedNeverChange.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverChange.MatchString(op.Path)) {
 			platform.Error(w, 403, "This Proxmox action needs an administrator")
 			return
 		}

@@ -58,6 +58,7 @@ export type Settings = {
   nodeServers: Record<string, string> | null;
   unmanagedAlerts: boolean;
   driftAlerts: boolean;
+  privateDownloads: boolean;
   version: number;
 };
 export type GuestVars = {

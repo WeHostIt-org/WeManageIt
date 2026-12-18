@@ -138,23 +138,23 @@ Create a role for WeManageIt on the cluster (Datacenter → Permissions → Role
 
 The **Storage** tab lists each node's storage with its type, content kinds and free space, and what it holds: ISO images, container templates, backups, snippets and import files. Guest disks are listed too, but belong to their guest and are removed with it.
 
-- **Download From URL**: Proxmox fetches an `https` address onto the storage and checks the file against the checksum its publisher lists (required). Metadata and local addresses are refused. The download is an execution with Proxmox's task log.
-- **Upload**: the file streams through Core to Proxmox without being kept (64 GiB at most); an optional checksum is checked by Proxmox.
+- **Download From URL**: Proxmox fetches an `https` address onto the storage and checks the file against the checksum its publisher lists (required). Metadata, loopback and link-local addresses and the cluster's own addresses are refused, and private addresses too unless **Allow Private Download Sources** is on under Provisioning settings (for a local mirror). The node resolves the name itself when it downloads, so the check is of what Core resolves at the time. A query string in the address is masked in the audit log and the execution's output. The download is an execution with Proxmox's task log.
+- **Upload**: the file streams through Core to Proxmox without being kept (64 GiB at most); an optional checksum is checked by Proxmox. An upload that stalls for two minutes ends, and every upload ends after 12 hours.
 - **Delete**: type the file's name. Guest disks and protected backups are refused; what a volume is comes from Proxmox, not from the request.
-- **Storage Definitions**: add a directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server storage for the cluster, or remove one (type its name). A password goes to Proxmox and is not kept in WeManageIt. Removing a definition leaves its data as it is, and is refused while a Guest's disk lives on it.
+- **Storage Definitions**: add a directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server storage for the cluster, or remove one (type its name). A password goes to Proxmox and is not kept in WeManageIt. Removing a definition leaves its data as it is, and is refused while a Guest's disk lives on it, judged from a fresh read of the storage's content on every node. A directory storage refuses `/` and the system's directories (such as `/etc`, `/usr`, `/var` and `/boot`).
 
 Changes check the [Change Calendar](CHANGE-CALENDAR.md), deletions and definitions need a recent sign-in, and everything is audited as `proxmox.storage.*`. The token needs `Datastore.Allocate` and `Datastore.AllocateTemplate` for these, and `Sys.Modify` on `/` for definitions.
 
 ## Network
 
-Each node's **Network** shows its bridges, bonds, VLANs and ports, and marks the **management path**: the interface with the address the cluster knows the node by, and everything carrying it.
+Each node's **Network** shows its bridges, bonds, VLANs and ports, and marks the **management path**: the interfaces with the address the cluster knows the node by or the address WeManageIt connects to (IPv4 or IPv6), in the running configuration and in the pending one, and everything carrying them (ports, bond slaves, VLAN raw devices, and the device a dotted name such as `eno1.20` sits on). When nothing can be marked, every change asks for the node's name as a risk confirmation.
 
 - Add, change or remove a bridge, bond or VLAN. A change waits in Proxmox's pending configuration; options the form does not show are kept as they are, so adopting a bridge you made by hand does not change it.
-- **Apply** (type the node's name) brings pending changes up; **Revert** drops them. When a pending change touches the management path, WeManageIt warns that it could cut the node off and asks for the node's name again. The management interface itself cannot be removed here.
+- **Apply** (type the node's name) brings pending changes up; **Revert** drops them. Pending changes show as Proxmox's diff of the running configuration against the new one. When that diff touches the management path, WeManageIt warns that it could cut the node off and asks for the node's name again. The management interface itself cannot be removed here.
 - **Outbound NAT** reads, through the agent of the Server set for the node under Provisioning settings, whether the node forwards IPv4 and has a masquerade rule (nftables or iptables). It only reads.
 - **SDN** lists zones, VNets and subnets. **Internal Network** makes a Simple zone with one VNet and a subnet with SNAT and a DHCP range: the managed way to give internal-only guests outbound access. **Apply SDN** (typed confirmation) brings it up on every node.
 
-Applying is never given to others through rights or delegation. Changes are audited as `proxmox.network.*`. The token needs `Sys.Modify` on `/nodes/<node>` and `SDN.Allocate` for SDN.
+Creating, changing, removing, applying and reverting network changes are never given to others through rights or delegation. Changes are audited as `proxmox.network.*`. The token needs `Sys.Modify` on `/nodes/<node>` and `SDN.Allocate` for SDN.
 
 ## Firewall
 
@@ -162,20 +162,22 @@ The **Firewall** tab manages Proxmox VE's own firewall at three levels: the **da
 
 Two guards keep a change from locking everyone out:
 
-- **Lockout guard**: turning the datacenter or a node firewall on asks which allow rules must exist first (for example SSH on 22, the web interface on 8006, a mesh VPN's port and the proxy's path). A rule counts when it is an enabled inbound ACCEPT for that port, directly or through a macro such as SSH; a node also counts the datacenter's rules. Missing rules are named, and **Add Missing Rules** puts them first in the same change.
-- **Dead-man switch**: changes at the datacenter, a node or a security group run only with a node Server's agent (Provisioning settings). Before the change the agent saves the firewall files and starts a timer on the node; after it, Core checks it still reaches Proxmox's API and the agent, then confirms. If Core cannot confirm within the window (120 seconds by default, 30 to 600), the agent puts the files back by itself. A failed step rolls back at once. Each change's outcome (confirmed, rolled back, or rolling back on the timer) is kept.
+- **Lockout guard**: every change at the datacenter, a node or a security group is first tried on a copy of the firewall as it applies to each node's own traffic, in Proxmox's order: the node's rules, then the datacenter's (security groups expanded), then the management IP set's built-in accepts (8006, 22, 3128 and 5900 to 5999), then the inbound policy. Turning a firewall on asks which allow rules must exist (for example SSH on 22, the web interface on 8006, a mesh VPN's port and the proxy's path); other changes judge SSH and the web interface unless you choose. A rule counts only when it is an enabled inbound ACCEPT for that protocol and port (directly or through a macro such as SSH), on any interface or the one given, from a source covering yours, for IPv4 and IPv6, and comes before any DROP or REJECT that might match. A change that would block a required rule that passes now is refused with the reason, including changes to the policy, updating, disabling or deleting rules, and removing management IP set entries; **Add Missing Rules** puts allow rules first in the same change.
+- **Dead-man switch**: changes at the datacenter, a node or a security group run only with a node Server's agent (Provisioning settings). Before the change the agent saves the one file it writes (`cluster.fw`, or the node's `host.fw`), and arming fails unless the copy is verified; it then starts a timer on the node. After the change Core confirms only once **new** connections succeed: a fresh TLS connection to Proxmox's API without kept connections, and new connections to each node's management address on every required TCP port Core reached before the change (with a TLS handshake on 8006). What Core could not reach before, and UDP ports, are reported as not proved rather than counted. The agent confirms only while its saved copy is there and its timer still waits, under a lock it shares with the restore; otherwise it reports the file already restored. If Core cannot confirm within the window (120 seconds by default, 30 to 600), the agent puts the file back by itself; the restore keeps its copy until the file is verified back and retries every minute if it fails. A failed step rolls back at once. Each change's outcome is kept, and changes left pending or rolling back are settled from the agent's record after their window (rolled back, confirmed, or a critical alert when the rollback may have failed). No other guarded change starts on the cluster until the last one has settled. Each step passes Proxmox's own digest, so a step is refused when the file changed meanwhile.
 
-Turning a firewall on or off, changing a default policy and deleting a rule, group, IP set or alias need the level's name typed and a recent sign-in. Changes check the Change Calendar, are audited as `proxmox.firewall.*`, and are never given to others through rights or delegation. A Guest's level needs no agent: it cannot cut the management path.
+Turning a firewall on or off, changing a default policy, adding or changing an inbound DROP or REJECT rule, and changing or deleting a rule, group, IP set or alias need the level's name typed and a recent sign-in, so API keys and AI principals cannot make them. A Guest's level needs no agent, but a Guest's firewall can still cut the management path when Core, a proxy or a gateway runs in that Guest: the same changes there need the Guest's ID typed. Changes check the Change Calendar, are audited as `proxmox.firewall.*`, and are never given to others through rights or delegation. Comments on rules, security groups, IP sets and aliases are one line.
 
 [Firewall Management](FIREWALL.md) reads the same firewall as the `proxmox-firewall` engine, with its rules, logs and conflicts; changes are made here. These alerts are raised from each full poll and resolve on their own:
 
-- the datacenter or a node firewall turned off where it was on;
+- the datacenter or a node firewall turned off where it was on (a node's only while the datacenter's is on);
 - the datacenter's inbound default policy is ACCEPT;
-- the datacenter's options or rules changed outside WeManageIt;
+- the datacenter's options, rules, security groups, IP sets or aliases changed outside WeManageIt (a change made here to another level does not explain it);
 - logging is off while the firewall is on;
 - Guests with their firewall off while the datacenter's is on;
 - a network card with the firewall flag off while its Guest's firewall is on;
 - the firewall running on a node differs from its configuration (read through the node's agent).
+
+Guests are read 25 per poll, in turn, so a large cluster's Guest alerts settle over several polls.
 
 The token needs `Sys.Modify` on `/` for the datacenter and nodes, and `VM.Config.Network` on Guests.
 ## Backups and restores
@@ -255,7 +257,7 @@ The cluster's **Provisioning** tab creates virtual machines and containers from 
 - `GET /api/proxmox/{id}/sdn`, `POST …/sdn/simple` (`zone`, `vnet`, `cidr`, `gateway`, `dhcpStart`, `dhcpEnd`, `snat`), `POST …/sdn/apply` (`confirm`).
 - `GET /api/proxmox/{id}/firewall?scope=` (`datacenter`, `node:<node>`, `guest:<vmid>`, `group:<name>`), `POST …/firewall/change` (`scope`, `op`, `digest`, `options`, `pos`, `rule`, `name`, `value`, `required`, `addMissing`, `windowSeconds`, `confirm`).
 
-All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up, storage uploads, downloads and definitions, network and SDN apply, the firewall and the guest settings are never given to others through rights or delegation.
+All need an administrator. Consoles, creating, cloning, converting and deleting Guests, moving disks, snapshot clean-up and reviews, task logs, approving, planned reboots, orphan clean-up, storage uploads, downloads, content deletion and definitions, node network changes (create, change, remove, apply and revert), SDN apply, the firewall and the guest settings are never given to others through rights or delegation.
 
 ## Verification
 

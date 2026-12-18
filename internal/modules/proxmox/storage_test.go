@@ -2,6 +2,7 @@ package proxmox
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -54,13 +55,34 @@ func TestStorageChecks(t *testing.T) {
 			t.Errorf("%+v accepted", in)
 		}
 	}
-	// Downloads never go to metadata or loopback addresses.
-	for _, h := range []string{"169.254.169.254", "127.0.0.1", "::1"} {
-		if checkDownloadHost(context.Background(), h) == nil {
+	// Downloads never go to metadata, loopback or link-local addresses, nor
+	// the cluster's own; a private one only when the settings allow it
+	// (PX4 review).
+	own := []netip.Addr{netip.MustParseAddr("10.0.0.11")}
+	for _, h := range []string{"169.254.169.254", "127.0.0.1", "::1", "169.254.10.1", "fe80::1"} {
+		if checkDownloadHost(context.Background(), h, true, own) == nil {
 			t.Errorf("%s accepted", h)
 		}
 	}
-	if err := checkDownloadHost(context.Background(), "10.0.0.5"); err != nil {
-		t.Errorf("a private mirror is allowed: %v", err)
+	if checkDownloadHost(context.Background(), "10.0.0.11", true, own) == nil {
+		t.Error("the cluster's own address accepted")
+	}
+	if checkDownloadHost(context.Background(), "10.0.0.5", false, own) == nil {
+		t.Error("a private address accepted without the setting")
+	}
+	if err := checkDownloadHost(context.Background(), "10.0.0.5", true, own); err != nil {
+		t.Errorf("a private mirror is allowed with the setting: %v", err)
+	}
+	if got := maskURL("https://example.com/a.iso?token=abc#x"); got != "https://example.com/a.iso?…" {
+		t.Errorf("masked %s", got)
+	}
+	// Directory storage refuses / and the system's directories.
+	for _, p := range []string{"/", "/etc", "/etc/pve", "/usr/local", "/var", "/boot/x", "/var/lib/pve-cluster"} {
+		if _, err := storageForm(StorageInput{Storage: "x", Type: "dir", Path: p}); err == nil {
+			t.Errorf("%s accepted", p)
+		}
+	}
+	if _, err := storageForm(StorageInput{Storage: "x", Type: "dir", Path: "/srv/backups"}); err != nil {
+		t.Errorf("/srv/backups refused: %v", err)
 	}
 }

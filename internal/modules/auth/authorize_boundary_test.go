@@ -99,6 +99,17 @@ func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
 	if !raisedNeverCreate.MatchString("/api/proxmox/c1/guests") || raisedNeverCreate.MatchString("/api/proxmox/c1/guests/100") {
 		t.Error("creating a guest can be raised")
 	}
+	// Node network changes and storage content deletion are never raised
+	// (PX4 review); reading the storage list stays raisable.
+	for _, p := range []string{"/api/proxmox/c1/nodes/pve1/network", "/api/proxmox/c1/nodes/pve1/network/vmbr0", "/api/proxmox/c1/nodes/pve1/network/revert",
+		"/api/proxmox/c1/nodes/pve1/storage/local/content", "/api/proxmox/c1/nodes/{node}/storage/{storage}/content"} {
+		if !raisedNeverChange.MatchString(p) {
+			t.Errorf("changing %s can be raised", p)
+		}
+	}
+	if raisedNeverChange.MatchString("/api/proxmox/c1/nodes/pve1/storage") {
+		t.Error("the storage list is never raised")
+	}
 	if !raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100") || raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100/config") {
 		t.Error("guest deletion pattern")
 	}

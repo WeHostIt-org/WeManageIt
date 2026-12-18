@@ -284,8 +284,6 @@ type UserInput struct {
 	Groups  []string `json:"groups"`
 }
 
-func plainLine(s string, n int) bool { return len(s) <= n && !strings.ContainsAny(s, "\r\n\x00") }
-
 func (m *Module) saveUser(w http.ResponseWriter, r *http.Request) {
 	c, _, ok := m.adminClient(w, r)
 	if !ok {

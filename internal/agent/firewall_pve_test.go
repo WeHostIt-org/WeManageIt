@@ -122,3 +122,39 @@ func FuzzPVEFirewall(f *testing.F) {
 		}
 	})
 }
+
+// TestPVEFirewallReview covers the PX4 review: reading stops at the cap,
+// a disabled group reference is marked disabled, and host.fw is found by
+// the host name's first label.
+func TestPVEFirewallReview(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[OPTIONS]\nenable: 1\n[RULES]\n")
+	for i := 0; i < pveMaxRules+10; i++ {
+		b.WriteString("IN ACCEPT -p tcp -dport 22\n")
+	}
+	if p := parsePVEFirewall(b.String(), "", nil); len(p.Rules) != pveMaxRules || !p.Truncated {
+		t.Fatalf("read %d rules, truncated %v", len(p.Rules), p.Truncated)
+	}
+	cluster := "[OPTIONS]\nenable: 1\n[RULES]\n|GROUP web\n[group web]\nIN ACCEPT -p tcp -dport 80\n"
+	p := parsePVEFirewall(cluster, "", nil)
+	if len(p.Rules) != 1 || p.Rules[0].Action != "group" || p.Rules[0].State != "disabled" {
+		t.Fatalf("disabled group reference %+v", p.Rules)
+	}
+	files := map[string]string{
+		"etc/pve/firewall/cluster.fw": "[OPTIONS]\nenable: 1\n",
+		"etc/hostname":                "pve1.example.com\n",
+		"etc/pve/nodes/pve1/host.fw":  "[RULES]\nIN ACCEPT -p tcp -dport 2222\n",
+	}
+	h := hostSources{
+		run:    func(_ context.Context, name string) (string, error) { return "inactive\n", nil },
+		file:   func(rel string, _ int64) (string, bool) { s, ok := files[rel]; return s, ok },
+		binary: func(n string) bool { return n == "pve-firewall" },
+	}
+	found := false
+	for _, r := range readFirewall(context.Background(), h).Rules {
+		found = found || r.Ports == "2222"
+	}
+	if !found {
+		t.Fatal("host.fw of pve1.example.com was not read")
+	}
+}

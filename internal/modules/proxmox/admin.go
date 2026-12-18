@@ -74,13 +74,6 @@ func (m *Module) answer(w http.ResponseWriter, r *http.Request, action, resource
 	platform.JSON(w, 200, out)
 }
 
-// alert raises or resolves a cluster alert when alerts are wired.
-func (m *Module) alert(ctx context.Context, key, cluster, name, level, title, message string, raise bool) {
-	if m.Alert != nil {
-		_ = m.Alert(ctx, key, cluster, name, level, title, message, raise)
-	}
-}
-
 // AdminSettings are a cluster's settings for host configuration backups,
 // restore drills, token rotation reminders and sign-in events.
 type AdminSettings struct {

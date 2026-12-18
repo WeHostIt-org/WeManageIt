@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS proxmox_provision_settings (
 ALTER TABLE proxmox_steps ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
 ALTER TABLE proxmox_profiles ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
 ALTER TABLE proxmox_provision_settings ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE proxmox_provision_settings ADD COLUMN IF NOT EXISTS private_downloads boolean NOT NULL DEFAULT false;
 ALTER TABLE proxmox_steps DROP CONSTRAINT IF EXISTS proxmox_steps_name_key;
 ALTER TABLE proxmox_profiles DROP CONSTRAINT IF EXISTS proxmox_profiles_name_key;
 CREATE UNIQUE INDEX IF NOT EXISTS proxmox_steps_tenant_name ON proxmox_steps(tenant_id,name);
@@ -173,7 +174,10 @@ type ProvisionSettings struct {
 	NodeServers     map[string]string `json:"nodeServers"`
 	UnmanagedAlerts bool              `json:"unmanagedAlerts"`
 	DriftAlerts     bool              `json:"driftAlerts"`
-	Version         int               `json:"version"`
+	// PrivateDownloads lets nodes download files from private addresses
+	// (a local mirror); off, they download from public addresses only.
+	PrivateDownloads bool `json:"privateDownloads"`
+	Version          int  `json:"version"`
 }
 
 // StepHook is a Core-side hook: it asks one of Core's modules for values
@@ -251,8 +255,8 @@ func (m *Module) provisionSettings(ctx context.Context) (ProvisionSettings, erro
 	if m.DB == nil {
 		return s, nil
 	}
-	err := m.DB.QueryRow(ctx, `SELECT naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version
- FROM proxmox_provision_settings WHERE tenant_id=$1`, tenantOf(ctx)).Scan(&s.NamingPattern, &s.CoreURL, &s.CoreAddress, &s.SnippetStorage, &s.SnippetDir, &s.Variables, &s.NodeServers, &s.UnmanagedAlerts, &s.DriftAlerts, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,private_downloads,version
+ FROM proxmox_provision_settings WHERE tenant_id=$1`, tenantOf(ctx)).Scan(&s.NamingPattern, &s.CoreURL, &s.CoreAddress, &s.SnippetStorage, &s.SnippetDir, &s.Variables, &s.NodeServers, &s.UnmanagedAlerts, &s.DriftAlerts, &s.PrivateDownloads, &s.Version)
 	if err != nil && !strings.Contains(err.Error(), "no rows") {
 		return s, err
 	}
@@ -388,11 +392,11 @@ func (m *Module) putProvisionSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_provision_settings SET naming_pattern=$1,core_url=$2,core_address=$3,snippet_storage=$4,snippet_dir=$5,variables=$6,node_servers=$7,unmanaged_alerts=$8,drift_alerts=$9,version=version+1 WHERE version=$10 AND tenant_id=$11`,
-		in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, in.Version, tenantOf(ctx))
+	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_provision_settings SET naming_pattern=$1,core_url=$2,core_address=$3,snippet_storage=$4,snippet_dir=$5,variables=$6,node_servers=$7,unmanaged_alerts=$8,drift_alerts=$9,version=version+1,private_downloads=$12 WHERE version=$10 AND tenant_id=$11`,
+		in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, in.Version, tenantOf(ctx), in.PrivateDownloads)
 	if err == nil && tag.RowsAffected() == 0 {
-		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_provision_settings(id,naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version,tenant_id)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2,$11 WHERE NOT EXISTS (SELECT 1 FROM proxmox_provision_settings WHERE tenant_id=$11)`, platform.ID(), in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, tenantOf(ctx))
+		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_provision_settings(id,naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version,tenant_id,private_downloads)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2,$11,$12 WHERE NOT EXISTS (SELECT 1 FROM proxmox_provision_settings WHERE tenant_id=$11)`, platform.ID(), in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, tenantOf(ctx), in.PrivateDownloads)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the provisioning settings")

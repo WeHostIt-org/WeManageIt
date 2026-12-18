@@ -2337,6 +2337,14 @@ function SettingsForm({
         />
         Alert when a guest is unmanaged
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.privateDownloads ?? false}
+          onChange={(e) => setS({ ...s, privateDownloads: e.target.checked })}
+        />
+        Allow private download sources, such as a local mirror
+      </label>
       <div className="toolbar">
         <button
           className="primary"

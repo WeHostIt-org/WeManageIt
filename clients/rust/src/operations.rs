@@ -4720,7 +4720,7 @@ impl Client {
 
     /// Change the Proxmox firewall.
     ///
-    /// Options, rules, security groups, IP sets and aliases. Turning the datacenter or a node firewall on needs the chosen allow rules first (or addMissing). Datacenter, node and group changes run only with a node Server's agent, which restores the files unless Core confirms within the window. Policy, enable and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+    /// Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
     ///
     /// `POST /api/proxmox/{id}/firewall/change` · requires administrator.
     ///

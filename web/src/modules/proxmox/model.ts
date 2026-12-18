@@ -618,7 +618,9 @@ export type NetInterface = {
 export type NodeNetwork = {
   interfaces: NetInterface[];
   pending: boolean;
+  changes?: string;
   managementIp: string;
+  managementUnknown: boolean;
 };
 
 export type NATStatus = {

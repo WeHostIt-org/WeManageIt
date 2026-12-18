@@ -63533,6 +63533,8 @@ pub struct ProxmoxFirewallChangeInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxFirewallChangeInputRequiredItem {
+    #[serde(rename = "iface", skip_serializing_if = "::std::option::Option::is_none")]
+    pub iface: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64180,10 +64182,14 @@ pub struct ProxmoxNetworkConfirm {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxNodeNetwork {
+    #[serde(rename = "changes")]
+    pub changes: ::std::string::String,
     #[serde(rename = "interfaces", skip_serializing_if = "::std::option::Option::is_none")]
     pub interfaces: ::std::option::Option<::std::vec::Vec<ProxmoxNodeNetworkInterfacesItem>>,
     #[serde(rename = "managementIp")]
     pub management_ip: ::std::string::String,
+    #[serde(rename = "managementUnknown")]
+    pub management_unknown: bool,
     #[serde(rename = "pending")]
     pub pending: bool,
 }
@@ -64960,6 +64966,8 @@ pub struct ProxmoxProvisionSettings {
     pub naming_pattern: ::std::option::Option<::std::string::String>,
     #[serde(rename = "nodeServers", skip_serializing_if = "::std::option::Option::is_none")]
     pub node_servers: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "privateDownloads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub private_downloads: ::std::option::Option<bool>,
     #[serde(rename = "snippetDir", skip_serializing_if = "::std::option::Option::is_none")]
     pub snippet_dir: ::std::option::Option<::std::string::String>,
     #[serde(rename = "snippetStorage", skip_serializing_if = "::std::option::Option::is_none")]
