@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 117 | 11 |
+| Backup & recovery | 121 | 9 |
 | Security & access | 181 | 43 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1243** | **448** |
+| **Total** | **1247** | **446** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1380,7 +1380,14 @@ Lives in the plugins repository.
 - [x] WMI-2023 — Destructive steps, and Action, Procedure, Flow and Runbook steps, cannot be part of a drill.
 - [x] WMI-2024 — Automatic cleanup when a drill ends, whatever its end, with leftovers reported and alerted, and a longest-drill time limit.
 - [x] WMI-2025 — Scheduled drills that run as a named person whose account and drill right are checked again each time; losing either pauses the schedule and stops a drill under way.
-- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per target.
+- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per Server.
+
+**Recovery: RO5**
+
+- [x] WMI-1912 — Step type for DNS or route cutover.
+- [x] WMI-1489 — Generated failback plans in reverse order, with data re-sync guidance.
+- [x] WMI-2260 — Cutover contribution for plugins (API 12): a records handler, an apply handler that changes a record only while it holds its old value, and an optional maintenance page handler.
+- [x] WMI-2261 — Cutover runs that show every record's old and new value before starting, need the run's Approval and an administrator, check the change through configurable public DNS servers within a TTL-based time, and revert in one step to the saved values.
 
 ### Security & access
 
@@ -2230,10 +2237,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Recovery orchestration
 
-**Recovery: RO2**
-
-- [ ] WMI-1912 — Step type for DNS or route cutover.
-
 **Recovery: RO3**
 
 - [ ] WMI-1480 — Evidence capture: probe screenshots.
@@ -2248,7 +2251,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Recovery: RO5**
 
 - [ ] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
-- [ ] WMI-1489 — Generated failback plans in reverse order, with data re-sync guidance.
 
 **Recovery: RO6**
 
