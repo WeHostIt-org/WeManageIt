@@ -622,3 +622,68 @@
   padding-top: var(--space-8);
   font-weight: 600;
 }
+
+/* The service desk (WK6): SLA chips, the customer panel and the Work
+   Queues page. */
+.work-sla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.work-customer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.work-small-title {
+  font-size: 0.9375rem;
+  margin: var(--space-8) 0 var(--space-6);
+}
+.work-queue-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.work-queue-list button {
+  color: var(--foreground);
+  background: var(--panel);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-6) var(--space-12);
+}
+.work-queue-list button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.work-count {
+  margin-left: var(--space-6);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.work-queue-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-queue-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-12);
+  align-items: baseline;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--edge);
+  min-width: 0;
+}
+.work-queue-summary {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}

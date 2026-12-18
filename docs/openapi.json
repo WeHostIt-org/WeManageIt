@@ -172636,6 +172636,9 @@
           "reporterName": {
             "type": "string"
           },
+          "requestTypeId": {
+            "type": "string"
+          },
           "resolution": {
             "type": "string"
           },

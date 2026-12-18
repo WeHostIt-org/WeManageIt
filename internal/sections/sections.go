@@ -539,6 +539,7 @@ var pageSections = map[string]string{
 	"Work reports":         "work/work-reports",
 	"Work filters":         "work/work-filters",
 	"Work dashboards":      "work/work-dashboards",
+	"Work queues":          "work/work-queues",
 	"Work automation":      "work/work-automation",
 	"Work settings":        "work/work-settings",
 }

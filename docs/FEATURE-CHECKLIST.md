@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 125 | 87 |
+| Platform | 134 | 79 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1341** | **387** |
+| **Total** | **1350** | **379** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1948,6 +1948,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
 - [x] WMI-2703 — Assignment and mention notices decided per recipient when sent, after the change commits, only to people who may browse the project.
+- [x] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
+- [x] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
+- [x] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
+- [x] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
+- [x] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
+- [x] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
+- [x] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
+- [x] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
+- [x] WMI-2704 — Customer accounts that reach only the support portal and their own account, checked by a test that walks every API route as a customer.
 
 ### Artificial intelligence
 
@@ -2705,18 +2714,10 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK6**
 
-- [ ] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
-- [ ] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
-- [ ] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
 - [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
-- [ ] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
-- [ ] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
-- [ ] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
 - [ ] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
 - [ ] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
-- [ ] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
-- [ ] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
-- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present.
+- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present. The service desk reuses Alerts' on-call through Alert Intake (documented); desk-specific schedules are still to come.
 
 **Work management: WK7**
 

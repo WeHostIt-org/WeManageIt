@@ -268,6 +268,7 @@ export const pageAreas = {
   "Work reports": "Work",
   "Work filters": "Work",
   "Work dashboards": "Work",
+  "Work queues": "Work",
   "Work automation": "Work",
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
@@ -336,6 +337,7 @@ const navNames: Partial<Record<Page, string>> = {
   "Work reports": "Reports",
   "Work filters": "Filters",
   "Work dashboards": "Dashboards",
+  "Work queues": "Queues",
   "Work automation": "Automation Rules",
 };
 /** A page's name in the sidebar. */
@@ -462,6 +464,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "statistics",
     "created vs resolved",
   ],
+  "Work queues": ["service desk", "queue", "sla", "requests", "customers"],
   "Work automation": ["automation", "rules", "flows", "triggers", "webhooks"],
   "Work settings": [
     "issue types",

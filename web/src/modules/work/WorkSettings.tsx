@@ -26,6 +26,7 @@ import {
   type Status,
   type WorkSettings as Settings,
 } from "./model";
+import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
 import { Workflows } from "./Workflows";
 import "./work.css";
 
@@ -67,6 +68,9 @@ export default function WorkSettings() {
             { id: "fields", label: "Custom Fields" },
             { id: "screens", label: "Screens" },
             { id: "workflows", label: "Workflows" },
+            { id: "calendars", label: "SLA Calendars" },
+            { id: "customers", label: "Customers" },
+            { id: "canned", label: "Canned Responses" },
           ]}
         >
           {!admin && (
@@ -83,6 +87,9 @@ export default function WorkSettings() {
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
           {tab === "workflows" && <Workflows admin={admin} />}
+          {tab === "calendars" && <SLACalendars admin={admin} />}
+          {tab === "customers" && <CustomersPanel admin={admin} />}
+          {tab === "canned" && <CannedResponses />}
         </Tabs>
       )}
     </div>

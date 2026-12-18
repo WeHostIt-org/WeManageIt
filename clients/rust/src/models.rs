@@ -86809,6 +86809,8 @@ pub struct WorkIssue {
     pub reporter_id: ::std::string::String,
     #[serde(rename = "reporterName")]
     pub reporter_name: ::std::string::String,
+    #[serde(rename = "requestTypeId")]
+    pub request_type_id: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
     #[serde(rename = "resolvedAt", skip_serializing_if = "::std::option::Option::is_none")]

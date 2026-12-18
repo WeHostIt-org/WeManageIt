@@ -247,6 +247,8 @@ export type IssueRow = {
 
 export type Issue = IssueRow & {
   projectKey: string;
+  /** requestTypeId is set on requests raised on the support portal. */
+  requestTypeId?: string;
   description: string;
   reporterId: string;
   reporterName: string;
@@ -342,6 +344,8 @@ export type Attachment = {
   createdBy: string;
   createdByName: string;
   createdAt: string;
+  /** portal files are shown to the request's customers. */
+  portal?: boolean;
 };
 
 export type Link = {
@@ -430,6 +434,10 @@ export const templates: Record<string, { label: string; hint: string }> = {
   incident: {
     label: "Incidents",
     hint: "Incidents, tasks and sub-tasks.",
+  },
+  servicedesk: {
+    label: "Service Desk",
+    hint: "Customer requests through the support portal: tasks, incidents and sub-tasks.",
   },
 };
 
@@ -1059,4 +1067,253 @@ export const searchApi = {
     api<GadgetData>(
       `/work/dashboards/${encodeURIComponent(dashboard)}/gadgets/${encodeURIComponent(gadget)}`,
     ),
+};
+
+// The service desk (WK6): desks, request types, queues, SLAs, canned
+// responses, organisations and customers.
+export type Desk = {
+  enabled: boolean;
+  name: string;
+  intro: string;
+  allCustomers: boolean;
+  knowledgeSpace: string;
+  csat: boolean;
+};
+export type ShowWhen = { fieldId: string; equals: string };
+export type RequestField = {
+  fieldId: string;
+  label: string;
+  help: string;
+  required: boolean;
+  hidden: boolean;
+  default?: unknown;
+  showWhen?: ShowWhen | null;
+};
+export type RequestType = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  group: string;
+  icon: string;
+  typeId: string;
+  fields: RequestField[];
+  position: number;
+  hidden: boolean;
+};
+export type DeskAccess = {
+  kind: "user" | "org";
+  principalId: string;
+  name: string;
+};
+export type Queue = {
+  id: string;
+  projectId: string;
+  name: string;
+  wql: string;
+  columns: string[];
+  position: number;
+};
+export type SLA = {
+  id: string;
+  projectId: string;
+  name: string;
+  metric: "first_response" | "resolution";
+  match: { requestTypeIds: string[]; priorities: string[] };
+  targetMinutes: number;
+  warnPercent: number;
+  calendarId: string;
+  pauseStatusIds: string[];
+  position: number;
+};
+export type SLAState = {
+  slaId: string;
+  name: string;
+  metric: string;
+  targetMinutes: number;
+  elapsedMinutes: number;
+  remainingMinutes: number;
+  state: "running" | "paused" | "met" | "breached";
+  breachedAt: string | null;
+};
+export type SLACalendar = {
+  id: string;
+  name: string;
+  timeZone: string;
+  hours: { day: number; start: string; end: string }[];
+  holidays: string[];
+};
+export type SLAReport = {
+  days: number;
+  goals: {
+    slaId: string;
+    name: string;
+    metric: string;
+    total: number;
+    met: number;
+    breached: number;
+    open: number;
+    metPercent: number;
+  }[];
+  csat: { count: number; average: number };
+};
+export type Canned = {
+  id: string;
+  projectId: string;
+  name: string;
+  body: string;
+  shared: boolean;
+  mine: boolean;
+};
+export type Org = {
+  id: string;
+  name: string;
+  members: { userId: string; name: string }[];
+};
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  masked: boolean;
+  orgs: string[];
+};
+export type CustomerContext = {
+  id: string;
+  name: string;
+  customer: boolean;
+  email: string;
+  masked: boolean;
+  org: string;
+  requests: { key: string; summary: string; status: string }[];
+};
+export type KBFeedback = {
+  pageId: string;
+  title: string;
+  helpful: number;
+  notHelpful: number;
+};
+
+/** minutes reads a number of minutes as hours and minutes. */
+export function minutesText(n: number) {
+  const sign = n < 0 ? "-" : "";
+  const a = Math.abs(n);
+  const h = Math.floor(a / 60);
+  const m = a % 60;
+  return sign + (h ? `${h}h ${m}m` : `${m}m`);
+}
+
+export const slaStateLabels: Record<SLAState["state"], string> = {
+  running: "Running",
+  paused: "Paused",
+  met: "Met",
+  breached: "Breached",
+};
+
+export const deskApi = {
+  desk: (p: string) =>
+    api<Desk>(`/work/projects/${encodeURIComponent(p)}/desk`),
+  saveDesk: (p: string, d: Desk) =>
+    api<Desk>(`/work/projects/${encodeURIComponent(p)}/desk`, "PUT", d),
+  access: (p: string) =>
+    api<DeskAccess[]>(`/work/projects/${encodeURIComponent(p)}/desk-access`),
+  saveAccess: (p: string, list: DeskAccess[]) =>
+    api<DeskAccess[]>(
+      `/work/projects/${encodeURIComponent(p)}/desk-access`,
+      "PUT",
+      list,
+    ),
+  requestTypes: (p: string) =>
+    api<RequestType[]>(`/work/projects/${encodeURIComponent(p)}/request-types`),
+  saveRequestType: (p: string, t: Partial<RequestType>) =>
+    t.id
+      ? api<RequestType>(
+          `/work/projects/${encodeURIComponent(p)}/request-types/${t.id}`,
+          "PUT",
+          t,
+        )
+      : api<RequestType>(
+          `/work/projects/${encodeURIComponent(p)}/request-types`,
+          "POST",
+          t,
+        ),
+  removeRequestType: (p: string, id: string) =>
+    api(
+      `/work/projects/${encodeURIComponent(p)}/request-types/${id}`,
+      "DELETE",
+    ),
+  queues: (p: string) =>
+    api<Queue[]>(`/work/projects/${encodeURIComponent(p)}/queues`),
+  saveQueue: (p: string, q: Partial<Queue>) =>
+    q.id
+      ? api<Queue>(
+          `/work/projects/${encodeURIComponent(p)}/queues/${q.id}`,
+          "PUT",
+          q,
+        )
+      : api<Queue>(`/work/projects/${encodeURIComponent(p)}/queues`, "POST", q),
+  removeQueue: (p: string, id: string) =>
+    api(`/work/projects/${encodeURIComponent(p)}/queues/${id}`, "DELETE"),
+  slas: (p: string) =>
+    api<SLA[]>(`/work/projects/${encodeURIComponent(p)}/slas`),
+  saveSLA: (p: string, s: Partial<SLA>) =>
+    s.id
+      ? api<SLA>(
+          `/work/projects/${encodeURIComponent(p)}/slas/${s.id}`,
+          "PUT",
+          s,
+        )
+      : api<SLA>(`/work/projects/${encodeURIComponent(p)}/slas`, "POST", s),
+  removeSLA: (p: string, id: string) =>
+    api(`/work/projects/${encodeURIComponent(p)}/slas/${id}`, "DELETE"),
+  slaStatus: (p: string, keys: string[]) =>
+    api<Record<string, SLAState[]>>(
+      `/work/projects/${encodeURIComponent(p)}/sla-status?issues=${encodeURIComponent(keys.join(","))}`,
+    ),
+  report: (p: string, days = 30) =>
+    api<SLAReport>(
+      `/work/projects/${encodeURIComponent(p)}/sla-report?days=${days}`,
+    ),
+  kbFeedback: (p: string) =>
+    api<KBFeedback[]>(`/work/projects/${encodeURIComponent(p)}/kb-feedback`),
+  issueSLA: (key: string) =>
+    api<SLAState[]>(`/work/issues/${encodeURIComponent(key)}/sla`),
+  customer: (key: string) =>
+    api<CustomerContext>(`/work/issues/${encodeURIComponent(key)}/customer`),
+  article: (key: string) =>
+    api<{ id: string }>(
+      `/work/issues/${encodeURIComponent(key)}/article`,
+      "POST",
+    ),
+  portalFile: (id: string, portal: boolean) =>
+    api<Attachment>(`/work/attachments/${id}/portal`, "PUT", { portal }),
+  calendars: () => api<SLACalendar[]>("/work/sla-calendars"),
+  saveCalendar: (c: Partial<SLACalendar>) =>
+    c.id
+      ? api<SLACalendar>(`/work/sla-calendars/${c.id}`, "PUT", c)
+      : api<SLACalendar>("/work/sla-calendars", "POST", c),
+  canned: (project = "") =>
+    api<Canned[]>(
+      "/work/canned" +
+        (project ? "?project=" + encodeURIComponent(project) : ""),
+    ),
+  saveCanned: (c: Partial<Canned>) =>
+    c.id
+      ? api<Canned>(`/work/canned/${c.id}`, "PUT", c)
+      : api<Canned>("/work/canned", "POST", c),
+  removeCanned: (id: string) => api(`/work/canned/${id}`, "DELETE"),
+  orgs: () => api<Org[]>("/work/orgs"),
+  createOrg: (name: string) => api<Org>("/work/orgs", "POST", { name }),
+  member: (org: string, user: string, add: boolean) =>
+    api(`/work/orgs/${org}/members/${user}`, add ? "PUT" : "DELETE"),
+  customers: (q = "") =>
+    api<Customer[]>(
+      "/work/customers" + (q ? "?q=" + encodeURIComponent(q) : ""),
+    ),
+  createCustomer: (c: {
+    username: string;
+    displayName: string;
+    email: string;
+    orgId: string;
+    sendSetup: boolean;
+  }) => api<{ id: string; setupSent: boolean }>("/work/customers", "POST", c),
 };

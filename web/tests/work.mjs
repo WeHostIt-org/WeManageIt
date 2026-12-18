@@ -415,6 +415,106 @@ try {
     page.getByRole("heading", { name: "Work Automation" }),
   ).toBeVisible();
   await shot("work-automation-1440");
+
+  // The service desk (WK6): a desk with a request type, a queue and an
+  // SLA, a request raised on the portal with hostile text, and the agent's
+  // side of it.
+  await request(`/work/projects/${key}/desk`, "PUT", {
+    enabled: true,
+    name: "Help Desk",
+    intro: "Ask us anything.",
+    allCustomers: false,
+    knowledgeSpace: "",
+    csat: true,
+  });
+  const reqType = await request(`/work/projects/${key}/request-types`, "POST", {
+    name: "Get Help",
+    description: "Something is not working.",
+    group: "General",
+    icon: "help",
+    typeId: typeId("Task"),
+    fields: [],
+  });
+  await request(`/work/projects/${key}/queues`, "POST", {
+    name: "All Requests",
+    wql: "",
+    columns: ["key", "summary", "status", "assignee", "sla"],
+  });
+  await request(`/work/projects/${key}/slas`, "POST", {
+    name: "First Reply",
+    metric: "first_response",
+    targetMinutes: 60,
+    warnPercent: 75,
+    calendarId: "",
+    pauseStatusIds: [],
+    match: { requestTypeIds: [], priorities: [] },
+  });
+  const portal = await context.request.fetch(
+    `${base}/portal-api/desks/${key}/requests`,
+    {
+      method: "POST",
+      headers: { "X-WMI-Request": "1" },
+      data: {
+        requestTypeId: reqType.id,
+        summary: "<img src=x onerror=alert(1)> printer down",
+        description: "<script>alert(2)</script>",
+        fields: {},
+        orgId: "",
+      },
+    },
+  );
+  assert.ok(
+    portal.ok(),
+    `portal request: ${portal.status()} ${await portal.text()}`,
+  );
+  const raised = await portal.json();
+  await manage();
+  await page.getByRole("tab", { name: "Service Desk" }).click();
+  await expect(page.getByLabel("Open the Desk on the Portal")).toBeChecked();
+  await shot("work-service-desk-1440");
+  await page.getByRole("tab", { name: "Request Types" }).click();
+  await expect(page.getByText("Get Help")).toBeVisible();
+  await page.getByRole("tab", { name: "SLAs" }).click();
+  await expect(page.getByText("First Reply")).toBeVisible();
+  await page.goto(base + "/#Work%20queues?project=" + key);
+  await expect(page.getByRole("heading", { name: "Queues" })).toBeVisible();
+  await expect(page.getByText("printer down")).toBeVisible();
+  await shot("work-queues-1440");
+  await page.goto(base + "/#work/" + raised.key);
+  await expect(page.getByText("Customer Request")).toBeVisible();
+  await page.getByLabel(/^Add a Comment/).fill("We are on it.");
+  await page.getByLabel(/^Visible To/).selectOption("public");
+  await expect(
+    page.getByText("Customers will see this comment."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reply to Customer" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Reply to the Customer?" }),
+  ).toBeVisible();
+  await shot("work-reply-guard-1440");
+  await page.getByRole("button", { name: "Send Reply" }).click();
+  await expect(page.getByText("We are on it.")).toBeVisible();
+  await page.goto(base + "/support/");
+  await expect(
+    page.getByRole("heading", { name: "How Can We Help?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Help Desk" }).first(),
+  ).toBeVisible();
+  await shot("support-home-1440");
+  await page.goto(base + "/support/#/desks/" + key);
+  await expect(page.getByRole("link", { name: /Get Help/ })).toBeVisible();
+  await shot("support-desk-1440");
+  await page.goto(base + "/support/#/requests/" + raised.key);
+  await expect(
+    page.getByRole("heading", {
+      name: /<img src=x onerror=alert\(1\)> printer down/,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("We are on it.")).toBeVisible();
+  await shot("support-request-1440");
+  assert.equal(dialogs, 0, "hostile request text must not run");
+
   // Phones: nothing scrolls sideways at 390 or 320 pixels.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -432,6 +532,12 @@ try {
         "filters",
       ],
       ["#Work%20dashboards", "dashboards"],
+      ["#Work%20queues?project=" + key, "queues"],
+      ["support/", "support-home"],
+      ["support/#/desks/" + key, "support-desk"],
+      ["support/#/desks/" + key + "/new/" + reqType.id, "support-form"],
+      ["support/#/requests", "support-requests"],
+      ["support/#/requests/" + raised.key, "support-request"],
     ]) {
       await page.goto(base + "/" + hash);
       await page.waitForLoadState("networkidle");
@@ -454,7 +560,12 @@ try {
     await page.waitForLoadState("networkidle");
     await noSidewaysScroll(`automation at ${width}px`);
     if (width === 390) await shot("work-automation-390");
-    for (const tab of ["Notifications", "Alert Intake", "Integrations"]) {
+    for (const tab of [
+      "Notifications",
+      "Alert Intake",
+      "Integrations",
+      "Service Desk",
+    ]) {
       await manage();
       await page.getByRole("tab", { name: tab }).click();
       await page.waitForLoadState("networkidle");

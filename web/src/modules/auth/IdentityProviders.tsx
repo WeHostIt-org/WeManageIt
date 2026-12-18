@@ -1029,6 +1029,18 @@ function PolicyForm({
             their accounts)
           </label>
         )}
+        {/* Customers reach only the Work service desk's support portal. */}
+        {p.kind !== "ldap" && p.kind !== "ad" && serves(edition, "work") && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!policy.customers}
+              onChange={(e) => set({ customers: e.target.checked })}
+            />{" "}
+            Customers: new sign-ins become customer accounts that reach only the
+            support portal and their own requests
+          </label>
+        )}
       </Panel>
       <div className="form-actions">
         <button className="primary" disabled={busy}>

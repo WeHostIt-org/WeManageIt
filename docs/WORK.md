@@ -16,8 +16,9 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 | Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
 | Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
+| Work Queues | A service desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
 | Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
-| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows and the area's limits |
+| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses and the area's limits |
 
 ## Getting Started
 
@@ -30,6 +31,7 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
    | Kanban | Epic, Task, Bug, Sub-task |
    | Tasks | Task, Sub-task |
    | Incidents | Incident, Task, Sub-task |
+   | Service Desk | Task, Incident, Sub-task, with the [service desk](#service-desk) turned on |
 
    You can enable other types later under **Manage**, **Details**.
 3. Under **Manage**, **Rights**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
@@ -307,6 +309,69 @@ The **Integrations** tab also takes email. Use an **Email** trigger in a Flow an
 - A reply joins an issue only when its sender first wrote it by email, reported it or watches it; otherwise it opens a new issue.
 - Automatic replies, mailing lists and mail marked as spam are skipped; each sender may send 10 a minute and each project takes 30 a minute. Handing mail to a project needs a project administrator, so the Flow must be saved by one.
 - Quoted history and signatures are cut. The sender's address is recorded in the text, marked as not verified; the issue is made by the person who saved the Flow.
+
+## Service Desk
+
+A project can take requests from customers through the **support portal** at `/support/`. Agents work each request as an ordinary issue; customers see only what is meant for them.
+
+### Turning It On
+
+On the project's **Service Desk** tab, **Settings**, a project administrator:
+
+- turns on **Open the Desk on the Portal**, and may give it a **Portal Name** and an **Introduction**;
+- chooses who may use it: **Every Customer Account May Use It**, or organisations and customers added under **Who May Use It**. People who may browse the project may always use it;
+- may name a **Knowledge Base Space**: the key of a public Docs space whose pages the portal offers as help articles;
+- may turn on **Ask Customers to Rate Resolved Requests**.
+
+A project made from the **Service Desk** template starts with the desk turned on.
+
+### Customers and Organisations
+
+Customer accounts reach only the support portal and their own account; the rest of WeManageIt refuses them. Instance administrators add them on **Work Settings**, **Customers** (with an emailed link to choose a password), or let new single sign-on users become customers with **Customers** in an identity provider's sign-in policy (OIDC, Google, GitHub or SAML).
+
+Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations.
+
+Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full.
+
+### Request Types
+
+**Request Types** are what customers choose on the portal, grouped into a catalogue. Each names the issue type it opens, a group, an icon, and the form's fields, taken from the project's custom fields (text, long text, URL, number, date, select, multi-select and checkboxes). A field may be required, hidden (it takes its default) or shown only when an earlier field has a given value. A request type in use cannot be removed; hide it instead.
+
+### The Portal
+
+Customers sign in at `/support/` with their account or single sign-on. They:
+
+- pick a desk and a request type, and fill in its form. While they type the summary, matching knowledge base articles are suggested;
+- follow **My Requests**: their own, and those shared with their organisations;
+- read and add public comments, attach files and download the files agents show on the portal;
+- rate a resolved request from 1 to 5, when the desk asks for ratings;
+- read help articles as plain text and say whether each helped.
+
+The portal is limited per person: 10 new requests, 30 comments, 10 files and 120 reads a minute. Everything people wrote is shown as text, never as markup.
+
+The person who raised a request hears of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project.
+
+### Working Requests
+
+A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it. Once a request is resolved, **Create Article** starts a draft page in the knowledge base from its description and public comments.
+
+**Canned responses** are kept on **Work Settings**, **Canned Responses**. Your own are only yours; one shared with a desk is offered to its agents.
+
+### Queues
+
+**Queues** (on the Service Desk tab) are named WQL filters within the project, with the columns to show. **Work Queues** lists a desk's queues with their counts, and the chosen queue's requests with their SLAs.
+
+### SLAs
+
+An **SLA** sets a goal for the time to the first public reply from an agent, or to resolution. It applies to the request types and priorities you choose (none means all), may pause while a request is in chosen statuses, and warns at a percentage of its target. The assignee, or the project lead when nobody is assigned, hears when a goal is at risk and when it is breached; a breach also starts Flows on the `work.issue.sla_breached` event, for escalation. Removing an SLA removes its timers.
+
+An SLA counts all hours unless it names an **SLA calendar** (**Work Settings**, **SLA Calendars**, for administrators): working hours for each day of the week, holidays, and a time zone such as America/Toronto, with daylight saving time handled.
+
+The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how many met and breached each goal, the average rating, and the feedback on each help article.
+
+### On Call
+
+Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
 
 ## Releases
 

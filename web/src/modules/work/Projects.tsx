@@ -37,6 +37,7 @@ import {
   ProjectNotificationsPanel,
   ReleaseNotesButton,
 } from "./ProjectIntegrations";
+import { ServiceDeskPanel } from "./ServiceDesk";
 import "./work.css";
 
 /** WorkProjects lists the projects the person may browse, creates projects
@@ -309,6 +310,7 @@ function ProjectDetail({
           { id: "versions", label: "Versions" },
           { id: "workflows", label: "Workflows" },
           { id: "notifications", label: "Notifications" },
+          { id: "desk", label: "Service Desk" },
           ...(can(project, "administer")
             ? [
                 { id: "automation", label: "Alert Intake" },
@@ -329,6 +331,7 @@ function ProjectDetail({
         {tab === "notifications" && (
           <ProjectNotificationsPanel project={project} />
         )}
+        {tab === "desk" && <ServiceDeskPanel project={project} types={types} />}
         {tab === "automation" && (
           <AlertIntakePanel project={project} types={types} />
         )}
