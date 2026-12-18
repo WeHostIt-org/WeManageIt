@@ -288,7 +288,7 @@ TestWorkspaceKeyRotation 0.00
 TestWorkspaceLifecycle 9.88
 TestWorkspaceRolesAndItemPermissions 10.96
 TestWorkspaceStorage 0.00
-# Estimates for tests added by AI2, AI3, DW3, RA2, RA3, IC1, RO3, AI4, RA4, IC2, AI5, RA5, IC3 and PBS, until a
+# Estimates for tests added by AI2, AI3, DW3, RA2, RA3, IC1, RO3, AI4, RA4, IC2, AI5, RA5, IC3, IC4 and PBS, until a
 # pipeline measures them (twice their time without the race detector).
 TestAIAssistant 120
 TestAIAssistantAct 90
@@ -323,3 +323,4 @@ TestInfrastructureAnsible 150
 TestInfrastructureAnsibleSealsVariables 120
 TestProxmoxBackupServer 150
 TestRemoteAccessRA5 200
+TestInfrastructurePolicies 150
