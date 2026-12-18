@@ -9,6 +9,8 @@ package secanalytics
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +23,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/net/publicsuffix"
 
 	"wemanageit/internal/behave"
 	"wemanageit/internal/modules/alerts"
@@ -40,10 +43,24 @@ CREATE INDEX sec_behaviour_findings_updated ON sec_behaviour_findings(updated_at
 CREATE INDEX sec_behaviour_findings_env ON sec_behaviour_findings(environment_id, updated_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',6);`
 
-// Bounds on what one pass reads from each table.
+// behaviourSchema2: when a finding was closed (false-positive verdicts
+// expire) and the highest severity alerted for its current opening.
+const behaviourSchema2 = `
+ALTER TABLE sec_behaviour_findings ADD COLUMN closed_at timestamptz;
+ALTER TABLE sec_behaviour_findings ADD COLUMN alerted_severity text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('secanalytics',7);`
+
+// behaviourMaxRows bounds what one pass reads from each table (a variable
+// for tests).
+var behaviourMaxRows = 200000
+
 const (
-	behaviourMaxRows  = 200000
 	behaviourSettings = "secbehaviour"
+	// behaviourStatusKey keeps the last pass's state for every Core.
+	behaviourStatusKey = "secbehaviour.status"
+	// behaviourNewPerSubject bounds the new findings about one subject in
+	// one pass; beyond it one summary alert says how many were left out.
+	behaviourNewPerSubject = 10
 	// wmiHost names WeManageIt itself as the host of its own sign-ins.
 	wmiHost = "WeManageIt"
 )
@@ -71,11 +88,17 @@ type BehaviourSettings struct {
 	ExcludeDomains  []string                   `json:"excludeDomains"`
 	ExcludeServers  []string                   `json:"excludeServers"`
 	ExcludeUsers    []string                   `json:"excludeUsers"`
-	Version         int                        `json:"version"`
+	// FalsePositiveDays is how long a false-positive verdict holds (1–365):
+	// after it, or sooner when the severity rises, the finding opens again.
+	FalsePositiveDays int `json:"falsePositiveDays"`
+	// ConfirmBroad confirms exclusions that cover the whole internet or a
+	// whole public suffix; it is not kept.
+	ConfirmBroad bool `json:"confirmBroad,omitempty"`
+	Version      int  `json:"version"`
 }
 
 func defaultBehaviour() BehaviourSettings {
-	s := BehaviourSettings{Enabled: true, WindowHours: 24, BaselineDays: 14, AlertSeverity: "medium", Detectors: map[string]DetectorSetting{},
+	s := BehaviourSettings{Enabled: true, WindowHours: 24, BaselineDays: 14, AlertSeverity: "medium", FalsePositiveDays: 60, Detectors: map[string]DetectorSetting{},
 		ExcludeNetworks: []string{}, ExcludeDomains: []string{}, ExcludeServers: []string{}, ExcludeUsers: []string{}}
 	for _, d := range behave.Detectors {
 		s.Detectors[d.Name] = DetectorSetting{On: !d.OptIn, Groups: []string{}}
@@ -104,6 +127,33 @@ func (s *BehaviourSettings) normalize() {
 			*l = []string{}
 		}
 	}
+	if s.FalsePositiveDays == 0 {
+		s.FalsePositiveDays = d.FalsePositiveDays
+	}
+}
+
+// broadNetwork reports whether a range covers a large part of the
+// internet: shorter than /8 for IPv4 (IPv4-mapped included) or /16 for
+// IPv6.
+func broadNetwork(p netip.Prefix) bool {
+	if p.Addr().Is4In6() && p.Bits() >= 96 {
+		return p.Bits()-96 < 8
+	}
+	if p.Addr().Is4() {
+		return p.Bits() < 8
+	}
+	return p.Bits() < 16
+}
+
+// broadDomain reports whether a domain is a public suffix (com, co.uk):
+// excluding it leaves out every name below it.
+func broadDomain(d string) bool {
+	d = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), "."), "*.")
+	if d == "" || !strings.Contains(d, ".") {
+		return true
+	}
+	suffix, _ := publicsuffix.PublicSuffix(d)
+	return suffix == d
 }
 
 func (s BehaviourSettings) validate() error {
@@ -114,6 +164,8 @@ func (s BehaviourSettings) validate() error {
 		return errors.New("Learn baselines over 7 to 90 days")
 	case !slices.Contains([]string{"low", "medium", "high", "none"}, s.AlertSeverity):
 		return errors.New("Alert from low, medium or high findings, or none")
+	case s.FalsePositiveDays < 1 || s.FalsePositiveDays > 365:
+		return errors.New("A false-positive verdict holds 1 to 365 days")
 	}
 	for k, v := range s.Detectors {
 		if _, ok := behave.Lookup(k); !ok {
@@ -123,12 +175,21 @@ func (s BehaviourSettings) validate() error {
 			return errors.New("Choose groups from the list")
 		}
 	}
-	if _, err := behave.ParseNetworks(s.ExcludeNetworks); err != nil {
+	nets, err := behave.ParseNetworks(s.ExcludeNetworks)
+	if err != nil {
 		return err
+	}
+	for _, p := range nets {
+		if broadNetwork(p) && !s.ConfirmBroad {
+			return fmt.Errorf("%s covers a large part of the internet; confirm broad exclusions to keep it", p)
+		}
 	}
 	for _, d := range s.ExcludeDomains {
 		if len(d) > 253 || strings.ContainsAny(d, " /\\\t\r\n") || d == "" {
 			return fmt.Errorf("%q is not a domain", behave.Clean(d, 60))
+		}
+		if broadDomain(d) && !s.ConfirmBroad {
+			return fmt.Errorf("%q is a whole public suffix; confirm broad exclusions to keep it", behave.Clean(d, 60))
 		}
 	}
 	if len(s.ExcludeNetworks)+len(s.ExcludeDomains)+len(s.ExcludeServers)+len(s.ExcludeUsers) > 1000 {
@@ -183,7 +244,8 @@ func readBehaviour(ctx context.Context, q querier) (BehaviourSettings, error) {
 	return s, nil
 }
 
-// BehaviourStatus is the last pass's state, kept in memory on the leader.
+// BehaviourStatus is the last pass's state, kept in the database so every
+// Core shows it.
 type BehaviourStatus struct {
 	At        time.Time       `json:"at"`
 	Duration  float64         `json:"durationSeconds"`
@@ -191,29 +253,68 @@ type BehaviourStatus struct {
 	Detectors []behave.Status `json:"detectors"`
 	Baseline  int             `json:"baselineDays"`
 	Truncated bool            `json:"truncated"`
+	// Running says a pass is under way (since RunningSince).
+	Running      bool       `json:"running"`
+	RunningSince *time.Time `json:"runningSince,omitempty"`
+	// LeftOut counts new findings left out this pass by the per-subject
+	// limit.
+	LeftOut int `json:"leftOut,omitempty"`
 }
 
 type behaviourState struct {
-	last    BehaviourStatus
 	nextRun time.Time
+	running bool
 }
 
-// behaviourDue runs a pass once an hour.
+// behaviourDue starts a pass once an hour, in its own goroutine, so a slow
+// pass never holds back the rest of the loop; one runs at a time.
 func (m *Module) behaviourDue(ctx context.Context) {
 	m.mu.Lock()
-	due := !m.now().Before(m.behaviour.nextRun)
+	due := !m.behaviour.running && !m.now().Before(m.behaviour.nextRun)
 	if due {
-		m.behaviour.nextRun = m.now().Add(time.Hour)
+		m.behaviour.nextRun, m.behaviour.running = m.now().Add(time.Hour), true
 	}
 	m.mu.Unlock()
 	if !due {
 		return
 	}
-	c, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	go func() {
+		defer func() {
+			m.mu.Lock()
+			m.behaviour.running = false
+			m.mu.Unlock()
+		}()
+		c, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		if err := m.BehaviourOnce(c); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Behaviour detectors: a pass failed", "error", err)
+		}
+	}()
+}
+
+// saveStatus keeps the pass's state for every Core.
+func (m *Module) saveStatus(ctx context.Context, st BehaviourStatus) {
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if err := m.BehaviourOnce(c); err != nil && ctx.Err() == nil {
-		slog.WarnContext(ctx, "Behaviour detectors: a pass failed", "error", err)
+	if _, err := m.DB.Exec(c, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, behaviourStatusKey, mustJSON(st)); err != nil {
+		slog.WarnContext(ctx, "Behaviour detectors: the pass's state could not be kept", "error", err)
 	}
+}
+
+// readStatus reads the last pass's state; nil when there was none.
+func (m *Module) readStatus(ctx context.Context) *BehaviourStatus {
+	var raw []byte
+	if m.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, behaviourStatusKey).Scan(&raw) != nil {
+		return nil
+	}
+	var st BehaviourStatus
+	if json.Unmarshal(raw, &st) != nil || (st.At.IsZero() && !st.Running) {
+		return nil
+	}
+	if st.Detectors == nil {
+		st.Detectors = []behave.Status{}
+	}
+	return &st
 }
 
 // groupMembers lists each environment group's Servers; an edition without
@@ -264,50 +365,66 @@ func (m *Module) BehaviourOnce(ctx context.Context) error {
 		return err
 	}
 	start := m.now()
+	m.saveStatus(ctx, BehaviourStatus{Running: true, RunningSince: &start, Detectors: []behave.Status{}})
 	to := start
 	from := to.Add(-time.Duration(s.WindowHours) * time.Hour)
 	in, err := m.behaviourInput(ctx, from, to)
 	if err != nil {
-		return m.behaviourFailed(start, err)
+		return m.behaviourFailed(ctx, start, err)
 	}
 	base, err := m.behaviourBaseline(ctx, from, s.BaselineDays)
 	if err != nil {
-		return m.behaviourFailed(start, err)
+		return m.behaviourFailed(ctx, start, err)
 	}
 	groups := m.groupMembers(ctx)
-	cfg := behave.Config{On: map[string]bool{}, BaselineDays: s.BaselineDays}
+	cfg := behave.Config{On: map[string]bool{}, BaselineDays: s.BaselineDays,
+		// Groups are applied before the findings limit counts anything.
+		Covers: func(detector, host string) bool { return covers(s.Detectors[detector], groups, host) }}
 	for name, ds := range s.Detectors {
 		cfg.On[name] = ds.On
 	}
 	cfg.Exclude.Networks, _ = behave.ParseNetworks(s.ExcludeNetworks)
 	cfg.Exclude.Domains, cfg.Exclude.Hosts, cfg.Exclude.Users = s.ExcludeDomains, s.ExcludeServers, s.ExcludeUsers
 	res := behave.Run(in, base, cfg, from, to)
-	inserted := 0
+	newBy, left := map[string]int{}, map[string]behave.Finding{}
+	leftN := map[string]int{}
 	for _, f := range res.Findings {
-		if !covers(s.Detectors[f.Detector], groups, f.Host) {
-			continue
+		subject := f.Subject
+		if subject == "" {
+			subject = f.Host
 		}
-		isNew, err := m.recordFinding(ctx, f)
+		rec, err := m.recordFinding(ctx, f, s, newBy[subject] < behaviourNewPerSubject)
 		if err != nil {
-			return m.behaviourFailed(start, err)
+			return m.behaviourFailed(ctx, start, err)
 		}
-		if isNew {
-			inserted++
-			if m.Raise != nil && s.AlertSeverity != "none" && sevAtLeast(f.Severity, s.AlertSeverity) {
-				m.raiseBehaviour(ctx, f)
+		switch {
+		case rec.skipped:
+			if _, ok := left[subject]; !ok {
+				left[subject] = f
 			}
+			leftN[subject]++
+			continue
+		case rec.inserted:
+			newBy[subject]++
+		}
+		if rec.alert && m.Raise != nil {
+			m.raiseBehaviour(ctx, rec.id, f)
+			_, _ = m.DB.Exec(ctx, `UPDATE sec_behaviour_findings SET alerted_severity=$2 WHERE id::text=$1`, rec.id, f.Severity)
 		}
 	}
-	m.mu.Lock()
-	m.behaviour.last = BehaviourStatus{At: start, Duration: m.now().Sub(start).Seconds(), Detectors: res.Detectors, Baseline: base.Days, Truncated: res.Truncated}
-	m.mu.Unlock()
+	total := 0
+	for subject, f := range left {
+		total += leftN[subject]
+		if m.Raise != nil && s.AlertSeverity != "none" {
+			m.raiseLeftOut(ctx, f, leftN[subject])
+		}
+	}
+	m.saveStatus(ctx, BehaviourStatus{At: start, Duration: m.now().Sub(start).Seconds(), Detectors: res.Detectors, Baseline: base.Days, Truncated: res.Truncated || total > 0, LeftOut: total})
 	return nil
 }
 
-func (m *Module) behaviourFailed(start time.Time, err error) error {
-	m.mu.Lock()
-	m.behaviour.last = BehaviourStatus{At: start, Error: "The pass could not read its data", Detectors: []behave.Status{}}
-	m.mu.Unlock()
+func (m *Module) behaviourFailed(ctx context.Context, start time.Time, err error) error {
+	m.saveStatus(ctx, BehaviourStatus{At: start, Error: "The pass could not read its data", Detectors: []behave.Status{}})
 	return err
 }
 
@@ -316,13 +433,16 @@ func sevAtLeast(sev, min string) bool {
 	return rank[sev] >= rank[min]
 }
 
+func sevRank(s string) int { return map[string]int{"low": 1, "medium": 2, "high": 3}[s] }
+
 // behaviourInput reads the window: flows, DNS records and WeManageIt's own
-// sign-ins, each bounded. Addresses already cut to their network are left
-// out: a finding about a network says nothing.
+// sign-ins, each bounded and newest first, so a flood early in the window
+// cannot push out what came after it. Addresses already cut to their
+// network are left out: a finding about a network says nothing.
 func (m *Module) behaviourInput(ctx context.Context, from, to time.Time) (behave.Input, error) {
 	var in behave.Input
 	rows, err := m.DB.Query(ctx, `SELECT environment_id::text,at,direction,proto,host(remote),port,process,bytes_in,bytes_out,connections
- FROM sec_flows WHERE at >= $1 AND at < $2 AND direction IN ('out','in') AND NOT ip_truncated ORDER BY at LIMIT $3`, from, to, behaviourMaxRows)
+ FROM sec_flows WHERE at >= $1 AND at < $2 AND direction IN ('out','in') AND NOT ip_truncated ORDER BY at DESC LIMIT $3`, from, to, behaviourMaxRows)
 	if err != nil {
 		return in, err
 	}
@@ -348,7 +468,7 @@ func (m *Module) behaviourInput(ctx context.Context, from, to time.Time) (behave
 		return in, err
 	}
 	rows, err = m.DB.Query(ctx, `SELECT environment_id::text,at,COALESCE(host(client),''),name,rcode FROM sec_ids_records
- WHERE kind='dns' AND at >= $1 AND at < $2 AND NOT ip_truncated ORDER BY at LIMIT $3`, from, to, behaviourMaxRows)
+ WHERE kind='dns' AND at >= $1 AND at < $2 AND NOT ip_truncated ORDER BY at DESC LIMIT $3`, from, to, behaviourMaxRows)
 	if err != nil {
 		return in, err
 	}
@@ -368,17 +488,19 @@ func (m *Module) behaviourInput(ctx context.Context, from, to time.Time) (behave
 		return in, err
 	}
 	rows, err = m.DB.Query(ctx, `SELECT created_at,COALESCE(actor,''),COALESCE(address,''),COALESCE(outcome,'') FROM audit
- WHERE action='auth.login' AND created_at >= $1 AND created_at < $2 ORDER BY created_at LIMIT $3`, from, to, behaviourMaxRows)
+ WHERE action='auth.login' AND created_at >= $1 AND created_at < $2 ORDER BY created_at DESC LIMIT $3`, from, to, behaviourMaxRows)
 	if err != nil {
 		return in, err
 	}
 	defer rows.Close()
+	auth := 0
 	for rows.Next() {
 		var a behave.Auth
 		var outcome string
 		if err := rows.Scan(&a.At, &a.User, &a.Source, &outcome); err != nil {
 			return in, err
 		}
+		auth++
 		if _, err := netip.ParseAddr(a.Source); err != nil {
 			continue
 		}
@@ -389,12 +511,14 @@ func (m *Module) behaviourInput(ctx context.Context, from, to time.Time) (behave
 		}
 		in.Auth = append(in.Auth, a)
 	}
+	in.Truncated = len(in.Flows) >= behaviourMaxRows || len(in.DNS) >= behaviourMaxRows || auth >= behaviourMaxRows
 	return in, rows.Err()
 }
 
 // behaviourBaseline learns from the baseline days before the window:
 // daily outbound bytes per Server, destinations and processes per Server,
-// and the addresses each account signed in from.
+// and the addresses each account signed in from. A read that hits its
+// limit makes the baseline partial: it then never corroborates.
 func (m *Module) behaviourBaseline(ctx context.Context, before time.Time, days int) (behave.Baseline, error) {
 	b := behave.Baseline{OutBytes: map[string][]int64{}, AuthSources: map[string]map[string]bool{}, Destinations: map[string]bool{}, Processes: map[string]bool{}}
 	since := before.Add(-time.Duration(days) * 24 * time.Hour)
@@ -406,17 +530,20 @@ func (m *Module) behaviourBaseline(ctx context.Context, before time.Time, days i
 	if err != nil {
 		return b, err
 	}
+	n := 0
 	for rows.Next() {
 		var env string
 		var d time.Time
-		var n int64
-		if err := rows.Scan(&env, &d, &n); err != nil {
+		var x int64
+		if err := rows.Scan(&env, &d, &x); err != nil {
 			rows.Close()
 			return b, err
 		}
-		b.OutBytes[env] = append(b.OutBytes[env], n)
+		n++
+		b.OutBytes[env] = append(b.OutBytes[env], x)
 	}
 	rows.Close()
+	b.Partial = n >= behaviourMaxRows
 	for env, xs := range b.OutBytes {
 		for len(xs) < b.Days {
 			xs = append(xs, 0)
@@ -428,64 +555,159 @@ func (m *Module) behaviourBaseline(ctx context.Context, before time.Time, days i
 	if err != nil {
 		return b, err
 	}
+	n = 0
 	for rows.Next() {
 		var env, remote, process string
 		if err := rows.Scan(&env, &remote, &process); err != nil {
 			rows.Close()
 			return b, err
 		}
+		n++
 		b.Destinations[env+"|"+remote] = true
 		if process != "" {
 			b.Processes[env+"|"+process] = true
 		}
 	}
 	rows.Close()
+	b.Partial = b.Partial || n >= behave.DefaultLimits.MaxKeys
+	b.CountReach()
 	rows, err = m.DB.Query(ctx, `SELECT DISTINCT lower(actor),address FROM audit WHERE action='auth.login' AND outcome LIKE 'success%' AND created_at >= $1 AND created_at < $2
  AND actor IS NOT NULL AND address IS NOT NULL LIMIT $3`, since, before, behave.DefaultLimits.MaxKeys)
 	if err != nil {
 		return b, err
 	}
 	defer rows.Close()
+	n = 0
 	for rows.Next() {
 		var user, addr string
 		if err := rows.Scan(&user, &addr); err != nil {
 			return b, err
 		}
+		n++
 		if b.AuthSources[user] == nil {
 			b.AuthSources[user] = map[string]bool{}
 		}
 		b.AuthSources[user][addr] = true
 	}
+	b.Partial = b.Partial || n >= behave.DefaultLimits.MaxKeys
 	return b, rows.Err()
 }
 
-// recordFinding keeps a finding, once per key: a finding seen again
-// updates the same row, and one marked false positive stays closed.
-func (m *Module) recordFinding(ctx context.Context, f behave.Finding) (bool, error) {
+// recorded is what keeping a finding did.
+type recorded struct {
+	id       string
+	inserted bool
+	// skipped: a new finding left out by the per-subject limit.
+	skipped bool
+	// alert: the finding should raise an alert now.
+	alert bool
+}
+
+// recordFinding keeps a finding, once per key and tenant. A finding seen
+// again updates its row; a reviewed finding seen again later opens again;
+// a false-positive verdict holds for FalsePositiveDays unless the severity
+// rises. It alerts when the finding first reaches the alert severity in
+// its current opening (new, risen past the threshold, or opened again).
+// allowNew false leaves a new key out (the per-subject limit).
+func (m *Module) recordFinding(ctx context.Context, f behave.Finding, s BehaviourSettings, allowNew bool) (recorded, error) {
+	var out recorded
 	var env *string
 	if uuidish(f.Host) {
 		env = &f.Host
 	}
-	var inserted bool
-	err := m.DB.QueryRow(ctx, `INSERT INTO sec_behaviour_findings(id,environment_id,key,detector,severity,title,summary,subject,peer,finding,first_at,last_at,detected_at,updated_at)
- VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)
- ON CONFLICT(key) DO UPDATE SET severity=EXCLUDED.severity,summary=EXCLUDED.summary,finding=EXCLUDED.finding,last_at=GREATEST(sec_behaviour_findings.last_at,EXCLUDED.last_at),
- updated_at=EXCLUDED.updated_at,seen=sec_behaviour_findings.seen+1,
- open=CASE WHEN sec_behaviour_findings.false_positive THEN false WHEN EXCLUDED.last_at > sec_behaviour_findings.last_at THEN true ELSE sec_behaviour_findings.open END
- RETURNING (xmax = 0)`, platform.ID(), env, f.Key, f.Detector, f.Severity, f.Title, f.Summary, f.Subject, f.Peer, mustJSON(f), f.From, f.To, m.now()).Scan(&inserted)
-	return inserted, err
+	now := m.now()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(ctx)
+	var oldSev, alerted string
+	var open, fp bool
+	var closedAt *time.Time
+	var lastAt time.Time
+	err = tx.QueryRow(ctx, `SELECT id::text,severity,open,false_positive,closed_at,last_at,alerted_severity FROM sec_behaviour_findings WHERE key=$1 FOR UPDATE`, f.Key).
+		Scan(&out.id, &oldSev, &open, &fp, &closedAt, &lastAt, &alerted)
+	threshold := s.AlertSeverity != "none" && sevAtLeast(f.Severity, s.AlertSeverity)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if !allowNew {
+			out.skipped = true
+			return out, nil
+		}
+		out.id = platform.ID()
+		tag, err := tx.Exec(ctx, `INSERT INTO sec_behaviour_findings(id,environment_id,key,detector,severity,title,summary,subject,peer,finding,first_at,last_at,detected_at,updated_at)
+ VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) ON CONFLICT DO NOTHING`, out.id, env, f.Key, f.Detector, f.Severity, f.Title, f.Summary, f.Subject, f.Peer, mustJSON(f), f.From, f.To, now)
+		if err != nil {
+			return out, err
+		}
+		out.inserted = tag.RowsAffected() == 1
+		out.alert = out.inserted && threshold
+	case err != nil:
+		return out, err
+	default:
+		newer := f.To.After(lastAt)
+		rose := sevRank(f.Severity) > sevRank(oldSev)
+		reopened := false
+		switch {
+		case fp:
+			// A false-positive verdict expires, and gives way at once to a
+			// higher severity.
+			expired := closedAt == nil || now.Sub(*closedAt) >= time.Duration(s.FalsePositiveDays)*24*time.Hour
+			if newer && (expired || rose) {
+				open, fp, reopened = true, false, true
+			}
+		case !open && newer:
+			open, reopened = true, true
+		}
+		if reopened {
+			alerted = ""
+		}
+		out.alert = open && threshold && (alerted == "" || sevRank(f.Severity) > sevRank(alerted))
+		closedBy := any(nil)
+		if reopened {
+			closedBy = ""
+		}
+		// ip_truncated goes back to false: the row holds full addresses
+		// again and is cut again when its time comes.
+		_, err = tx.Exec(ctx, `UPDATE sec_behaviour_findings SET severity=$2,summary=$3,subject=$4,peer=$5,finding=$6,last_at=GREATEST(last_at,$7),updated_at=$8,seen=seen+1,
+ open=$9,false_positive=$10,closed_by=COALESCE($11,closed_by),closed_at=CASE WHEN $12 THEN NULL ELSE closed_at END,alerted_severity=$13,ip_truncated=false WHERE id::text=$1`,
+			out.id, f.Severity, f.Summary, f.Subject, f.Peer, mustJSON(f), f.To, now, open, fp, closedBy, reopened, alerted)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, tx.Commit(ctx)
 }
 
-func (m *Module) raiseBehaviour(ctx context.Context, f behave.Finding) {
-	details := map[string]string{"detector": f.Detector, "technique": f.Technique, "subject": f.Subject}
-	if f.Peer != "" {
-		details["peer"] = f.Peer
+// alertType is the alert type of a finding: sign-in findings name
+// accounts and addresses, so only administrators see them (as identity
+// alerts that concern no one person).
+func alertType(f behave.Finding) string {
+	if f.Kind == behave.KindAuth {
+		return alerts.Identity
+	}
+	return alerts.SecurityDetection
+}
+
+// raiseBehaviour raises a finding's alert, keyed by the finding's ID so
+// that no address is ever part of an alert's key.
+func (m *Module) raiseBehaviour(ctx context.Context, id string, f behave.Finding) {
+	details := map[string]string{"detector": f.Detector, "technique": f.Technique, "finding": id}
+	if f.Kind != behave.KindAuth {
+		details["subject"] = f.Subject
+		if f.Peer != "" {
+			details["peer"] = f.Peer
+		}
 	}
 	if f.Capped {
 		details["note"] = "Timing or volume alone: medium at most unless other evidence agrees"
 	}
-	e := alerts.Event{Key: "behaviour:" + f.Key, Type: alerts.SecurityDetection, Level: alertLevel(f.Severity),
-		Title: "Behaviour: " + f.Title, Message: behave.Clean(f.Summary+". A lead to check, not a verdict.", 500), Details: details}
+	msg := f.Summary + ". A lead to check, not a verdict."
+	if f.Kind == behave.KindAuth {
+		msg = "A sign-in pattern to check; open the finding in Detections, Behaviour. A lead, not a verdict."
+	}
+	e := alerts.Event{Key: "behaviour:" + id, Type: alertType(f), Level: alertLevel(f.Severity),
+		Title: "Behaviour: " + f.Title, Message: behave.Clean(msg, 500), Details: details}
 	if uuidish(f.Host) {
 		e.EnvironmentID, e.ResourceKind, e.ResourceID = f.Host, "environment", f.Host
 	}
@@ -494,20 +716,129 @@ func (m *Module) raiseBehaviour(ctx context.Context, f behave.Finding) {
 	}
 }
 
-// behaviourUpkeep cuts addresses in findings past the full-address period
-// and removes findings past retention.
+// raiseLeftOut raises one alert for a subject whose new findings passed
+// the per-subject limit, keyed by a hash of the subject.
+func (m *Module) raiseLeftOut(ctx context.Context, f behave.Finding, n int) {
+	subject := f.Subject
+	if subject == "" {
+		subject = f.Host
+	}
+	sum := sha256.Sum256([]byte(subject))
+	msg := fmt.Sprintf("%d more new findings about %s were left out this hour: one subject makes at most %d new findings a pass", n, subject, behaviourNewPerSubject)
+	if f.Kind == behave.KindAuth {
+		msg = fmt.Sprintf("%d more new sign-in findings about one source were left out this hour", n)
+	}
+	e := alerts.Event{Key: "behaviour:many:" + hex.EncodeToString(sum[:8]), Type: alertType(f), Level: "warning",
+		Title: "Behaviour: many findings about one subject", Message: behave.Clean(msg, 500), Details: map[string]string{"count": strconv.Itoa(n)}}
+	if err := m.Raise(ctx, e); err != nil {
+		slog.WarnContext(ctx, "Behaviour detectors: an alert could not be raised", "error", err)
+	}
+}
+
+// truncAddr cuts an address to its network: /24 for IPv4 (IPv4-mapped
+// included), /48 for IPv6. Anything else is returned as it is.
+func truncAddr(s string) string {
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		if ap, err := netip.ParseAddrPort(s); err == nil {
+			a = ap.Addr()
+		} else {
+			return s
+		}
+	}
+	a = a.Unmap().WithZone("")
+	bits := 48
+	if a.Is4() {
+		bits = 24
+	}
+	p, _ := a.Prefix(bits)
+	return p.String()
+}
+
+// truncText cuts every address written in a text to its network.
+func truncText(s string) string {
+	words := strings.Split(s, " ")
+	for i, w := range words {
+		core := strings.TrimLeft(w, "([")
+		lead := w[:len(w)-len(core)]
+		trimmed := strings.TrimRight(core, ",.;)]")
+		// A trailing dot of an IPv4 address belongs to the sentence.
+		if t := truncAddr(trimmed); t != trimmed {
+			words[i] = lead + t + core[len(trimmed):]
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// truncFinding cuts the addresses in a finding: host, subject, peer and
+// summary are cut to their networks, the evidence rows dropped and the key
+// rebuilt from what is left.
+func truncFinding(f *behave.Finding) {
+	f.Host, f.Subject, f.Peer = truncAddr(f.Host), truncAddr(f.Subject), truncAddr(f.Peer)
+	f.Summary = truncText(f.Summary)
+	f.Evidence = []behave.Evidence{}
+	f.Key = f.Detector + "|" + f.Host + "|" + f.Subject + "|" + f.Peer
+	if f.Detail != "" {
+		f.Key += "|" + f.Detail
+	}
+}
+
+// behaviourUpkeep removes closed findings past retention (open ones stay,
+// as detection hits do) and cuts addresses in findings past the
+// full-address period, in Go, so every value is checked and a bad one
+// never stops the rest. Each step runs whatever the other did.
 func (m *Module) behaviourUpkeep(ctx context.Context, fullIP, keep time.Duration) error {
 	now := m.now()
-	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_behaviour_findings WHERE updated_at < $1`, now.Add(-keep)); err != nil {
-		return err
+	var errs []error
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_behaviour_findings WHERE updated_at < $1 AND NOT open`, now.Add(-keep)); err != nil {
+		errs = append(errs, err)
 	}
-	_, err := m.DB.Exec(ctx, `UPDATE sec_behaviour_findings SET finding=jsonb_set(finding,'{evidence}','[]'::jsonb),ip_truncated=true,
- subject=CASE WHEN subject ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN host(network(set_masklen(subject::inet,24))) || '/24'
-  WHEN subject ~ '^[0-9a-fA-F:]+$' AND subject LIKE '%:%' THEN host(network(set_masklen(subject::inet,48))) || '/48' ELSE subject END,
- peer=CASE WHEN peer ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' THEN host(network(set_masklen(peer::inet,24))) || '/24'
-  WHEN peer ~ '^[0-9a-fA-F:]+$' AND peer LIKE '%:%' THEN host(network(set_masklen(peer::inet,48))) || '/48' ELSE peer END
- WHERE NOT ip_truncated AND last_at < $1`, now.Add(-fullIP))
-	return err
+	cutoff := now.Add(-fullIP)
+	for range 200 {
+		rows, err := m.DB.Query(ctx, `SELECT id::text,finding FROM sec_behaviour_findings WHERE NOT ip_truncated AND last_at < $1 ORDER BY id LIMIT 500`, cutoff)
+		if err != nil {
+			errs = append(errs, err)
+			break
+		}
+		type row struct {
+			id  string
+			raw []byte
+		}
+		var batch []row
+		for rows.Next() {
+			var r row
+			if rows.Scan(&r.id, &r.raw) == nil {
+				batch = append(batch, r)
+			}
+		}
+		rows.Close()
+		if len(batch) == 0 {
+			break
+		}
+		for _, r := range batch {
+			var f behave.Finding
+			if json.Unmarshal(r.raw, &f) != nil {
+				// A finding that cannot be read keeps nothing but its row.
+				f = behave.Finding{Detector: "unknown", Corroborated: []string{}}
+			}
+			truncFinding(&f)
+			key := f.Key
+			_, err := m.DB.Exec(ctx, `UPDATE sec_behaviour_findings SET finding=$2,subject=$3,peer=$4,summary=$5,key=$6,ip_truncated=true WHERE id::text=$1`,
+				r.id, mustJSON(f), f.Subject, f.Peer, f.Summary, key)
+			if err != nil {
+				// Another finding already has the cut key: keep both apart.
+				f.Key = key + "|" + r.id[:8]
+				_, err = m.DB.Exec(ctx, `UPDATE sec_behaviour_findings SET finding=$2,subject=$3,peer=$4,summary=$5,key=$6,ip_truncated=true WHERE id::text=$1`,
+					r.id, mustJSON(f), f.Subject, f.Peer, f.Summary, f.Key)
+			}
+			if err != nil {
+				errs = append(errs, err)
+				// Mark it so one bad row cannot hold back the rest.
+				_, _ = m.DB.Exec(ctx, `UPDATE sec_behaviour_findings SET finding='{}'::jsonb,subject='',peer='',summary='',ip_truncated=true WHERE id::text=$1`, r.id)
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // BehaviourFinding is a stored finding as the API shows it.
@@ -574,10 +905,18 @@ func scanBehaviour(row pgx.Row) (BehaviourFinding, error) {
 	var b BehaviourFinding
 	var raw []byte
 	err := row.Scan(&b.ID, &b.EnvironmentID, &b.Server, &raw, &b.DetectedAt, &b.UpdatedAt, &b.Seen, &b.Open, &b.FalsePositive, &b.Note, &b.ClosedBy, &b.Truncated)
-	if err == nil {
-		err = json.Unmarshal(raw, &b.Finding)
+	if err != nil {
+		return b, err
 	}
-	return b, err
+	if json.Unmarshal(raw, &b.Finding) != nil {
+		b.Finding = behave.Finding{Corroborated: []string{}, Hints: []string{}}
+	}
+	if b.Truncated {
+		// Cut again on the way out: nothing past the full-address period
+		// leaves with a full address, whatever the row holds.
+		truncFinding(&b.Finding)
+	}
+	return b, nil
 }
 
 func (m *Module) behaviourOverview(w http.ResponseWriter, r *http.Request) {
@@ -633,20 +972,23 @@ func (m *Module) behaviourOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Settings, out.Warmup = s, behave.WarmupDays(s.BaselineDays)
 	if !out.CanAdmin {
-		out.Settings.ExcludeNetworks, out.Settings.ExcludeUsers = []string{}, []string{}
+		// Exclusions and groups say what is not watched: administrators only.
+		out.Settings.ExcludeNetworks, out.Settings.ExcludeUsers, out.Settings.ExcludeDomains, out.Settings.ExcludeServers = []string{}, []string{}, []string{}, []string{}
+		hidden := map[string]DetectorSetting{}
+		for k, v := range s.Detectors {
+			hidden[k] = DetectorSetting{On: v.On, Groups: []string{}}
+		}
+		out.Settings.Detectors = hidden
 	}
-	m.mu.Lock()
-	last := m.behaviour.last
-	m.mu.Unlock()
 	states := map[string]behave.Status{}
-	if !last.At.IsZero() {
-		out.LastRun = &last
+	if last := m.readStatus(ctx); last != nil {
+		out.LastRun = last
 		for _, st := range last.Detectors {
 			states[st.Detector] = st
 		}
 	}
 	for _, d := range behave.Detectors {
-		v := DetectorView{Detector: d, Setting: s.Detectors[d.Name], State: "unknown", Source: coreSources[d.Kind]}
+		v := DetectorView{Detector: d, Setting: out.Settings.Detectors[d.Name], State: "unknown", Source: coreSources[d.Kind]}
 		if st, ok := states[d.Name]; ok {
 			v.State, v.Events = st.State, st.Events
 		}
@@ -690,6 +1032,11 @@ func (m *Module) exportBehaviour(w http.ResponseWriter, r *http.Request) {
 	}
 	format := r.URL.Query().Get("format")
 	name := "finding-" + b.ID
+	if format != "" && format != "json" && format != "csv" {
+		platform.Error(w, 400, "format is json or csv")
+		return
+	}
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "detections.behaviour.export", b.ID, "success", map[string]any{"detector": b.Finding.Detector, "format": format}))
 	switch format {
 	case "", "json":
 		w.Header().Set("Content-Type", "application/json")
@@ -732,15 +1079,16 @@ func (m *Module) closeBehaviour(w http.ResponseWriter, r *http.Request) {
 	if in.Open {
 		in.FalsePositive, closedBy = false, ""
 	}
-	if _, err := m.DB.Exec(r.Context(), `UPDATE sec_behaviour_findings SET open=$2,false_positive=$3,note=$4,closed_by=$5 WHERE id::text=$1`,
-		b.ID, in.Open, in.FalsePositive, in.Note, closedBy); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `UPDATE sec_behaviour_findings SET open=$2,false_positive=$3,note=$4,closed_by=$5,
+ closed_at=CASE WHEN $2 THEN NULL ELSE $6::timestamptz END,alerted_severity=CASE WHEN $2 THEN '' ELSE alerted_severity END WHERE id::text=$1`,
+		b.ID, in.Open, in.FalsePositive, in.Note, closedBy, m.now()); err != nil {
 		platform.Error(w, 500, "Could not save the finding")
 		return
 	}
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "detections.behaviour.review", b.ID, "success",
 		map[string]any{"detector": b.Finding.Detector, "open": in.Open, "falsePositive": in.FalsePositive}))
 	if !in.Open && m.Resolve != nil {
-		_ = m.Resolve(r.Context(), "behaviour:"+b.Finding.Key, "Reviewed by "+u.Username)
+		_ = m.Resolve(r.Context(), "behaviour:"+b.ID, "Reviewed by "+u.Username)
 	}
 	b.Open, b.FalsePositive, b.Note, b.ClosedBy = in.Open, in.FalsePositive, in.Note, closedBy
 	platform.JSON(w, 200, b)
@@ -777,7 +1125,12 @@ func (m *Module) saveBehaviourSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	in.ConfirmBroad = false
 	c := r.Context()
+	if err := m.checkGroups(c, in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	tx, err := m.DB.Begin(c)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the behaviour settings")
@@ -810,6 +1163,28 @@ func (m *Module) saveBehaviourSettings(w http.ResponseWriter, r *http.Request) {
 	m.behaviour.nextRun = time.Time{}
 	m.mu.Unlock()
 	platform.JSON(w, 200, in)
+}
+
+// checkGroups refuses group IDs that are not environment groups.
+func (m *Module) checkGroups(ctx context.Context, s BehaviourSettings) error {
+	want := map[string]bool{}
+	for _, d := range s.Detectors {
+		for _, g := range d.Groups {
+			want[strings.ToLower(g)] = true
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(want))
+	for g := range want {
+		ids = append(ids, g)
+	}
+	var found int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM fleet_groups WHERE kind='environment' AND id::text=ANY($1)`, ids).Scan(&found); err != nil || found != len(ids) {
+		return errors.New("Choose groups from the list")
+	}
+	return nil
 }
 
 // ReplayPeer is one peer's traffic in one slot of a flow replay.
@@ -851,6 +1226,15 @@ func (m *Module) flowReplay(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read flows")
 		return
 	}
+	// A replay is a hunt: the same slots and time limit.
+	release, err := m.huntSlot(u.ID)
+	if err != nil {
+		platform.Error(w, 429, err.Error())
+		return
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, huntTime)
+	defer cancel()
 	if !slices.Contains(sc.Envs, env) {
 		platform.Error(w, 404, "No such Server")
 		return
@@ -903,6 +1287,10 @@ func (m *Module) flowReplay(w http.ResponseWriter, r *http.Request) {
  FROM `+table+` WHERE environment_id::text=$1 AND at >= $2 AND at < $3 AND ($5::text IS NULL OR host(remote)=$5)
  GROUP BY 1,2,3,4,5) x WHERE rn <= 25 ORDER BY slot, rn LIMIT 20000`, env, from, to, slot, peer)
 	if err != nil {
+		if ctx.Err() != nil {
+			platform.Error(w, 504, "The replay took longer than 20 seconds; replay a shorter window")
+			return
+		}
 		platform.Error(w, 500, "Could not read flows")
 		return
 	}

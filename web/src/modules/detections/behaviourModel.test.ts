@@ -21,6 +21,7 @@ const settings = (): BehaviourSettings => ({
   excludeDomains: [],
   excludeServers: [],
   excludeUsers: [],
+  falsePositiveDays: 60,
   version: 0,
 });
 
@@ -33,6 +34,10 @@ test("behaviour settings are checked with the server's bounds", () => {
   assert(
     settingsProblems({ ...settings(), baselineDays: 91 }).length === 1,
     "baseline",
+  );
+  assert(
+    settingsProblems({ ...settings(), falsePositiveDays: 0 }).length === 1,
+    "false-positive days",
   );
   assert(
     settingsProblems({

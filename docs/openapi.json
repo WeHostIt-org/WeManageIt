@@ -21748,6 +21748,9 @@
               "count": {
                 "type": "integer"
               },
+              "detail": {
+                "type": "string"
+              },
               "detector": {
                 "type": "string"
               },
@@ -21896,6 +21899,9 @@
           "baselineDays": {
             "type": "integer"
           },
+          "confirmBroad": {
+            "type": "boolean"
+          },
           "detectors": {
             "anyOf": [
               {
@@ -21982,6 +21988,9 @@
                 "type": "null"
               }
             ]
+          },
+          "falsePositiveDays": {
+            "type": "integer"
           },
           "version": {
             "type": "integer"
@@ -22137,6 +22146,9 @@
                         },
                         "count": {
                           "type": "integer"
+                        },
+                        "detail": {
+                          "type": "string"
                         },
                         "detector": {
                           "type": "string"
@@ -22315,6 +22327,23 @@
                   "error": {
                     "type": "string"
                   },
+                  "leftOut": {
+                    "type": "integer"
+                  },
+                  "running": {
+                    "type": "boolean"
+                  },
+                  "runningSince": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "truncated": {
                     "type": "boolean"
                   }
@@ -22334,6 +22363,9 @@
               },
               "baselineDays": {
                 "type": "integer"
+              },
+              "confirmBroad": {
+                "type": "boolean"
               },
               "detectors": {
                 "anyOf": [
@@ -22421,6 +22453,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "falsePositiveDays": {
+                "type": "integer"
               },
               "version": {
                 "type": "integer"
@@ -263250,7 +263285,7 @@
     },
     "/api/detections/behaviour": {
       "get": {
-        "description": "Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions of networks and accounts are shown to administrators only. Timing- and volume-only findings are medium at most unless other evidence agrees (capped).",
+        "description": "Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions and detector groups are shown to administrators only. lastRun is the last pass on any Core (running while one is under way). Timing- and volume-only findings are medium at most unless other evidence agrees (capped).",
         "operationId": "get_api_detections_behaviour",
         "parameters": [],
         "responses": {
@@ -263492,7 +263527,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most. Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.",
+        "description": "windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most; ranges shorter than /8 (IPv4) or /16 (IPv6) and whole public suffixes need confirmBroad true; groups must exist; falsePositiveDays 1-365 (default 60). Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.",
         "operationId": "put_api_detections_behaviour_settings",
         "parameters": [
           {
@@ -263635,7 +263670,7 @@
     },
     "/api/detections/behaviour/{id}": {
       "get": {
-        "description": "The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses are cut to their network and the evidence is dropped.",
+        "description": "The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses (subject, peer, summary and key) are cut to their network and the evidence is dropped.",
         "operationId": "get_api_detections_behaviour_id_",
         "parameters": [
           {
@@ -263767,7 +263802,7 @@
     },
     "/api/detections/behaviour/{id}/close": {
       "post": {
-        "description": "Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).",
+        "description": "Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again for falsePositiveDays, or until its severity rises; a reviewed finding seen again later opens again and alerts. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).",
         "operationId": "post_api_detections_behaviour_id_close",
         "parameters": [
           {
@@ -263919,7 +263954,7 @@
     },
     "/api/detections/behaviour/{id}/export": {
       "get": {
-        "description": "format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column).",
+        "description": "format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column). Audited (detections.behaviour.export).",
         "operationId": "get_api_detections_behaviour_id_export",
         "parameters": [
           {
@@ -348751,7 +348786,7 @@
     },
     "/api/hunt/flow-replay": {
       "get": {
-        "description": "Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read.",
+        "description": "Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read. Takes one of the person's hunt slots (429 when none is free) and stops after 20 seconds (504).",
         "operationId": "get_api_hunt_flow_replay",
         "parameters": [],
         "responses": {

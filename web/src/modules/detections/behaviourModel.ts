@@ -64,6 +64,8 @@ export interface BehaviourSettings {
   excludeDomains: string[];
   excludeServers: string[];
   excludeUsers: string[];
+  falsePositiveDays: number;
+  confirmBroad?: boolean;
   version: number;
 }
 
@@ -92,6 +94,9 @@ export interface BehaviourStatus {
   error?: string;
   baselineDays: number;
   truncated: boolean;
+  running?: boolean;
+  runningSince?: string;
+  leftOut?: number;
 }
 
 export interface BehaviourView {
@@ -177,6 +182,8 @@ export function settingsProblems(s: BehaviourSettings): string[] {
     out.push("Look back 1 to 168 hours.");
   if (!(s.baselineDays >= 7 && s.baselineDays <= 90))
     out.push("Learn baselines over 7 to 90 days.");
+  if (!(s.falsePositiveDays >= 1 && s.falsePositiveDays <= 365))
+    out.push("A false-positive verdict holds 1 to 365 days.");
   for (const n of s.excludeNetworks)
     if (!/^[0-9a-fA-F.:]+(\/\d{1,3})?$/.test(n))
       out.push(`${n} is not an address or a range.`);

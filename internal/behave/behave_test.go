@@ -58,7 +58,11 @@ func TestBeaconingAndNormalTraffic(t *testing.T) {
 	for i := range 40 {
 		in.Flows = append(in.Flows, Flow{At: t0.Add(time.Duration(i*i*13) * time.Second), Host: "web-2", Src: "192.0.2.2", Dst: "203.0.113.80", Port: 443})
 	}
-	res := runAll(in, Baseline{})
+	// The update check's address was reached by the three Servers during
+	// the baseline: shared software.
+	base := Baseline{Destinations: map[string]bool{"web-1|203.0.113.50": true, "web-2|203.0.113.50": true, "web-3|203.0.113.50": true}}
+	base.CountReach()
+	res := runAll(in, base)
 	b := findings(res, "beaconing")
 	if len(b) != 1 || b[0].Peer != "198.51.100.7" || b[0].Severity != Medium || !b[0].Capped || b[0].SchemaVersion != SchemaVersion {
 		t.Fatalf("beaconing: %+v", b)
@@ -322,7 +326,7 @@ func TestReadPathFormats(t *testing.T) {
 	}
 	// The same detectors run over what was read.
 	lo, hi := Span(in)
-	w, base := Split(in, lo)
+	w, base := Split(in, lo, hi.Add(time.Nanosecond))
 	res := Run(w, base, Config{}, lo, hi)
 	if len(findings(res, "beaconing")) != 1 || len(findings(res, "cloud-audit")) != 1 {
 		t.Fatalf("offline findings: %+v", res.Findings)
@@ -336,7 +340,7 @@ func TestSplitBuildsBaseline(t *testing.T) {
 		in.Auth = append(in.Auth, Auth{At: t0.AddDate(0, 0, -10+d), User: "Deploy", Source: "192.0.2.7", OK: true})
 	}
 	in.Flows = append(in.Flows, Flow{At: t0.Add(time.Hour), Host: "db-1", Dst: "198.51.100.9", BytesOut: 900 << 20})
-	w, b := Split(in, t0)
+	w, b := Split(in, t0, t0.AddDate(1, 0, 0))
 	if b.Days != 10 || len(b.OutBytes["db-1"]) != 10 || !b.Destinations["db-1|203.0.113.5"] || !b.AuthSources["deploy"]["192.0.2.7"] || len(w.Flows) != 1 {
 		t.Fatalf("baseline: %+v", b)
 	}

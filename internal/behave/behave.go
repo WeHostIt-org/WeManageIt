@@ -125,17 +125,35 @@ type Input struct {
 	Certs  []Cert
 	Cloud  []Cloud
 	Syslog []Syslog
+	// Truncated says a read hit its limit: some records were left out.
+	Truncated bool
 }
 
 // Baseline is what was normal before the window: per-host daily outbound
 // bytes, known sign-in sources per account, known destinations and
-// processes. Days is how many days of history it covers.
+// processes. Days is how many days of history it covers. Reach counts, per
+// destination address, the hosts that reached it during the baseline: a
+// destination many hosts reached is shared software, judged on history so
+// that what happens in the window cannot make itself look shared. Partial
+// says a read hit its limit: a partial baseline never corroborates.
 type Baseline struct {
 	Days         int
 	OutBytes     map[string][]int64
 	AuthSources  map[string]map[string]bool
 	Destinations map[string]bool
 	Processes    map[string]bool
+	Reach        map[string]int
+	Partial      bool
+}
+
+// CountReach fills Reach from Destinations (host|address keys).
+func (b *Baseline) CountReach() {
+	b.Reach = map[string]int{}
+	for k := range b.Destinations {
+		if _, dst, ok := strings.Cut(k, "|"); ok && dst != "" {
+			b.Reach[dst]++
+		}
+	}
 }
 
 // Exclusions are values no finding is made about.
@@ -153,18 +171,26 @@ type Config struct {
 	BaselineDays int
 	Exclude      Exclusions
 	Limits       Limits
+	// Covers, when set, says whether a detector runs for a host (its
+	// groups): findings it would not keep are left out before any limit
+	// counts them.
+	Covers func(detector, host string) bool
 }
 
-// Limits bound memory and output.
+// Limits bound memory and output. MaxFindings bounds a run's findings,
+// shared fairly between detectors (each keeps its best first, so one noisy
+// detector or one client cannot crowd out the rest); MaxPerSubject bounds
+// the findings about one subject across every detector.
 type Limits struct {
-	MaxKeys     int
-	MaxPerKey   int
-	MaxEvidence int
-	MaxFindings int
+	MaxKeys       int
+	MaxPerKey     int
+	MaxEvidence   int
+	MaxFindings   int
+	MaxPerSubject int
 }
 
 // DefaultLimits are used for any zero field.
-var DefaultLimits = Limits{MaxKeys: 50000, MaxPerKey: 2000, MaxEvidence: 20, MaxFindings: 500}
+var DefaultLimits = Limits{MaxKeys: 50000, MaxPerKey: 2000, MaxEvidence: 20, MaxFindings: 500, MaxPerSubject: 25}
 
 func (l Limits) norm() Limits {
 	if l.MaxKeys <= 0 {
@@ -179,6 +205,9 @@ func (l Limits) norm() Limits {
 	if l.MaxFindings <= 0 {
 		l.MaxFindings = DefaultLimits.MaxFindings
 	}
+	if l.MaxPerSubject <= 0 {
+		l.MaxPerSubject = DefaultLimits.MaxPerSubject
+	}
 	return l
 }
 
@@ -191,27 +220,30 @@ type Evidence struct {
 
 // Finding is a lead from one detector about one subject.
 type Finding struct {
-	SchemaVersion int        `json:"schema_version"`
-	Key           string     `json:"key"`
-	Detector      string     `json:"detector"`
-	Title         string     `json:"title"`
-	Technique     string     `json:"technique"`
-	Kind          string     `json:"kind"`
-	Severity      string     `json:"severity"`
-	Capped        bool       `json:"capped"`
-	Corroborated  []string   `json:"corroborated"`
-	Score         float64    `json:"score"`
-	Host          string     `json:"host"`
-	Subject       string     `json:"subject"`
-	Peer          string     `json:"peer,omitempty"`
-	Summary       string     `json:"summary"`
-	Explanation   string     `json:"explanation"`
-	Hints         []string   `json:"hints"`
-	CannotSee     string     `json:"cannotSee"`
-	From          time.Time  `json:"from"`
-	To            time.Time  `json:"to"`
-	Count         int        `json:"count"`
-	Evidence      []Evidence `json:"evidence"`
+	SchemaVersion int      `json:"schema_version"`
+	Key           string   `json:"key"`
+	Detector      string   `json:"detector"`
+	Title         string   `json:"title"`
+	Technique     string   `json:"technique"`
+	Kind          string   `json:"kind"`
+	Severity      string   `json:"severity"`
+	Capped        bool     `json:"capped"`
+	Corroborated  []string `json:"corroborated"`
+	Score         float64  `json:"score"`
+	Host          string   `json:"host"`
+	Subject       string   `json:"subject"`
+	Peer          string   `json:"peer,omitempty"`
+	// Detail tells findings about the same subject and peer apart (a port,
+	// a magnitude); it is part of Key.
+	Detail      string     `json:"detail,omitempty"`
+	Summary     string     `json:"summary"`
+	Explanation string     `json:"explanation"`
+	Hints       []string   `json:"hints"`
+	CannotSee   string     `json:"cannotSee"`
+	From        time.Time  `json:"from"`
+	To          time.Time  `json:"to"`
+	Count       int        `json:"count"`
+	Evidence    []Evidence `json:"evidence"`
 }
 
 // Status is a detector's state in one run.
@@ -293,12 +325,16 @@ func (c *Config) excludedUser(u string) bool {
 
 // run is one detection pass: the input, the config and the output.
 type run struct {
-	cfg       Config
-	lim       Limits
-	base      Baseline
-	from, to  time.Time
-	findings  []Finding
-	truncated bool
+	cfg      Config
+	lim      Limits
+	base     Baseline
+	from, to time.Time
+	// byDetector keeps each detector's best findings, at most MaxFindings
+	// each; perSubject counts findings per subject.
+	byDetector map[string][]Finding
+	perSubject map[string]int
+	findings   []Finding
+	truncated  bool
 }
 
 func (r *run) on(name string) bool {
@@ -309,10 +345,20 @@ func (r *run) on(name string) bool {
 	return r.cfg.On[name]
 }
 
+// better orders findings: severity, then score.
+func better(a, b Finding) bool {
+	if x, y := sevRank(a.Severity), sevRank(b.Severity); x != y {
+		return x > y
+	}
+	return a.Score > b.Score
+}
+
 // add records a finding, filling in what the detector's description says.
+// A finding for a host the detector does not cover is left out; past a
+// subject's quota it is dropped; past the detector's own limit it replaces
+// that detector's weakest finding when it is better.
 func (r *run) add(f Finding) {
-	if len(r.findings) >= r.lim.MaxFindings {
-		r.truncated = true
+	if r.cfg.Covers != nil && !r.cfg.Covers(f.Detector, f.Host) {
 		return
 	}
 	d := byName[f.Detector]
@@ -330,7 +376,14 @@ func (r *run) add(f Finding) {
 		f.Capped = true
 	}
 	f.Score = math.Round(f.Score*100) / 100
+	if math.IsNaN(f.Score) || math.IsInf(f.Score, 0) {
+		f.Score = 0
+	}
+	f.Detail = Clean(f.Detail, 40)
 	f.Key = f.Detector + "|" + f.Host + "|" + f.Subject + "|" + f.Peer
+	if f.Detail != "" {
+		f.Key += "|" + f.Detail
+	}
 	if len(f.Evidence) > r.lim.MaxEvidence {
 		f.Evidence = f.Evidence[:r.lim.MaxEvidence]
 	}
@@ -342,13 +395,81 @@ func (r *run) add(f Finding) {
 	if f.Corroborated == nil {
 		f.Corroborated = []string{}
 	}
-	r.findings = append(r.findings, f)
+	if r.byDetector == nil {
+		r.byDetector, r.perSubject = map[string][]Finding{}, map[string]int{}
+	}
+	subject := f.Subject
+	if subject == "" {
+		subject = f.Host
+	}
+	if r.perSubject[subject] >= r.lim.MaxPerSubject {
+		r.truncated = true
+		return
+	}
+	list := r.byDetector[f.Detector]
+	if len(list) < r.lim.MaxFindings {
+		if _, ok := r.perSubject[subject]; ok || len(r.perSubject) < r.lim.MaxKeys {
+			r.perSubject[subject]++
+		}
+		r.byDetector[f.Detector] = append(list, f)
+		return
+	}
+	r.truncated = true
+	worst := 0
+	for i := range list {
+		if better(list[worst], list[i]) {
+			worst = i
+		}
+	}
+	if better(f, list[worst]) {
+		old := list[worst].Subject
+		if old == "" {
+			old = list[worst].Host
+		}
+		r.perSubject[old]--
+		r.perSubject[subject]++
+		list[worst] = f
+	}
+}
+
+// pick keeps at most MaxFindings of all findings: first each detector's
+// best, up to a fair share, then the best of the rest.
+func (r *run) pick() {
+	var all []Finding
+	for _, d := range Detectors {
+		all = append(all, r.byDetector[d.Name]...)
+	}
+	sort.SliceStable(all, func(i, j int) bool { return better(all[i], all[j]) })
+	if len(all) <= r.lim.MaxFindings {
+		r.findings = all
+		return
+	}
+	r.truncated = true
+	share := max(1, r.lim.MaxFindings/max(1, len(r.byDetector)))
+	taken := make([]bool, len(all))
+	per := map[string]int{}
+	var out []Finding
+	for i, f := range all {
+		if per[f.Detector] < share && len(out) < r.lim.MaxFindings {
+			per[f.Detector]++
+			taken[i] = true
+			out = append(out, f)
+		}
+	}
+	for i, f := range all {
+		if !taken[i] && len(out) < r.lim.MaxFindings {
+			out = append(out, f)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return better(out[i], out[j]) })
+	r.findings = out
 }
 
 // Run runs the chosen detectors over in, for the window from..to, against
 // a baseline. It never acts on what it finds.
 func Run(in Input, base Baseline, cfg Config, from, to time.Time) Result {
-	r := &run{cfg: cfg, lim: cfg.Limits.norm(), base: base, from: from, to: to}
+	r := &run{cfg: cfg, lim: cfg.Limits.norm(), base: base, from: from, to: to, truncated: in.Truncated,
+		byDetector: map[string][]Finding{}, perSubject: map[string]int{}}
 	if r.cfg.BaselineDays <= 0 {
 		r.cfg.BaselineDays = 14
 	}
@@ -364,20 +485,29 @@ func Run(in Input, base Baseline, cfg Config, from, to time.Time) Result {
 				st.State = "warming"
 			default:
 				st.State = "on"
-				before := len(r.findings)
 				d.run(r, in)
-				st.Findings = len(r.findings) - before
 			}
 		}
 		out = append(out, st)
 	}
+	// Corroboration looks at every finding kept, then the limit picks the
+	// best of them fairly.
+	for _, d := range Detectors {
+		r.findings = append(r.findings, r.byDetector[d.Name]...)
+	}
 	r.corroborate(in)
-	sort.SliceStable(r.findings, func(i, j int) bool {
-		if a, b := sevRank(r.findings[i].Severity), sevRank(r.findings[j].Severity); a != b {
-			return a > b
-		}
-		return r.findings[i].Score > r.findings[j].Score
-	})
+	r.byDetector = map[string][]Finding{}
+	for _, f := range r.findings {
+		r.byDetector[f.Detector] = append(r.byDetector[f.Detector], f)
+	}
+	r.pick()
+	counts := map[string]int{}
+	for _, f := range r.findings {
+		counts[f.Detector]++
+	}
+	for i := range out {
+		out[i].Findings = counts[out[i].Detector]
+	}
 	if r.findings == nil {
 		r.findings = []Finding{}
 	}
@@ -427,7 +557,7 @@ func (r *run) corroborate(in Input) {
 		note(f.Subject, f.Kind)
 		note(f.Peer, f.Kind)
 	}
-	if r.base.Days >= WarmupDays(r.cfg.BaselineDays) {
+	if r.base.Days >= WarmupDays(r.cfg.BaselineDays) && !r.base.Partial {
 		for _, fl := range in.Flows {
 			if fl.Dst != "" && r.base.Destinations != nil && !r.base.Destinations[fl.Host+"|"+fl.Dst] {
 				note(fl.Host+"|"+fl.Dst, KindDestination)
@@ -454,7 +584,8 @@ func (r *run) corroborate(in Input) {
 		sort.Strings(kinds)
 		f.Corroborated = kinds
 		if len(kinds) >= 2 && f.Severity == Medium {
-			f.Severity = High
+			// Other evidence agrees: the timing-or-volume cap no longer applies.
+			f.Severity, f.Capped = High, false
 		}
 	}
 }

@@ -10791,6 +10791,8 @@ pub struct BehaviourFindingFinding {
     pub corroborated: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "count")]
     pub count: i64,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
     #[serde(rename = "detector")]
     pub detector: ::std::string::String,
     #[serde(rename = "evidence", skip_serializing_if = "::std::option::Option::is_none")]
@@ -10858,6 +10860,8 @@ pub struct BehaviourSettings {
     pub alert_severity: ::std::option::Option<::std::string::String>,
     #[serde(rename = "baselineDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub baseline_days: ::std::option::Option<i64>,
+    #[serde(rename = "confirmBroad", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_broad: ::std::option::Option<bool>,
     #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
     pub detectors: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, BehaviourSettingsDetectorsValue>>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
@@ -10870,6 +10874,8 @@ pub struct BehaviourSettings {
     pub exclude_servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "excludeUsers", skip_serializing_if = "::std::option::Option::is_none")]
     pub exclude_users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "falsePositiveDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub false_positive_days: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
     #[serde(rename = "windowHours", skip_serializing_if = "::std::option::Option::is_none")]
@@ -10991,6 +10997,8 @@ pub struct BehaviourViewFindingsItemFinding {
     pub corroborated: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "count")]
     pub count: i64,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
     #[serde(rename = "detector")]
     pub detector: ::std::string::String,
     #[serde(rename = "evidence", skip_serializing_if = "::std::option::Option::is_none")]
@@ -11051,6 +11059,12 @@ pub struct BehaviourViewLastRun {
     pub duration_seconds: f64,
     #[serde(rename = "error")]
     pub error: ::std::string::String,
+    #[serde(rename = "leftOut")]
+    pub left_out: i64,
+    #[serde(rename = "running")]
+    pub running: bool,
+    #[serde(rename = "runningSince", skip_serializing_if = "::std::option::Option::is_none")]
+    pub running_since: ::std::option::Option<::std::string::String>,
     #[serde(rename = "truncated")]
     pub truncated: bool,
 }
@@ -11075,6 +11089,8 @@ pub struct BehaviourViewSettings {
     pub alert_severity: ::std::string::String,
     #[serde(rename = "baselineDays")]
     pub baseline_days: i64,
+    #[serde(rename = "confirmBroad")]
+    pub confirm_broad: bool,
     #[serde(rename = "detectors", skip_serializing_if = "::std::option::Option::is_none")]
     pub detectors: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, BehaviourViewSettingsDetectorsValue>>,
     #[serde(rename = "enabled")]
@@ -11087,6 +11103,8 @@ pub struct BehaviourViewSettings {
     pub exclude_servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "excludeUsers", skip_serializing_if = "::std::option::Option::is_none")]
     pub exclude_users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "falsePositiveDays")]
+    pub false_positive_days: i64,
     #[serde(rename = "version")]
     pub version: i64,
     #[serde(rename = "windowHours")]

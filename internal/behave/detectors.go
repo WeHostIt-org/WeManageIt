@@ -55,7 +55,7 @@ func blocked(in Input) int {
 var Detectors = []Detector{
 	{Name: "beaconing", Title: "Beaconing", Technique: "Regular connection intervals", Kind: KindFlow, Severity: Medium, Volume: true, Noise: "medium",
 		Explain:   "One source connected to the same destination and port at regular intervals with little jitter, as malware calling home does.",
-		Hints:     []string{"Monitoring, backups, update checks and time sync also run on timers", "A destination many Servers reach the same way is left out as shared software"},
+		Hints:     []string{"Monitoring, backups, update checks and time sync also run on timers", "A destination many Servers reached during the baseline is left out as shared software"},
 		CannotSee: "Traffic inside encrypted tunnels, connections WeManageIt does not collect, and beacons with heavy random jitter.",
 		events:    flows, run: detectBeaconing},
 	{Name: "dns-dga", Title: "Algorithmic domain names", Technique: "High-entropy or generated names", Kind: KindDNS, Severity: Medium, Noise: "medium",
@@ -181,13 +181,11 @@ func detectBeaconing(r *run, in Input) {
 		port           int
 	}
 	times := map[key][]time.Time{}
-	reachers := newCounter(r.lim)
 	for _, f := range in.Flows {
 		if f.Dst == "" || f.Port == 123 || f.Port == 53 || r.cfg.excludedAddr(f.Dst) || r.cfg.excludedHost(f.Host) {
 			continue
 		}
 		k := key{f.Host, f.Src, f.Dst, f.Port}
-		reachers.add(f.Dst+":"+strconv.Itoa(f.Port), f.Host+"|"+f.Src)
 		t, ok := times[k]
 		if !ok && len(times) >= r.lim.MaxKeys {
 			r.truncated = true
@@ -199,7 +197,6 @@ func detectBeaconing(r *run, in Input) {
 		}
 		times[k] = append(t, f.At)
 	}
-	r.truncated = r.truncated || reachers.truncated
 	keys := make([]key, 0, len(times))
 	for k := range times {
 		keys = append(keys, k)
@@ -207,7 +204,10 @@ func detectBeaconing(r *run, in Input) {
 	sort.Slice(keys, func(i, j int) bool { return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j]) })
 	for _, k := range keys {
 		ts := times[k]
-		if len(ts) < beaconMinEvents || len(reachers.sets[k.dst+":"+strconv.Itoa(k.port)]) >= beaconPopular {
+		// Shared software is judged on the baseline: a destination many
+		// hosts reached before the window. Many hosts reaching it only in
+		// the window could be the same malware everywhere.
+		if len(ts) < beaconMinEvents || r.base.Reach[k.dst] >= beaconPopular {
 			continue
 		}
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Before(ts[j]) })
@@ -242,8 +242,8 @@ func detectBeaconing(r *run, in Input) {
 		if subject == "" {
 			subject = k.host
 		}
-		r.add(Finding{Detector: "beaconing", Host: k.host, Subject: subject, Peer: k.dst, Score: 1 - cv, From: ts[0], To: ts[len(ts)-1], Count: len(ts), Evidence: evs,
-			Summary: fmt.Sprintf("%d connections to %s port %d about every %s (jitter %.0f%%)", len(ts), k.dst, k.port, (time.Duration(median(gaps)) * time.Second).Round(time.Second), cv*100)})
+		r.add(Finding{Detector: "beaconing", Host: k.host, Subject: subject, Peer: k.dst, Detail: "port " + strconv.Itoa(k.port), Score: 1 - cv, From: ts[0], To: ts[len(ts)-1], Count: len(ts), Evidence: evs,
+			Summary: fmt.Sprintf("%d connections on port %d about every %s (jitter %.0f%%)", len(ts), k.port, (time.Duration(median(gaps)) * time.Second).Round(time.Second), cv*100)})
 	}
 }
 
@@ -544,7 +544,7 @@ func detectScanning(r *run, in Input) {
 			reported[src] = true
 			f := first[k]
 			r.add(Finding{Detector: "scanning", Host: f.Host, Subject: src, Peer: dst, Score: float64(n), Count: n, Evidence: evs[k], From: f.At, To: evs[k][len(evs[k])-1].At,
-				Summary: fmt.Sprintf("%s touched %d ports on %s", src, n, dst)})
+				Summary: fmt.Sprintf("Touched %d ports on one host", n)})
 		}
 	}
 	for _, k := range sortedKeys(hostsOn.sets) {
@@ -552,7 +552,7 @@ func detectScanning(r *run, in Input) {
 			src, port, _ := strings.Cut(k, "|")
 			f := first[k]
 			r.add(Finding{Detector: "scanning", Host: f.Host, Subject: src, Peer: "port " + port, Score: float64(n), Count: n, Evidence: evs[k], From: f.At, To: evs[k][len(evs[k])-1].At,
-				Summary: fmt.Sprintf("%s touched port %s on %d hosts", src, port, n)})
+				Summary: fmt.Sprintf("Touched port %s on %d hosts", port, n)})
 		}
 	}
 }
@@ -593,7 +593,10 @@ func detectExfil(r *run, in Input) {
 			continue
 		}
 		score := v / math.Max(med, 1)
-		r.add(Finding{Detector: "exfiltration", Host: h, Subject: h, Score: score, Count: len(evs[h]), Evidence: evs[h], From: r.from, To: r.to,
+		// The magnitude (a power of ten of the bytes sent) is part of the
+		// key: a verdict on a hundred megabytes does not silence ten
+		// gigabytes.
+		r.add(Finding{Detector: "exfiltration", Host: h, Subject: h, Detail: "1e" + strconv.Itoa(int(math.Log10(math.Max(v, 1)))), Score: score, Count: len(evs[h]), Evidence: evs[h], From: r.from, To: r.to,
 			Summary: fmt.Sprintf("Sent %s out, %.1f times its usual %s", bytesText(v), score, bytesText(med))})
 	}
 }
@@ -648,7 +651,7 @@ func detectFailSuccess(r *run, in Input) {
 			}
 			evs = append(evs, ev(a.At, KindAuth, "source", a.Source, "user", a.User, "result", "success"))
 			r.add(Finding{Detector: "auth-fail-success", Host: a.Host, Subject: a.Source, Peer: a.User, Score: float64(len(recent)), Count: len(recent) + 1, Evidence: evs,
-				From: recent[0].At, To: a.At, Summary: fmt.Sprintf("%d failed sign-ins from %s, then a success%s", len(recent), a.Source, forUser(a.User))})
+				From: recent[0].At, To: a.At, Summary: fmt.Sprintf("%d failed sign-ins, then a success%s", len(recent), forUser(a.User))})
 		}
 		delete(fails, k)
 	}
@@ -887,7 +890,7 @@ func detectPrivilege(r *run, in Input) {
 		if user == "" || strings.ContainsAny(user, " =") || r.cfg.excludedUser(user) {
 			continue
 		}
-		k := s.Host + "|" + Clean(user, 64)
+		k := s.Host + "|" + s.Program + "|" + Clean(user, 64)
 		if _, ok := uses[k]; !ok && len(uses) >= r.lim.MaxKeys {
 			r.truncated = true
 			continue
@@ -915,10 +918,11 @@ func detectPrivilege(r *run, in Input) {
 		if uses[k] < privilegeMin && fails[k] < privilegeFailMin {
 			continue
 		}
-		h, u, _ := strings.Cut(k, "|")
+		h, rest, _ := strings.Cut(k, "|")
+		prog, u, _ := strings.Cut(rest, "|")
 		e := evs[k]
-		r.add(Finding{Detector: "syslog-privilege", Host: h, Subject: u, Score: float64(uses[k] + 5*fails[k]), Count: uses[k] + fails[k], Evidence: e, From: e[0].At, To: e[len(e)-1].At,
-			Summary: fmt.Sprintf("%s used sudo or su %d times and failed %d times", u, uses[k], fails[k])})
+		r.add(Finding{Detector: "syslog-privilege", Host: h, Subject: u, Peer: prog, Score: float64(uses[k] + 5*fails[k]), Count: uses[k] + fails[k], Evidence: e, From: e[0].At, To: e[len(e)-1].At,
+			Summary: fmt.Sprintf("%s used %s %d times and failed %d times", u, prog, uses[k], fails[k])})
 	}
 }
 

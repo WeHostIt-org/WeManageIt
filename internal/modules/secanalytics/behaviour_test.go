@@ -21,7 +21,7 @@ func scanCorpus(t *testing.T, f *fixture, at time.Time, source string) {
 	}
 	for i := range 6 {
 		if _, err := f.m.DB.Exec(f.ctx, `INSERT INTO sec_flows(environment_id,at,direction,proto,remote,port,connections,bytes_out)
- VALUES($1,$2,'out','tcp','192.0.2.80',443,3,4000)`, f.envB, at.Add(time.Duration(i)*7*time.Minute)); err != nil {
+ VALUES($1,$2,'out','tcp','192.0.2.80',443,3,4000) ON CONFLICT DO NOTHING`, f.envB, at.Add(time.Duration(i)*7*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -147,6 +147,7 @@ func TestBehaviourPass(t *testing.T) {
 		t.Fatalf("excluded network found %d (%v)", n, err)
 	}
 	// A detector switched off, or on for another group only, finds nothing.
+	groupTable(t, f, "6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f", f.envB)
 	sc := s.Detectors["scanning"]
 	sc.Groups = []string{"6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f"}
 	s.Detectors["scanning"] = sc
@@ -175,14 +176,30 @@ func TestBehaviourPass(t *testing.T) {
 	if err := f.m.DB.QueryRow(f.ctx, `SELECT subject FROM sec_behaviour_findings WHERE id::text=$1`, id).Scan(&b.Note); err != nil || b.Note != "198.51.100.0/24" {
 		t.Fatalf("subject %q (%v)", b.Note, err)
 	}
+	// Past retention closed findings go; open ones stay, as detection hits do.
 	if _, err := f.m.DB.Exec(f.ctx, `UPDATE sec_behaviour_findings SET updated_at=$1`, f.now.Add(-400*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	var open int
+	_ = f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_behaviour_findings WHERE open`).Scan(&open)
 	if err := f.m.Upkeep(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_behaviour_findings`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("kept %d past retention (%v)", n, err)
+	if err := f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_behaviour_findings`).Scan(&n); err != nil || n != open {
+		t.Fatalf("kept %d past retention, %d open (%v)", n, open, err)
+	}
+}
+
+// groupTable makes a one-Server environment group (the fixture has no
+// fleet module).
+func groupTable(t *testing.T, f *fixture, id, env string) {
+	t.Helper()
+	if _, err := f.m.DB.Exec(f.ctx, `CREATE TABLE IF NOT EXISTS fleet_groups(id uuid PRIMARY KEY,kind text NOT NULL,environment_ids uuid[] NOT NULL DEFAULT '{}',match_tags text[] NOT NULL DEFAULT '{}',match_mode text NOT NULL DEFAULT 'any');
+ALTER TABLE environments ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.DB.Exec(f.ctx, `INSERT INTO fleet_groups(id,kind,environment_ids) VALUES($1,'environment',ARRAY[$2::uuid]) ON CONFLICT DO NOTHING`, id, env); err != nil {
+		t.Fatal(err)
 	}
 }
 

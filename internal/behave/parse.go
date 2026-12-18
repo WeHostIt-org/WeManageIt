@@ -11,21 +11,29 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Offline reading bounds: lines longer than MaxLine are skipped, files over
-// MaxFile and directories with more than MaxFiles files are refused, and
-// at most MaxRecords records are kept.
+// Offline reading bounds: lines longer than MaxLine are skipped (read past
+// in bounded chunks, never held whole), files over MaxFile and directories
+// with more than MaxFiles files are refused, at most MaxFileRecords
+// records are kept from one file, MaxSourceRecords about one host and
+// MaxRecords in all. Memory is bounded by MaxRecords records (each with
+// strings cut to a few hundred bytes), one line of MaxLine bytes and, for
+// CloudTrail, one document of MaxJSON bytes: a few gigabytes at worst,
+// whatever the logs hold.
 const (
-	MaxLine    = 64 << 10
-	MaxFile    = 2 << 30
-	MaxJSON    = 256 << 20
-	MaxFiles   = 1000
-	MaxRecords = 2_000_000
+	MaxLine          = 64 << 10
+	MaxFile          = 2 << 30
+	MaxJSON          = 256 << 20
+	MaxFiles         = 1000
+	MaxRecords       = 2_000_000
+	MaxFileRecords   = 500_000
+	MaxSourceRecords = 500_000
 )
 
 // Source describes what was read from one file.
@@ -42,6 +50,7 @@ type reader struct {
 	in      Input
 	total   int
 	full    bool
+	capped  bool
 	now     time.Time
 	lastQry map[string]int
 }
@@ -92,9 +101,70 @@ func ReadPath(path string, now time.Time) (Input, []Source, bool, error) {
 	}
 	var sources []Source
 	for _, f := range files {
-		sources = append(sources, r.readFile(f))
+		src := r.readFile(f)
+		// File names and errors come from the disk: cleaned before they
+		// are printed anywhere.
+		src.Path, src.Error = Clean(src.Path, 300), Clean(src.Error, 300)
+		sources = append(sources, src)
 	}
+	if capSources(&r.in) || r.capped {
+		r.full = true
+	}
+	r.in.Truncated = r.full
 	return r.in, sources, r.full, nil
+}
+
+// capSources keeps at most MaxSourceRecords records about one host, in
+// every kind together, and reports whether it dropped any.
+func capSources(in *Input) bool {
+	seen := map[string]int{}
+	dropped := false
+	keep := func(host string) bool {
+		if seen[host] >= MaxSourceRecords {
+			dropped = true
+			return false
+		}
+		seen[host]++
+		return true
+	}
+	in.Flows = slices.DeleteFunc(in.Flows, func(x Flow) bool { return !keep(x.Host) })
+	in.DNS = slices.DeleteFunc(in.DNS, func(x DNS) bool { return !keep(x.Host) })
+	in.Auth = slices.DeleteFunc(in.Auth, func(x Auth) bool { return !keep(x.Host) })
+	in.Certs = slices.DeleteFunc(in.Certs, func(x Cert) bool { return !keep(x.Host) })
+	in.Cloud = slices.DeleteFunc(in.Cloud, func(x Cloud) bool { return !keep(x.Account) })
+	in.Syslog = slices.DeleteFunc(in.Syslog, func(x Syslog) bool { return !keep(x.Host) })
+	return dropped
+}
+
+// DropAfter removes records later than limit (a clock skewed forward, or
+// forged times) and says how many it removed.
+func DropAfter(in *Input, limit time.Time) int {
+	n := 0
+	late := func(t time.Time) bool {
+		if t.After(limit) {
+			n++
+			return true
+		}
+		return false
+	}
+	in.Flows = slices.DeleteFunc(in.Flows, func(x Flow) bool { return late(x.At) })
+	in.DNS = slices.DeleteFunc(in.DNS, func(x DNS) bool { return late(x.At) })
+	in.Auth = slices.DeleteFunc(in.Auth, func(x Auth) bool { return late(x.At) })
+	in.Certs = slices.DeleteFunc(in.Certs, func(x Cert) bool { return late(x.At) })
+	in.Cloud = slices.DeleteFunc(in.Cloud, func(x Cloud) bool { return late(x.At) })
+	in.Syslog = slices.DeleteFunc(in.Syslog, func(x Syslog) bool { return late(x.At) })
+	return n
+}
+
+// skipLine reads past the rest of an over-long line in bounded chunks.
+func skipLine(br *bufio.Reader) error {
+	for {
+		_, err := br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		return err
+	}
 }
 
 func (r *reader) readFile(path string) Source {
@@ -137,7 +207,7 @@ func (r *reader) readFile(path string) Source {
 			if errors.Is(sc.Err(), bufio.ErrTooLong) {
 				src.Skipped++
 				// Skip the rest of the long line and go on.
-				if _, err := br.ReadString('\n'); err != nil {
+				if err := skipLine(br); err != nil {
 					break
 				}
 				sc = bufio.NewScanner(br)
@@ -187,6 +257,11 @@ func (r *reader) readFile(path string) Source {
 			src.Skipped++
 		}
 		if r.full {
+			break
+		}
+		if src.Records >= MaxFileRecords {
+			src.Error = fmt.Sprintf("stopped after %d records from this file", MaxFileRecords)
+			r.capped = true
 			break
 		}
 	}
@@ -528,13 +603,18 @@ func sshAuth(msg string) (Auth, bool) {
 }
 
 // Split divides offline input at a cut-off: what came before builds the
-// baseline, what came after is the window the detectors look at.
-func Split(in Input, cut time.Time) (Input, Baseline) {
-	var w Input
+// baseline, what came from cut until end is the window the detectors look
+// at, and what came at or after end is left out.
+func Split(in Input, cut, end time.Time) (Input, Baseline) {
+	w := Input{Truncated: in.Truncated}
 	b := Baseline{OutBytes: map[string][]int64{}, AuthSources: map[string]map[string]bool{}, Destinations: map[string]bool{}, Processes: map[string]bool{}}
 	days := map[string]bool{}
 	daily := map[string]map[string]int64{}
+	after := func(t time.Time) bool { return !t.Before(end) }
 	for _, f := range in.Flows {
+		if after(f.At) {
+			continue
+		}
 		if !f.At.Before(cut) {
 			w.Flows = append(w.Flows, f)
 			continue
@@ -547,15 +627,24 @@ func Split(in Input, cut time.Time) (Input, Baseline) {
 		}
 		if daily[h] != nil {
 			daily[h][d] += f.BytesOut
+		} else {
+			b.Partial = true
 		}
 		if len(b.Destinations) < DefaultLimits.MaxKeys {
 			b.Destinations[f.Host+"|"+f.Dst] = true
+		} else if !b.Destinations[f.Host+"|"+f.Dst] {
+			b.Partial = true
 		}
 		if f.Process != "" && len(b.Processes) < DefaultLimits.MaxKeys {
 			b.Processes[f.Host+"|"+f.Process] = true
+		} else if f.Process != "" && !b.Processes[f.Host+"|"+f.Process] {
+			b.Partial = true
 		}
 	}
 	for _, a := range in.Auth {
+		if after(a.At) {
+			continue
+		}
 		if !a.At.Before(cut) {
 			w.Auth = append(w.Auth, a)
 			continue
@@ -572,26 +661,28 @@ func Split(in Input, cut time.Time) (Input, Baseline) {
 		}
 	}
 	for _, d := range in.DNS {
-		if !d.At.Before(cut) {
+		if !d.At.Before(cut) && !after(d.At) {
 			w.DNS = append(w.DNS, d)
 		}
 	}
 	for _, c := range in.Certs {
-		if !c.At.Before(cut) {
+		if !c.At.Before(cut) && !after(c.At) {
 			w.Certs = append(w.Certs, c)
 		}
 	}
 	for _, c := range in.Cloud {
-		if !c.At.Before(cut) {
+		if !c.At.Before(cut) && !after(c.At) {
 			w.Cloud = append(w.Cloud, c)
 		}
 	}
 	for _, s := range in.Syslog {
-		if !s.At.Before(cut) {
+		if !s.At.Before(cut) && !after(s.At) {
 			w.Syslog = append(w.Syslog, s)
 		}
 	}
 	b.Days = len(days)
+	b.Partial = b.Partial || in.Truncated
+	b.CountReach()
 	for h, m := range daily {
 		for _, d := range sortedKeys(m) {
 			b.OutBytes[h] = append(b.OutBytes[h], m[d])

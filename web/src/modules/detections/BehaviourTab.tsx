@@ -459,6 +459,20 @@ function SettingsDialog({
               <option value="none">No Alerts</option>
             </select>
           </Field>
+          <Field
+            label="False Positive Holds (Days)"
+            hint="1 to 365. After it, or when the severity rises, the finding opens again."
+          >
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={s.falsePositiveDays}
+              onChange={(e) =>
+                setS({ ...s, falsePositiveDays: num(e.target.value) })
+              }
+            />
+          </Field>
         </div>
         <h3>Detectors</h3>
         <p className="help-text">
@@ -560,6 +574,19 @@ function SettingsDialog({
             </select>
           </Field>
         </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!s.confirmBroad}
+            onChange={(e) => setS({ ...s, confirmBroad: e.target.checked })}
+          />{" "}
+          Allow Broad Exclusions
+          <small className="muted">
+            Needed for a range shorter than /8 (IPv4) or /16 (IPv6), or a whole
+            public suffix such as com: these leave out a large part of the
+            internet.
+          </small>
+        </label>
         {problems.length > 0 && (
           <ul className="notice warning plain-list" role="status">
             {problems.map((p) => (
@@ -627,7 +654,9 @@ export default function BehaviourTab() {
         </label>
         <span aria-live="polite">
           {view.lastRun ? (
-            view.lastRun.error ? (
+            view.lastRun.running ? (
+              <Status tone="neutral">Pass running</Status>
+            ) : view.lastRun.error ? (
               <Status tone="bad">{view.lastRun.error}</Status>
             ) : (
               <Status tone="neutral">
@@ -653,7 +682,11 @@ export default function BehaviourTab() {
       <p className="muted">{warmupText(view)}</p>
       {view.lastRun?.truncated && (
         <div className="notice warning" role="status">
-          The last pass hit a bound and read only part of the window.
+          The last pass hit a bound and read only part of the window
+          {view.lastRun.leftOut
+            ? `, and left out ${view.lastRun.leftOut} new findings about subjects that had many`
+            : ""}
+          .
         </div>
       )}
       <Panel title="Findings">

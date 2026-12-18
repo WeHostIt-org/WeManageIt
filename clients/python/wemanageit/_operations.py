@@ -4960,7 +4960,7 @@ class Operations:
     def list_behaviour_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List behaviour findings.
 
-        Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions of networks and accounts are shown to administrators only. Timing- and volume-only findings are medium at most unless other evidence agrees (capped).
+        Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions and detector groups are shown to administrators only. lastRun is the last pass on any Core (running while one is under way). Timing- and volume-only findings are medium at most unless other evidence agrees (capped).
 
         ``GET /api/detections/behaviour`` · requires any role.
         """
@@ -4978,7 +4978,7 @@ class Operations:
     def save_behaviour_detector_settings(self, body: Any) -> Any:
         """Save the behaviour detector settings.
 
-        windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most. Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.
+        windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most; ranges shorter than /8 (IPv4) or /16 (IPv6) and whole public suffixes need confirmBroad true; groups must exist; falsePositiveDays 1-365 (default 60). Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.
 
         ``PUT /api/detections/behaviour/settings`` · requires administrator.
         Body schema: ``BehaviourSettings`` in the OpenAPI contract.
@@ -4988,7 +4988,7 @@ class Operations:
     def read_behaviour_finding(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a behaviour finding.
 
-        The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses are cut to their network and the evidence is dropped.
+        The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses (subject, peer, summary and key) are cut to their network and the evidence is dropped.
 
         ``GET /api/detections/behaviour/{id}`` · requires any role.
         """
@@ -4997,7 +4997,7 @@ class Operations:
     def export_behaviour_finding(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export a behaviour finding.
 
-        format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column).
+        format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column). Audited (detections.behaviour.export).
 
         ``GET /api/detections/behaviour/{id}/export`` · requires any role.
         """
@@ -5006,7 +5006,7 @@ class Operations:
     def review_behaviour_finding(self, id: str, body: Any) -> Any:
         """Review a behaviour finding.
 
-        Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).
+        Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again for falsePositiveDays, or until its severity rises; a reviewed finding seen again later opens again and alerts. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).
 
         ``POST /api/detections/behaviour/{id}/close`` · requires any role.
         Body schema: ``BehaviourReview`` in the OpenAPI contract.
@@ -5016,7 +5016,7 @@ class Operations:
     def replay_server_s_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Replay a Server's flows.
 
-        Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read.
+        Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read. Takes one of the person's hunt slots (429 when none is free) and stops after 20 seconds (504).
 
         ``GET /api/hunt/flow-replay`` · requires any role.
         """
