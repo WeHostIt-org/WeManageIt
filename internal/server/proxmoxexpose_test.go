@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,7 +25,34 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	t.Cleanup(func() { incidentFixtureFor = 4 * time.Minute })
 	f := newIncidentFixture(t)
 	admin, db, ctx := f.admin, f.app.Audit.DB, f.ctx
-	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(http.ResponseWriter, *http.Request) bool { return false })
+	// Guest 100 has a creation time and a card; its guest agent answers
+	// once agentUp; ctime changes when another guest takes its number.
+	var pveMu sync.Mutex
+	agentUp, ctime, gone := false, "1700000000", false
+	data := func(w http.ResponseWriter, v any) { json.NewEncoder(w).Encode(map[string]any{"data": v}) }
+	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
+		pveMu.Lock()
+		defer pveMu.Unlock()
+		switch r.URL.Path {
+		case "/api2/json/nodes/pve1/qemu/100/config":
+			data(w, map[string]any{"name": "web", "meta": "creation-qemu=8.1.2,ctime=" + ctime, "digest": "d1", "net0": "virtio=BC:24:11:00:00:01,bridge=vmbr0"})
+			return true
+		case "/api2/json/nodes/pve1/qemu/100/agent/network-get-interfaces":
+			if !agentUp {
+				http.Error(w, `{"data":null}`, 500)
+			} else {
+				data(w, map[string]any{"result": []map[string]any{{"name": "eth0", "ip-addresses": []map[string]any{{"ip-address": "10.0.0.5", "prefix": 24}, {"ip-address": "127.0.0.1"}}}}})
+			}
+			return true
+		case "/api2/json/cluster/resources":
+			if gone {
+				data(w, []map[string]any{{"type": "node", "node": "pve1", "status": "online", "maxcpu": 16, "maxmem": 64 << 30}})
+				return true
+			}
+		}
+		return false
+	})
+	setPVE := func(fn func()) { pveMu.Lock(); fn(); pveMu.Unlock() }
 	sum := sha256.Sum256(pve.Certificate().Raw)
 	cluster := idFrom(f.call(admin, "POST", "/api/proxmox", map[string]any{"name": "lab", "url": pve.URL, "tokenId": "wemanageit@pve!ops", "tokenSecret": "pve-secret",
 		"fingerprint": hex.EncodeToString(sum[:])}, 200))
@@ -43,6 +72,18 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	// A proxy plugin, faked at the adapter.
 	var mu sync.Mutex
 	var calls []map[string]any
+	failApply, failRemove, statusExists := false, false, false
+	count := func(which, host string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, c := range calls {
+			if args, _ := c["args"].(map[string]any); c["which"] == which && (host == "" || args["hostname"] == host) {
+				n++
+			}
+		}
+		return n
+	}
 	f.app.Proxmox.Publishers = func(context.Context) ([]proxmox.Publisher, error) {
 		return []proxmox.Publisher{{Plugin: "example.proxy", Name: "Example Proxy", Label: "Reverse proxy", Right: "plugin:example.proxy:publish",
 			Connections: []proxmox.PublishConnection{{ID: "", Name: "Example Proxy"}}}}, nil
@@ -55,7 +96,18 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 		case "options":
 			return json.RawMessage(`{"authProviders":[{"id":"sso","label":"SSO"},{"id":"bad id"}],"groups":[{"id":"ops"}],"note":"The tunnel agent reloads targets every minute."}`), nil
 		case "status":
+			if statusExists {
+				return json.RawMessage(`{"exists":true,"resourceId":"res-left"}`), nil
+			}
 			return json.RawMessage(`{"tunnel":{"state":"picked-up"}}`), nil
+		case "remove":
+			if failRemove {
+				return nil, errors.New("proxy unreachable")
+			}
+			return json.RawMessage(`{}`), nil
+		}
+		if failApply {
+			return nil, errors.New("upstream timeout")
 		}
 		return json.RawMessage(`{"resourceId":"res-1","detail":"` + strings.Repeat("x", 900) + `","tunnel":{"state":"pending","note":"Wait a minute"}}`), nil
 	}
@@ -81,6 +133,17 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	public := map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "www.example.com", "port": 80}
 	f.call(admin, "POST", base, public, 400)
 
+	// Private with no groups needs an explicit confirmation; groups and
+	// authentication must be ones the plugin offers; one name, no wildcard.
+	noGroups := map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "app.example.com", "port": 8080, "authProvider": "sso"}
+	f.call(admin, "POST", base, noGroups, 400)
+	f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "app.example.com", "port": 8080, "authProvider": "sso", "groups": []string{"admins"}}, 400)
+	f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "app.example.com", "port": 8080, "authProvider": "github"}, 400)
+	f.call(admin, "POST", base, map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "*.example.com", "port": 80, "note": "Public website"}, 400)
+	// No address from the guest agent, the cards or the registry: refused.
+	f.call(admin, "POST", base, private, 409)
+	setPVE(func() { agentUp = true })
+
 	var e proxmox.Exposure
 	f.decode(f.call(admin, "POST", base, private, 200), &e)
 	if e.State != "done" || e.ResourceID != "res-1" || e.Tunnel != "pending" || len(e.Detail) > 510 || e.Intent != "waiting" {
@@ -89,7 +152,7 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	mu.Lock()
 	last := calls[len(calls)-1]
 	mu.Unlock()
-	if last["which"] != "apply" || last["args"].(map[string]any)["authProvider"] != "sso" {
+	if last["which"] != "apply" || last["args"].(map[string]any)["authProvider"] != "sso" || !slices.Equal(last["args"].(map[string]any)["addresses"].([]string), []string{"10.0.0.5"}) {
 		t.Fatalf("apply %+v", last)
 	}
 	var audited int
@@ -101,6 +164,8 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	if e.Tunnel != "picked-up" {
 		t.Fatalf("check %+v", e)
 	}
+	// A name already exposed is refused.
+	f.call(admin, "POST", base, map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "app.example.com", "port": 80, "note": "Public website"}, 409)
 
 	// One operation at a time per guest.
 	if _, err := db.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,status,requested_by,created_at)
@@ -149,5 +214,144 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", create, 200), &plan)
 	if !strings.Contains(strings.Join(plan.Actions, "\n"), "Publish www.example.com") {
 		t.Fatalf("plan %+v", plan.Actions)
+	}
+
+	// Review PX7 4 and 5: queued requests are applied once, under the
+	// guest's lock, for the person who asked as they are now; expired ones
+	// never are; each applied one is audited with before and after.
+	var adminID string
+	db.QueryRow(ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&adminID)
+	queue := func(host, by, expires string) string {
+		var id string
+		if err := db.QueryRow(ctx, `INSERT INTO proxmox_exposures(id,integration_id,vmid,guest,mode,plugin,connection,hostname,proto,port,auth_provider,groups,state,intent,created_by,created_by_id,expires_at)
+ VALUES(gen_random_uuid(),$1,100,'web','private','example.proxy','',$2,'tcp',8443,'sso','["ops"]','waiting','waiting','inc-admin',$3,now()+$4::interval) RETURNING id::text`, cluster, host, by, expires).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	stateOf := func(id string) (state, detail string) {
+		db.QueryRow(ctx, `SELECT state,detail FROM proxmox_exposures WHERE id::text=$1`, id).Scan(&state, &detail)
+		return
+	}
+	db.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,status,requested_by,created_at)
+ VALUES(gen_random_uuid(),$1,'pve1',100,'qemu','web','power','running','admin',now())`, cluster)
+	q1 := queue("q1.example.com", adminID, "24 hours")
+	f.app.Proxmox.ExposeDue(ctx)
+	if s, _ := stateOf(q1); s != "waiting" || count("apply", "q1.example.com") != 0 {
+		t.Fatalf("published past the guest's lock: %s", s)
+	}
+	db.Exec(ctx, `UPDATE proxmox_operations SET status='succeeded' WHERE vmid=100 AND action='power'`)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Add(1)
+		go func() { defer wg.Done(); f.app.Proxmox.ExposeDue(ctx) }()
+	}
+	wg.Wait()
+	if s, d := stateOf(q1); s != "done" || count("apply", "q1.example.com") != 1 {
+		t.Fatalf("queued request %s (%s), applied %d times", s, d, count("apply", "q1.example.com"))
+	}
+	q2 := queue("q2.example.com", "00000000-0000-4000-8000-000000000099", "24 hours")
+	q3 := queue("q3.example.com", adminID, "-1 hour")
+	f.app.Proxmox.ExposeDue(ctx)
+	if s, d := stateOf(q2); s != "failed" || !strings.Contains(d, "no longer active") || count("apply", "q2.example.com") != 0 {
+		t.Fatalf("inactive person's request %s (%s)", s, d)
+	}
+	if s, _ := stateOf(q3); s != "expired" || count("apply", "q3.example.com") != 0 {
+		t.Fatalf("expired request %s", s)
+	}
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='proxmox.expose.apply' AND details::text LIKE '%before%'`).Scan(&audited)
+	if audited < 2 {
+		t.Fatalf("applied requests audited %d", audited)
+	}
+
+	// Review PX7 6: after a refused apply the plugin is asked by hostname;
+	// a resource it holds makes the exposure unknown, never internal.
+	setFail := func(apply, remove, exists bool) {
+		mu.Lock()
+		failApply, failRemove, statusExists = apply, remove, exists
+		mu.Unlock()
+	}
+	setFail(true, false, true)
+	flaky := map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "flaky.example.com", "port": 80, "note": "Public website"}
+	f.decode(f.call(admin, "POST", base, flaky, 200), &e)
+	if e.State != "unknown" || e.ResourceID != "res-left" {
+		t.Fatalf("refused apply %+v", e)
+	}
+	setFail(false, false, false)
+	// Removing: a failure is reported and alerted; then it is removed.
+	f.decode(f.call(admin, "GET", base, nil, 200), &list)
+	var unknownID string
+	for _, x := range list {
+		if x.Hostname == "flaky.example.com" {
+			unknownID = x.ID
+		}
+	}
+	setFail(false, true, false)
+	f.call(admin, "DELETE", base+"/"+unknownID, nil, 502)
+	var open bool
+	db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM alerts WHERE key=$1 AND resolved_at IS NULL)`, "proxmox-expose:"+unknownID).Scan(&open)
+	if !open {
+		t.Fatal("no alert for a failed removal")
+	}
+	setFail(false, false, false)
+	f.decode(f.call(admin, "DELETE", base+"/"+unknownID, nil, 200), &e)
+	db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM alerts WHERE key=$1 AND resolved_at IS NULL)`, "proxmox-expose:"+unknownID).Scan(&open)
+	if e.State != "removed" || open || count("remove", "flaky.example.com") != 2 {
+		t.Fatalf("removed %+v, alert open %v", e, open)
+	}
+
+	// Mode change: the same proxy updates its resource in place; becoming
+	// internal removes it.
+	var appID string
+	for _, x := range list {
+		if x.Hostname == "app.example.com" {
+			appID = x.ID
+		}
+	}
+	f.decode(f.call(admin, "PUT", base+"/"+appID, map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "app.example.com", "port": 8080, "note": "Opened up"}, 200), &e)
+	mu.Lock()
+	last = calls[len(calls)-1]
+	mu.Unlock()
+	if e.Mode != "public" || last["which"] != "apply" || last["args"].(map[string]any)["resourceId"] != "res-1" {
+		t.Fatalf("mode change %+v, last call %+v", e, last)
+	}
+	f.decode(f.call(admin, "PUT", base+"/"+appID, map[string]any{"mode": "internal"}, 200), &e)
+	if e.Mode != "internal" || e.State != "done" || count("remove", "app.example.com") != 1 {
+		t.Fatalf("to internal %+v", e)
+	}
+	var changes int
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='proxmox.expose.change' AND outcome='success'`).Scan(&changes)
+	if changes != 2 {
+		t.Fatalf("changes audited %d", changes)
+	}
+
+	// Review PX7 11: anything but internal needs a recent sign-in.
+	db.Exec(ctx, `UPDATE sessions SET authenticated_at=now()-interval '1 hour',step_up_at=NULL WHERE user_id::text=$1`, adminID)
+	f.call(admin, "POST", base, map[string]any{"mode": "public", "plugin": "example.proxy", "connection": "", "hostname": "late.example.com", "port": 80, "note": "Public website"}, 403)
+	db.Exec(ctx, `UPDATE sessions SET authenticated_at=now() WHERE user_id::text=$1`, adminID)
+
+	// Review PX7 3: another guest taking the number orphans the exposure
+	// and its resource is removed; a deleted guest's removal that fails is
+	// alerted and tried again.
+	setPVE(func() { ctime = "1800000000" })
+	f.app.Proxmox.ExposeOrphans(ctx)
+	if s, d := stateOf(q1); s != "removed" || !strings.Contains(d, "different guest") || count("remove", "q1.example.com") != 1 {
+		t.Fatalf("replaced guest's exposure %s (%s)", s, d)
+	}
+	setPVE(func() { ctime = "1700000000" })
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "gone.example.com", "port": 9000, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e)
+	goneID := e.ID
+	setFail(false, true, false)
+	setPVE(func() { gone = true })
+	f.call(admin, "POST", "/api/proxmox/"+cluster+"/discover", nil, 200)
+	f.app.Proxmox.ExposeOrphans(ctx)
+	db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM alerts WHERE key=$1 AND resolved_at IS NULL)`, "proxmox-expose:"+goneID).Scan(&open)
+	if s, d := stateOf(goneID); s != "orphaned" || !strings.Contains(d, "deleted") || !open {
+		t.Fatalf("deleted guest's exposure %s (%s), alert %v", s, d, open)
+	}
+	setFail(false, false, false)
+	f.app.Proxmox.ExposeOrphans(ctx)
+	if s, _ := stateOf(goneID); s != "removed" {
+		t.Fatalf("orphan not removed: %s", s)
 	}
 }

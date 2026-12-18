@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"wemanageit/internal/modules/firewall"
 )
 
 type pathsView struct {
@@ -42,7 +46,20 @@ type pathsView struct {
 func TestNetworkPathsRoutes(t *testing.T) {
 	incidentFixtureFor = 10 * time.Minute
 	t.Cleanup(func() { incidentFixtureFor = 4 * time.Minute })
-	f := newIncidentFixture(t)
+	// A mesh plugin, stood in for at the adapter; it reports nothing at
+	// first.
+	var meshMu sync.Mutex
+	var meshRaw json.RawMessage
+	f := newIncidentFixtureWith(t, func(app *App) {
+		app.Firewall.Mesh = func(context.Context) ([]firewall.MeshReport, error) {
+			meshMu.Lock()
+			defer meshMu.Unlock()
+			if meshRaw == nil {
+				return nil, nil
+			}
+			return []firewall.MeshReport{{Source: "Mesh (default)", Raw: meshRaw}}, nil
+		}
+	})
 	db := f.app.Audit.DB
 	ctx := f.ctx
 	exec := func(sql string, args ...any) {
@@ -175,6 +192,58 @@ func TestNetworkPathsRoutes(t *testing.T) {
 	// Removing an intent needs the right and write access.
 	f.call(f.viewer, "DELETE", "/api/firewall/paths/intents/"+intents[0].ID, nil, 403)
 	f.call(f.operator, "DELETE", "/api/firewall/paths/intents/"+intents[0].ID, nil, 200)
+
+	// Review PX7 2: a mesh plugin cannot call the whole internet mesh. The
+	// refused range is a finding of its own; the plugin's ranges count only
+	// once an administrator approves exactly that set, and public space
+	// cannot be approved.
+	meshMu.Lock()
+	meshRaw = json.RawMessage(`{"ranges":["0.0.0.0/0","100.64.0.0/10"]}`)
+	meshMu.Unlock()
+	f.call(f.admin, "PUT", "/api/firewall/paths/settings", map[string]any{"alerts": true, "acceptDays": 30, "version": 4}, 200)
+	wait("refused range", func(v pathsView) bool {
+		return slices.ContainsFunc(v.Findings, func(x struct {
+			ID, Kind, Status, EnvironmentID string
+			AcceptUntil                     *time.Time
+			Stale                           bool
+		}) bool {
+			return x.Kind == "mesh_range_refused" && x.Status == "open"
+		})
+	})
+	type rangesView struct {
+		PluginRanges []struct {
+			Source   string
+			Ranges   []string
+			Refused  []struct{ Range, Reason string }
+			Approved bool
+		}
+		LayersAt *time.Time
+	}
+	var rv2 rangesView
+	f.decode(f.call(f.admin, "GET", "/api/firewall/paths", nil, 200), &rv2)
+	if len(rv2.PluginRanges) != 1 || rv2.PluginRanges[0].Approved || !slices.Equal(rv2.PluginRanges[0].Ranges, []string{"100.64.0.0/10"}) ||
+		len(rv2.PluginRanges[0].Refused) != 1 || rv2.PluginRanges[0].Refused[0].Range != "0.0.0.0/0" || rv2.LayersAt == nil {
+		t.Fatalf("plugin ranges %+v", rv2)
+	}
+	f.decode(f.call(f.viewer, "GET", "/api/firewall/paths", nil, 200), &rv2)
+	if len(rv2.PluginRanges) != 0 {
+		t.Fatalf("a reader sees plugin ranges: %+v", rv2)
+	}
+	f.call(f.admin, "PUT", "/api/firewall/paths/settings", map[string]any{"alerts": true, "acceptDays": 30, "version": 5,
+		"approvedMeshRanges": map[string][]string{"Mesh (default)": {"0.0.0.0/0"}}}, 400)
+	f.call(f.admin, "PUT", "/api/firewall/paths/settings", map[string]any{"alerts": true, "acceptDays": 30, "version": 5,
+		"approvedMeshRanges": map[string][]string{"Mesh (default)": {"100.64.0.0/10"}}}, 200)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		f.decode(f.call(f.admin, "GET", "/api/firewall/paths", nil, 200), &rv2)
+		if len(rv2.PluginRanges) == 1 && rv2.PluginRanges[0].Approved {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("approval not shown: %+v", rv2)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // TestProxmoxMonitoringRoutes covers the monitoring, node check, capacity,

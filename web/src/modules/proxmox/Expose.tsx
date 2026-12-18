@@ -15,7 +15,14 @@ import {
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
-import { exposeProblem, internalOnly, type ExposeInput } from "./exposemodel";
+import {
+  exposeProblem,
+  exposureState,
+  internalOnly,
+  mayChange,
+  mayRemove,
+  type ExposeInput,
+} from "./exposemodel";
 
 export { exposeProblem, internalOnly, type ExposeInput };
 
@@ -30,6 +37,8 @@ export type Exposure = Omit<ExposeInput, "mode"> & {
   tunnel: string;
   tunnelNote: string;
   intent: string;
+  addresses: string[];
+  expiresAt: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -241,6 +250,22 @@ export function ExposeFields({
           ))}
         </fieldset>
       )}
+      {value.mode === "private" && value.groups.length === 0 && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!value.confirmNoGroups}
+            onChange={(e) => set({ confirmNoGroups: e.target.checked })}
+          />{" "}
+          Let Everyone Who Can Use This Sign-In In
+        </label>
+      )}
+      {value.mode !== "internal" && (
+        <p className="panel-note">
+          Publishing needs a recent sign-in. The proxy reaches the guest at the
+          addresses its guest agent or cards report.
+        </p>
+      )}
       {options?.note && <p className="panel-note">{options.note}</p>}
     </>
   );
@@ -259,7 +284,9 @@ export function GuestExpose({
   const path = `/proxmox/${cluster}/guests/${vmid}/expose`;
   const [list, setList] = useState<Exposure[] | null>(null),
     [error, setError] = useState(""),
-    [adding, setAdding] = useState(false);
+    [adding, setAdding] = useState(false),
+    [changing, setChanging] = useState<Exposure | null>(null),
+    [removing, setRemoving] = useState<Exposure | null>(null);
   const load = useCallback(() => {
     api<Exposure[]>(path)
       .then((l) => {
@@ -326,22 +353,15 @@ export function GuestExpose({
                       )}
                     </td>
                     <td>
-                      <Status
-                        tone={
-                          e.state === "done"
-                            ? "good"
-                            : e.state === "failed"
-                              ? "bad"
-                              : "unknown"
-                        }
-                      >
-                        {e.state === "done"
-                          ? "Done"
-                          : e.state === "failed"
-                            ? "Failed"
-                            : "Waiting for the guest"}
+                      <Status tone={exposureState(e.state)[1]}>
+                        {exposureState(e.state)[0]}
                       </Status>
                       <p>{e.detail}</p>
+                      {e.state === "waiting" && e.expiresAt && (
+                        <p className="panel-note">
+                          Expires {formatDateTime(e.expiresAt)}
+                        </p>
+                      )}
                       {e.mode !== "internal" && e.state === "done" && (
                         <p>
                           <Status tone={tone}>{tunnel}</Status> {e.tunnelNote}
@@ -353,16 +373,35 @@ export function GuestExpose({
                         ? "Intent recorded"
                         : e.intent === "not-a-server"
                           ? "Not recorded: the guest never became a Server"
-                          : "Recorded once the guest is a Server"}
+                          : e.intent === "refused"
+                            ? "Not recorded: the guest changed, or the person who asked may no longer declare it"
+                            : "Recorded once the guest is a Server"}
                     </td>
                     <td>
-                      {e.mode !== "internal" && e.state === "done" && (
+                      {mayRemove(e.state) && (
                         <RowMenu
-                          label={e.hostname}
+                          label={e.hostname || "Internal only"}
                           actions={[
+                            ...(e.mode !== "internal" && mayChange(e.state)
+                              ? [
+                                  {
+                                    label: "Check the Tunnel",
+                                    onSelect: () => check(e),
+                                  },
+                                ]
+                              : []),
+                            ...(mayChange(e.state)
+                              ? [
+                                  {
+                                    label: "Change…",
+                                    onSelect: () => setChanging(e),
+                                  },
+                                ]
+                              : []),
                             {
-                              label: "Check the Tunnel",
-                              onSelect: () => check(e),
+                              label: "Remove…",
+                              danger: true,
+                              onSelect: () => setRemoving(e),
                             },
                           ]}
                         />
@@ -386,6 +425,29 @@ export function GuestExpose({
           }}
         />
       )}
+      {changing && (
+        <ExposeDialog
+          path={`${path}/${changing.id}`}
+          guestName={guestName}
+          current={changing}
+          onClose={() => setChanging(null)}
+          onDone={() => {
+            setChanging(null);
+            load();
+          }}
+        />
+      )}
+      {removing && (
+        <RemoveDialog
+          path={`${path}/${removing.id}`}
+          exposure={removing}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            setRemoving(null);
+            load();
+          }}
+        />
+      )}
     </Panel>
   );
 }
@@ -393,15 +455,27 @@ export function GuestExpose({
 function ExposeDialog({
   path,
   guestName,
+  current,
   onClose,
   onDone,
 }: {
   path: string;
   guestName: string;
+  /** The exposure being changed, if any. */
+  current?: Exposure;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [value, setValue] = useState<ExposeInput>(internalOnly),
+  const [value, setValue] = useState<ExposeInput>(() =>
+      current
+        ? {
+            ...internalOnly,
+            ...current,
+            mode: current.mode as ExposeInput["mode"],
+            confirmNoGroups: current.groups.length === 0,
+          }
+        : internalOnly,
+    ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit() {
@@ -409,8 +483,8 @@ function ExposeDialog({
     if (problem) return setError(problem);
     setBusy(true);
     try {
-      const e = await api<Exposure>(path, "POST", value);
-      if (e.state === "failed") setError(e.detail);
+      const e = await api<Exposure>(path, current ? "PUT" : "POST", value);
+      if (e.state === "failed" || e.state === "unknown") setError(e.detail);
       else onDone();
     } catch (x) {
       setError(message(x));
@@ -419,11 +493,20 @@ function ExposeDialog({
     }
   }
   return (
-    <Modal title={`Expose ${guestName}`} onClose={onClose}>
+    <Modal
+      title={
+        current
+          ? `Change ${current.hostname || "Internal Only"}`
+          : `Expose ${guestName}`
+      }
+      onClose={onClose}
+    >
       <p>
         Publishing needs the Exposure Review right, write access to the
         guest&apos;s Server and the proxy&apos;s own right. The intent is
         recorded in Network Paths.
+        {current &&
+          " Through the same proxy the resource is updated in place; Internal Only or another proxy removes it first."}
       </p>
       <ErrorBox error={error} />
       <ExposeFields value={value} onChange={setValue} />
@@ -437,7 +520,67 @@ function ExposeDialog({
           disabled={busy}
           onClick={() => void submit()}
         >
-          {value.mode === "internal" ? "Record Internal Only" : "Publish"}
+          {current
+            ? "Save Change"
+            : value.mode === "internal"
+              ? "Record Internal Only"
+              : "Publish"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** RemoveDialog takes an app down: the proxy removes its resource. The
+ * hostname is typed to confirm. */
+function RemoveDialog({
+  path,
+  exposure,
+  onClose,
+  onDone,
+}: {
+  path: string;
+  exposure: Exposure;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const name = exposure.hostname || "internal";
+  const [typed, setTyped] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit() {
+    setBusy(true);
+    try {
+      await api(path, "DELETE");
+      onDone();
+    } catch (x) {
+      setError(message(x));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Remove ${name}`} onClose={onClose}>
+      <p>
+        {exposure.mode === "internal"
+          ? "The record is withdrawn; the intent in Network Paths stays."
+          : "The proxy removes its resource, so the app is no longer reachable through it. A removal that fails is reported and raises an alert."}
+      </p>
+      <ErrorBox error={error} />
+      <Field label={`Type ${name} to Confirm`} required>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </Field>
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="danger"
+          disabled={busy || typed.trim() !== name}
+          onClick={() => void submit()}
+        >
+          Remove
         </button>
       </div>
     </Modal>

@@ -331,7 +331,10 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Expose != nil {
-		if status, msg := m.mayExpose(ctx, u, expose, ""); status != 0 {
+		if !m.exposeGate(w, r, expose) {
+			return
+		}
+		if status, msg := m.checkRequest(ctx, u, expose, "", ""); status != 0 {
 			platform.Error(w, status, msg)
 			return
 		}
@@ -408,6 +411,19 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not record the request")
 		return
 	}
+	// The Expose request is part of the provision: both are recorded or
+	// neither. It is applied once the guest exists (ExposeDue).
+	if _, err = m.recordExposure(ctx, tx, cluster, 0, p.Name, id, expose, u, nil); err != nil {
+		if addressID != nil {
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
+		}
+		if errors.Is(err, errHostnameUsed) {
+			platform.Error(w, 409, expose.Hostname+" is already exposed")
+		} else {
+			platform.Error(w, 500, "Could not record the request")
+		}
+		return
+	}
 	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "proxmox.provision", "proxmox-provision:"+cluster, "Create "+p.Name+" on "+in.Node, provisionJob{Provision: id})
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE proxmox_provisions SET job_id=$2 WHERE id=$1`, id, j.ID)
@@ -417,10 +433,6 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil && addressID != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
-	}
-	if err == nil {
-		// Applied once the guest exists (ExposeDue).
-		_, _ = m.recordExposure(context.WithoutCancel(ctx), cluster, 0, p.Name, id, expose, u)
 	}
 	platform.Audit(m.DB, r, "proxmox.provisioning.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)

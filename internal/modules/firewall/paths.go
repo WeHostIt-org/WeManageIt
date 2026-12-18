@@ -332,6 +332,8 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Leaving approvedMeshRanges out keeps the approvals as they are.
+	keepApproved := in.ApprovedMeshRanges == nil
 	if msg := cleanApproved(&in); msg != "" {
 		platform.Error(w, 400, msg)
 		return
@@ -341,6 +343,9 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Version != old.Version {
 		platform.Error(w, 409, "Someone else changed these settings; reload them")
 		return
+	}
+	if keepApproved {
+		in.ApprovedMeshRanges = old.ApprovedMeshRanges
 	}
 	in.Version = 0
 	raw, _ := json.Marshal(in)

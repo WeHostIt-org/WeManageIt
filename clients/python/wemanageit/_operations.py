@@ -3593,7 +3593,7 @@ class Operations:
     def save_proxmox_guest_management_settings(self, body: Any) -> Any:
         """Save Proxmox guest-management settings.
 
-        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
+        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. exposeHours (1 to 720, 0 keeps it) is how long an Expose request the create wizard queued waits for its guest before it expires. Never raised by rights or delegation.
 
         ``PUT /api/proxmox-guests/settings`` · requires administrator.
         Body schema: ``ProxmoxGuestSettings`` in the OpenAPI contract.
@@ -4323,7 +4323,7 @@ class Operations:
     def list_proxies_guest_can_be_exposed_through(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List the proxies a guest can be exposed through.
 
-        Reverse proxy plugins (plugin API 13, contributes.publish) with their configured connections and the plugin right publishing needs. Empty when none is connected.
+        Reverse proxy plugins (plugin API 14, contributes.publish) with their configured connections and the plugin right publishing needs. Empty when none is connected.
 
         ``GET /api/proxmox-expose/publishers`` · requires administrator.
         """
@@ -4350,12 +4350,31 @@ class Operations:
     def expose_proxmox_guest_through_proxy(self, id: str, vmid: str, body: Any) -> Any:
         """Expose a Proxmox guest through the proxy.
 
-        mode internal records only the intent; public (no authentication, needs a reason of 5 to 200 characters and a recent sign-in) and private (an authentication provider, optional roles or groups) publish hostname to the guest's port through the proxy plugin and record the intent in Network Paths once the guest is a Server. Needs the Exposure Review right and write access to the guest's Server, held by the caller, and the proxy plugin's right. Change Calendar checked; one operation at a time per guest (409). Audited as proxmox.expose.create and firewall.paths.intent.
+        mode internal records only the intent; public (no authentication, needs a reason of 5 to 200 characters) and private (an authentication provider and roles or groups the plugin offers; none only with confirmNoGroups) publish one hostname (no wildcards, not already exposed, not WeManageIt's own or a status page domain, not under another tenant's domain) to the guest's port through the proxy plugin and record the intent in Network Paths once the guest is a Server. Anything but internal needs a browser session with a recent sign-in: API keys and AI clients are refused. Needs the Exposure Review right and write access to the guest's Server, held by the caller, and the proxy plugin's right. The guest's addresses come from its guest agent or cards first, the address registry last; none is 409. The guest's identity is recorded and checked before the intent is declared. If the plugin refuses, it is asked by hostname whether a resource exists: state unknown when one may be live. Change Calendar checked; one operation at a time per guest (409). Audited as proxmox.expose.create with before and after, and firewall.paths.intent.
 
         ``POST /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
         Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), None, body)
+
+    def change_how_proxmox_guest_s_app_is_exposed(self, id: str, vmid: str, exposure: str, body: Any) -> Any:
+        """Change how a Proxmox guest's app is exposed.
+
+        For a done or unknown exposure: a new mode, authentication, groups or target, checked as for exposing (rights for both the old and the new mode, recent sign-in, the plugin's options, the guest's identity, Change Calendar). Through the same plugin and connection the resource is updated in place (resourceId); becoming internal or moving to another proxy removes the old resource first and changes nothing when that fails (502, alert). Audited as proxmox.expose.change with before and after.
+
+        ``PUT /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, body)
+
+    def take_proxmox_guest_s_app_down(self, id: str, vmid: str, exposure: str) -> Any:
+        """Take a Proxmox guest's app down.
+
+        The proxy plugin removes the resource (publish.remove); a request not applied yet is withdrawn. The same rights as exposing, a recent sign-in for anything but internal and the Change Calendar. A failed removal is 502, keeps the exposure and raises an alert. Audited as proxmox.expose.remove with before and after.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
 
     def check_whether_proxy_s_tunnel_picked_up_exposure(self, id: str, vmid: str, exposure: str) -> Any:
         """Check whether the proxy's tunnel picked up an exposure.
@@ -5315,7 +5334,7 @@ class Operations:
     def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Network Paths.
 
-        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, the configured layer (proxy routes and targets, host firewall engines and the Proxmox firewall in the firewall column, DNS records and CDN-proxied names), when each port last had inbound traffic (lastTraffic), mesh peers, routes and groups from mesh plugins, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound, proxy_target_public, mesh_no_rules, mesh_route_unused, egress_mismatch) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Outbound paths: guests by bridge, bond, OVS, SDN VNet or masquerade, agents to Core, CDN-proxied names, links between Servers and mesh peers. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, the configured layer (proxy routes and targets, host firewall engines and the Proxmox firewall in the firewall column, DNS records and CDN-proxied names), when each port last had inbound traffic (lastTraffic), mesh peers, routes and groups from mesh plugins, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound, proxy_target_public, mesh_no_rules, mesh_route_unused, mesh_range_refused, egress_mismatch) with when an acceptance ends and whether the finding is stale. The firewall column gives the host firewall state with its report time (stale after a day) and the Proxmox firewall flag on the guest's cards only. Mesh plugins, last traffic and links between Servers are read by the background evaluation and stored (layersAt); a page view reads the stored layers. pluginRanges (administrators) lists each mesh plugin's reported ranges, those refused (public space, wider than /8 or /32, more than 32) and whether the set is approved: a plugin's ranges count as mesh only once approved. A proxy route counts only for sockets the outside cannot reach directly. Outbound paths: guests by bridge, bond, OVS, SDN VNet or masquerade, agents to Core, CDN-proxied names, links between Servers and mesh peers. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
 
         ``GET /api/firewall/paths`` · requires any role.
         """
@@ -5333,7 +5352,7 @@ class Operations:
     def change_network_paths_settings(self, body: Any) -> Any:
         """Change Network Paths settings.
 
-        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
+        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. approvedMeshRanges approves, per mesh plugin, the exact set of ranges it reports (private, shared or unique local space only, no wider than /8 or /32, at most 32); a changed set needs approval again. Audited as firewall.paths.settings with before and after.
 
         ``PUT /api/firewall/paths/settings`` · requires administrator.
         Body schema: ``FirewallPathSettings`` in the OpenAPI contract.

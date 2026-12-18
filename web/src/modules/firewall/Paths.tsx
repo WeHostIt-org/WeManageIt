@@ -90,7 +90,17 @@ export type PathSettings = {
   privateRanges: string[];
   alerts: boolean;
   acceptDays: number;
+  /** Per mesh plugin, the exact set of its ranges an administrator approved. */
+  approvedMeshRanges: Record<string, string[]>;
   version: number;
+};
+
+/** PluginRanges is what one mesh plugin reported and what was refused. */
+export type PluginRanges = {
+  source: string;
+  ranges: string[];
+  refused: { range: string; reason: string }[];
+  approved: boolean;
 };
 
 export type PathsView = {
@@ -109,6 +119,8 @@ export type PathsView = {
   sources: { name: string; available: boolean; note: string }[];
   settings: PathSettings;
   mayReview: boolean;
+  pluginRanges: PluginRanges[];
+  layersAt: string | null;
 };
 
 async function download(format: "csv" | "json") {
@@ -487,6 +499,11 @@ export function PathsTab({ user }: { user: User }) {
         )}
       </Panel>
       <Panel title="Sources">
+        <p className="panel-note">
+          {view.layersAt
+            ? `Layers read ${formatDateTime(view.layersAt)}: mesh plugins, last traffic and links between Servers are read in the background.`
+            : "Mesh plugins and traffic are being read for the first time."}
+        </p>
         <ul className="plain-list">
           {view.sources.map((s) => (
             <li key={s.name}>
@@ -553,7 +570,13 @@ export function PathsTab({ user }: { user: User }) {
           </div>
         </Panel>
       )}
-      {admin && <PathSettingsPanel settings={view.settings} onSaved={load} />}
+      {admin && (
+        <PathSettingsPanel
+          settings={view.settings}
+          pluginRanges={view.pluginRanges ?? []}
+          onSaved={load}
+        />
+      )}
       {detail && (
         <ServiceDetail
           row={detail}
@@ -754,9 +777,11 @@ const splitRanges = (s: string) => s.split(/[\s,]+/).filter(Boolean);
 
 function PathSettingsPanel({
   settings,
+  pluginRanges,
   onSaved,
 }: {
   settings: PathSettings;
+  pluginRanges: PluginRanges[];
   onSaved: () => void;
 }) {
   const [mesh, setMesh] = useState(settings.meshRanges.join(", ")),
@@ -765,16 +790,33 @@ function PathSettingsPanel({
     [acceptDays, setAcceptDays] = useState(settings.acceptDays || 90),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false);
+  const approved = settings.approvedMeshRanges ?? {};
+  async function save(approvedMeshRanges: Record<string, string[]>) {
+    await api("/firewall/paths/settings", "PUT", {
+      meshRanges: splitRanges(mesh),
+      privateRanges: splitRanges(priv),
+      alerts,
+      acceptDays,
+      approvedMeshRanges,
+      version: settings.version,
+    });
+  }
+  async function approve(p: PluginRanges, on: boolean) {
+    const next = { ...approved };
+    if (on) next[p.source] = p.ranges;
+    else delete next[p.source];
+    try {
+      await save(next);
+      setError("");
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      await api("/firewall/paths/settings", "PUT", {
-        meshRanges: splitRanges(mesh),
-        privateRanges: splitRanges(priv),
-        alerts,
-        acceptDays,
-        version: settings.version,
-      });
+      await save(approved);
       setSaved(true);
       setError("");
       onSaved();
@@ -824,6 +866,43 @@ function PathSettingsPanel({
             onChange={(e) => setAcceptDays(Number(e.target.value))}
           />
         </Field>
+        <h3>Ranges From Mesh Plugins</h3>
+        <p>
+          A plugin&apos;s ranges count as mesh only once you approve exactly the
+          set it reports; a changed set needs approval again. Public space,
+          ranges wider than /8 (IPv4) or /32 (IPv6) and more than 32 ranges are
+          refused.
+        </p>
+        {pluginRanges.length === 0 ? (
+          <p className="panel-note">No mesh plugin reports ranges.</p>
+        ) : (
+          <ul className="plain-list">
+            {pluginRanges.map((p) => (
+              <li key={p.source}>
+                <Status tone={p.approved ? "good" : "warn"}>
+                  {p.source}: {p.approved ? "Approved" : "Not Approved"}
+                </Status>{" "}
+                {p.ranges.join(", ") || "No ranges"}
+                {p.refused.length > 0 && (
+                  <p className="panel-note">
+                    Refused:{" "}
+                    {p.refused
+                      .map((r) => `${r.range} (${r.reason})`)
+                      .join("; ")}
+                  </p>
+                )}
+                {p.ranges.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void approve(p, !p.approved)}
+                  >
+                    {p.approved ? "Withdraw Approval" : "Approve"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {saved && <p className="panel-note">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">
