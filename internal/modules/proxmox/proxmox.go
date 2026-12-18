@@ -68,6 +68,13 @@ type Module struct {
 	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
 	// PBSPollEvery is how often each backup server's health is read.
 	PBSPollEvery time.Duration
+	// Provisioning (provision.go, bootstrap.go, create.go). Hooks are the
+	// Core-side steps other modules offer, by key. HostRun runs a shell
+	// script as root through a Server's agent (Host Scripts) and HostAgent
+	// says whether a Server's agent can run them.
+	Hooks     map[string]StepHook
+	HostRun   func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
+	HostAgent func(ctx context.Context, serverID string) bool
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -142,7 +149,7 @@ type Guest struct {
 }
 
 // guestMAC finds a NIC's address in a net<N> value such as
-// "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or (LXC) "name=eth0,hwaddr=…".
+// "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or (LXC) "name=eth0,hwaddr=â€¦".
 var guestMAC = regexp.MustCompile(`(?i)(?:^|,)(?:[a-z0-9]+|hwaddr)=([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?:,|$)`)
 
 // guestIdentity reads a guest configuration's SMBIOS UUID and NIC
@@ -214,7 +221,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
