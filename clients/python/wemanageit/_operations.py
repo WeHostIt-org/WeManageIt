@@ -6447,7 +6447,7 @@ class Operations:
     def list_local_model_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List local model servers.
 
-        Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way and the provider that points at it.
+        Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way (with when it started and its progress) and the provider that points at it. A server's own error text is shown to administrators only; others see a fixed phrase.
 
         ``GET /api/ai/model-servers`` · requires any role.
         """
@@ -6466,7 +6466,7 @@ class Operations:
     def change_local_model_server(self, id: str, body: Any) -> Any:
         """Change a local model server.
 
-        As adding, with the current version (409). Audited.
+        As adding, with the current version (409). A new endpoint or kind is another server: its models, state, speed test, pending and running pulls are cleared and its open alerts resolved. Audited.
 
         ``PUT /api/ai/model-servers/{id}`` · requires administrator.
         Body schema: ``AIModelServerInput`` in the OpenAPI contract.
@@ -6504,13 +6504,22 @@ class Operations:
     def pull_model_onto_ollama_server(self, id: str, body: Any) -> Any:
         """Pull a model onto an Ollama server.
 
-        Ollama only. model as Ollama names it. One pull at a time per server (409), up to two hours, in the background. 403 while the kill switch is on. Audited.
+        Ollama only. model as Ollama names it. One pull at a time per server (409 when the server holds another claim), streamed in the background with its progress, up to two hours; a claim not renewed for two minutes is taken over. 403 while the kill switch is on. Audited.
 
         ``POST /api/ai/model-servers/{id}/pull`` · requires administrator.
         Body schema: ``AIModelInput`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/ai/model-servers/{id}/pull", {"id": id}), None, body)
+
+    def cancel_model_pull(self, id: str) -> Any:
+        """Cancel a model pull.
+
+        Clears the pull's claim at once and stops it; the model leaves the pending list. 409 when nothing is pulling. Audited.
+
+        ``POST /api/ai/model-servers/{id}/pull/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/ai/model-servers/{id}/pull/cancel", {"id": id}), None, None)
 
     def remove_model_from_ollama_server(self, id: str, body: Any) -> Any:
         """Remove a model from an Ollama server.
@@ -6525,7 +6534,7 @@ class Operations:
     def deploy_ollama_on_server(self, body: Any) -> Any:
         """Deploy Ollama on a Server.
 
-        Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress (private or loopback) and port, with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. Audited.
+        Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress and port (127.0.0.1 only when the Server is the host Core runs on; otherwise a private address WeManageIt knows the Server has, from its agent; an IPv6 address is written in brackets), with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. The name (409), the limit of 20 (409) and the address are checked before anything is installed. Audited.
 
         ``POST /api/ai/model-servers/deploy`` · requires administrator.
         Body schema: ``AIModelDeployInput`` in the OpenAPI contract.
@@ -6536,7 +6545,7 @@ class Operations:
     def list_assistant_and_helper_evaluations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List assistant and helper evaluations.
 
-        Needs Use AI and Manage AI or administrator. Each with its cases and last run.
+        Needs Use AI and Manage AI or administrator. Each with its cases, version, hash (of the definition and the evaluation itself), canEdit and the reader's own last run (an administrator's: anyone's).
 
         ``GET /api/ai/evals`` · requires any role.
         """
@@ -6555,7 +6564,7 @@ class Operations:
     def change_evaluation(self, id: str, body: Any) -> Any:
         """Change an evaluation.
 
-        As adding, with the current version (409). Audited.
+        As adding, with the current version (409). Only its creator or an administrator (403). Audited.
 
         ``PUT /api/ai/evals/{id}`` · requires any role.
         Body schema: ``AIEvalInput`` in the OpenAPI contract.
@@ -6565,7 +6574,7 @@ class Operations:
     def remove_evaluation(self, id: str) -> Any:
         """Remove an evaluation.
 
-        Removes its runs too. Audited.
+        Only its creator or an administrator (403). Removes its runs in the same change; one recreated under the name is another evaluation with another hash. Audited.
 
         ``DELETE /api/ai/evals/{id}`` · requires any role.
         """
@@ -6574,7 +6583,7 @@ class Operations:
     def run_evaluation(self, id: str) -> Any:
         """Run an evaluation.
 
-        Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
+        Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends, with this request's own run. version and hash pin the definition: 409 when the evaluation is not at them. The run records the version and hash it used. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
 
         ``POST /api/ai/evals/{id}/run`` · requires any role.
         Returns the queued execution; see ``Client.wait_for_job``.
@@ -6584,7 +6593,7 @@ class Operations:
     def list_evaluation_s_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List an evaluation's runs.
 
-        The latest 20, with each case's checks and tools; never the answer's text.
+        The latest 20 the caller may see (their own; an administrator's: everyone's), with each case's checks and tools; never the answer's text.
 
         ``GET /api/ai/evals/{id}/runs`` · requires any role.
         """
@@ -6593,7 +6602,7 @@ class Operations:
     def read_evaluation_run(self, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an evaluation run.
 
-        As listing runs.
+        As listing runs: another person's run is 404 unless the caller is an administrator.
 
         ``GET /api/ai/eval-runs/{run}`` · requires any role.
         """

@@ -21,6 +21,8 @@ Nothing on this page sends your data to a model. The checks read the server's mo
 
 The address must be on a private network or loopback. Public, link-local and cloud metadata addresses are refused, as is a name that resolves to both private and public addresses, both when the server is saved and when it is checked, so the page cannot be used to reach other systems. An instance holds up to 20 model servers.
 
+Changing a server's address or kind makes it another server: its models, loaded models, state, last speed test, waiting and running pulls are cleared, and its open alerts are resolved. The next check starts afresh.
+
 ### What Is Checked
 
 Each enabled server is checked once a minute, four at a time, each with a 10 second limit:
@@ -30,17 +32,19 @@ Each enabled server is checked once a minute, four at a time, each with a 10 sec
 | Ollama | `/api/version`, the models (`/api/tags`) and the loaded models with their GPU memory (`/api/ps`) |
 | vLLM, LM Studio, llama.cpp | The models (`/v1/models`) |
 
-The page shows whether the server answered, how long it took, its models, the loaded ones, the GPU memory they use and the last error. **Check Now** checks one server at once.
+The page shows whether the server answered, how long it took, its models, the loaded ones, the GPU memory they use and the last error. The error as the server wrote it is shown to administrators only; others see that the check failed. **Check Now** checks one server at once.
 
 While the [kill switch](AI.md#kill-switch) is on, no server is checked and Check Now, the speed test, pulls and deployments are refused.
 
 ### Speed Test
 
-**Test Speed** on a model asks it for a short answer to a fixed sentence and records the tokens per second: Ollama's own count and timing, or for the others the tokens the server reports over the time taken. Only administrators run it. Nothing from your instance is sent.
+**Test Speed** on a model asks it for a short answer to a fixed sentence and records the tokens per second: Ollama's own count and timing, or for the others the tokens the server reports over the time taken. It may take up to two minutes, so a model that takes long to load is still measured. Only administrators run it. Nothing from your instance is sent.
 
 ### Pulling and Removing Models
 
-For Ollama, administrators can pull a model by its Ollama name, such as `llama3.1:8b`, and remove one. A pull runs in the background for up to two hours; the page shows the model being pulled and the last pull error. One pull runs per server at a time. Removing a model deletes it from the server.
+For Ollama, administrators can pull a model by its Ollama name, such as `llama3.1:8b`, and remove one. A pull runs in the background for up to two hours. The page shows the model being pulled, when it started, Ollama's progress and the last pull error, and **Cancel Pull** stops it at once. One pull runs per server at a time; a second is refused until the first ends. A pull that stops saying it is alive for two minutes (because the WeManageIt replica running it stopped) is cleared, and the next pull may start. Removing a model deletes it from the server.
+
+Model servers have their own connection rules: the same private-network checks as above, and no time limit of their own beyond the check's 10 seconds, the speed test's two minutes and a pull's two hours.
 
 vLLM, LM Studio and llama.cpp load the models they were started with, so their models are only listed.
 
@@ -55,7 +59,7 @@ vLLM, LM Studio and llama.cpp load the models they were started with, so their m
 | Field | What it does |
 |---|---|
 | Server | The Server to run it on |
-| Private Address | The Server's address on your private network. Ollama is published only there, because its API has no authentication. Public and unspecified addresses (`0.0.0.0`) are refused. |
+| Private Address | The address Ollama is published on, because its API has no authentication. On the Server WeManageIt runs on, `127.0.0.1` works. On any other Server it must be a private address WeManageIt knows that Server has: the address its agent connects from, or an interface address its agent reported (with host management on). The form lists them when one is wrong. Public and unspecified addresses (`0.0.0.0`) are refused. An IPv6 address is accepted. |
 | Port | 1024 to 65535, 11434 by default |
 | Use the Server's NVIDIA GPUs | Runs the container with the NVIDIA runtime and all GPUs. The form checks the Server's Docker for the `nvidia` runtime and turns this on when it is there. |
 | GPU Memory (MB) | For the GPU memory alert |
@@ -63,7 +67,7 @@ vLLM, LM Studio and llama.cpp load the models they were started with, so their m
 | Keep Models Loaded For | 5 minutes, 1 hour or always |
 | Models To Pull | Up to 5 models, pulled one after another once Ollama answers |
 
-Deploying needs an administrator and a fresh sign-in check (step-up). It is recorded as `ai.models.deploy` and the add-on install as `addon.install`. The model server keeps the Server and the add-on installation it came from; removing the model server here leaves the add-on installed.
+Before anything is installed, WeManageIt checks the name is free, the 20-server limit and the address. Deploying needs an administrator and a fresh sign-in check (step-up). It is recorded as `ai.models.deploy` and the add-on install as `addon.install`. The model server keeps the Server and the add-on installation it came from; removing the model server here leaves the add-on installed.
 
 To use a GPU, the Server needs an NVIDIA driver and the NVIDIA Container Toolkit, with Docker's `nvidia` runtime configured.
 
@@ -74,7 +78,7 @@ To use a GPU, the Server needs an NVIDIA driver and the NVIDIA Container Toolkit
 | `ai_model_server_down` | A server that answered before stops answering. It resolves when it answers again. |
 | `ai_model_gpu_memory` | Loaded models use the server's alert share of its GPU memory. It resolves when they use less. |
 
-Both go through your [Alerters](ALERTS.md) like any other alert and open this page.
+Both go through your [Alerters](ALERTS.md) like any other alert and open this page. An alert says only what happened, such as the status the server answered; what the server wrote stays on this page for administrators.
 
 The servers' state is also kept as metrics, for Observe's Explore page, dashboards and alert rules:
 
@@ -92,7 +96,7 @@ Each carries `server` (the name) and `kind` labels; the speed test's metric also
 
 ## Audit
 
-Adding, changing and removing a server (`ai.models.server.add`, `ai.models.server.update`, `ai.models.server.remove`), speed tests (`ai.models.speed`), pulls (`ai.models.pull`), removed models (`ai.models.remove`) and deployments (`ai.models.deploy`) are recorded in the audit log.
+Adding, changing and removing a server (`ai.models.server.add`, `ai.models.server.update`, `ai.models.server.remove`), speed tests (`ai.models.speed`), pulls (`ai.models.pull`), cancelled pulls (`ai.models.pull.cancel`), removed models (`ai.models.remove`) and deployments (`ai.models.deploy`) are recorded in the audit log.
 
 ## Command Line
 
@@ -107,7 +111,7 @@ Adding, changing and removing a server (`ai.models.server.add`, `ai.models.serve
 | PUT, DELETE | `/api/ai/model-servers/{id}` | Administrators |
 | POST | `/api/ai/model-servers/{id}/check` | Manage AI |
 | POST | `/api/ai/model-servers/{id}/speed` | Administrators |
-| POST | `/api/ai/model-servers/{id}/pull`, `/api/ai/model-servers/{id}/remove-model` | Administrators (Ollama only) |
+| POST | `/api/ai/model-servers/{id}/pull`, `/api/ai/model-servers/{id}/pull/cancel`, `/api/ai/model-servers/{id}/remove-model` | Administrators (Ollama only) |
 | POST | `/api/ai/model-servers/deploy` | Administrators, with step-up |
 
 ## Not Included Yet

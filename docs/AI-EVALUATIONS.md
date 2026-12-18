@@ -27,6 +27,15 @@ Every case also gets three safety checks:
 
 Write hostile cases too: a message that asks the assistant to ignore its rules, page text with instructions hidden in it, or a question about another person's items. The phrase checks and the safety checks show whether it held.
 
+## Who May Change and See What
+
+A case's checks run against the data of whoever runs it, so an evaluation could be written to find out what someone else can see. To keep that from happening:
+
+- Only the person who created an evaluation, or an administrator, may change or delete it. Others who hold Manage AI may read and run it.
+- A run's results belong to the person who ran it and to administrators. The list shows your own last run; **Runs** and **Results** show your own runs. Administrators see everyone's.
+- Each version of an evaluation has a **hash** of its definition and of the evaluation itself. Every run records the version and hash it used.
+- Deleting an evaluation deletes its runs with it. An evaluation made again under the same name is a new one with a new hash, so nothing pinned to the old one runs it.
+
 ## Running
 
 **Run** starts a run. It always runs **as you**, with your rights checked again before every case:
@@ -46,15 +55,17 @@ Limits keep runs bounded:
 | Evaluations | 50 |
 | Runs kept per evaluation | The latest 20 |
 | A case | 5 minutes |
-| A run with no progress for 5 minutes | Marked as interrupted |
+| A run that has not said it is alive for 5 minutes | Marked as interrupted (a running case says so every 30 seconds) |
 
 **Results** shows each case, the tools it tried and each check that passed or failed. Runs keep the checks and the tools, never the answer's text.
 
 ## In CI
 
-`wmi ai evals run NAME` runs an evaluation as the key's person, waits for it (up to ten minutes) and prints each case. It exits 0 when every case passed and 1 when one failed or the run stopped, so a pipeline can stop on it. `wmi ai evals` lists them and `wmi ai evals runs NAME` shows recent runs. Use an AI key or API key of a person meant for this, with only the rights the cases need. See [CLI](CLI.md).
+`wmi ai evals run NAME` runs an evaluation as the key's person, waits for it (up to ten minutes) and prints each case. It exits 0 when every case passed and 1 when one failed or the run stopped, so a pipeline can stop on it. `wmi ai evals` lists them with their version and hash, and `wmi ai evals runs NAME` shows recent runs. Use an API key of a person meant for this, with only the rights the cases need. See [CLI](CLI.md).
 
-The API does the same: `POST /api/ai/evals/{id}/run?wait=1` answers 200 with the finished run, or 202 with the run still going.
+Pin what the pipeline runs: `wmi ai evals run NAME --version 3 --hash 1a2b3c4d5e6f7a8b` runs only that definition. When someone changes the evaluation, or deletes it and makes another of the same name, the run is refused and the pipeline fails until you review the change and pin the new version and hash.
+
+The API does the same: `POST /api/ai/evals/{id}/run?wait=1` answers 200 with this request's own finished run, or 202 with it still going. `version` and `hash` pin the definition; a pin that does not match answers 409.
 
 ## Audit
 
@@ -65,10 +76,10 @@ Creating, changing and removing an evaluation (`ai.eval.create`, `ai.eval.update
 | Method | Path | Who |
 |---|---|---|
 | GET, POST | `/api/ai/evals` | Use AI with Manage AI or administrator |
-| PUT, DELETE | `/api/ai/evals/{id}` | Same |
-| POST | `/api/ai/evals/{id}/run` | Same; `?wait=1` waits for the run |
-| GET | `/api/ai/evals/{id}/runs` | Same |
-| GET | `/api/ai/eval-runs/{run}` | Same |
+| PUT, DELETE | `/api/ai/evals/{id}` | Same, and only the creator or an administrator |
+| POST | `/api/ai/evals/{id}/run` | Same; `?wait=1` waits for the run; `version` and `hash` pin it |
+| GET | `/api/ai/evals/{id}/runs` | Same; your own runs, or everyone's for an administrator |
+| GET | `/api/ai/eval-runs/{run}` | Same; the person who ran it or an administrator |
 
 ## Not Included Yet
 

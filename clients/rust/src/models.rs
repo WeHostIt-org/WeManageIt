@@ -943,12 +943,16 @@ pub struct AIEffectiveDecisionsValueRule {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIEval {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
     #[serde(rename = "cases", skip_serializing_if = "::std::option::Option::is_none")]
     pub cases: ::std::option::Option<::std::vec::Vec<AIEvalCasesItem>>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
     pub created_by: ::std::string::String,
+    #[serde(rename = "hash")]
+    pub hash: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1060,8 +1064,12 @@ pub struct AIEvalInputCasesItemItem {
 pub struct AIEvalLastRun {
     #[serde(rename = "error")]
     pub error: ::std::string::String,
+    #[serde(rename = "evalHash")]
+    pub eval_hash: ::std::string::String,
     #[serde(rename = "evalId")]
     pub eval_id: ::std::string::String,
+    #[serde(rename = "evalVersion")]
+    pub eval_version: i64,
     #[serde(rename = "failed")]
     pub failed: i64,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1116,8 +1124,12 @@ pub struct AIEvalLastRunResultsItemChecksItem {
 pub struct AIEvalRun {
     #[serde(rename = "error")]
     pub error: ::std::string::String,
+    #[serde(rename = "evalHash")]
+    pub eval_hash: ::std::string::String,
     #[serde(rename = "evalId")]
     pub eval_id: ::std::string::String,
+    #[serde(rename = "evalVersion")]
+    pub eval_version: i64,
     #[serde(rename = "failed")]
     pub failed: i64,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1777,8 +1789,16 @@ pub struct AIModelServer {
     pub pending_pulls: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
+    #[serde(rename = "pullDone")]
+    pub pull_done: i64,
     #[serde(rename = "pullError")]
     pub pull_error: ::std::string::String,
+    #[serde(rename = "pullStartedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pull_started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pullStatus")]
+    pub pull_status: ::std::string::String,
+    #[serde(rename = "pullTotal")]
+    pub pull_total: i64,
     #[serde(rename = "pulling")]
     pub pulling: ::std::string::String,
     #[serde(rename = "tokensPerSec")]

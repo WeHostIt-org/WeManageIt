@@ -16,7 +16,7 @@ import (
 // when a case fails, for CI) and reading the local model servers
 // (docs/AI-LOCAL-MODELS.md). Everything runs as the key's person.
 func (c *CLI) ai(ctx context.Context, args []string) error {
-	usage := usageError("usage: wmi ai evals [--json] | evals run NAME|ID [--json] | evals runs NAME|ID [--json] | models [--json] | models check NAME|ID [--json]")
+	usage := usageError("usage: wmi ai evals [--json] | evals run NAME|ID [--version N] [--hash H] [--json] | evals runs NAME|ID [--json] | models [--json] | models check NAME|ID [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -48,7 +48,10 @@ type cliEvalRun struct {
 	Failed    int       `json:"failed"`
 	Tokens    int64     `json:"tokens"`
 	Error     string    `json:"error"`
-	Results   []struct {
+	// EvalVersion and EvalHash are the definition the run used.
+	EvalVersion int    `json:"evalVersion"`
+	EvalHash    string `json:"evalHash"`
+	Results     []struct {
 		Name   string `json:"name"`
 		Passed bool   `json:"passed"`
 		Error  string `json:"error"`
@@ -65,6 +68,8 @@ type cliEval struct {
 	Name    string      `json:"name"`
 	Title   string      `json:"title"`
 	Cases   []any       `json:"cases"`
+	Version int         `json:"version"`
+	Hash    string      `json:"hash"`
 	LastRun *cliEvalRun `json:"lastRun"`
 }
 
@@ -108,23 +113,27 @@ func (c *CLI) aiEvals(ctx context.Context, args []string) error {
 		if e.LastRun != nil {
 			last = fmt.Sprintf("%s %d/%d", e.LastRun.State, e.LastRun.Passed, e.LastRun.Passed+e.LastRun.Failed)
 		}
-		rows = append(rows, []string{e.Name, e.Title, strconv.Itoa(len(e.Cases)), last, e.ID})
+		rows = append(rows, []string{e.Name, e.Title, strconv.Itoa(len(e.Cases)), fmt.Sprintf("%d %s", e.Version, e.Hash), last, e.ID})
 	}
-	c.table("NAME\tOF\tCASES\tLAST RUN\tID", rows)
+	c.table("NAME\tOF\tCASES\tVERSION\tLAST RUN\tID", rows)
 	return nil
 }
 
 // aiEvalRun runs an evaluation and waits for it (up to ten minutes), then
 // prints each case. It exits 1 when a case failed or the run stopped.
+// --version and --hash pin the definition (for CI): the run is refused
+// when the evaluation changed, or was deleted and recreated, since.
 func (c *CLI) aiEvalRun(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("evals run", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON")
+	version := fs.Int("version", 0, "run only if the evaluation is at this version")
+	hash := fs.String("hash", "", "run only if the evaluation's definition has this hash")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return usageError("usage: wmi ai evals run NAME|ID [--json]")
+		return usageError("usage: wmi ai evals run NAME|ID [--version N] [--hash H] [--json]")
 	}
 	list, err := c.evalList(ctx)
 	if err != nil {
@@ -135,7 +144,14 @@ func (c *CLI) aiEvalRun(ctx context.Context, args []string) error {
 		return err
 	}
 	var run cliEvalRun
-	if err := c.api(ctx, "POST", "/api/ai/evals/"+url.PathEscape(e.ID)+"/run?wait=1", nil, &run); err != nil {
+	q := url.Values{"wait": {"1"}}
+	if *version > 0 {
+		q.Set("version", strconv.Itoa(*version))
+	}
+	if *hash != "" {
+		q.Set("hash", *hash)
+	}
+	if err := c.api(ctx, "POST", "/api/ai/evals/"+url.PathEscape(e.ID)+"/run?"+q.Encode(), nil, &run); err != nil {
 		return err
 	}
 	if *asJSON {
@@ -152,7 +168,7 @@ func (c *CLI) aiEvalRun(ctx context.Context, args []string) error {
 }
 
 func (c *CLI) printEvalRun(name string, run cliEvalRun) {
-	fmt.Fprintf(c.Stdout, "%s: %s, %d passed, %d failed, %d tokens, as %s\n", name, run.State, run.Passed, run.Failed, run.Tokens, run.RunAs)
+	fmt.Fprintf(c.Stdout, "%s (version %d, %s): %s, %d passed, %d failed, %d tokens, as %s\n", name, run.EvalVersion, run.EvalHash, run.State, run.Passed, run.Failed, run.Tokens, run.RunAs)
 	if run.Error != "" {
 		fmt.Fprintln(c.Stdout, "  ", run.Error)
 	}

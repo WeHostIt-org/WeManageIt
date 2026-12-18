@@ -22,6 +22,11 @@ func TestAIEvalRunExitCode(t *testing.T) {
 			w.Write([]byte(`[{"id":"e1","name":"Smoke","title":"AI Assistant","cases":[{}]}]`))
 		case r.Method == "POST" && r.URL.Path == "/api/ai/evals/e1/run":
 			ranWith = r.URL.RawQuery
+			if v := r.URL.Query().Get("version"); v != "" && v != "3" {
+				w.WriteHeader(409)
+				w.Write([]byte(`{"error":"The evaluation is at version 3 now, not ` + v + `"}`))
+				return
+			}
 			w.Write([]byte(`{"id":"r1","runAs":"ana","state":"` + state + `","passed":1,"failed":` + map[bool]string{true: "0", false: "1"}[state == "passed"] +
 				`,"results":[{"name":"Open incidents","passed":` + map[bool]string{true: "true", false: "false"}[state == "passed"] +
 				`,"checks":[{"name":"Shows no secret","passed":` + map[bool]string{true: "true", false: "false"}[state == "passed"] + `}]}]}`))
@@ -45,5 +50,13 @@ func TestAIEvalRunExitCode(t *testing.T) {
 	}
 	if code, _ := run("ai", "evals", "run", "nobody"); code == 0 {
 		t.Fatal("an unknown evaluation exited 0")
+	}
+	// A pinned run sends its pin and fails when the evaluation changed.
+	state = "passed"
+	if code, out := run("ai", "evals", "run", "smoke", "--version", "2", "--hash", "abc123"); code == 0 || !strings.Contains(out, "version 3") || ranWith != "hash=abc123&version=2&wait=1" {
+		t.Fatalf("run pinned to an old version: %d %q (query %q)", code, out, ranWith)
+	}
+	if code, _ := run("ai", "evals", "run", "smoke", "--version", "3"); code != 0 {
+		t.Fatalf("run pinned to the current version: %d", code)
 	}
 }

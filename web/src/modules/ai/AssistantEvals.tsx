@@ -38,6 +38,8 @@ type EvalRun = {
   tokens: number;
   results: EvalResult[];
   error: string;
+  evalVersion: number;
+  evalHash: string;
 };
 type Evaluation = {
   id: string;
@@ -49,6 +51,9 @@ type Evaluation = {
   cases: EvalCase[];
   maxTokens: number;
   version: number;
+  hash: string;
+  canEdit: boolean;
+  createdBy: string;
   lastRun: EvalRun | null;
 };
 type Helper = { key: string; title: string; itemKind?: string };
@@ -139,7 +144,10 @@ export function AssistantEvals() {
       <p className="muted">
         Each run goes as you, at the read tier: tools that change things are
         never offered, so nothing is requested or changed. Runs count against
-        your usage limits and stop at their token budget or the kill switch.
+        your usage limits and stop at their token budget or the kill switch. You
+        see your own runs; only an evaluation's creator or an administrator may
+        change it. Pin a version and hash in CI so a changed evaluation is
+        refused.
       </p>
       <ErrorBox error={error} />
       {list && list.length === 0 && (
@@ -155,7 +163,8 @@ export function AssistantEvals() {
                 <th scope="col" className="num">
                   Cases
                 </th>
-                <th scope="col">Last Run</th>
+                <th scope="col">Version</th>
+                <th scope="col">Your Last Run</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -173,7 +182,11 @@ export function AssistantEvals() {
                     <td data-label="Cases" className="num">
                       {e.cases.length}
                     </td>
-                    <td data-label="Last Run">
+                    <td data-label="Version">
+                      {e.version}
+                      <small className="muted ai-sub mono">{e.hash}</small>
+                    </td>
+                    <td data-label="Your Last Run">
                       <Status tone={s.tone}>{s.text}</Status>
                       {e.lastRun && (
                         <small className="muted ai-sub">
@@ -193,32 +206,36 @@ export function AssistantEvals() {
                           Results
                         </button>
                       )}
-                      <button type="button" onClick={() => setEditing(e)}>
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={async () => {
-                          if (
-                            await confirmAction({
-                              title: `Remove Evaluation “${e.name}”?`,
-                              body: "Its cases and runs are removed.",
-                              confirmLabel: "Remove Evaluation",
-                              danger: true,
-                            })
-                          ) {
-                            try {
-                              await api(`/ai/evals/${e.id}`, "DELETE");
-                              await load();
-                            } catch (err) {
-                              setError(message(err));
+                      {e.canEdit && (
+                        <button type="button" onClick={() => setEditing(e)}>
+                          Edit
+                        </button>
+                      )}
+                      {e.canEdit && (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Remove Evaluation “${e.name}”?`,
+                                body: "Its cases and runs are removed.",
+                                confirmLabel: "Remove Evaluation",
+                                danger: true,
+                              })
+                            ) {
+                              try {
+                                await api(`/ai/evals/${e.id}`, "DELETE");
+                                await load();
+                              } catch (err) {
+                                setError(message(err));
+                              }
                             }
-                          }
-                        }}
-                      >
-                        Remove
-                      </button>
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -268,7 +285,8 @@ function RunResults({
         <span role="status">
           <Status tone={s.tone}>{s.text}</Status>
         </span>{" "}
-        as {run.runAs}, {run.tokens.toString()} tokens.
+        as {run.runAs}, {run.tokens.toString()} tokens, version{" "}
+        {run.evalVersion} (<span className="mono">{run.evalHash}</span>).
         {run.error && <span className="error-text"> {run.error}</span>}
       </p>
       {run.state === "running" && (

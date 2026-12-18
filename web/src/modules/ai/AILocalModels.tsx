@@ -51,6 +51,10 @@ export type ModelServer = {
   tpsAt?: string;
   pulling: string;
   pullError: string;
+  pullStartedAt?: string;
+  pullStatus: string;
+  pullTotal: number;
+  pullDone: number;
   canManageModels: boolean;
   provider: string;
 };
@@ -62,6 +66,20 @@ const kinds: [string, string][] = [
   ["lmstudio", "LM Studio"],
   ["llamacpp", "llama.cpp"],
 ];
+
+/** pullProgress describes a pull under way: Ollama's status and, when
+ * it gave sizes, the share done. */
+export function pullProgress(
+  s: Pick<ModelServer, "pullStatus" | "pullTotal" | "pullDone">,
+) {
+  const parts: string[] = [];
+  if (s.pullStatus) parts.push(s.pullStatus);
+  if (s.pullTotal > 0)
+    parts.push(
+      `${Math.min(100, Math.floor((s.pullDone * 100) / s.pullTotal))}%`,
+    );
+  return parts.join(", ");
+}
 
 /** gpuShare is the loaded models' share of the GPU memory given, or null
  * when the server's GPU memory is not set. */
@@ -97,6 +115,13 @@ export default function AILocalModels({ admin }: { admin: boolean }) {
   }, []);
   useEffect(() => void load(), [load]);
   useLive(["api:/ai/model-servers"], load);
+  // A pull's progress is read every few seconds while one runs.
+  const pulling = (list ?? []).some((s) => s.pulling !== "");
+  useEffect(() => {
+    if (!pulling) return;
+    const t = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(t);
+  }, [pulling, load]);
 
   async function act(fn: () => Promise<unknown>) {
     try {
@@ -229,7 +254,12 @@ export default function AILocalModels({ admin }: { admin: boolean }) {
                     <td data-label="Models">
                       {s.models.length} ({s.loaded.length} loaded)
                       {s.pulling && (
-                        <div className="muted small">Pulling {s.pulling}</div>
+                        <div className="muted small" aria-live="polite">
+                          Pulling {s.pulling}
+                          {pullProgress(s) && `: ${pullProgress(s)}`}
+                          {s.pullStartedAt &&
+                            `, started ${formatDateTime(s.pullStartedAt)}`}
+                        </div>
                       )}
                       {s.pullError && (
                         <div className="small error-text">
@@ -488,6 +518,20 @@ function ServerModels({
           >
             Pull Model
           </button>
+          {server.pulling !== "" && (
+            <button
+              type="button"
+              className="danger"
+              disabled={busy !== ""}
+              onClick={() =>
+                void run("cancel", () =>
+                  api(`/ai/model-servers/${server.id}/pull/cancel`, "POST"),
+                )
+              }
+            >
+              {busy === "cancel" ? "Cancelling" : "Cancel Pull"}
+            </button>
+          )}
         </form>
       )}
       {server.tpsAt && (
@@ -710,7 +754,7 @@ function DeployForm({
         </Field>
         <Field
           label="Private Address"
-          hint="The Server's address on your private network, such as 10.0.0.5. WeManageIt reaches Ollama there."
+          hint="An address the Server has on your private network, such as 10.0.0.5, or 127.0.0.1 on the Server WeManageIt runs on. WeManageIt reaches Ollama there."
         >
           <input
             required

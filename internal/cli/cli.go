@@ -198,8 +198,9 @@ Cloud (read-only; see docs/CLOUD.md):
 
 AI (see docs/AI-EVALUATIONS.md and docs/AI-LOCAL-MODELS.md):
   ai evals [--json]           Assistant and helper evaluations with their last run
-  ai evals run NAME|ID [--json]
-                              Run one as you and wait; exits 1 when a case fails
+  ai evals run NAME|ID [--version N] [--hash H] [--json]
+                              Run one as you and wait; exits 1 when a case fails;
+                              --version and --hash refuse a changed evaluation
   ai evals runs NAME|ID [--json]
                               An evaluation's recent runs
   ai models [--json]          Local model servers: state, models, speed, provider

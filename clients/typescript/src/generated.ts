@@ -21,9 +21,9 @@ export type AIDigestAlerter = { aiDigests: boolean; id: string; kind: string; na
 export type AIDigestInput = { cadence: string; enabled?: boolean; hour?: number; model: string; name: string; provider: string; route: string[] | null; sections: string[] | null; weekday?: number; };
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type AIEffective = { decisions: Record<string, { allowed: boolean; layer: string; reason: string; rule: { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; } | null; }> | null; node: string; summary: string; userId: string; username: string; };
-export type AIEval = { cases: ({ expectTools: string[] | null; forbidTools: string[] | null; input: string; item: { id: string; kind: string; name: string; } | null; mustContain: string[] | null; mustNotContain: string[] | null; name: string; text: string; })[] | null; createdAt: string; createdBy: string; id: string; lastRun: { error: string; evalId: string; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; } | null; maxTokens: number; model: string; name: string; provider: string; target: string; title: string; updatedAt: string; version: number; };
+export type AIEval = { canEdit: boolean; cases: ({ expectTools: string[] | null; forbidTools: string[] | null; input: string; item: { id: string; kind: string; name: string; } | null; mustContain: string[] | null; mustNotContain: string[] | null; name: string; text: string; })[] | null; createdAt: string; createdBy: string; hash: string; id: string; lastRun: { error: string; evalHash: string; evalId: string; evalVersion: number; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; } | null; maxTokens: number; model: string; name: string; provider: string; target: string; title: string; updatedAt: string; version: number; };
 export type AIEvalInput = { cases: ({ expectTools?: string[] | null; forbidTools?: string[] | null; input?: string; item?: { id?: string; kind?: string; name?: string; } | null; mustContain?: string[] | null; mustNotContain?: string[] | null; name?: string; text?: string; })[] | null; maxTokens?: number; model?: string; name: string; provider?: string; target: string; version?: number; };
-export type AIEvalRun = { error: string; evalId: string; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; };
+export type AIEvalRun = { error: string; evalHash: string; evalId: string; evalVersion: number; failed: number; finishedAt: string | null; id: string; passed: number; results: ({ checks: ({ name: string; note: string; passed: boolean; })[] | null; error: string; name: string; passed: boolean; tokens: number; tools: string[] | null; })[] | null; runAs: string; startedAt: string; state: string; tokens: number; };
 export type AIFlowsModeInput = { mode: string; };
 export type AIGroupLimit = { capUsd?: number | null; groupId?: string; groupName?: string; tokens?: number | null; };
 export type AIHelpInput = { details?: Record<string, string> | null; error?: string; item?: { id?: string; kind?: string; name?: string; } | null; kind: string; logs?: { container?: string; datasource?: string; kind?: string; minutes?: number; query?: string; server?: string; source?: string; until?: string; } | null; model?: string; node: string; provider?: string; title?: string; };
@@ -41,7 +41,7 @@ export type AIMe = { canUse: boolean; defaultModels: Record<string, string> | nu
 export type AIModel = { id: string; title: string; };
 export type AIModelDeployInput = { bindAddress: string; cpus?: string; environmentId: string; gpu?: boolean; gpuMemoryMb?: number; keepAlive?: string; memory?: string; models?: string[] | null; name?: string; port?: number; };
 export type AIModelInput = { model: string; };
-export type AIModelServer = { canManageModels: boolean; checkedAt: string | null; createdAt: string; createdBy: string; enabled: boolean; endpoint: string; environmentId: string; error: string; gpuAlertPercent: number; gpuMemoryMb: number; id: string; installation: string; kind: string; kindTitle: string; latencyMs: number; loaded: ({ expiresAt: string | null; name: string; size: number; vram: number; })[] | null; models: ({ family: string; name: string; parameters: string; quantization: string; size: number; })[] | null; name: string; pendingPulls: string[] | null; provider: string; pullError: string; pulling: string; tokensPerSec: number; tpsAt: string | null; tpsModel: string; up: boolean; version: number; vramUsed: number; };
+export type AIModelServer = { canManageModels: boolean; checkedAt: string | null; createdAt: string; createdBy: string; enabled: boolean; endpoint: string; environmentId: string; error: string; gpuAlertPercent: number; gpuMemoryMb: number; id: string; installation: string; kind: string; kindTitle: string; latencyMs: number; loaded: ({ expiresAt: string | null; name: string; size: number; vram: number; })[] | null; models: ({ family: string; name: string; parameters: string; quantization: string; size: number; })[] | null; name: string; pendingPulls: string[] | null; provider: string; pullDone: number; pullError: string; pullStartedAt: string | null; pullStatus: string; pullTotal: number; pulling: string; tokensPerSec: number; tpsAt: string | null; tpsModel: string; up: boolean; version: number; vramUsed: number; };
 export type AIModelServerInput = { enabled?: boolean; endpoint: string; gpuAlertPercent?: number; gpuMemoryMb?: number; kind: string; name: string; version?: number; };
 export type AIOverview = { actEnabled: boolean; admin: boolean; canUse: boolean; cloudEnabled: number; flowsMode: string; instance: { calls: number; costUsd: number; tokens: number; } | null; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; localReady: number; manager: boolean; me: { calls: number; costUsd: number; tokens: number; }; month: string; noticeDue: boolean; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; rules: number; };
 export type AIPermissionTree = { canGroups: boolean; canInstance: boolean; capabilities: ({ id: string; title: string; })[] | null; categories: ({ key: string; pages: ({ key: string; tabs: ({ key: string; title: string; })[] | null; title: string; })[] | null; title: string; })[] | null; groups: ({ id: string; name: string; })[] | null; layers: string[] | null; presets: ({ capabilities: string[] | null; id: string; title: string; })[] | null; };
@@ -5948,7 +5948,7 @@ export interface Operations {
   listAlertersForOpsDigests(query?: Query): Promise<AIDigestAlerter[]>;
   /**
    * List local model servers.
-   * Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way and the provider that points at it.
+   * Needs Manage AI. Each Ollama, vLLM, LM Studio or llama.cpp server with its last check: up, error, latency, models, loaded models, GPU memory used, the last speed test, a pull under way (with when it started and its progress) and the provider that points at it. A server's own error text is shown to administrators only; others see a fixed phrase.
    * `GET /api/ai/model-servers` · requires any role.
    */
   listLocalModelServers(query?: Query): Promise<AIModelServer[]>;
@@ -5960,7 +5960,7 @@ export interface Operations {
   addLocalModelServer(body: AIModelServerInput): Promise<AIModelServer>;
   /**
    * Change a local model server.
-   * As adding, with the current version (409). Audited.
+   * As adding, with the current version (409). A new endpoint or kind is another server: its models, state, speed test, pending and running pulls are cleared and its open alerts resolved. Audited.
    * `PUT /api/ai/model-servers/{id}` · requires administrator.
    */
   changeLocalModelServer(id: string, body: AIModelServerInput): Promise<AIModelServer>;
@@ -5984,10 +5984,16 @@ export interface Operations {
   measureModelSTokensPerSecond(id: string, body: AIModelInput): Promise<AIModelServer>;
   /**
    * Pull a model onto an Ollama server.
-   * Ollama only. model as Ollama names it. One pull at a time per server (409), up to two hours, in the background. 403 while the kill switch is on. Audited.
+   * Ollama only. model as Ollama names it. One pull at a time per server (409 when the server holds another claim), streamed in the background with its progress, up to two hours; a claim not renewed for two minutes is taken over. 403 while the kill switch is on. Audited.
    * `POST /api/ai/model-servers/{id}/pull` · requires administrator.
    */
   pullModelOntoOllamaServer(id: string, body: AIModelInput): Promise<Job>;
+  /**
+   * Cancel a model pull.
+   * Clears the pull's claim at once and stops it; the model leaves the pending list. 409 when nothing is pulling. Audited.
+   * `POST /api/ai/model-servers/{id}/pull/cancel` · requires administrator.
+   */
+  cancelModelPull(id: string): Promise<AIModelServer>;
   /**
    * Remove a model from an Ollama server.
    * Ollama only; model must be one of the server's. Audited.
@@ -5996,13 +6002,13 @@ export interface Operations {
   removeModelFromOllamaServer(id: string, body: AIModelInput): Promise<AIModelServer>;
   /**
    * Deploy Ollama on a Server.
-   * Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress (private or loopback) and port, with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. Audited.
+   * Needs a recent sign-in (step-up). Installs the Ollama add-on on environmentId, published only on bindAddress and port (127.0.0.1 only when the Server is the host Core runs on; otherwise a private address WeManageIt knows the Server has, from its agent; an IPv6 address is written in brackets), with gpu (NVIDIA runtime), memory, cpus, keepAlive (5m, 1h or -1) and up to 5 models pulled once it answers, then adds the model server. The name (409), the limit of 20 (409) and the address are checked before anything is installed. Audited.
    * `POST /api/ai/model-servers/deploy` · requires administrator.
    */
   deployOllamaOnServer(body: AIModelDeployInput): Promise<Job>;
   /**
    * List assistant and helper evaluations.
-   * Needs Use AI and Manage AI or administrator. Each with its cases and last run.
+   * Needs Use AI and Manage AI or administrator. Each with its cases, version, hash (of the definition and the evaluation itself), canEdit and the reader's own last run (an administrator's: anyone's).
    * `GET /api/ai/evals` · requires any role.
    */
   listAssistantAndHelperEvaluations(query?: Query): Promise<AIEval[]>;
@@ -6014,31 +6020,31 @@ export interface Operations {
   addAssistantOrHelperEvaluation(body: AIEvalInput): Promise<AIEval>;
   /**
    * Change an evaluation.
-   * As adding, with the current version (409). Audited.
+   * As adding, with the current version (409). Only its creator or an administrator (403). Audited.
    * `PUT /api/ai/evals/{id}` · requires any role.
    */
   changeEvaluation(id: string, body: AIEvalInput): Promise<AIEval>;
   /**
    * Remove an evaluation.
-   * Removes its runs too. Audited.
+   * Only its creator or an administrator (403). Removes its runs in the same change; one recreated under the name is another evaluation with another hash. Audited.
    * `DELETE /api/ai/evals/{id}` · requires any role.
    */
   removeEvaluation(id: string): Promise<unknown>;
   /**
    * Run an evaluation.
-   * Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
+   * Runs as the caller at the read tier, so nothing is proposed or changed. One run of the caller's at a time and 10 an hour per evaluation (429); 403 while the kill switch is on. wait=1 waits up to ten minutes and answers 200 once it ends, with this request's own run. version and hash pin the definition: 409 when the evaluation is not at them. The run records the version and hash it used. Stops before a case when the kill switch is on, the caller may no longer use the assistant or the token budget is used. Audited.
    * `POST /api/ai/evals/{id}/run` · requires any role.
    */
   runEvaluation(id: string): Promise<Job>;
   /**
    * List an evaluation's runs.
-   * The latest 20, with each case's checks and tools; never the answer's text.
+   * The latest 20 the caller may see (their own; an administrator's: everyone's), with each case's checks and tools; never the answer's text.
    * `GET /api/ai/evals/{id}/runs` · requires any role.
    */
   listEvaluationSRuns(id: string, query?: Query): Promise<AIEvalRun[]>;
   /**
    * Read an evaluation run.
-   * As listing runs.
+   * As listing runs: another person's run is 404 unless the caller is an administrator.
    * `GET /api/ai/eval-runs/{run}` · requires any role.
    */
   readEvaluationRun(run: string, query?: Query): Promise<AIEvalRun>;
@@ -15633,6 +15639,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelFlowRunSAutomaticRetry: ["POST","/api/flow-runs/{job}/cancel-retry",["job"],false],
   cancelHostRun: ["POST","/api/host-runs/{id}/cancel",["id"],false],
   cancelHostUpload: ["DELETE","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],false],
+  cancelModelPull: ["POST","/api/ai/model-servers/{id}/pull/cancel",["id"],false],
   cancelRecoveryRun: ["POST","/api/recovery/runs/{id}/cancel",["id"],true],
   cancelRouteRun: ["POST","/api/notify/runs/{id}/cancel",["id"],false],
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],

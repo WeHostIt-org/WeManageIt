@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 84 | 124 |
-| Artificial intelligence | 75 | 2 |
-| **Total** | **1341** | **408** |
+| Artificial intelligence | 83 | 2 |
+| **Total** | **1349** | **408** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2790,6 +2790,14 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2425 — AI helper buttons on approvals, the Action script editor, Cost and Vulnerabilities, and docs helpers on incidents, Flows and Runbooks.
 - [x] WMI-2426 — Connection guides for Claude Code, Cursor, VS Code, Gemini CLI, hosted connectors and other MCP clients.
 - [x] WMI-2427 — AI Local Models page with health, latency, models, loaded models, GPU memory, speed tests, pulls, removals and Deploy Ollama.
+- [x] WMI-2428 — Model servers have their own guarded client bounded only by each call's time limit, so long pulls and slow models are not cut short.
+- [x] WMI-2429 — Model pulls stream their progress, show when they started, can be cancelled, hold one claim per server and clear claims a stopped replica left.
+- [x] WMI-2430 — Deploy Ollama binds to loopback only on the host WeManageIt runs on, otherwise to a private address the chosen Server has, and checks the name and the server limit before installing.
+- [x] WMI-2431 — Model server alerts carry a status or a fixed phrase; the server's own error text is shown to administrators only.
+- [x] WMI-2432 — Changing a model server's address or kind clears its models, state, speed test and pulls and resolves its alerts.
+- [x] WMI-2433 — Evaluations change only by their creator or an administrator, and a run's results are shown to the person who ran it and to administrators.
+- [x] WMI-2434 — Evaluation runs record the version and hash they used; CI pins a version and hash and is refused when the evaluation changed or was recreated.
+- [x] WMI-2435 — A waiting evaluation run answers with its own run, and a running case keeps its run's heartbeat.
 - [ ] WMI-1820 — AI user and admin guides, and connection guides per client with verified status.
 
 ## Not planned

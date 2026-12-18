@@ -1,6 +1,11 @@
 import { assert, test } from "../observe/lib/testing";
 import { runState } from "./AIEvaluations";
-import { gpuShare, providerEndpoint, providerFor } from "./AILocalModels";
+import {
+  gpuShare,
+  providerEndpoint,
+  providerFor,
+  pullProgress,
+} from "./AILocalModels";
 import { evalState } from "./AssistantEvals";
 import { killSwitchText } from "./KillSwitchBanner";
 import {
@@ -235,6 +240,8 @@ test("assistant evaluations: run state in words", () => {
     tokens: 0,
     results: [],
     error: "",
+    evalVersion: 1,
+    evalHash: "1a2b",
   };
   assert.equal(
     evalState({ ...run, state: "running", passed: 0, failed: 0 }).tone,
@@ -251,5 +258,17 @@ test("assistant evaluations: run state in words", () => {
   assert.equal(
     evalState({ ...run, state: "stopped", passed: 0, failed: 0 }).tone,
     "bad",
+  );
+});
+
+test("pullProgress shows Ollama's status and the share done", () => {
+  assert.equal(pullProgress({ pullStatus: "", pullTotal: 0, pullDone: 0 }), "");
+  assert.equal(
+    pullProgress({ pullStatus: "pulling 1234", pullTotal: 200, pullDone: 50 }),
+    "pulling 1234, 25%",
+  );
+  assert.equal(
+    pullProgress({ pullStatus: "", pullTotal: 10, pullDone: 99 }),
+    "100%",
   );
 });
