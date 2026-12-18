@@ -2320,11 +2320,36 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		n, v, at, err := containerModule.Workload(ctx, server, fresh)
 		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
 	}
+	// Cloud asks IaC which servers it manages, and IaC pools queue plans
+	// (never applies) through it.
+	if has("iac") {
+		cloudModule.Iac = cloud.IacHooks{
+			Managed: func(ctx context.Context, provider string, ids []string) map[string]cloud.IacRef {
+				out := map[string]cloud.IacRef{}
+				for id, r := range iacModule.Managed(ctx, provider, ids) {
+					out[id] = cloud.IacRef{ProjectID: r.ProjectID, Project: r.Project, EnvironmentID: r.EnvironmentID, Environment: r.Environment, Address: r.Address}
+				}
+				return out
+			},
+			Members: iacModule.Members, Target: iacModule.AutoscaleTarget, Pending: iacModule.AutoscalePending,
+			Plan: func(ctx context.Context, userID, env, variable string, count int, pool, reason string) (string, error) {
+				run, err := iacModule.AutoscalePlan(ctx, userID, env, variable, count, pool, reason)
+				if errors.Is(err, iac.ErrAutoscalePending) {
+					return "", cloud.ErrIacPending
+				}
+				return run, err
+			},
+		}
+	}
 	cloudModule.Register(route("cloud", private))
 	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
 	if has("cloud") {
 		inventoryModule.AddSource(cloudModule.InventorySource())
 		metricsModule.Registry.Collect(cloudModule.ObserveSamples)
+	}
+	if has("iac") {
+		inventoryModule.AddSource(iacModule.InventorySource())
+		metricsModule.Registry.Collect(iacModule.ObserveSamples)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
