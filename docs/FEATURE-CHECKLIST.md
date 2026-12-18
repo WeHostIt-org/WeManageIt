@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 99 | 16 |
-| Security & access | 195 | 38 |
+| Security & access | 197 | 38 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1239** | **448** |
+| **Total** | **1241** | **448** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1609,7 +1609,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1607 — Browser RDP and VNC through the agent tunnel, with credentials injected server-side: guacd reaches the desktop through a one-time relay on Core and the Server's agent.
 - [x] WMI-1608 — Clipboard, file transfer, drive mapping, sound and resizing as policy options, off by default, with size limits and an audit entry for each copy and file.
 - [x] WMI-1609 — Graphical session recording with in-browser replay, under the same retention and hash chain, keeping the drawing only.
-- [x] WMI-2140 — Graphical Gateway settings: the guacd add-on to use, the relay address and the network guacd connects from, checked to stay loopback or private.
+- [x] WMI-2140 — Graphical Gateway settings: the guacd add-on to use, the relay address, the one address guacd connects from and guacd's pinned TLS certificate; guacd on its own internal network, reached in the clear only on Core's own server.
+- [x] WMI-2380 — RDP security per connection: NLA by default or TLS only, and the desktop's certificate verified, pinned, trusted on first use then pinned, or ignored by an administrator with an audit entry for each session.
+- [x] WMI-2381 — VNC connections without a Credential only where every access policy allows it.
 - [x] WMI-2141 — Remote Desktop Credential type for RDP and VNC connections, given to the gateway only and limited to its allowed hosts.
 
 ### Websites

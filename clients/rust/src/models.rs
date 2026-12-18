@@ -66452,6 +66452,8 @@ pub struct RemoteCatalogueConnectionsItem {
     pub can_break_glass: bool,
     #[serde(rename = "canRequest")]
     pub can_request: bool,
+    #[serde(rename = "certificate")]
+    pub certificate: ::std::string::String,
     #[serde(rename = "createdAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub created_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "createdBy")]
@@ -66468,6 +66470,8 @@ pub struct RemoteCatalogueConnectionsItem {
     pub environment_id: ::std::string::String,
     #[serde(rename = "favourite")]
     pub favourite: bool,
+    #[serde(rename = "fingerprints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "folderId")]
     pub folder_id: ::std::string::String,
     #[serde(rename = "grantUntil", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66488,6 +66492,8 @@ pub struct RemoteCatalogueConnectionsItem {
     pub port: i64,
     #[serde(rename = "protocol")]
     pub protocol: ::std::string::String,
+    #[serde(rename = "rdpSecurity")]
+    pub rdp_security: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
     #[serde(rename = "recording")]
@@ -66529,6 +66535,8 @@ pub struct RemoteConnection {
     pub can_break_glass: bool,
     #[serde(rename = "canRequest")]
     pub can_request: bool,
+    #[serde(rename = "certificate")]
+    pub certificate: ::std::string::String,
     #[serde(rename = "createdAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub created_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "createdBy")]
@@ -66545,6 +66553,8 @@ pub struct RemoteConnection {
     pub environment_id: ::std::string::String,
     #[serde(rename = "favourite")]
     pub favourite: bool,
+    #[serde(rename = "fingerprints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "folderId")]
     pub folder_id: ::std::string::String,
     #[serde(rename = "grantUntil", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66565,6 +66575,8 @@ pub struct RemoteConnection {
     pub port: i64,
     #[serde(rename = "protocol")]
     pub protocol: ::std::string::String,
+    #[serde(rename = "rdpSecurity")]
+    pub rdp_security: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
     #[serde(rename = "recording")]
@@ -66583,12 +66595,16 @@ pub struct RemoteConnection {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RemoteConnectionInput {
+    #[serde(rename = "certificate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate: ::std::option::Option<::std::string::String>,
     #[serde(rename = "credential", skip_serializing_if = "::std::option::Option::is_none")]
     pub credential: ::std::option::Option<::std::string::String>,
     #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "fingerprints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "folderId", skip_serializing_if = "::std::option::Option::is_none")]
     pub folder_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66601,6 +66617,8 @@ pub struct RemoteConnectionInput {
     pub port: ::std::option::Option<i64>,
     #[serde(rename = "protocol", skip_serializing_if = "::std::option::Option::is_none")]
     pub protocol: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rdpSecurity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rdp_security: ::std::option::Option<::std::string::String>,
     #[serde(rename = "recording", skip_serializing_if = "::std::option::Option::is_none")]
     pub recording: ::std::option::Option<::std::string::String>,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66645,12 +66663,14 @@ pub struct RemoteFolderInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RemoteGatewaySettings {
+    #[serde(rename = "fingerprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprint: ::std::option::Option<::std::string::String>,
     #[serde(rename = "installation", skip_serializing_if = "::std::option::Option::is_none")]
     pub installation: ::std::option::Option<::std::string::String>,
     #[serde(rename = "relayAddress", skip_serializing_if = "::std::option::Option::is_none")]
     pub relay_address: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "sourceNetwork", skip_serializing_if = "::std::option::Option::is_none")]
-    pub source_network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sourceAddress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source_address: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66667,8 +66687,12 @@ pub struct RemoteGatewayView {
     pub problem: ::std::string::String,
     #[serde(rename = "ready")]
     pub ready: bool,
+    #[serde(rename = "relayInUse")]
+    pub relay_in_use: ::std::string::String,
     #[serde(rename = "settings")]
     pub settings: RemoteGatewayViewSettings,
+    #[serde(rename = "sourceInUse")]
+    pub source_in_use: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66682,8 +66706,14 @@ pub struct RemoteGatewayViewGatewaysItem {
     pub environment: ::std::string::String,
     #[serde(rename = "installation")]
     pub installation: ::std::string::String,
+    #[serde(rename = "local")]
+    pub local: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "relay")]
+    pub relay: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
 }
@@ -66691,12 +66721,14 @@ pub struct RemoteGatewayViewGatewaysItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RemoteGatewayViewSettings {
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
     #[serde(rename = "installation")]
     pub installation: ::std::string::String,
     #[serde(rename = "relayAddress")]
     pub relay_address: ::std::string::String,
-    #[serde(rename = "sourceNetwork")]
-    pub source_network: ::std::string::String,
+    #[serde(rename = "sourceAddress")]
+    pub source_address: ::std::string::String,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedBy")]
@@ -66803,6 +66835,8 @@ pub struct RemotePolicy {
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vncWithoutCredential", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vnc_without_credential: ::std::option::Option<bool>,
 }
 
 /// `RemoteRecording` in the OpenAPI contract.
