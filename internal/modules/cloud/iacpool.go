@@ -19,12 +19,19 @@ import (
 // tab filters managed and unmanaged ones.
 //
 // A pool with the IaC backend does not create or destroy servers itself.
-// Its members are the connection's servers the environment's state holds;
+// Its members are the connection's servers the environment's built-in
+// state holds and whose own labels name the environment
+// (wmi_environment_id, from the wmi_tags variable): state alone is the
+// repository's word, not the provider's. The pool decides nothing while
+// the state's index is missing or behind, or while state and Cloud
+// disagree on the servers;
 // when it decides to grow or shrink, it queues a plan of the environment
 // with the count variable set to the new size, as the administrator who
 // set the pool up. The plan is reviewed and applied in IaC through its
 // Approvals and the Change Calendar; it never applies by itself, and the
-// pool waits while one is pending.
+// pool waits while one is pending, while an apply of the environment waits
+// or runs, and after a plan that changed nothing (a repository tfvars file
+// may set the variable) until its servers change.
 
 // schemaV5 adds the IaC backend to pools.
 const schemaV5 = `
@@ -46,23 +53,46 @@ type IacRef struct {
 // edition has no IaC), which hides the badge and refuses IaC pools.
 type IacHooks struct {
 	// Managed maps a provider's server IDs to the environment managing
-	// them, among the projects the person in ctx may see.
+	// them, for a person in ctx who may read IaC and see the project.
 	Managed func(ctx context.Context, provider string, externalIDs []string) map[string]IacRef
-	// Members lists the provider's server IDs an environment's state holds.
-	Members func(ctx context.Context, environmentID, provider string) []string
+	// Readable says the person in ctx may see an environment's project.
+	Readable func(ctx context.Context, environmentID string) bool
+	// Members lists the provider's server IDs an environment's built-in
+	// state holds, and whether the index is the newest state version.
+	Members func(ctx context.Context, environmentID, provider string) ([]string, bool)
 	// Target checks that userID may scale an environment through variable,
 	// and names it.
 	Target func(ctx context.Context, userID, environmentID, variable string) (string, error)
-	// Pending says an autoscale plan of the environment waits.
+	// Pending says an autoscale plan or an apply of the environment waits.
 	Pending func(ctx context.Context, environmentID string) bool
-	// Plan queues a plan with variable set to count, as userID.
-	Plan func(ctx context.Context, userID, environmentID, variable string, count int, pool, reason string) (string, error)
+	// Settled says the newest autoscale plan asked for count from the same
+	// number of servers and changed nothing.
+	Settled func(ctx context.Context, environmentID, variable string, from, count int) bool
+	// Plan queues a plan with variable set to count, from the servers the
+	// pool counted, as userID.
+	Plan func(ctx context.Context, userID, environmentID, variable string, from, count int, pool, reason string) (string, error)
 }
 
 // ErrIacPending is Plan's answer while an autoscale plan waits.
 var ErrIacPending = errors.New("An autoscale plan waits in IaC")
 
-// markManaged sets ManagedBy on servers an IaC environment manages.
+// ErrIacRefused marks Plan's answers that stop the pool until someone saves
+// it again; any other error is temporary and the pool tries again later.
+var ErrIacRefused = errors.New("IaC refused the plan")
+
+type iacRefusal struct{ error }
+
+func (r iacRefusal) Is(target error) bool { return target == ErrIacRefused }
+
+// IacRefused wraps an error as ErrIacRefused, keeping its message.
+func IacRefused(err error) error { return iacRefusal{err} }
+
+// labelEnvironment is the label (or tag) that names a server's IaC
+// environment, written by the wmi_tags variable.
+const labelEnvironment = "wmi_environment_id"
+
+// markManaged sets ManagedBy on servers an IaC environment manages: in its
+// state, and labelled with the environment by the provider.
 func (m *Module) markManaged(ctx context.Context, list []Server) {
 	if m.Iac.Managed == nil {
 		return
@@ -78,7 +108,8 @@ func (m *Module) markManaged(ctx context.Context, list []Server) {
 		found[provider] = m.Iac.Managed(ctx, provider, ids)
 	}
 	for i := range list {
-		if ref, ok := found[list[i].Provider][list[i].ExternalID]; ok && list[i].ExternalID != "" {
+		ref, ok := found[list[i].Provider][list[i].ExternalID]
+		if ok && list[i].ExternalID != "" && list[i].Tags[labelEnvironment] == ref.EnvironmentID {
 			r := ref
 			list[i].ManagedBy = &r
 		}
@@ -102,22 +133,26 @@ func filterManaged(list []Server, which string) []Server {
 // providerOf is a connection's provider kind (hetzner, digitalocean).
 func (m *Module) providerOf(ctx context.Context, connection string) string {
 	var p string
+	if m.DB == nil {
+		return ""
+	}
 	_ = m.DB.QueryRow(ctx, `SELECT provider FROM cloud_providers WHERE id::text=$1`, connection).Scan(&p)
 	return p
 }
 
 // iacMembers are the connection's live servers the pool's IaC environment
-// manages.
+// state holds and whose labels name the environment.
 func (m *Module) iacMembers(ctx context.Context, p Pool) ([]member, error) {
 	if m.Iac.Members == nil {
 		return nil, errors.New("IaC is not available")
 	}
-	ids := m.Iac.Members(ctx, p.IacEnvironmentID, m.providerOf(ctx, p.ProviderID))
+	ids, _ := m.Iac.Members(ctx, p.IacEnvironmentID, m.providerOf(ctx, p.ProviderID))
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership,
- NULL::timestamptz FROM cloud_servers s WHERE provider_id::text=$1 AND external_id=ANY($2) AND state = ANY($3) ORDER BY created_at DESC,id`, p.ProviderID, ids, liveStates)
+ NULL::timestamptz FROM cloud_servers s WHERE provider_id::text=$1 AND external_id=ANY($2) AND state = ANY($3) AND tags->>'`+labelEnvironment+`'=$4 ORDER BY created_at DESC,id`,
+		p.ProviderID, ids, liveStates, p.IacEnvironmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -133,10 +168,14 @@ func (m *Module) iacMembers(ctx context.Context, p Pool) ([]member, error) {
 	return out, rows.Err()
 }
 
-// fillIac counts an IaC pool's members, which have no pool record.
+// fillIac counts an IaC pool's members, which have no pool record, and
+// shows its IaC target only to people who may see the environment.
 func (m *Module) fillIac(ctx context.Context, p *Pool) {
 	if p.Backend != "iac" {
 		return
+	}
+	if m.Iac.Readable == nil || !m.Iac.Readable(ctx, p.IacEnvironmentID) {
+		p.IacTarget = ""
 	}
 	list, _ := m.iacMembers(ctx, *p)
 	p.Size, p.Enrolled, p.Pending, p.Draining = len(list), 0, 0, 0
@@ -153,15 +192,38 @@ func (m *Module) fillIac(ctx context.Context, p *Pool) {
 
 // decideIac decides for an IaC pool: the same signal, thresholds,
 // cooldowns and limits as a Cloud pool, but one step to a new size, never
-// a drain, and nothing while an autoscale plan waits.
-func (m *Module) decideIac(ctx context.Context, p Pool, list []member, now time.Time) decision {
+// a drain. It decides nothing while a plan or apply waits, while the
+// state's index is missing or behind, while state and Cloud disagree on
+// the servers, or after a plan for the same change changed nothing.
+// Scaling in needs the connection to allow destroying servers and the
+// person the pool acts as to hold the Destroy Cloud Servers right.
+func (m *Module) decideIac(ctx context.Context, p Pool, c Connection, list []member, now time.Time) decision {
 	size := len(list)
-	if m.Iac.Pending == nil || m.Iac.Plan == nil {
+	if m.Iac.Pending == nil || m.Iac.Plan == nil || m.Iac.Members == nil {
 		return none("IaC is not available in this edition", "", size)
 	}
 	if m.Iac.Pending(ctx, p.IacEnvironmentID) {
-		return none("Waiting for the autoscale plan to be reviewed and applied in IaC", "", size)
+		return none("Waiting for the autoscale plan, or an apply of the environment, to finish in IaC", "", size)
 	}
+	ids, indexed := m.Iac.Members(ctx, p.IacEnvironmentID, m.providerOf(ctx, p.ProviderID))
+	if !indexed {
+		return none("Waiting for the environment's built-in state to be indexed; the pool counts its servers from it", "", size)
+	}
+	if len(ids) != size {
+		return none(fmt.Sprintf("The environment's state holds %d servers of this connection and Cloud matches %d labelled with the environment; waiting until they agree", len(ids), size), "", size)
+	}
+	d := m.decideIacStep(ctx, p, c, list, now)
+	if d.action == "none" {
+		return d
+	}
+	if m.Iac.Settled != nil && m.Iac.Settled(ctx, p.IacEnvironmentID, p.IacVariable, size, d.target) {
+		return none(fmt.Sprintf("The last plan with %s = %d changed nothing (a tfvars file in the repository may set it); waiting until the servers change", p.IacVariable, d.target), d.signal, size)
+	}
+	return d
+}
+
+func (m *Module) decideIacStep(ctx context.Context, p Pool, c Connection, list []member, now time.Time) decision {
+	size := len(list)
 	if size < p.MinSize {
 		n := min(p.MinSize-size, p.MaxStep)
 		return decision{action: "out", count: n, target: size + n, reason: fmt.Sprintf("add %d: the pool has fewer than its least servers (%d)", n, p.MinSize)}
@@ -199,6 +261,10 @@ func (m *Module) decideIac(ctx context.Context, p Pool, list []member, now time.
 		return none("Scale-in is off: "+lower, sig.Text, size)
 	case size <= p.MinSize:
 		return none("At the least servers: "+lower, sig.Text, size)
+	case !c.Destroy:
+		return none("The connection does not allow destroying servers: "+lower, sig.Text, size)
+	case m.HasRight == nil || !m.HasRight(ctx, p.iacBy, DestroyRight):
+		return none("The person this pool acts as does not hold the Destroy Cloud Servers right: "+lower, sig.Text, size)
 	case p.LastInAt != nil && now.Sub(*p.LastInAt) < time.Duration(p.CooldownInMinutes)*time.Minute:
 		return none("Waiting after the last scale-in", sig.Text, size)
 	case p.LastOutAt != nil && now.Sub(*p.LastOutAt) < time.Duration(p.CooldownInMinutes)*time.Minute:
@@ -207,20 +273,40 @@ func (m *Module) decideIac(ctx context.Context, p Pool, list []member, now time.
 	return decision{action: "in", count: 1, target: size - 1, signal: sig.Text, reason: "remove 1: " + lower}
 }
 
-// iacScale queues the plan an IaC pool decided on and records it. A person
-// who can no longer plan the environment stops the pool.
+// iacScale queues the plan an IaC pool decided on and records it. The
+// evaluation is claimed first, so two Cores never both ask. A refusal (the
+// person can no longer plan the environment, it is gone) stops the pool;
+// a pending plan or a temporary error (a full queue, the database) waits
+// for the next evaluation.
 func (m *Module) iacScale(ctx context.Context, p Pool, now time.Time, d decision) {
-	run, err := m.Iac.Plan(ctx, p.iacBy, p.IacEnvironmentID, p.IacVariable, d.target, p.Name, d.reason)
-	if errors.Is(err, ErrIacPending) {
-		m.record(ctx, p, now, none("Waiting for the autoscale plan to be reviewed and applied in IaC", d.signal, p.Size), nil)
+	claimed := none("Asking IaC for a plan with "+p.IacVariable+" = "+fmt.Sprint(d.target), d.signal, p.Size)
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
 		return
 	}
-	if err != nil {
+	if ok, err := m.claimEvaluation(ctx, tx, p); err != nil || !ok {
+		_ = tx.Rollback(ctx)
+		return
+	}
+	if err = m.writeDecision(ctx, tx, p, now, claimed, []string{}); err != nil || tx.Commit(ctx) != nil {
+		_ = tx.Rollback(ctx)
+		return
+	}
+	p.EvaluatedAt = &now
+	run, err := m.Iac.Plan(ctx, p.iacBy, p.IacEnvironmentID, p.IacVariable, p.Size, d.target, p.Name, d.reason)
+	switch {
+	case errors.Is(err, ErrIacPending):
+		m.record(ctx, p, now, none("Waiting for the autoscale plan to be reviewed and applied in IaC", d.signal, p.Size), nil)
+		return
+	case errors.Is(err, ErrIacRefused):
 		m.stopPool(ctx, p, "The IaC plan could not start: "+clip(err.Error(), 200)+"; an administrator who may plan the environment saves the pool again", "warning")
+		return
+	case err != nil:
+		m.record(ctx, p, now, none("The IaC plan could not start this time; trying again at the next evaluation", d.signal, p.Size), nil)
 		return
 	}
 	d.reason = fmt.Sprintf("Asked IaC for a plan with %s = %d to %s; review and apply it in IaC", p.IacVariable, d.target, d.reason)
-	tx, err := m.DB.Begin(ctx)
+	tx, err = m.DB.Begin(ctx)
 	if err != nil {
 		return
 	}

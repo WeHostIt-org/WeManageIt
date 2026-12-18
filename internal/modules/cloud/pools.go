@@ -483,7 +483,7 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		platform.Error(w, 409, "The connection does not allow changes; an administrator turns them on before a pool may propose or act")
 		return
 	}
-	if in.Backend == "cloud" && in.ScaleIn && !c.Destroy {
+	if in.ScaleIn && !c.Destroy {
 		platform.Error(w, 409, "The connection does not allow destroying servers, so the pool cannot scale in")
 		return
 	}

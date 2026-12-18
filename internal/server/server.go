@@ -2470,11 +2470,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				}
 				return out
 			},
-			Members: iacModule.Members, Target: iacModule.AutoscaleTarget, Pending: iacModule.AutoscalePending,
-			Plan: func(ctx context.Context, userID, env, variable string, count int, pool, reason string) (string, error) {
-				run, err := iacModule.AutoscalePlan(ctx, userID, env, variable, count, pool, reason)
-				if errors.Is(err, iac.ErrAutoscalePending) {
+			Readable: iacModule.Readable, Members: iacModule.Members, Target: iacModule.AutoscaleTarget, Pending: iacModule.AutoscalePending,
+			Settled: iacModule.AutoscaleSettled,
+			Plan: func(ctx context.Context, userID, env, variable string, from, count int, pool, reason string) (string, error) {
+				run, err := iacModule.AutoscalePlan(ctx, userID, env, variable, from, count, pool, reason)
+				switch {
+				case errors.Is(err, iac.ErrAutoscalePending):
 					return "", cloud.ErrIacPending
+				case errors.Is(err, iac.ErrAutoscaleRefused):
+					return "", cloud.IacRefused(err)
 				}
 				return run, err
 			},

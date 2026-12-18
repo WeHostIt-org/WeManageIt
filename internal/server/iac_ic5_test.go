@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/modules/iac"
 	"wemanageit/internal/modules/iac/iactest"
+	"wemanageit/internal/platform"
 )
 
 // TestInfrastructureResources (IC5): built-in state indexes the managed
@@ -112,7 +113,8 @@ func TestInfrastructureResources(t *testing.T) {
 	if web0.ExternalID != "4711" || web0.Cloud != "hetzner" || web0.Provider != "hetznercloud/hcloud" || len(web0.Addresses) != 1 || web0.Addresses[0] != "192.0.2.10" {
 		t.Fatalf("web[0] %+v", web0)
 	}
-	if web1.ExternalID != "4712" || db.ExternalID != "db-1" || db.Cloud != "" || db.Project != "web" || db.Environment != "staging" {
+	// Only cloud resource types keep their provider ID.
+	if web1.ExternalID != "4712" || db.ExternalID != "" || db.Cloud != "" || db.Project != "web" || db.Environment != "staging" {
 		t.Fatalf("web[1] %+v db %+v", web1, db)
 	}
 	f.call(f.admin, "GET", "/api/iac/resources?environment=nope", nil, 400)
@@ -126,22 +128,64 @@ func TestInfrastructureResources(t *testing.T) {
 		t.Fatalf("after a new version %+v", list)
 	}
 
-	// Cloud's lookups and the inventory.
-	ctx := f.ctx
+	// A state with control characters in names, keys and IDs, and an
+	// address longer than the index keeps whose cut falls inside a
+	// character, is stored and indexed as clean text: indexing never fails
+	// a state write. (NUL, which JSON request bodies cannot carry to the
+	// audit trail, is covered by TestStateResourcesStorable.)
+	bad := map[string]any{"version": 4, "serial": 3, "lineage": "lin-web", "resources": []any{
+		map[string]any{"mode": "managed", "type": "hcloud_server", "name": "web\x01", "provider": `provider["registry.opentofu.org/hetznercloud/hcloud"]`,
+			"instances": []any{map[string]any{"index_key": "a\x1b\nb", "attributes": map[string]any{"id": "47\x0213"}}}},
+		map[string]any{"mode": "managed", "module": "module.x" + strings.Repeat("é", 300), "type": "fake_x", "name": "a", "instances": []any{map[string]any{"attributes": map[string]any{}}}},
+	}}
+	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state", map[string]any{"state": bad}, 201)
+	f.decode(f.call(f.admin, "GET", "/api/iac/resources?environment="+staging, nil, 200), &list)
+	if len(list) != 2 || list[0].Address != `hcloud_server.web["ab"]` || list[0].ExternalID != "4713" || len(list[1].Address) > 512 {
+		t.Fatalf("after a state with control characters %+v", list)
+	}
+	// Back to the two servers.
+	state["serial"] = 4
+	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state", map[string]any{"state": state}, 201)
+
+	// Cloud's lookups and the inventory: only for people who may read IaC.
+	var admin string
+	if err := f.app.Jobs.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	operator := f.ids["inc-operator"]
+	ctx := platform.WithUser(f.ctx, platform.User{ID: admin, Username: "inc-admin", Role: "admin"})
+	opCtx := platform.WithUser(f.ctx, platform.User{ID: operator, Username: "inc-operator", Role: "operator"})
+	if got := f.app.IaC.Managed(opCtx, "hetzner", []string{"4711"}); len(got) != 0 {
+		t.Fatalf("a person without Read infrastructure as code saw %+v", got)
+	}
+	if f.app.IaC.Readable(opCtx, staging) || !f.app.IaC.Readable(ctx, staging) {
+		t.Fatal("Readable")
+	}
 	managed := f.app.IaC.Managed(ctx, "hetzner", []string{"4711", "99"})
 	if managed["4711"].EnvironmentID != staging || managed["4711"].Address != "hcloud_server.web[0]" || len(managed) != 1 {
 		t.Fatalf("managed %+v", managed)
 	}
-	if members := f.app.IaC.Members(ctx, staging, "hetzner"); len(members) != 2 {
-		t.Fatalf("members %v", members)
+	if members, indexed := f.app.IaC.Members(ctx, staging, "hetzner"); len(members) != 2 || !indexed {
+		t.Fatalf("members %v %v", members, indexed)
 	}
+	// An index behind the newest state version is not used.
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_environments SET indexed_version='' WHERE id::text=$1`, staging); err != nil {
+		t.Fatal(err)
+	}
+	if _, indexed := f.app.IaC.Members(ctx, staging, "hetzner"); indexed {
+		t.Fatal("an environment whose index is behind counts as indexed")
+	}
+	f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/state", map[string]any{"state": func() map[string]any { state["serial"] = 5; return state }()}, 201)
 	b, err := f.app.IaC.InventorySource().Collect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var found bool
 	for _, a := range b.Assets {
-		if a.Key == "iac-resource:"+staging+":hcloud_server.web[0]" && len(a.Identifiers) == 2 && a.Identifiers[0].Scheme == "cloud-instance:hetzner" && a.Identifiers[0].Value == "4711" {
+		// State's word on a server's ID suggests a match; it never merges
+		// one by itself.
+		if a.Key == "iac-resource:"+staging+":hcloud_server.web[0]" && len(a.Identifiers) == 2 && a.Identifiers[0].Scheme == "cloud-instance:hetzner" && a.Identifiers[0].Value == "4711" &&
+			a.Identifiers[0].Strength < 3 && a.PermKind == "iac" && a.PermID != "" {
 			found = true
 		}
 	}
@@ -158,11 +202,6 @@ func TestInfrastructureResources(t *testing.T) {
 	}
 
 	// Autoscale: checked as the person who saves the pool.
-	var admin string
-	if err := f.app.Jobs.DB.QueryRow(ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&admin); err != nil {
-		t.Fatal(err)
-	}
-	operator := f.ids["inc-operator"]
 	if _, err := f.app.IaC.AutoscaleTarget(ctx, admin, staging, "server count"); err == nil {
 		t.Fatal("a bad variable name was taken")
 	}
@@ -172,16 +211,40 @@ func TestInfrastructureResources(t *testing.T) {
 	if _, err := f.app.IaC.AutoscaleTarget(ctx, operator, staging, "server_count"); err == nil {
 		t.Fatal("a person without the plan right set a pool up")
 	}
-	if _, err := f.app.IaC.AutoscalePlan(ctx, operator, production, "server_count", 3, "web", "test"); err == nil || !strings.Contains(err.Error(), "may no longer start plans") {
+	if _, err := f.app.IaC.AutoscalePlan(ctx, operator, production, "server_count", 2, 3, "web", "test"); err == nil || !errors.Is(err, iac.ErrAutoscaleRefused) || !strings.Contains(err.Error(), "may no longer start plans") {
 		t.Fatalf("a person without the plan right queued a plan: %v", err)
 	}
-	runID, err := f.app.IaC.AutoscalePlan(ctx, admin, staging, "server_count", 3, "web", "CPU above 75%")
-	if err != nil {
-		t.Fatal(err)
+	// Two evaluations at once queue one plan: pending is checked under the
+	// queue's lock.
+	type result struct {
+		id  string
+		err error
+	}
+	results := make(chan result, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			id, err := f.app.IaC.AutoscalePlan(ctx, admin, staging, "server_count", 2, 3, "web", "CPU above 75%")
+			results <- result{id, err}
+		}()
+	}
+	var runID string
+	for i := 0; i < 2; i++ {
+		r := <-results
+		switch {
+		case r.err == nil && runID == "":
+			runID = r.id
+		case errors.Is(r.err, iac.ErrAutoscalePending):
+		default:
+			t.Fatalf("concurrent autoscale plans: %v (first %q)", r.err, runID)
+		}
+	}
+	if runID == "" {
+		t.Fatal("no autoscale plan was queued")
 	}
 	var run struct {
-		State, Trigger string
-		Overrides      map[string]string
+		State, Trigger, AutoscaleWarning string
+		Overrides                        map[string]string
+		Summary                          iac.Summary
 	}
 	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		f.decode(f.call(f.admin, "GET", "/api/iac/runs/"+runID, nil, 200), &run)
@@ -208,7 +271,7 @@ func TestInfrastructureResources(t *testing.T) {
 	if !f.app.IaC.AutoscalePending(ctx, staging) {
 		t.Fatal("the planned autoscale plan is not pending")
 	}
-	if _, err := f.app.IaC.AutoscalePlan(ctx, admin, staging, "server_count", 4, "web", "again"); !errors.Is(err, iac.ErrAutoscalePending) {
+	if _, err := f.app.IaC.AutoscalePlan(ctx, admin, staging, "server_count", 2, 4, "web", "again"); !errors.Is(err, iac.ErrAutoscalePending) {
 		t.Fatalf("a second autoscale plan: %v", err)
 	}
 	var applies int
@@ -217,5 +280,23 @@ func TestInfrastructureResources(t *testing.T) {
 	}
 	if f.app.IaC.AutoscalePending(ctx, production) {
 		t.Fatal("production has no autoscale plan")
+	}
+	// A plan whose changes go the wrong way is flagged.
+	if want := iac.AutoscaleCheck(2, 3, run.Summary); run.AutoscaleWarning != want {
+		t.Fatalf("autoscale warning %q, want %q (%+v)", run.AutoscaleWarning, want, run.Summary)
+	}
+	// An apply of the environment waiting for Approvals or running counts
+	// as pending; a plan that changed nothing settles the same request.
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_runs SET kind='apply',trigger='manual',state='waiting' WHERE id::text=$1`, runID); err != nil {
+		t.Fatal(err)
+	}
+	if !f.app.IaC.AutoscalePending(ctx, staging) {
+		t.Fatal("an apply waiting for Approvals is not pending")
+	}
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_runs SET kind='plan',trigger='autoscale',state='no_changes' WHERE id::text=$1`, runID); err != nil {
+		t.Fatal(err)
+	}
+	if f.app.IaC.AutoscalePending(ctx, staging) || !f.app.IaC.AutoscaleSettled(ctx, staging, "server_count", 2, 3) || f.app.IaC.AutoscaleSettled(ctx, staging, "server_count", 3, 3) {
+		t.Fatal("settled")
 	}
 }

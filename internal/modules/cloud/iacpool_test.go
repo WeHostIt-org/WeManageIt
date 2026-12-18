@@ -7,17 +7,32 @@ import (
 	"time"
 )
 
-// TestDecideIac: an IaC pool waits while an autoscale plan is pending,
-// grows to its least size, follows a sustained signal in one step within
-// its limits and cooldowns, and scales in only when scale-in is on.
+// TestDecideIac: an IaC pool waits while an autoscale plan or an apply is
+// pending, while its state is not indexed or disagrees with Cloud, and
+// after a plan for the same change changed nothing; it grows to its least
+// size, follows a sustained signal in one step within its limits and
+// cooldowns, and scales in only when scale-in is on, the connection allows
+// destroying and the person it acts as holds the Destroy right.
 func TestDecideIac(t *testing.T) {
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
-	pending := false
+	pending, indexed, settled, destroyRight := false, true, false, false
 	level := 90.0
+	stateIDs := 0
 	m := &Module{Iac: IacHooks{
 		Pending: func(context.Context, string) bool { return pending },
-		Plan:    func(context.Context, string, string, string, int, string, string) (string, error) { return "run", nil },
+		Members: func(context.Context, string, string) ([]string, bool) {
+			ids := []string{}
+			for i := 0; i < stateIDs; i++ {
+				ids = append(ids, "x")
+			}
+			return ids, indexed
+		},
+		Settled: func(context.Context, string, string, int, int) bool { return settled },
+		Plan: func(context.Context, string, string, string, int, int, string, string) (string, error) {
+			return "run", nil
+		},
 	}}
+	m.HasRight = func(_ context.Context, _, right string) bool { return right == DestroyRight && destroyRight }
 	m.Samples = func(_ context.Context, servers []string, since time.Time) (map[string][]Sample, error) {
 		out := map[string][]Sample{}
 		for _, id := range servers {
@@ -27,44 +42,67 @@ func TestDecideIac(t *testing.T) {
 		}
 		return out, nil
 	}
-	p := Pool{Backend: "iac", IacEnvironmentID: "env", MinSize: 1, MaxSize: 4, Metric: "cpu", OutAbove: 75, InBelow: 25, SustainMinutes: 10,
+	p := Pool{Backend: "iac", IacEnvironmentID: "env", IacVariable: "n", MinSize: 1, MaxSize: 4, Metric: "cpu", OutAbove: 75, InBelow: 25, SustainMinutes: 10,
 		CooldownOutMinutes: 15, CooldownInMinutes: 60, MaxStep: 2}
+	c := Connection{Destroy: true}
 	members := []member{{state: "enrolled", env: "s1"}, {state: "enrolled", env: "s2"}}
+	ctx := context.Background()
 
-	if d := m.decideIac(context.Background(), p, nil, now); d.action != "out" || d.target != 1 {
+	if d := m.decideIac(ctx, p, c, nil, now); d.action != "out" || d.target != 1 {
 		t.Fatalf("below the least %+v", d)
 	}
 	pending = true
-	if d := m.decideIac(context.Background(), p, nil, now); d.action != "none" || !strings.Contains(d.reason, "autoscale plan") {
+	if d := m.decideIac(ctx, p, c, nil, now); d.action != "none" || !strings.Contains(d.reason, "autoscale plan") {
 		t.Fatalf("pending %+v", d)
 	}
-	pending = false
-	if d := m.decideIac(context.Background(), p, members, now); d.action != "out" || d.target != 4 || d.count != 2 {
+	pending, indexed = false, false
+	if d := m.decideIac(ctx, p, c, nil, now); d.action != "none" || !strings.Contains(d.reason, "indexed") {
+		t.Fatalf("not indexed %+v", d)
+	}
+	indexed, stateIDs = true, 3
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "agree") {
+		t.Fatalf("state and Cloud disagree %+v", d)
+	}
+	stateIDs = 2
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "out" || d.target != 4 || d.count != 2 {
 		t.Fatalf("scale out %+v", d)
 	}
+	settled = true
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "changed nothing") {
+		t.Fatalf("settled %+v", d)
+	}
+	settled = false
 	last := now.Add(-5 * time.Minute)
 	p.LastOutAt = &last
-	if d := m.decideIac(context.Background(), p, members, now); d.action != "none" || !strings.Contains(d.reason, "last scale-out") {
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "last scale-out") {
 		t.Fatalf("cooldown %+v", d)
 	}
 	p.LastOutAt = nil
 	p.MaxSize = 2
-	if d := m.decideIac(context.Background(), p, members, now); d.action != "none" || !strings.Contains(d.reason, "most servers") {
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "most servers") {
 		t.Fatalf("at the most %+v", d)
 	}
 	level = 10
-	if d := m.decideIac(context.Background(), p, members, now); d.action != "none" || !strings.Contains(d.reason, "Scale-in is off") {
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "Scale-in is off") {
 		t.Fatalf("scale-in off %+v", d)
 	}
 	p.ScaleIn = true
-	if d := m.decideIac(context.Background(), p, members, now); d.action != "in" || d.target != 1 {
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "none" || !strings.Contains(d.reason, "Destroy Cloud Servers") {
+		t.Fatalf("scale in without the Destroy right %+v", d)
+	}
+	destroyRight = true
+	if d := m.decideIac(ctx, p, Connection{}, members, now); d.action != "none" || !strings.Contains(d.reason, "does not allow destroying") {
+		t.Fatalf("scale in on a connection that does not destroy %+v", d)
+	}
+	if d := m.decideIac(ctx, p, c, members, now); d.action != "in" || d.target != 1 {
 		t.Fatalf("scale in %+v", d)
 	}
-	if d := m.decideIac(context.Background(), p, members[:1], now); d.action != "none" || !strings.Contains(d.reason, "least servers") {
+	stateIDs = 1
+	if d := m.decideIac(ctx, p, c, members[:1], now); d.action != "none" || !strings.Contains(d.reason, "least servers") {
 		t.Fatalf("at the least %+v", d)
 	}
 	// Without IaC in the edition nothing is decided.
-	if d := (&Module{}).decideIac(context.Background(), p, members, now); d.action != "none" {
+	if d := (&Module{}).decideIac(ctx, p, c, members, now); d.action != "none" {
 		t.Fatalf("no IaC %+v", d)
 	}
 }
@@ -82,14 +120,17 @@ func TestFilterManaged(t *testing.T) {
 		t.Fatalf("all %+v", got)
 	}
 	m := &Module{Iac: IacHooks{Managed: func(_ context.Context, provider string, ids []string) map[string]IacRef {
-		if provider != "hetzner" || len(ids) != 1 {
+		if provider != "hetzner" || len(ids) != 2 {
 			t.Fatalf("asked %s %v", provider, ids)
 		}
-		return map[string]IacRef{"7": {Environment: "production"}}
+		return map[string]IacRef{"7": {Environment: "production", EnvironmentID: "env-p"}}
 	}}}
-	servers := []Server{{Provider: "hetzner", ExternalID: "7"}, {Provider: "hetzner"}}
+	// The badge needs the provider's own label naming the environment:
+	// state alone (the repository's word) is not enough.
+	servers := []Server{{Provider: "hetzner", ExternalID: "7", Tags: map[string]string{labelEnvironment: "env-p"}}, {Provider: "hetzner"},
+		{Provider: "hetzner", ExternalID: "7", Tags: map[string]string{labelEnvironment: "other"}}}
 	m.markManaged(context.Background(), servers)
-	if servers[0].ManagedBy == nil || servers[0].ManagedBy.Environment != "production" || servers[1].ManagedBy != nil {
+	if servers[0].ManagedBy == nil || servers[0].ManagedBy.Environment != "production" || servers[1].ManagedBy != nil || servers[2].ManagedBy != nil {
 		t.Fatalf("marked %+v", servers)
 	}
 }

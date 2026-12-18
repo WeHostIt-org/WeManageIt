@@ -323,7 +323,7 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		return d, fmt.Sprintf("The pool changed by %d servers in the last hour, the most allowed; check what drives it, then resume the pool", changed)
 	}
 	if p.Backend == "iac" {
-		return m.decideIac(ctx, p, list, now), ""
+		return m.decideIac(ctx, p, c, list, now), ""
 	}
 	if d, ok := m.drainStep(ctx, p, c, list, now); ok {
 		return d, ""
