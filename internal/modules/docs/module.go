@@ -41,7 +41,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests", "docs_import_chunks"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches", "docs_page_services", "docs_import_jobs", "docs_import_items", "docs_import_map", "docs_git_sync", "docs_git_files", "docs_public_sites", "docs_public_pages", "docs_comments", "docs_watches", "docs_digests", "docs_import_chunks", "docs_comment_edits", "docs_notices", "docs_limits"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -453,12 +453,38 @@ CREATE TABLE IF NOT EXISTS docs_import_chunks(
  n integer NOT NULL CHECK(n>=0),
  data bytea NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(),
- PRIMARY KEY(job_id,n));`
+ PRIMARY KEY(job_id,n));
+CREATE TABLE IF NOT EXISTS docs_comment_edits(
+ comment_id uuid NOT NULL REFERENCES docs_comments(id) ON DELETE RESTRICT,
+ n integer NOT NULL,
+ body text NOT NULL,
+ edited_by text NOT NULL DEFAULT '',
+ edited_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(comment_id,n));
+CREATE TABLE IF NOT EXISTS docs_notices(
+ id uuid PRIMARY KEY,
+ page_id uuid NOT NULL,
+ kind text NOT NULL CHECK(kind IN ('mention','comment','edit')),
+ recipient_id text NOT NULL DEFAULT '',
+ actor_id text NOT NULL DEFAULT '',
+ actor_name text NOT NULL DEFAULT '',
+ comment_id uuid,
+ excerpt text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ sent_at timestamptz,
+ outcome text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS docs_limits(
+ key text NOT NULL CHECK(length(key) BETWEEN 1 AND 200),
+ window_start timestamptz NOT NULL DEFAULT now(),
+ hits integer NOT NULL DEFAULT 0);`
 
 const indexesV9 = `
 CREATE INDEX IF NOT EXISTS docs_comments_page ON docs_comments(tenant_id,page_id,created_at);
 CREATE INDEX IF NOT EXISTS docs_watches_user ON docs_watches(tenant_id,user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS docs_digests_once ON docs_digests(tenant_id,owner_id,week);
+CREATE INDEX IF NOT EXISTS docs_notices_pending ON docs_notices(created_at) WHERE sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS docs_notices_page ON docs_notices(tenant_id,page_id) WHERE sent_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS docs_limits_key ON docs_limits(tenant_id,key);
 CREATE INDEX IF NOT EXISTS docs_pages_review ON docs_pages(tenant_id,review_by) WHERE review_by IS NOT NULL AND deleted_at IS NULL;
 INSERT INTO module_migrations VALUES('docs',9) ON CONFLICT DO NOTHING;`
 
@@ -665,7 +691,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		if _, err = tx.Exec(ctx, schemaV9); err != nil {
 			return nil, err
 		}
-		for _, table := range []string{"docs_comments", "docs_watches", "docs_digests", "docs_import_chunks"} {
+		for _, table := range []string{"docs_comments", "docs_watches", "docs_digests", "docs_import_chunks", "docs_comment_edits", "docs_notices", "docs_limits"} {
 			if err = tenancy.Own(ctx, tx, table); err != nil {
 				return nil, err
 			}

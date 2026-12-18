@@ -94,7 +94,11 @@ func (m *Module) sendDigest(ctx context.Context, tx pgx.Tx, t int64, owner, week
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	v, ok := m.viewerOf(ctx, tx, owner)
+	vs, err := recipients(ctx, tx, t, []string{owner})
+	if err != nil {
+		return err
+	}
+	v, ok := vs[owner]
 	if !ok {
 		return nil
 	}

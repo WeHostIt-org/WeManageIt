@@ -24,10 +24,11 @@ export type HealthReport = {
   decommissioned: HealthPage[];
   deadRunbooks: HealthPage[];
   inventory: boolean;
+  unchecked: string[];
 };
 
 const sections: {
-  key: keyof Omit<HealthReport, "pages" | "inventory">;
+  key: keyof Omit<HealthReport, "pages" | "inventory" | "unchecked">;
   title: string;
   help: string;
 }[] = [
@@ -93,9 +94,17 @@ export function HealthDialog({
               ? "1 page you can read was checked"
               : `${report.pages} pages you can read were checked`}
             {total === 0 ? "; none needs care." : "."}
-            {!report.inventory &&
-              " Inventory could not be read, so hosts were not checked."}
           </p>
+          {report.unchecked.length > 0 && (
+            <div className="docs-health-unchecked">
+              <p>Not everything could be checked:</p>
+              <ul>
+                {report.unchecked.map((u) => (
+                  <li key={u}>{u}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {sections.map((s) => {
             const list = report[s.key];
             if (list.length === 0) return null;

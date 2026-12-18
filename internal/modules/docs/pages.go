@@ -553,12 +553,12 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "docs.page.update", p.ID, "success")
-	wd2, p, err := m.pageWorld(ctx, v, p.ID, View)
+	_, p, err = m.pageWorld(ctx, v, p.ID, View)
 	if err != nil {
 		fail(w, err, "Page")
 		return
 	}
-	m.pageEdited(ctx, wd2, p.ID, p.Title, v.UserID, platform.CurrentUser(r).Username)
+	m.pageEdited(ctx, p.ID, v.UserID, platform.CurrentUser(r).Username)
 	platform.JSON(w, 200, p)
 }
 

@@ -278,12 +278,14 @@ The site's pages run no scripts: they load styles of their own and images from t
 
 ## Comments and Watching
 
-Below every page, under **Comments**, anyone who may read the page can comment, and answer a comment (one level of answers). Authors edit their own comments; authors and the page's administrators delete them. A deleted comment keeps its place in the thread as **This comment was deleted**; its text is no longer shown. A comment is at most 4,000 characters, a page holds at most 1,000 comments, and a person may post 30 a minute.
+Below every page, under **Comments**, anyone who may read the page can comment, and answer a comment (one level of answers). Answers go only to comments that were not deleted. Authors edit their own comments; the earlier text is kept, and the page's administrators see it under **Earlier Versions** (a comment can be edited 50 times). Authors and the page's administrators delete comments. A deleted comment keeps its place in the thread and says who deleted it; its text is no longer shown. A comment is at most 4,000 characters, a page holds at most 1,000 comments, and a person may post 30 a minute (counted in the database, so the limit holds however many Core nodes run).
 
-- **Mentions**: write `@username` to tell someone. They get a notification in their inbox only if they may read the page; otherwise nothing is sent, and the author is not told either way.
-- **Watch Page** sends a notification for each new comment and, at most every 15 minutes, when someone changes the page. Commenting on a page watches it. **Stop Watching** always works, even for a page you can no longer open.
+- **Mentions**: write `@username` to tell someone of your organisation (or tenant). They get a notification in their inbox only if they may read the page; otherwise nothing is sent, and the author is not told either way. A person is told of at most 20 mentions an hour.
+- **Watch Page** sends a notification of new comments (comments that arrive together come as one notification, such as **3 new comments on Backups**) and, at most every 15 minutes, of changes to the page. Every watcher who may read the page is told, however many there are. Commenting on a page watches it. **Stop Watching** always works, even for a page you can no longer open.
 
-Each notification is decided when it is sent: a person who may not read the page at that moment is never told about it.
+Notifications are sent by Docs' background work just after the comment or change is saved. Each is decided when it is sent, with the person's rights as they would have them signing in at that moment: inside a tenant nobody counts as an instance administrator, and only active people of the organisation or tenant are told. A person who may not read the page at that moment is never told about it.
+
+Comments stay with the page in WeManageIt: they are not part of exports, Git sync, search, Knowledge or public sites.
 
 ## Page Health
 
@@ -295,11 +297,14 @@ Each notification is decided when it is sent: a person who may not read the page
 - **Mention Decommissioned Hosts**: pages that name a host [Inventory](INVENTORY.md) lists as removed, retired or disposed. Inventory is read as you, so only hosts you may see count;
 - **Dead Runbook Links**: pages with a Runbook block that leads to no runbook you can open, whether it was deleted or is hidden from you.
 
+The report checks at most 2,000 pages, 500 decommissioned host names and 50 runbooks; when Inventory does not answer, or a limit is reached, the report says what was not checked. A person can ask for it 10 times a minute.
+
 ### Weekly Digest
 
 Once a week, every page owner whose pages are past their review-by date, or reach it within seven days, gets one notification listing them (up to 15, then how many more). Only pages the owner may still read are listed, and an owner who may read none of them gets nothing.
 
 Comments, watching, Page Health and the digest are in the full WeManageIt edition, with the rest of Docs.
+
 ## AI Clients
 
 An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Keeping restricted spaces from cloud models altogether is not built yet.

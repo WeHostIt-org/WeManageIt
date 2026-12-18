@@ -1186,3 +1186,15 @@ a.docs-tag-link:hover {
   padding: var(--space-4) 0;
   overflow-wrap: anywhere;
 }
+.docs-comment-earlier {
+  margin: var(--space-4) 0;
+}
+.docs-comment-earlier ol {
+  margin: var(--space-4) 0 0;
+  padding-left: var(--space-16);
+}
+.docs-health-unchecked {
+  border-left: 3px solid var(--status-warn);
+  padding-left: var(--space-12);
+  margin: var(--space-8) 0;
+}

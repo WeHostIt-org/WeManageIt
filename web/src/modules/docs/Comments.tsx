@@ -21,6 +21,9 @@ export type DocsComment = {
   deleted: boolean;
   mine: boolean;
   canDelete: boolean;
+  deletedBy?: string;
+  deletedAt?: string;
+  earlier?: { body: string; editedBy: string; editedAt: string }[];
 };
 
 type Comments = { comments: DocsComment[]; watching: boolean };
@@ -105,7 +108,11 @@ export function PageComments({ page }: { page: Page }) {
         </span>
       </p>
       {c.deleted ? (
-        <p className="docs-muted">This comment was deleted.</p>
+        <p className="docs-muted">
+          {c.deletedBy
+            ? `Deleted by ${c.deletedBy}.`
+            : "This comment was deleted."}
+        </p>
       ) : editing?.id === c.id ? (
         <div className="docs-comment-edit">
           <Field label="Edit Comment">
@@ -126,7 +133,27 @@ export function PageComments({ page }: { page: Page }) {
           </div>
         </div>
       ) : (
-        <p className="docs-comment-body">{c.body}</p>
+        <>
+          <p className="docs-comment-body">{c.body}</p>
+          {c.earlier && c.earlier.length > 0 && (
+            <details className="docs-comment-earlier">
+              <summary>
+                Earlier Versions ({c.earlier.length}), shown to page
+                administrators
+              </summary>
+              <ol>
+                {c.earlier.map((e, i) => (
+                  <li key={i}>
+                    <span className="docs-muted">
+                      {e.editedBy} · <Ago at={e.editedAt} />
+                    </span>
+                    <p className="docs-comment-body">{e.body}</p>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </>
       )}
       {!c.deleted && editing?.id !== c.id && (
         <div className="docs-comment-actions">

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 100 | 123 |
+| Platform | 102 | 123 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1260** | **444** |
+| **Total** | **1262** | **444** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2582,6 +2582,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
 - [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
 - [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-2464 — Docs notifications sent by background work after commit, each recipient decided as the request gate would (tenant role, membership, groups), watchers paged through whole and comments to a watcher batched.
+- [x] WMI-2465 — Comment edits keep their earlier text for page administrators, deletions show who deleted, and comment, mention and Page Health limits are kept in the database across Core nodes.
 
 #### Work management
 

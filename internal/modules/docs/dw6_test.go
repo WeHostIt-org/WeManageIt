@@ -64,6 +64,10 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	// Bob watches; Ann comments and mentions Eve and a name nobody has.
 	h.call(bob, "PUT", "/api/docs/pages/"+p.ID+"/watch", nil, 204)
 	c := decode[Comment](t, h.call(ann, "POST", "/api/docs/pages/"+p.ID+"/comments", map[string]any{"body": "Ask @eve and @nobody-here about this."}, 201))
+	if len(out.list) != 0 {
+		t.Fatalf("told before the background work: %v", out.list)
+	}
+	h.drain()
 	if len(out.to(eve.id)) != 1 || !strings.Contains(out.to(eve.id)[0], "ann mentioned you on Runbook Notes") || !strings.Contains(out.to(eve.id)[0], "#docs/") {
 		t.Fatalf("mention: %v", out.list)
 	}
@@ -74,6 +78,7 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	// within the quiet time for edits (comments always notify).
 	out.reset()
 	h.call(bob, "POST", "/api/docs/pages/"+p.ID+"/comments", map[string]any{"body": "Done.", "parentId": c.ID}, 201)
+	h.drain()
 	if len(out.to(ann.id)) != 1 || len(out.to(bob.id)) != 0 {
 		t.Fatalf("reply: %v", out.list)
 	}
@@ -87,6 +92,7 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	h.call(bob, "POST", "/api/docs/pages/"+p.ID+"/comments", map[string]any{"body": "x", "parentId": list.Comments[1].ID}, 400)
 	out.reset()
 	h.call(root, "POST", "/api/docs/pages/"+secret.ID+"/comments", map[string]any{"body": "@eve look"}, 201)
+	h.drain()
 	if len(out.to(eve.id)) != 0 {
 		t.Fatalf("a mention told someone who may not read the page: %v", out.list)
 	}
@@ -99,6 +105,7 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	h.call(root, "PUT", "/api/docs/pages/"+p.ID+"/permissions", map[string]any{"rules": []map[string]any{{"principalKind": "user", "principalId": eve.id, "access": "deny"}}, "fingerprint": pr.Fingerprint}, 200)
 	out.reset()
 	h.call(ann, "POST", "/api/docs/pages/"+p.ID+"/comments", map[string]any{"body": "again"}, 201)
+	h.drain()
 	if len(out.to(eve.id)) != 0 || len(out.to(bob.id)) != 1 {
 		t.Fatalf("after a deny: %v", out.list)
 	}
@@ -126,6 +133,7 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	cur := decode[Page](t, h.call(root, "GET", "/api/docs/pages/"+p.ID, nil, 200))
 	cur = decode[Page](t, h.call(root, "PUT", "/api/docs/pages/"+p.ID, map[string]any{"title": cur.Title, "slug": cur.Slug, "body": "second", "baseRevision": cur.Revision}, 200))
 	h.call(root, "PUT", "/api/docs/pages/"+p.ID, map[string]any{"title": cur.Title, "slug": cur.Slug, "body": "third", "baseRevision": cur.Revision}, 200)
+	h.drain()
 	if len(out.to(bob.id)) != 0 {
 		// Bob was told of Ann's last comment moments ago: still quiet.
 		t.Fatalf("edit inside the quiet time: %v", out.list)
@@ -135,6 +143,7 @@ func TestCommentsMentionsWatching(t *testing.T) {
 	}
 	cur = decode[Page](t, h.call(root, "GET", "/api/docs/pages/"+p.ID, nil, 200))
 	h.call(root, "PUT", "/api/docs/pages/"+p.ID, map[string]any{"title": cur.Title, "slug": cur.Slug, "body": "fourth", "baseRevision": cur.Revision}, 200)
+	h.drain()
 	if got := out.to(bob.id); len(got) != 1 || !strings.Contains(got[0], "root changed Runbook Notes") {
 		t.Fatalf("edit notice: %v", out.list)
 	}

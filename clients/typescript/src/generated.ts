@@ -443,16 +443,16 @@ export type DockerVolume = { anonymous: boolean; containers: ({ id: string; name
 export type DocsAlias = { clash?: { pageId?: string; path?: string; spaceKey?: string; spaceName?: string; title?: string; } | null; of?: { pageId?: string; path?: string; spaceKey?: string; spaceName?: string; title?: string; } | null; path: string; };
 export type DocsAttachment = { contentType: string; createdAt: string; createdByName: string; downloadable: boolean; height: number; id: string; kind: string; name: string; optimised: boolean; scan: string; size: number; url: string; width: number; };
 export type DocsBrokenLink = { href: string; pageId: string; path: string; spaceKey: string; spaceName: string; title: string; };
-export type DocsComment = { authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; };
+export type DocsComment = { authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; deletedAt: string | null; deletedBy: string; earlier: ({ body: string; editedAt: string; editedBy: string; })[] | null; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; };
 export type DocsCommentInput = { body: string; parentId?: string; };
-export type DocsComments = { comments: ({ authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; })[] | null; watching: boolean; };
+export type DocsComments = { comments: ({ authorId: string; authorName: string; body: string; canDelete: boolean; createdAt: string; deleted: boolean; deletedAt: string | null; deletedBy: string; earlier: ({ body: string; editedAt: string; editedBy: string; })[] | null; editedAt: string | null; id: string; mine: boolean; pageId: string; parentId: string; })[] | null; watching: boolean; };
 export type DocsDeleted = { pageId: string; pages: number; };
 export type DocsDraft = { baseRevision: number; body: string; savedAt: string; title: string; };
 export type DocsDraftInput = { baseRevision: number; body: string; title?: string; };
 export type DocsGitReport = { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; secrets: string[] | null; };
 export type DocsGitSync = { available: boolean; commit: string; configured: boolean; direction: string; enabled: boolean; error: string; includeRestricted: boolean; intervalMinutes: number; ownerName: string; path: string; report: { conflicts: ({ path: string; winner: string; })[] | null; created: number; dryRun: boolean; pulled: number; pushed: number; refused: string[] | null; removed: string[] | null; restricted: number; secrets: string[] | null; }; repositoryId: string; restrictedAt: string | null; restrictedBy: string; status: string; syncedAt: string | null; version: number; winner: string; };
 export type DocsGitSyncInput = { confirmRestricted?: string; direction: string; enabled?: boolean; includeRestricted?: boolean; intervalMinutes?: number; path?: string; repositoryId: string; version?: number; winner: string; };
-export type DocsHealthReport = { deadRunbooks: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; decommissioned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; dueSoon: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; inventory: boolean; orphaned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; overdue: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; ownerless: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; pages: number; };
+export type DocsHealthReport = { deadRunbooks: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; decommissioned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; dueSoon: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; inventory: boolean; orphaned: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; overdue: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; ownerless: ({ detail: string; ownerName: string; pageId: string; path: string; reviewBy: string; title: string; updatedAt: string; })[] | null; pages: number; unchecked: string[] | null; };
 export type DocsImportInput = { credentialId?: string; locale?: string; repositoryId?: string; root?: string; source: string; spaceId: string; url?: string; workspaceId?: string; };
 export type DocsImportJob = { counts: { assets: number; conflict: number; converted: number; create: number; created: number; failed: number; folders: number; inTrash: number; issues: number; kept: number; pages: number; private: number; secrets: number; unchanged: number; undone: number; update: number; updated: number; }; createdAt: string; createdByName: string; done: number; error: string; finishedAt: string | null; id: string; items: ({ author: string; docsPath: string; kind: string; notes: string[] | null; pageId: string; plan: string; private: boolean; result: string; resultNote: string; secrets: string[] | null; size: number; sourcePath: string; title: string; })[] | null; label: string; locale: string; more: number; notes: string[] | null; phase: string; root: string; source: string; spaceId: string; spaceKey: string; spaceName: string; startedAt: string | null; state: string; total: number; };
 export type DocsJobProgress = { files: number; links: number; search: number; unscanned: number; };
@@ -10564,31 +10564,31 @@ export interface Operations {
   takePageOffItsSpaceSPublicSite(id: string): Promise<unknown>;
   /**
    * Report a space's page health.
-   * Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. Each list holds at most 200 pages.
+   * Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. At most 2000 pages, 500 host names (Inventory read page by page) and 50 runbooks are checked; unchecked says what was not, and inventory is true only when every Inventory query answered. Each list holds at most 100 pages. 10 a minute per person (429).
    * `GET /api/docs/spaces/{space}/health` · requires any role.
    */
   reportSpaceSPageHealth(space: string, query?: Query): Promise<DocsHealthReport>;
   /**
    * List a page's comments.
-   * Page readers. Oldest first, at most 1000; deleted comments keep their place without text. watching says the caller watches the page.
+   * Page readers. Oldest first, at most 1000; deleted comments keep their place without text, with deletedBy and deletedAt. earlier holds a comment's earlier texts, for the page's administrators only. watching says the caller watches the page.
    * `GET /api/docs/pages/{id}/comments` · requires any role.
    */
   listPageSComments(id: string, query?: Query): Promise<DocsComments>;
   /**
    * Comment on a page.
-   * Page readers. body 1 to 4000 characters; parentId answers a top-level comment. @username tells that person, and watchers hear of it, each only when they may read the page. Commenting watches the page. 30 comments a minute per person. Audited.
+   * Page readers. body 1 to 4000 characters; parentId answers a top-level comment that was not deleted. @username (people of the organisation or tenant) tells that person, at most 20 mentions an hour each, and watchers hear of it; notifications are sent by background work after the comment is saved, each only to people who may read the page then. Commenting watches the page. 30 comments a minute per person, counted across Core nodes. Audited with the comment named.
    * `POST /api/docs/pages/{id}/comments` · requires any role.
    */
   commentOnPage(id: string, body: DocsCommentInput): Promise<DocsComment>;
   /**
    * Edit a comment.
-   * Its author only. Audited.
+   * Its author only; the earlier text is kept for the page's administrators; at most 50 edits (409). Audited with the comment named.
    * `PUT /api/docs/comments/{id}` · requires any role.
    */
   editComment(id: string, body: DocsCommentInput): Promise<DocsComment>;
   /**
    * Delete a comment.
-   * Its author or the page's administrators. The text is no longer shown; the row is kept. Audited.
+   * Its author or the page's administrators. The text is no longer shown; the row is kept with who deleted it. Audited with the comment named.
    * `DELETE /api/docs/comments/{id}` · requires any role.
    */
   deleteComment(id: string): Promise<unknown>;

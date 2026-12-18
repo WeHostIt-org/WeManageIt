@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -16,20 +15,26 @@ import (
 )
 
 // Comments, mentions and page watching (DW6). Anyone who may read a page
-// may read and add its comments; authors edit their own, and authors and
-// the page's administrators delete them (the row stays, its text is no
-// longer shown). Writing @username in a comment tells that person, and
-// people who watch a page hear of its comments and edits. Every
-// notification is decided as its recipient when it is sent: someone who
-// may not read the page is never told of it, not even that it exists.
+// may read and add its comments; authors edit their own (the earlier text
+// is kept, for the page's administrators), and authors and the page's
+// administrators delete them (the row stays, its text is no longer shown,
+// and who deleted it is). Writing @username in a comment tells that
+// person, and people who watch a page hear of its comments and edits.
+//
+// A comment or an edit only records a notice (docs_notices) in its own
+// transaction; the background work (notices.go) sends them after commit,
+// deciding every recipient as the request gate would see them at that
+// moment: someone who may not read the page is never told of it, not even
+// that it exists.
 
 const (
-	maxCommentBytes  = 4000
-	maxPageComments  = 1000
-	maxMentions      = 10
-	commentRate      = 30
-	watchQuiet       = 15 * time.Minute
-	maxWatchesNotify = 200
+	maxCommentBytes = 4000
+	maxPageComments = 1000
+	maxMentions     = 10
+	maxCommentEdits = 50
+	commentRate     = 30
+	healthRate      = 10
+	watchQuiet      = 15 * time.Minute
 )
 
 // Comment is a comment on a page.
@@ -42,11 +47,24 @@ type Comment struct {
 	Body       string     `json:"body"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	EditedAt   *time.Time `json:"editedAt,omitempty"`
-	// Deleted comments keep their place in a thread without their text.
-	Deleted bool `json:"deleted"`
+	// Deleted comments keep their place in a thread without their text;
+	// DeletedBy and DeletedAt say who deleted it and when.
+	Deleted   bool       `json:"deleted"`
+	DeletedBy string     `json:"deletedBy,omitempty"`
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	// Mine and CanDelete say what the caller may do with it.
 	Mine      bool `json:"mine"`
 	CanDelete bool `json:"canDelete"`
+	// Earlier holds the comment's earlier texts, oldest first, for the
+	// page's administrators only.
+	Earlier []CommentEdit `json:"earlier,omitempty"`
+}
+
+// CommentEdit is a comment's text before an edit.
+type CommentEdit struct {
+	Body     string    `json:"body"`
+	EditedBy string    `json:"editedBy"`
+	EditedAt time.Time `json:"editedAt"`
 }
 
 // Comments are a page's comments, oldest first, and whether the caller
@@ -61,8 +79,6 @@ type CommentInput struct {
 	Body     string `json:"body"`
 	ParentID string `json:"parentId"`
 }
-
-var commentLimits = &limiter{window: time.Minute, max: 50000}
 
 // mentionPattern finds @username in a comment.
 var mentionPattern = regexp.MustCompile(`(?:^|[^\w@.])@([A-Za-z0-9][A-Za-z0-9._-]{0,63})`)
@@ -97,6 +113,24 @@ func cleanComment(body string) (string, error) {
 	return body, nil
 }
 
+// hit counts one use of key in the caller's tenant and says whether it is
+// within max for the window. The count is kept in the database, so it
+// holds across Core nodes.
+func (m *Module) hit(ctx context.Context, q querier, key string, max int, window time.Duration) (bool, error) {
+	var hits int
+	err := q.QueryRow(ctx, `INSERT INTO docs_limits(tenant_id,key,window_start,hits) VALUES($1,$2,now(),1)
+ ON CONFLICT (tenant_id,key) DO UPDATE SET
+ hits=CASE WHEN docs_limits.window_start<now()-make_interval(secs=>$3) THEN 1 ELSE docs_limits.hits+1 END,
+ window_start=CASE WHEN docs_limits.window_start<now()-make_interval(secs=>$3) THEN now() ELSE docs_limits.window_start END
+ RETURNING hits`, tenantOf(ctx), key, window.Seconds()).Scan(&hits)
+	return hits <= max, err
+}
+
+// commentResource names a comment in the audit trail.
+func commentResource(page, comment string) string {
+	return "docs page " + page + " comment " + comment
+}
+
 func (m *Module) listComments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -106,7 +140,7 @@ func (m *Module) listComments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,COALESCE(parent_id::text,''),author_id,author_name,body,created_at,edited_at,deleted_at IS NOT NULL
+	rows, err := m.DB.Query(ctx, `SELECT id::text,COALESCE(parent_id::text,''),author_id,author_name,body,created_at,edited_at,deleted_at,deleted_by
  FROM docs_comments WHERE tenant_id=$1 AND page_id=$2 ORDER BY created_at,id LIMIT $3`, t, p.ID, maxPageComments)
 	if err != nil {
 		fail(w, err, "Comments")
@@ -114,21 +148,47 @@ func (m *Module) listComments(w http.ResponseWriter, r *http.Request) {
 	}
 	admin := wd.level(p.ID) >= Admin
 	out := Comments{Comments: []Comment{}}
+	at := map[string]int{}
 	for rows.Next() {
 		c := Comment{PageID: p.ID}
-		if err := rows.Scan(&c.ID, &c.ParentID, &c.AuthorID, &c.AuthorName, &c.Body, &c.CreatedAt, &c.EditedAt, &c.Deleted); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.AuthorID, &c.AuthorName, &c.Body, &c.CreatedAt, &c.EditedAt, &c.DeletedAt, &c.DeletedBy); err != nil {
 			rows.Close()
 			fail(w, err, "Comments")
 			return
 		}
+		c.Deleted = c.DeletedAt != nil
 		if c.Deleted {
 			c.Body = ""
 		}
 		c.Mine = c.AuthorID == v.UserID && v.UserID != ""
 		c.CanDelete = !c.Deleted && (c.Mine || admin)
+		at[c.ID] = len(out.Comments)
 		out.Comments = append(out.Comments, c)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		fail(w, err, "Comments")
+		return
+	}
+	// Earlier texts, for the page's administrators, of comments not deleted.
+	if admin && len(at) > 0 {
+		erows, err := m.DB.Query(ctx, `SELECT e.comment_id::text,e.body,e.edited_by,e.edited_at FROM docs_comment_edits e JOIN docs_comments c ON c.tenant_id=e.tenant_id AND c.id=e.comment_id
+ WHERE e.tenant_id=$1 AND c.page_id=$2 AND c.deleted_at IS NULL ORDER BY e.comment_id,e.n LIMIT $3`, t, p.ID, maxPageComments*4)
+		if err != nil {
+			fail(w, err, "Comments")
+			return
+		}
+		for erows.Next() {
+			var id string
+			var e CommentEdit
+			if erows.Scan(&id, &e.Body, &e.EditedBy, &e.EditedAt) == nil {
+				if i, ok := at[id]; ok {
+					out.Comments[i].Earlier = append(out.Comments[i].Earlier, e)
+				}
+			}
+		}
+		erows.Close()
+	}
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM docs_watches WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3)`, t, p.ID, v.UserID).Scan(&out.Watching)
 	platform.JSON(w, 200, out)
 }
@@ -141,7 +201,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Sign in to comment")
 		return
 	}
-	wd, p, err := m.pageWorld(ctx, v, r.PathValue("id"), View)
+	_, p, err := m.pageWorld(ctx, v, r.PathValue("id"), View)
 	if err != nil {
 		fail(w, err, "Page")
 		return
@@ -163,19 +223,27 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "parentId is a comment's ID")
 		return
 	}
-	if !commentLimits.allow(v.UserID, commentRate) {
+	if ok, err := m.hit(ctx, m.DB, "comment:"+v.UserID, commentRate, time.Minute); err != nil {
+		fail(w, err, "Comment")
+		return
+	} else if !ok {
 		platform.Error(w, 429, "Too many comments at once; wait a minute")
 		return
 	}
 	t := tenantOf(ctx)
 	c := Comment{ID: platform.ID(), PageID: p.ID, ParentID: in.ParentID, AuthorID: v.UserID, AuthorName: u.Username, Body: body, Mine: true, CanDelete: true}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		// The page's row is locked, so the count holds.
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM docs_comments WHERE tenant_id=$1 AND page_id=$2) FROM docs_pages WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`, t, p.ID).Scan(&n); err != nil {
+		// Lock the page first, then count: comments added meanwhile are
+		// committed and counted.
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM docs_pages WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`, t, p.ID).Scan(&one); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return refuse(409, "The page was moved to the trash meanwhile")
 			}
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM docs_comments WHERE tenant_id=$1 AND page_id=$2`, t, p.ID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= maxPageComments {
@@ -184,11 +252,11 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		var parent any
 		if in.ParentID != "" {
 			var ok bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM docs_comments WHERE tenant_id=$1 AND page_id=$2 AND id=$3 AND parent_id IS NULL)`, t, p.ID, in.ParentID).Scan(&ok); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM docs_comments WHERE tenant_id=$1 AND page_id=$2 AND id=$3 AND parent_id IS NULL AND deleted_at IS NULL)`, t, p.ID, in.ParentID).Scan(&ok); err != nil {
 				return err
 			}
 			if !ok {
-				return refuse(400, "Answer a comment of this page that is not itself an answer")
+				return refuse(400, "Answer a comment of this page that is not itself an answer and was not deleted")
 			}
 			parent = in.ParentID
 		}
@@ -200,30 +268,35 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_watches(page_id,tenant_id,user_id,notified_at) VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING`, p.ID, t, v.UserID); err != nil {
 			return err
 		}
-		title := u.Username + " commented on " + p.Title
-		told := map[string]bool{v.UserID: true}
-		// People mentioned, then the page's watchers.
-		ids, err := m.usersNamed(ctx, tx, mentions(body))
-		if err != nil {
-			return err
+		// Notices: one per person mentioned (of the tenant, active), and one
+		// for the page's watchers. They are sent after commit.
+		excerpt := cutBytes(body, 300)
+		if len(body) > 300 {
+			excerpt = cutBytes(body, 297) + "…"
 		}
-		for _, id := range ids {
-			if told[id] {
-				continue
-			}
-			told[id] = true
-			if err := m.tell(ctx, tx, wd, p.ID, id, u.Username+" mentioned you on "+p.Title, body); err != nil {
+		if names := mentions(body); len(names) > 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO docs_notices(id,tenant_id,page_id,kind,recipient_id,actor_id,actor_name,comment_id,excerpt)
+ SELECT gen_random_uuid(),$1,$2,'mention',u.id::text,$3,$4,$5,$6 FROM users u WHERE lower(u.username)=ANY($7) AND u.status='active' AND u.id::text<>$3 AND `+memberOfAt(8),
+				t, p.ID, v.UserID, u.Username, c.ID, excerpt, names, t); err != nil {
 				return err
 			}
 		}
-		return m.tellWatchers(ctx, tx, wd, p.ID, told, title, body, false)
+		_, err := tx.Exec(ctx, `INSERT INTO docs_notices(id,tenant_id,page_id,kind,actor_id,actor_name,comment_id,excerpt) VALUES($1,$2,$3,'comment',$4,$5,$6,$7)`,
+			platform.ID(), t, p.ID, v.UserID, u.Username, c.ID, excerpt)
+		return err
 	})
 	if err != nil {
 		fail(w, err, "Comment")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.comment.create", p.ID, "success")
+	m.wakeUp()
+	platform.Audit(m.DB, r, "docs.comment.create", commentResource(p.ID, c.ID), "success")
 	platform.JSON(w, 201, c)
+}
+
+// memberOfAt is memberOf with the tenant as parameter $n.
+func memberOfAt(n int) string {
+	return strings.ReplaceAll(memberOf, "$1", fmt.Sprintf("$%d", n))
 }
 
 // commentOf loads a comment with its page's world, for its page's readers.
@@ -271,12 +344,37 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
-	if err := m.DB.QueryRow(ctx, `UPDATE docs_comments SET body=$3,edited_at=now() WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING edited_at`, tenantOf(ctx), c.ID, body).Scan(&c.EditedAt); err != nil {
+	t := tenantOf(ctx)
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var old string
+		if err := tx.QueryRow(ctx, `SELECT body FROM docs_comments WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`, t, c.ID).Scan(&old); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errNotFound
+			}
+			return err
+		}
+		if old == body {
+			return tx.QueryRow(ctx, `SELECT edited_at FROM docs_comments WHERE tenant_id=$1 AND id=$2`, t, c.ID).Scan(&c.EditedAt)
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM docs_comment_edits WHERE tenant_id=$1 AND comment_id=$2`, t, c.ID).Scan(&n); err != nil {
+			return err
+		}
+		if n >= maxCommentEdits {
+			return refuse(409, fmt.Sprintf("A comment can be edited at most %d times; write a new one", maxCommentEdits))
+		}
+		// The earlier text is kept, for the page's administrators.
+		if _, err := tx.Exec(ctx, `INSERT INTO docs_comment_edits(comment_id,tenant_id,n,body,edited_by) VALUES($1,$2,$3,$4,$5)`, c.ID, t, n+1, old, platform.CurrentUser(r).Username); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `UPDATE docs_comments SET body=$3,edited_at=now() WHERE tenant_id=$1 AND id=$2 RETURNING edited_at`, t, c.ID, body).Scan(&c.EditedAt)
+	})
+	if err != nil {
 		fail(w, err, "Comment")
 		return
 	}
 	c.Body, c.Mine, c.CanDelete = body, true, true
-	platform.Audit(m.DB, r, "docs.comment.update", p.ID, "success")
+	platform.Audit(m.DB, r, "docs.comment.update", commentResource(p.ID, c.ID), "success")
 	platform.JSON(w, 200, c)
 }
 
@@ -296,7 +394,7 @@ func (m *Module) deleteComment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Comment")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.comment.delete", p.ID, "success")
+	platform.Audit(m.DB, r, "docs.comment.delete", commentResource(p.ID, c.ID), "success")
 	w.WriteHeader(204)
 }
 
@@ -338,127 +436,14 @@ func (m *Module) unwatchPage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// usersNamed are the active people with these user names, of the tenant.
-func (m *Module) usersNamed(ctx context.Context, q querier, names []string) ([]string, error) {
-	if len(names) == 0 {
-		return nil, nil
-	}
-	rows, err := q.Query(ctx, `SELECT id::text FROM users WHERE lower(username)=ANY($1) AND status='active' ORDER BY username`, names)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
-// viewerOf is a person as Docs decides their rights, when they are active
-// and (inside a tenant) a member of it; ok false otherwise.
-func (m *Module) viewerOf(ctx context.Context, q querier, userID string) (Viewer, bool) {
-	v := Viewer{UserID: userID, Groups: map[string]bool{}}
-	var role string
-	var member bool
-	err := q.QueryRow(ctx, `SELECT u.role,
- ($2::bigint=1 OR to_regclass('tenant_members') IS NULL OR EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=$2 AND x.removed_at IS NULL))
- FROM users u WHERE u.id::text=$1 AND u.status='active'`, userID, tenantOf(ctx)).Scan(&role, &member)
-	if err != nil || !member {
-		return v, false
-	}
-	v.Admin = role == "admin"
-	rows, err := q.Query(ctx, `SELECT group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(ctx), userID)
-	if err != nil {
-		return v, false
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var g string
-		if rows.Scan(&g) == nil {
-			v.Groups[g] = true
-		}
-	}
-	return v, rows.Err() == nil
-}
-
-// mayRead says a person may read a page now.
-func (m *Module) mayRead(ctx context.Context, q querier, space, page, userID string) (*world, bool) {
-	v, ok := m.viewerOf(ctx, q, userID)
-	if !ok {
-		return nil, false
-	}
-	wd, err := m.loadWorldWith(ctx, q, v, space, false)
-	if err != nil {
-		return nil, false
-	}
-	if n := wd.nodes[page]; n == nil || n.Deleted || wd.level(page) < View {
-		return nil, false
-	}
-	return wd, true
-}
-
-// tell notifies one person about a page, only when they may read it, with
-// the page's address as they see it.
-func (m *Module) tell(ctx context.Context, tx pgx.Tx, wd *world, page, userID, title, body string) error {
-	if m.Inbox == nil {
-		return nil
-	}
-	theirs, ok := m.mayRead(ctx, tx, wd.space.ID, page, userID)
-	if !ok {
-		return nil
-	}
-	link := "#docs/" + theirs.space.Key + "/" + theirs.shownPath(page)
-	if len(body) > 300 {
-		body = cutBytes(body, 297) + "…"
-	}
-	// A notification that cannot be stored never stops the change itself.
-	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { return m.Inbox(ctx, sp, userID, cutBytes(title, 200), body, link) })
-	if err != nil {
-		slog.Warn("docs notification", "error", err)
-	}
-	return nil
-}
-
-// tellWatchers notifies a page's watchers other than those in told.
-// quiet leaves out watchers told about this page in the last watchQuiet
-// (edits, which come often).
-func (m *Module) tellWatchers(ctx context.Context, tx pgx.Tx, wd *world, page string, told map[string]bool, title, body string, quiet bool) error {
-	if m.Inbox == nil {
-		return nil
-	}
-	cond := ``
-	if quiet {
-		cond = ` AND (notified_at IS NULL OR notified_at < now()-make_interval(secs=>` + fmt.Sprint(int(watchQuiet.Seconds())) + `))`
-	}
-	rows, err := tx.Query(ctx, `SELECT user_id FROM docs_watches WHERE tenant_id=$1 AND page_id=$2`+cond+` ORDER BY created_at LIMIT $3`, tenantOf(ctx), page, maxWatchesNotify)
-	if err != nil {
-		return err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if told[id] {
-			continue
-		}
-		told[id] = true
-		if err := m.tell(ctx, tx, wd, page, id, title, body); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE docs_watches SET notified_at=now() WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3`, tenantOf(ctx), page, id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// pageEdited tells a page's watchers it changed (pages.go, after a save).
-// It runs after the save committed and never fails it.
-func (m *Module) pageEdited(ctx context.Context, wd *world, page, title, editorID, editor string) {
+// pageEdited records that a page changed, for its watchers (pages.go,
+// after the save committed). It never fails the save.
+func (m *Module) pageEdited(ctx context.Context, page, editorID, editor string) {
 	if m.Inbox == nil {
 		return
 	}
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		return m.tellWatchers(ctx, tx, wd, page, map[string]bool{editorID: true}, editor+" changed "+title, "", true)
-	})
-	if err != nil {
-		slog.Warn("docs watchers", "error", err)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO docs_notices(id,tenant_id,page_id,kind,actor_id,actor_name) VALUES($1,$2,$3,'edit',$4,$5)`,
+		platform.ID(), tenantOf(ctx), page, editorID, editor); err == nil {
+		m.wakeUp()
 	}
 }

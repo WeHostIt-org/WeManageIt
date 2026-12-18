@@ -13800,7 +13800,7 @@ class Operations:
     def report_space_s_page_health(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Report a space's page health.
 
-        Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. Each list holds at most 200 pages.
+        Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. At most 2000 pages, 500 host names (Inventory read page by page) and 50 runbooks are checked; unchecked says what was not, and inventory is true only when every Inventory query answered. Each list holds at most 100 pages. 10 a minute per person (429).
 
         ``GET /api/docs/spaces/{space}/health`` · requires any role.
         """
@@ -13809,7 +13809,7 @@ class Operations:
     def list_page_s_comments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a page's comments.
 
-        Page readers. Oldest first, at most 1000; deleted comments keep their place without text. watching says the caller watches the page.
+        Page readers. Oldest first, at most 1000; deleted comments keep their place without text, with deletedBy and deletedAt. earlier holds a comment's earlier texts, for the page's administrators only. watching says the caller watches the page.
 
         ``GET /api/docs/pages/{id}/comments`` · requires any role.
         """
@@ -13818,7 +13818,7 @@ class Operations:
     def comment_on_page(self, id: str, body: Any) -> Any:
         """Comment on a page.
 
-        Page readers. body 1 to 4000 characters; parentId answers a top-level comment. @username tells that person, and watchers hear of it, each only when they may read the page. Commenting watches the page. 30 comments a minute per person. Audited.
+        Page readers. body 1 to 4000 characters; parentId answers a top-level comment that was not deleted. @username (people of the organisation or tenant) tells that person, at most 20 mentions an hour each, and watchers hear of it; notifications are sent by background work after the comment is saved, each only to people who may read the page then. Commenting watches the page. 30 comments a minute per person, counted across Core nodes. Audited with the comment named.
 
         ``POST /api/docs/pages/{id}/comments`` · requires any role.
         Body schema: ``DocsCommentInput`` in the OpenAPI contract.
@@ -13828,7 +13828,7 @@ class Operations:
     def edit_comment(self, id: str, body: Any) -> Any:
         """Edit a comment.
 
-        Its author only. Audited.
+        Its author only; the earlier text is kept for the page's administrators; at most 50 edits (409). Audited with the comment named.
 
         ``PUT /api/docs/comments/{id}`` · requires any role.
         Body schema: ``DocsCommentInput`` in the OpenAPI contract.
@@ -13838,7 +13838,7 @@ class Operations:
     def delete_comment(self, id: str) -> Any:
         """Delete a comment.
 
-        Its author or the page's administrators. The text is no longer shown; the row is kept. Audited.
+        Its author or the page's administrators. The text is no longer shown; the row is kept with who deleted it. Audited with the comment named.
 
         ``DELETE /api/docs/comments/{id}`` · requires any role.
         """

@@ -3,7 +3,9 @@ package docs
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,14 +16,18 @@ import (
 // pages the caller may read. Inventory and Runbooks are read through
 // Core's API as the caller, so a host or runbook they may not see counts
 // as unknown (for hosts) or as leading nowhere (for runbooks), never more.
+// Pages are read one row at a time: a page the caller may not read is
+// passed over before its text is looked at, and no page's text is kept.
+// What could not be checked is said in the report (Unchecked).
 
 const (
-	healthPages     = 5000
-	healthBody      = 200000
-	healthList      = 200
+	healthPages     = 2000
+	healthBody      = 100000
+	healthList      = 100
 	healthSoonDays  = 14
-	healthRunbooks  = 100
-	healthHostNames = 600
+	healthRunbooks  = 50
+	healthHostNames = 500
+	healthHostPage  = 250
 	minHostName     = 4
 )
 
@@ -42,7 +48,8 @@ type HealthPage struct {
 // links to them (the home page never is). Decommissioned pages name a
 // host Inventory lists as removed, retired or disposed; DeadRunbooks hold
 // a Runbook block that leads to no runbook the caller can open.
-// Inventory says hosts were checked (Inventory answered).
+// Inventory says every Inventory query answered and every host it named
+// was checked; Unchecked says what was not checked, and why.
 type HealthReport struct {
 	Pages          int          `json:"pages"`
 	Overdue        []HealthPage `json:"overdue"`
@@ -52,11 +59,17 @@ type HealthReport struct {
 	Decommissioned []HealthPage `json:"decommissioned"`
 	DeadRunbooks   []HealthPage `json:"deadRunbooks"`
 	Inventory      bool         `json:"inventory"`
+	Unchecked      []string     `json:"unchecked"`
 }
 
+// afterHealthWorld runs between reading the tree and the pages (tests: a
+// page made meanwhile).
+var afterHealthWorld = func() {}
+
 type healthRow struct {
-	id, owner, ownerName, reviewBy, body string
-	updated                              time.Time
+	id, owner, ownerName, reviewBy string
+	updated                        time.Time
+	runbooks                       []string
 }
 
 func (m *Module) spaceHealth(w http.ResponseWriter, r *http.Request) {
@@ -71,28 +84,22 @@ func (m *Module) spaceHealth(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Space")
 		return
 	}
-	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,owner_id,owner_name,COALESCE(review_by::text,''),updated_at,left(body,$3) FROM docs_pages
- WHERE tenant_id=$1 AND space_id=$2 AND deleted_at IS NULL ORDER BY title,id LIMIT $4`, t, wd.space.ID, healthBody, healthPages)
-	if err != nil {
-		fail(w, err, "Pages")
+	if ok, err := m.hit(ctx, m.DB, "health:"+v.UserID, healthRate, time.Minute); err != nil {
+		fail(w, err, "Space")
+		return
+	} else if !ok {
+		platform.Error(w, 429, "Page Health was asked for too often; wait a minute")
 		return
 	}
-	var pages []healthRow
-	for rows.Next() {
-		var p healthRow
-		if err := rows.Scan(&p.id, &p.owner, &p.ownerName, &p.reviewBy, &p.updated, &p.body); err != nil {
-			rows.Close()
-			fail(w, err, "Pages")
-			return
-		}
-		if wd.level(p.id) >= View {
-			pages = append(pages, p)
-		}
+	rep := HealthReport{Overdue: []HealthPage{}, DueSoon: []HealthPage{}, Ownerless: []HealthPage{}, Orphaned: []HealthPage{},
+		Decommissioned: []HealthPage{}, DeadRunbooks: []HealthPage{}, Unchecked: []string{}}
+	// Hosts first, so each page's text is looked at once, as it is read.
+	var hosts *regexp.Regexp
+	if m.API != nil {
+		var names []string
+		names, rep.Inventory, rep.Unchecked = m.retiredHosts(r)
+		hosts = hostPattern(names)
 	}
-	rows.Close()
-	rep := HealthReport{Pages: len(pages), Overdue: []HealthPage{}, DueSoon: []HealthPage{}, Ownerless: []HealthPage{}, Orphaned: []HealthPage{},
-		Decommissioned: []HealthPage{}, DeadRunbooks: []HealthPage{}}
 	item := func(p healthRow, detail string) HealthPage {
 		return HealthPage{PageID: p.id, Title: wd.nodes[p.id].Title, Path: wd.shownPath(p.id), OwnerName: p.ownerName, ReviewBy: p.reviewBy, UpdatedAt: p.updated, Detail: detail}
 	}
@@ -101,6 +108,52 @@ func (m *Module) spaceHealth(w http.ResponseWriter, r *http.Request) {
 			*list = append(*list, h)
 		}
 	}
+	afterHealthWorld()
+	t := tenantOf(ctx)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,owner_id,owner_name,COALESCE(review_by::text,''),updated_at,left(body,$3) FROM docs_pages
+ WHERE tenant_id=$1 AND space_id=$2 AND deleted_at IS NULL ORDER BY title,id LIMIT $4`, t, wd.space.ID, healthBody, healthPages+1)
+	if err != nil {
+		fail(w, err, "Pages")
+		return
+	}
+	var pages []healthRow
+	read := 0
+	for rows.Next() {
+		read++
+		if read > healthPages {
+			rep.Unchecked = append(rep.Unchecked, "Only the first 2000 pages of the space were checked")
+			break
+		}
+		var p healthRow
+		var body string
+		if err := rows.Scan(&p.id, &p.owner, &p.ownerName, &p.reviewBy, &p.updated, &body); err != nil {
+			rows.Close()
+			fail(w, err, "Pages")
+			return
+		}
+		// A page made after the tree was read, or one the caller may not
+		// read, is passed over before its text is looked at.
+		if n := wd.nodes[p.id]; n == nil || n.Deleted || wd.level(p.id) < View {
+			continue
+		}
+		if hosts != nil {
+			if found := mentioned(body, hosts); len(found) > 0 {
+				add(&rep.Decommissioned, item(p, "Mentions "+strings.Join(found, ", ")))
+			}
+		}
+		for _, b := range liveBlocks(body) {
+			if b.Kind == "runbook" {
+				p.runbooks = append(p.runbooks, b.Ref)
+			}
+		}
+		pages = append(pages, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		fail(w, err, "Pages")
+		return
+	}
+	rep.Pages = len(pages)
 	today := m.now().UTC().Format("2006-01-02")
 	soon := m.now().UTC().AddDate(0, 0, healthSoonDays).Format("2006-01-02")
 	for _, p := range pages {
@@ -154,106 +207,126 @@ func (m *Module) spaceHealth(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if m.API != nil {
-		hosts, ok := m.retiredHosts(r)
-		rep.Inventory = ok
-		for _, p := range pages {
-			if found := mentioned(p.body, hosts); len(found) > 0 {
-				add(&rep.Decommissioned, item(p, "Mentions "+strings.Join(found, ", ")))
-			}
-		}
-		m.deadRunbooks(r, pages, func(p healthRow, ref string) {
+		if !m.deadRunbooks(r, pages, func(p healthRow, ref string) {
 			add(&rep.DeadRunbooks, item(p, "Runbook "+ref+" is not available"))
-		})
+		}) {
+			rep.Unchecked = append(rep.Unchecked, "Only the first 50 runbooks named in pages were checked")
+		}
 	}
 	platform.JSON(w, 200, rep)
 }
 
 // retiredHosts are the names of assets Inventory lists, for the caller,
-// as removed from their source or with a lifecycle of retired or disposed.
-func (m *Module) retiredHosts(r *http.Request) ([]string, bool) {
-	var names []string
+// as removed from their source or with a lifecycle of retired or disposed,
+// read page by page. complete is true only when every query answered and
+// every name was kept; unchecked says what was not.
+func (m *Module) retiredHosts(r *http.Request) (names []string, complete bool, unchecked []string) {
 	seen := map[string]bool{}
-	ok := false
-	for _, q := range []string{"state=removed", "state=any&lifecycle=retired", "state=any&lifecycle=disposed"} {
-		var page struct {
-			Items []struct {
-				Name string `json:"name"`
-			} `json:"items"`
-		}
-		if m.read(r.Context(), r, "/api/inventory/assets?limit=200&"+q, &page) != nil {
-			continue
-		}
-		ok = true
-		for _, it := range page.Items {
-			n := strings.ToLower(strings.TrimSpace(it.Name))
-			if len(n) >= minHostName && !seen[n] && len(names) < healthHostNames {
+	complete = true
+	unchecked = []string{}
+	queries := []struct{ q, what string }{
+		{"state=removed", "removed assets"},
+		{"state=any&lifecycle=retired", "retired assets"},
+		{"state=any&lifecycle=disposed", "disposed assets"},
+	}
+	full := false
+	for _, q := range queries {
+		for offset := 0; ; offset += healthHostPage {
+			var page struct {
+				Items []struct {
+					Name string `json:"name"`
+				} `json:"items"`
+				Total int `json:"total"`
+			}
+			if m.read(r.Context(), r, "/api/inventory/assets?limit="+strconv.Itoa(healthHostPage)+"&offset="+strconv.Itoa(offset)+"&"+q.q, &page) != nil {
+				complete = false
+				unchecked = append(unchecked, "Inventory did not answer for "+q.what+", so pages naming them were not checked")
+				break
+			}
+			for _, it := range page.Items {
+				n := strings.ToLower(strings.TrimSpace(it.Name))
+				if len(n) < minHostName || seen[n] {
+					continue
+				}
+				if len(names) >= healthHostNames {
+					full = true
+					break
+				}
 				seen[n] = true
 				names = append(names, n)
 			}
+			if full || len(page.Items) < healthHostPage {
+				break
+			}
 		}
 	}
+	if full {
+		complete = false
+		unchecked = append(unchecked, "Only the first 500 decommissioned host names were checked")
+	}
 	sort.Strings(names)
-	return names, ok
+	return names, complete, unchecked
 }
 
-// mentioned are the names that body holds as whole words.
-func mentioned(body string, names []string) []string {
+// hostPattern is one pattern for all names, each as a whole word.
+func hostPattern(names []string) *regexp.Regexp {
 	if len(names) == 0 {
 		return nil
 	}
-	low := strings.ToLower(body)
+	// Longer names first, so a name is not cut short by a shorter one.
+	list := append([]string(nil), names...)
+	sort.SliceStable(list, func(i, j int) bool { return len(list[i]) > len(list[j]) })
+	quoted := make([]string, len(list))
+	for i, n := range list {
+		quoted[i] = regexp.QuoteMeta(n)
+	}
+	return regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])(` + strings.Join(quoted, "|") + `)(?:[^a-z0-9_-]|$)`)
+}
+
+// mentioned are the names (at most five) that body holds as whole words.
+func mentioned(body string, re *regexp.Regexp) []string {
 	var out []string
-	for _, n := range names {
-		for i := 0; ; {
-			j := strings.Index(low[i:], n)
-			if j < 0 {
+	seen := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(body, -1) {
+		n := strings.ToLower(m[1])
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+			if len(out) >= 5 {
 				break
 			}
-			at := i + j
-			end := at + len(n)
-			if (at == 0 || !hostChar(low[at-1])) && (end == len(low) || !hostChar(low[end])) {
-				out = append(out, n)
-				break
-			}
-			i = at + 1
-		}
-		if len(out) >= 5 {
-			break
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 
-func hostChar(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_'
-}
-
 // deadRunbooks reports pages with a Runbook block the caller cannot open
-// (missing, or hidden from them: the same answer either way).
-func (m *Module) deadRunbooks(r *http.Request, pages []healthRow, report func(healthRow, string)) {
+// (missing, or hidden from them: the same answer either way). It says
+// false when some runbooks were left unchecked.
+func (m *Module) deadRunbooks(r *http.Request, pages []healthRow, report func(healthRow, string)) bool {
 	known := map[string]bool{}
-	checked := 0
+	checked, all := 0, true
 	for _, p := range pages {
-		for _, b := range liveBlocks(p.body) {
-			if b.Kind != "runbook" {
-				continue
-			}
-			ok, seen := known[b.Ref]
+		for _, ref := range p.runbooks {
+			ok, seen := known[ref]
 			if !seen {
 				if checked >= healthRunbooks {
+					all = false
 					continue
 				}
 				checked++
 				var rb struct {
 					ID string `json:"id"`
 				}
-				ok = m.read(r.Context(), r, "/api/runbooks/"+url.PathEscape(b.Ref), &rb) == nil
-				known[b.Ref] = ok
+				ok = m.read(r.Context(), r, "/api/runbooks/"+url.PathEscape(ref), &rb) == nil
+				known[ref] = ok
 			}
 			if !ok {
-				report(p, b.Ref)
+				report(p, ref)
 				break
 			}
 		}
 	}
+	return all
 }
