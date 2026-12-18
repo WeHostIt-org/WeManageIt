@@ -57,6 +57,16 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The terminal is still starting")
 		return
 	}
+	// Reattaching is opening again: the access policies (Remote Access)
+	// decide as they would for a new terminal.
+	s.mu.Lock()
+	connID, envID := s.info.ConnectionID, s.info.EnvironmentID
+	s.mu.Unlock()
+	policy := m.policyCheck(person(r), connID, envID)
+	if err := policy(r.Context()); err != nil {
+		refuse(w, err)
+		return
+	}
 	m.mu.Lock()
 	if m.attached >= maxAttachments || attached >= maxPerSession {
 		m.mu.Unlock()
@@ -93,7 +103,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		server = env
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-attach", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env, target, via),
+		Check: both(m.stillAllowed(env, target, via), m.policyLive(person(r), connID, envID)),
 		Close: func(reason string) {
 			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
 			cancel()

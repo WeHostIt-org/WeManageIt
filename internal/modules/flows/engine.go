@@ -48,6 +48,9 @@ type plan struct {
 	// Chain are the Flows whose runs led to a WeManageIt Event that started
 	// this one, for the loop guard.
 	Chain []string `json:"chain,omitempty"`
+	// Caps are the people whose access caps the request that started the
+	// run (a run token's authors): the run's calls into Core carry them.
+	Caps []string `json:"caps,omitempty"`
 	// RestartOf is the graph run a restarted run continues from node From;
 	// Again are approval nodes that ask again.
 	RestartOf string `json:"restartOf,omitempty"`
@@ -826,7 +829,7 @@ func (r *run) script(ctx context.Context, s *scope, m *Step, path string, args m
 	if m.Priority != 0 {
 		snap.Settings.Priority = m.Priority
 	}
-	prepared, err := r.m.Actions.PrepareStep(snap, args, label, m.Timeout)
+	prepared, err := r.m.Actions.PrepareStep(snap, args, label, m.Timeout, r.p.Caps...)
 	if err != nil {
 		return nil, err
 	}

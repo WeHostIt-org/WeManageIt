@@ -481,8 +481,18 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// AI clients never open an interactive session: no container or pod
 	// exec, kubectl, plugin console or terminal. Such sessions may have to
 	// be recorded, and an AI client could not be.
-	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && sessionPath(path) {
-		return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI {
+		if sessionPath(path) {
+			return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+		}
+		// Recovery runs and drills are started, approved and decided by
+		// people only, and no AI client answers an Approval; so are IaC plans
+		// (they run with Credentials) and their approvals, and Remote Access
+		// requests, reviews, break-glass and policies; Docs page actions (running a live block, making a
+		// Runbook from a page) are a person's too.
+		if method != "GET" && personOnly(path) {
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, IaC plans or access requests, use break-glass or Docs page actions")
+		}
 	}
 	// Recovery runs and drills are started, approved and decided by people
 	// only; Recovery refuses AI clients itself too.
@@ -491,7 +501,8 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
-	ctx := personalCtx(r)
+	// A change a freeze refuses says why, as it does to a person.
+	ctx := platform.WithChangeHolder(personalCtx(r))
 	req, err := http.NewRequestWithContext(ctx, method, "http://core"+path, reader)
 	if err != nil {
 		return err
@@ -499,6 +510,11 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	m.API.ServeHTTP(rec, req)
+	if ref := platform.ChangeRefused(ctx); ref != nil && rec.Code >= 300 {
+		body, _ := ref.Body.(map[string]any)
+		msg, _ := body["error"].(string)
+		return apiError{ref.Status, msg}
+	}
 	if rec.Code >= 300 {
 		var e struct{ Error string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &e)
@@ -705,11 +721,21 @@ func arg(a map[string]any, k string) string {
 	return strings.TrimSpace(s)
 }
 
+// capOnly are the tools that bypass Core's API (Delivery).
+var capOnly = map[string]bool{"list_items": true, "get_item": true, "save_item": true, "validate_item": true, "delete_item": true}
+
 func (m *Module) call(r *http.Request, name string, a map[string]any) (any, error) {
 	u := platform.CurrentUser(r)
 	ctx := r.Context()
 	if member(r) && !memberTools[name] && !strings.HasPrefix(name, "run_") {
 		return nil, errUnknownTool
+	}
+	// The item tools read and write through Delivery as the caller, not
+	// through Core's API, so a run's caps (the lesser access of its code's
+	// authors, enforced by authorize) would not hold on them: a capped run
+	// may not use them.
+	if capOnly[name] && len(platform.RunCapsFrom(ctx)) > 0 {
+		return nil, errors.New("A run of code that others changed cannot use " + name + ": it carries the lesser access of the code's authors")
 	}
 	switch name {
 	case "list_workspaces":
@@ -1009,6 +1035,14 @@ type apiError struct {
 }
 
 func (e apiError) Error() string { return e.msg }
+
+// personOnly says whether a changing API call is for people only.
+func personOnly(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/remote/") || strings.HasPrefix(p, "/api/docs/live") ||
+		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
+}
 
 // recoveryWorkPath says whether an API path starts, works or schedules a
 // recovery run or drill, reverts a cutover, generates a failback plan, or

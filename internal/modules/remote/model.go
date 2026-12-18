@@ -50,12 +50,24 @@ type Connection struct {
 	// Jump says whether the server's agent allows jumps to hosts behind
 	// it: allowed, off, or unknown for agents that do not report their
 	// options (older than jumps).
-	Jump       string     `json:"jump,omitempty"`
-	Launchable bool       `json:"launchable"`
-	Reason     string     `json:"reason,omitempty"`
-	CreatedBy  string     `json:"createdBy,omitempty"`
-	CreatedAt  *time.Time `json:"createdAt,omitempty"`
-	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	Jump       string `json:"jump,omitempty"`
+	Launchable bool   `json:"launchable"`
+	Reason     string `json:"reason,omitempty"`
+	// Access is open (the person may open it now), request (a policy asks
+	// for an approved access request first) or closed (AccessNote says
+	// why: outside its hours, or a protocol a policy does not allow).
+	Access     string `json:"access,omitempty"`
+	AccessNote string `json:"accessNote,omitempty"`
+	// CanRequest and CanBreakGlass: a policy lets the person ask for it,
+	// or use break-glass on it. GrantUntil is when the access request that
+	// lets them in ends.
+	CanRequest       bool       `json:"canRequest,omitempty"`
+	CanBreakGlass    bool       `json:"canBreakGlass,omitempty"`
+	GrantUntil       *time.Time `json:"grantUntil,omitempty"`
+	BreakGlassActive bool       `json:"breakGlassActive,omitempty"`
+	CreatedBy        string     `json:"createdBy,omitempty"`
+	CreatedAt        *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt        *time.Time `json:"updatedAt,omitempty"`
 }
 
 // Folder is a catalogue folder. The Servers folder is automatic.
@@ -301,13 +313,21 @@ const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
+	s, err := m.agentServerErr(ctx, id)
+	return s, err == nil
+}
+
+// agentServerErr is agentServer with its error: pgx.ErrNoRows for a server
+// that is not there or not agent-managed, another error when the lookup
+// failed.
+func (m *Module) agentServerErr(ctx context.Context, id string) (server, error) {
 	var s server
 	if id == "" {
-		return s, false
+		return s, pgx.ErrNoRows
 	}
 	err := m.DB.QueryRow(ctx, `SELECT `+serverColumns+` FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
 		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump)
-	return s, err == nil
+	return s, err
 }
 
 // agentServers are the tenant's agent-managed servers by ID.

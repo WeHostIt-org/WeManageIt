@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -155,23 +156,20 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
 		return
 	}
-	// Uploads held in memory at once share a server-wide budget: the bytes
-	// the body may take, twice (the copy a page shows is made from them).
-	held := limit + 1
-	if r.ContentLength > 0 {
-		held = r.ContentLength
-	}
-	held *= 2
-	wait, cancel := context.WithTimeout(ctx, uploadWait)
-	ok := uploads.take(wait, held)
-	cancel()
-	if !ok {
+	// Uploads held in memory at once share a server-wide budget, reserved
+	// as the bytes arrive (twice: the copy a page shows is made from them),
+	// never by the length a request claims; an upload slower than
+	// minUploadRate is ended.
+	data, held, err := readUpload(ctx, w, http.MaxBytesReader(w, r.Body, limit+1), limit)
+	defer uploads.less(held)
+	switch {
+	case errors.Is(err, errUploadBusy):
 		platform.Error(w, 503, "Docs is receiving many uploads at once; try again shortly")
 		return
-	}
-	defer uploads.give(held)
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit+1))
-	if err != nil || int64(len(data)) > limit {
+	case errors.Is(err, errUploadSlow):
+		platform.Error(w, 408, "The upload arrived too slowly; try again")
+		return
+	case err != nil || int64(len(data)) > limit:
 		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
 		return
 	}
@@ -179,93 +177,14 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The file is empty")
 		return
 	}
-	a := Attachment{ID: platform.ID(), Name: name, Scan: "none"}
-	a.URL = "/api/docs/attachments/" + a.ID
-	var display []byte
-	kind := http.DetectContentType(data)
-	switch {
-	case imageTypes[kind] != "" && kind != "image/svg+xml":
-		if len(data) > st.MaxImageMB<<20 {
-			platform.Error(w, 413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB))
-			return
+	a, display, data, err := m.checkFile(ctx, st, name, data)
+	var refused fileRefusal
+	if errors.As(err, &refused) {
+		if refused.audit != "" {
+			platform.Audit(m.DB, r, refused.audit, p.ID, "failure")
 		}
-		// The size an image opens to, read from its header: a small file
-		// can open to an image too large for any browser.
-		width, height, err := imageSize(kind, data)
-		if err != nil || width <= 0 || height <= 0 {
-			platform.Error(w, 415, "The image could not be read")
-			return
-		}
-		if width > maxImageSide || height > maxImageSide || width*height > maxImagePixels {
-			platform.Error(w, 413, fmt.Sprintf("Images are at most %d by %d pixels and %d megapixels", maxImageSide, maxImageSide, maxImagePixels/1000000))
-			return
-		}
-		a.Kind, a.ContentType, a.Width, a.Height = "image", kind, width, height
-		// Every PNG and JPEG is shown from a copy without its metadata
-		// (scaled down too when large and optimising is on).
-		display = displayCopy(ctx, kind, data, st.OptimiseImages, st.MaxImageWidth)
-	case extOf(name) == "svg":
-		if !st.SvgImages {
-			platform.Error(w, 415, "SVG pictures are turned off in Docs settings")
-			return
-		}
-		if len(data) > st.MaxImageMB<<20 {
-			platform.Error(w, 413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB))
-			return
-		}
-		clean, err := cleanSVG(data)
-		if err != nil {
-			platform.Error(w, 415, "The SVG picture could not be read: "+err.Error())
-			return
-		}
-		a.Kind, a.ContentType, data = "image", "image/svg+xml", clean
-	default:
-		ext := extOf(name)
-		check := fileKinds[ext]
-		allowed := false
-		for _, t := range st.FileTypes {
-			allowed = allowed || t == ext
-		}
-		if check == nil || !allowed {
-			platform.Error(w, 415, "Pages take PNG, JPEG, GIF and WebP images"+svgNote(st)+" and these files: "+strings.Join(st.FileTypes, ", "))
-			return
-		}
-		if !check(data) {
-			platform.Error(w, 415, fmt.Sprintf("The file's contents are not a .%s file", ext))
-			return
-		}
-		if len(data) > st.MaxFileMB<<20 {
-			platform.Error(w, 413, fmt.Sprintf("Files are at most %d MB, the limit set in Docs settings", st.MaxFileMB))
-			return
-		}
-		a.Kind, a.ContentType = "file", "application/octet-stream"
-	}
-	a.Size = len(data)
-	if addr, scanMax := m.scanner(ctx); addr != "" {
-		var found string
-		var err error
-		if len(data) > scanMax<<20 {
-			err = errScanTooLarge
-		} else {
-			found, err = scanBytes(ctx, addr, data)
-		}
-		switch {
-		case errors.Is(err, errScanTooLarge) && st.ScannerRequired:
-			platform.Error(w, 413, fmt.Sprintf("The malware scanner checks files of at most %d MB, and Docs settings require every file to be checked", scanMax))
-			return
-		case err != nil && st.ScannerRequired:
-			platform.Audit(m.DB, r, "docs.attachment.scan", p.ID, "failure")
-			platform.Error(w, 503, "The malware scanner could not be reached, and Docs settings require it; try again later")
-			return
-		case err != nil:
-			a.Scan = "unscanned"
-		case found != "":
-			platform.Audit(m.DB, r, "docs.attachment.refuse", p.ID, "failure")
-			platform.Error(w, 422, "The malware scanner refused this file")
-			return
-		default:
-			a.Scan = "clean"
-		}
+		platform.Error(w, refused.status, refused.message)
+		return
 	}
 	sum := sha256.Sum256(data)
 	sha := hex.EncodeToString(sum[:])
@@ -326,6 +245,143 @@ func svgNote(st Settings) string {
 		return ", SVG pictures"
 	}
 	return ""
+}
+
+// fileRefusal is why a file is not taken, with the audit entry a refusal
+// needs (empty for none).
+type fileRefusal struct {
+	status         int
+	message, audit string
+}
+
+func (e fileRefusal) Error() string { return e.message }
+
+// checkFile decides what a file is from its bytes (images) or its
+// extension and bytes together (files), within the settings' limits, and
+// has the malware scanner check it. It answers the attachment to store
+// (without ID or page), the copy pages show (nil when none), and the bytes
+// to keep (a cleaned SVG); a refusal is a fileRefusal. Uploads and imports
+// both take files through it.
+func (m *Module) checkFile(ctx context.Context, st Settings, name string, data []byte) (Attachment, []byte, []byte, error) {
+	a := Attachment{ID: platform.ID(), Name: name, Scan: "none"}
+	a.URL = "/api/docs/attachments/" + a.ID
+	var display []byte
+	kind := http.DetectContentType(data)
+	switch {
+	case imageTypes[kind] != "" && kind != "image/svg+xml":
+		if len(data) > st.MaxImageMB<<20 {
+			return a, nil, nil, fileRefusal{413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB), ""}
+		}
+		// The size an image opens to, read from its header: a small file
+		// can open to an image too large for any browser.
+		width, height, err := imageSize(kind, data)
+		if err != nil || width <= 0 || height <= 0 {
+			return a, nil, nil, fileRefusal{415, "The image could not be read", ""}
+		}
+		if width > maxImageSide || height > maxImageSide || width*height > maxImagePixels {
+			return a, nil, nil, fileRefusal{413, fmt.Sprintf("Images are at most %d by %d pixels and %d megapixels", maxImageSide, maxImageSide, maxImagePixels/1000000), ""}
+		}
+		a.Kind, a.ContentType, a.Width, a.Height = "image", kind, width, height
+		// Every PNG and JPEG is shown from a copy without its metadata
+		// (scaled down too when large and optimising is on).
+		display = displayCopy(ctx, kind, data, st.OptimiseImages, st.MaxImageWidth)
+	case extOf(name) == "svg":
+		if !st.SvgImages {
+			return a, nil, nil, fileRefusal{415, "SVG pictures are turned off in Docs settings", ""}
+		}
+		if len(data) > st.MaxImageMB<<20 {
+			return a, nil, nil, fileRefusal{413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB), ""}
+		}
+		clean, err := cleanSVG(data)
+		if err != nil {
+			return a, nil, nil, fileRefusal{415, "The SVG picture could not be read: " + err.Error(), ""}
+		}
+		a.Kind, a.ContentType, data = "image", "image/svg+xml", clean
+	default:
+		ext := extOf(name)
+		check := fileKinds[ext]
+		allowed := false
+		for _, t := range st.FileTypes {
+			allowed = allowed || t == ext
+		}
+		if check == nil || !allowed {
+			return a, nil, nil, fileRefusal{415, "Pages take PNG, JPEG, GIF and WebP images" + svgNote(st) + " and these files: " + strings.Join(st.FileTypes, ", "), ""}
+		}
+		if !check(data) {
+			return a, nil, nil, fileRefusal{415, fmt.Sprintf("The file's contents are not a .%s file", ext), ""}
+		}
+		if len(data) > st.MaxFileMB<<20 {
+			return a, nil, nil, fileRefusal{413, fmt.Sprintf("Files are at most %d MB, the limit set in Docs settings", st.MaxFileMB), ""}
+		}
+		a.Kind, a.ContentType = "file", "application/octet-stream"
+	}
+	a.Size = len(data)
+	addr, scanMax, serr := m.scanner(ctx)
+	if serr != nil && st.ScannerRequired {
+		// Scanning is required and whether there is a scanner cannot be
+		// read: refused, never taken unscanned.
+		return a, nil, nil, fileRefusal{503, "The malware scanner setting could not be read, and Docs settings require every file to be checked; try again later", "docs.attachment.scan"}
+	}
+	if serr != nil {
+		a.Scan = "unscanned"
+	}
+	if addr != "" {
+		var found string
+		var err error
+		if len(data) > scanMax<<20 {
+			err = errScanTooLarge
+		} else {
+			found, err = scanBytes(ctx, addr, data)
+		}
+		switch {
+		case errors.Is(err, errScanTooLarge) && st.ScannerRequired:
+			return a, nil, nil, fileRefusal{413, fmt.Sprintf("The malware scanner checks files of at most %d MB, and Docs settings require every file to be checked", scanMax), ""}
+		case err != nil && st.ScannerRequired:
+			return a, nil, nil, fileRefusal{503, "The malware scanner could not be reached, and Docs settings require it; try again later", "docs.attachment.scan"}
+		case err != nil:
+			a.Scan = "unscanned"
+		case found != "":
+			return a, nil, nil, fileRefusal{422, "The malware scanner refused this file", "docs.attachment.refuse"}
+		default:
+			a.Scan = "clean"
+		}
+	}
+	return a, display, data, nil
+}
+
+// storeFile keeps a checked file on a page, within the page's and the
+// space's limits, in tx.
+func storeFile(ctx context.Context, tx pgx.Tx, st Settings, space, page string, a *Attachment, data, display []byte, userID, userName string) error {
+	t := tenantOf(ctx)
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	displaySha := ""
+	if display != nil {
+		d := sha256.Sum256(display)
+		displaySha = hex.EncodeToString(d[:])
+		a.Optimised = true
+	}
+	var onPage, inSpace int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(size) FILTER (WHERE page_id=$3),0),COALESCE(sum(size),0) FROM docs_attachments WHERE tenant_id=$1 AND space_id=$2`, t, space, page).Scan(&onPage, &inSpace); err != nil {
+		return err
+	}
+	if onPage+int64(a.Size) > int64(st.MaxPageImagesMB)<<20 {
+		return refuse(413, fmt.Sprintf("This page's attachments would pass %d MB, the limit per page set in Docs settings", st.MaxPageImagesMB))
+	}
+	if inSpace+int64(a.Size) > int64(st.MaxSpaceImagesMB)<<20 {
+		return refuse(413, fmt.Sprintf("This space's attachments would pass %d MB, the limit per space set in Docs settings", st.MaxSpaceImagesMB))
+	}
+	if err := putBlob(ctx, tx, t, sha, data); err != nil {
+		return err
+	}
+	if display != nil {
+		if err := putBlob(ctx, tx, t, displaySha, display); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO docs_attachments(id,tenant_id,space_id,page_id,name,content_type,size,sha256,kind,display_sha256,width,height,scan,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		a.ID, t, space, page, a.Name, a.ContentType, a.Size, sha, a.Kind, displaySha, a.Width, a.Height, a.Scan, userID, userName)
+	return err
 }
 
 func putBlob(ctx context.Context, tx pgx.Tx, t int64, sha string, data []byte) error {
@@ -453,6 +509,63 @@ const (
 
 // uploads is the server's budget for uploads held in memory.
 var uploads = newBudget(uploadBudget, 0)
+
+// An upload reserves room in steps of uploadStep bytes as they arrive,
+// and must arrive at minUploadRate bytes a second at least, after
+// uploadGrace.
+var (
+	uploadStep    int64 = 256 << 10
+	minUploadRate       = 16 << 10
+	uploadGrace         = 10 * time.Second
+)
+
+var (
+	errUploadBusy = errors.New("upload budget full")
+	errUploadSlow = errors.New("upload too slow")
+)
+
+// readUpload reads an upload of at most limit bytes (one more is read, to
+// tell when it is larger), reserving the upload budget as the bytes
+// arrive. held is what it reserved, to give back whatever the outcome.
+func readUpload(ctx context.Context, w http.ResponseWriter, body io.Reader, limit int64) (data []byte, held int64, err error) {
+	rc := http.NewResponseController(w)
+	defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+	start := time.Now()
+	var buf bytes.Buffer
+	chunk := make([]byte, 32<<10)
+	for {
+		if int64(buf.Len()) > limit {
+			return nil, held, errors.New("too large")
+		}
+		if need := 2 * int64(buf.Len()+len(chunk)); need > held {
+			step := 2 * uploadStep
+			wait, cancel := context.WithTimeout(ctx, uploadWait)
+			ok := uploads.more(wait, step)
+			cancel()
+			if !ok {
+				return nil, held, errUploadBusy
+			}
+			held += step
+		}
+		deadline := start.Add(uploadGrace + time.Duration(float64(buf.Len()+len(chunk))/float64(minUploadRate)*float64(time.Second)))
+		_ = rc.SetReadDeadline(deadline)
+		n, rerr := body.Read(chunk)
+		buf.Write(chunk[:n])
+		if time.Now().After(deadline) {
+			return nil, held, errUploadSlow
+		}
+		if rerr == io.EOF {
+			return buf.Bytes(), held, nil
+		}
+		if rerr != nil {
+			var ne net.Error
+			if errors.As(rerr, &ne) && ne.Timeout() {
+				return nil, held, errUploadSlow
+			}
+			return nil, held, rerr
+		}
+	}
+}
 
 // mayDownload decides who may download an attachment of a page they may
 // read: never one a scan found something in; an unscanned one only the

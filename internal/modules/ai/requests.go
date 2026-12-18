@@ -164,6 +164,10 @@ func (m *Module) OpenRequest(ctx context.Context, p platform.AIPrincipal, u plat
 	if in.Kind != "propose" && in.Kind != "act" {
 		return RequestView{}, errors.New("unknown request kind")
 	}
+	// Once started, a request is opened whole, its Approval with it: a turn
+	// stopped meanwhile finds it by its turn and cancels it.
+	ctx = context.WithoutCancel(ctx)
+	turn := assistantTurn(ctx)
 	if in.Arguments == nil {
 		in.Arguments = map[string]any{}
 	}
@@ -182,9 +186,9 @@ func (m *Module) OpenRequest(ctx context.Context, p platform.AIPrincipal, u plat
 		ws = workspaces.DefaultID
 	}
 	title := clip(Visible(in.Title), 180)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,pin,shown_hash)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 160), in.Tool, in.Node, title, clip(Visible(in.Summary), 6000), args, pin, digestText(desc)); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,pin,shown_hash,turn_id)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 160), in.Tool, in.Node, title, clip(Visible(in.Summary), 6000), args, pin, digestText(desc), turn); err != nil {
 		return RequestView{}, err
 	}
 	a, err := m.Approvals.Open(ctx, approvals.Request{WorkspaceID: ws, Kind: ApprovalKind, RunID: id, Key: "ai", SourceID: in.Tool, SourceName: "AI client " + clip(Visible(p.Client), 120),
@@ -344,12 +348,22 @@ func (m *Module) run(ctx context.Context, id, userID, kind string, p platform.AI
 			finish("failed", nil, "The AI client's approval was revoked or has expired")
 			return
 		}
+	case "assistant":
+		// The built-in assistant: its conversation must still be the
+		// person's. The engine below decides the tier's capability again.
+		var n int
+		if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_conversations WHERE id::text=$1 AND user_id=$2`, p.ID, userID).Scan(&n); err != nil || n == 0 {
+			finish("failed", nil, "The assistant conversation was cleared")
+			return
+		}
+		p.Tier = kind
 	default:
 		finish("failed", nil, "Unknown AI client")
 		return
 	}
-	// The person must still hold the rights to connect clients.
-	if msg := m.connectRights(ctx, userID); msg != "" {
+	// An AI client's person must still hold the rights to connect clients;
+	// the built-in assistant needs Use AI, which the engine decides below.
+	if msg := m.connectRights(ctx, userID); msg != "" && p.Kind != "assistant" {
 		finish("failed", nil, "Refused now: "+msg)
 		return
 	}

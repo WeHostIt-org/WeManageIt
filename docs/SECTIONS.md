@@ -26,7 +26,8 @@ A hidden section leaves:
 - dashboard widgets that read its data, which say **Hidden in your sections** instead;
 - counts and badges in the sidebar;
 - your notifications: the inbox under the bell and its unread count, the Alerts list, and emails, chat, push and digests that routes send you. See [Notifications](#notifications);
-- the event types offered when you add a row to your notification preferences.
+- the event types offered when you add a row to your notification preferences;
+- for **Artificial Intelligence → Assistant**, the floating assistant button on every page.
 
 When you have hidden anything, **Show Hidden Sections** at the bottom of the sidebar opens this page.
 
@@ -83,6 +84,7 @@ Each event type belongs to the section of the page it is about:
 | Compliance findings | Security & Access → Compliance |
 | Fail2ban | Security & Access → Fail2ban |
 | Tenant quota reached | Security & Access → Tenants |
+| Remote Access break-glass | Remote Access → Access Requests |
 | CrowdSec | Security & Access → CrowdSec |
 | Intrusion protection | Security & Access → Intrusion Protection |
 | Uptime monitors, certificates and domains, unreachable services | Status → Monitors |

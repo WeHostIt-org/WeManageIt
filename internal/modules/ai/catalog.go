@@ -34,6 +34,7 @@ var categories = []Node{
 	{"remote-access", "Remote access"},
 	{"docs", "Docs"},
 	{"ai", "Artificial intelligence"},
+	{"iac", "Infrastructure as code"},
 }
 
 // pages are every workspace's pages.
@@ -195,12 +196,16 @@ var pages = []Node{
 	{"remote-access/remote-connections", "Remote connections"},
 	{"remote-access/remote-sessions", "Remote sessions"},
 	{"remote-access/session-recordings", "Session recordings"},
+	{"remote-access/access-requests", "Access requests"},
+	{"remote-access/access-policies", "Access policies"},
+	{"remote-access/access-reviews", "Access reviews"},
 	{"docs/spaces", "Spaces"},
 	{"docs/docs-search", "Docs search"},
 	{"docs/docs-trash", "Docs trash"},
 	{"docs/docs-settings", "Docs settings"},
 	{"ai/ai-overview", "AI overview"},
 	{"ai/my-ai", "My AI"},
+	{"ai/ai-assistant", "AI assistant"},
 	{"ai/connect-a-client", "Connect a client"},
 	{"ai/ai-tools-and-access", "AI tools and access"},
 	{"ai/ai-providers", "AI providers"},
@@ -208,9 +213,14 @@ var pages = []Node{
 	{"ai/ai-policy", "AI policy"},
 	{"ai/ai-usage", "AI usage"},
 	{"ai/ai-evaluations", "AI evaluations"},
+	{"iac/iac-overview", "IaC overview"},
+	{"iac/iac-projects", "IaC projects"},
+	{"iac/iac-runs", "IaC runs"},
+	{"iac/iac-runners", "IaC runners"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},
 	{"overview/ai-overview", "AI overview"},
+	{"overview/iac-overview", "IaC overview"},
 }
 
 // tabs are tabs and sections of pages that rules may name on their own

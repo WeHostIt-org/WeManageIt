@@ -552,6 +552,10 @@ their manual step and nothing else. Run records, step messages and evidence have
 and links in them only open pages of WeManageIt.
 Inside tenants, Recovery is closed for now.
 
+### AI Clients and the Assistant
+
+AI clients and the assistant never start, approve, decide, pause, cancel or roll back recovery runs or drills, and never change plans or objectives: those calls are refused through MCP whatever the person's rights. A run's approvals and decisions are always a person's.
+
 ## API
 
 `GET /api/recovery/overview`, `GET /api/recovery/services`, `PUT /api/recovery/objectives`,

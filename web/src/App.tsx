@@ -11,6 +11,7 @@ import {
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   Bot,
+  MessageSquare,
   FlaskConical,
   FileChartColumn,
   Building2,
@@ -192,6 +193,8 @@ import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
+import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -487,11 +490,18 @@ const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
 const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
 const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
+const AssistantPage = lazy(
+  () => import("./modules/ai/assistant/AssistantPage"),
+);
 const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
 const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
+const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
+const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
+const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
+const IacRunners = lazy(() => import("./modules/iac/IacRunners"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -507,6 +517,9 @@ const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
 const SessionRecordings = lazy(
   () => import("./modules/remote/SessionRecordings"),
 );
+const AccessRequests = lazy(() => import("./modules/remote/AccessRequests"));
+const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
+const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -728,6 +741,9 @@ export default function App() {
     // recoveryAccess: a person who is not an administrator holds a Recovery
     // right (docs/RECOVERY.md#rights).
     [recoveryAccess, setRecoveryAccess] = useState(false),
+    // iacAccess: a person who is not an administrator holds an
+    // infrastructure-as-code right (docs/IAC.md#rights).
+    [iacAccess, setIacAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -812,6 +828,9 @@ export default function App() {
   useEffect(() => {
     if (user) void loadDateTimePrefs();
   }, [user?.id]);
+  // The assistant's conversation and running reply belong to the person
+  // signed in: another person, or no one, starts from nothing.
+  useEffect(() => bindAssistantUser(user?.id ?? ""), [user?.id]);
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
@@ -1284,6 +1303,13 @@ export default function App() {
     api("/recovery/overview")
       .then(() => setRecoveryAccess(true))
       .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
+  useEffect(() => {
+    setIacAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "iac")) return;
+    api("/iac/overview")
+      .then(() => setIacAccess(true))
+      .catch(() => setIacAccess(false));
   }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
@@ -2213,6 +2239,15 @@ export default function App() {
     // Watch access or a share covers; Core filters both lists.
     ["Remote sessions", Radio],
     ["Session recordings", Film],
+    // Access requests: everyone sees their own; policies and reviews are
+    // for administrators (RA3).
+    ["Access requests", KeyRound],
+    ...(admin
+      ? ([
+          ["Access policies", ShieldCheck],
+          ["Access reviews", ClipboardCheck],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2229,6 +2264,7 @@ export default function App() {
     // them and keeps their own keys; administrators set the policy.
     ["AI overview", Sparkles],
     ["My AI", Bot],
+    ["AI assistant", MessageSquare],
     ["Connect a client", Cable],
     ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
@@ -2265,6 +2301,15 @@ export default function App() {
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
     // Recovery: administrators and holders of a Recovery right.
+    // Infrastructure as code: administrators and holders of an iac right.
+    ...(admin || iacAccess
+      ? ([
+          ["IaC overview", Gauge],
+          ["IaC projects", FileCode2],
+          ["IaC runs", History],
+          ["IaC runners", Cpu],
+        ] as typeof nav)
+      : []),
     ...(admin || recoveryAccess
       ? ([
           ["Recovery", LifeBuoy],
@@ -2890,6 +2935,7 @@ export default function App() {
                 )}
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
+                {page === "AI assistant" && <AssistantPage />}
                 {page === "Connect a client" && <ConnectClient />}
                 {page === "AI tools and access" && (
                   <AIToolsAccess admin={admin} />
@@ -3001,8 +3047,27 @@ export default function App() {
                     }}
                   />
                 )}
+                {(admin || iacAccess) && page === "IaC overview" && (
+                  <IacOverview />
+                )}
+                {(admin || iacAccess) && page === "IaC projects" && (
+                  <IacProjects servers={docker} />
+                )}
+                {(admin || iacAccess) && page === "IaC runs" && <IacRuns />}
+                {(admin || iacAccess) && page === "IaC runners" && (
+                  <IacRunners servers={docker} admin={admin} />
+                )}
                 {page === "Session recordings" && (
                   <SessionRecordings admin={admin} />
+                )}
+                {page === "Access requests" && <AccessRequests admin={admin} />}
+                {page === "Access policies" && admin && <AccessPolicies />}
+                {page === "Access reviews" && admin && (
+                  <AccessReviews
+                    onOpenRequests={() => {
+                      location.hash = "Access%20requests";
+                    }}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
@@ -3503,6 +3568,13 @@ export default function App() {
             </div>
           </ErrorBoundary>
         </main>
+        {serves(edition, "ai") && (
+          <AssistantButton
+            node={pageSection(page)}
+            title={pageTitle(page)}
+            onAssistantPage={page === "AI assistant"}
+          />
+        )}
         <footer className="main-footer">
           {standalone ? (
             <span>

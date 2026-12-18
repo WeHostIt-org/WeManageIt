@@ -19,6 +19,7 @@ import {
   type Rule,
   type Rules,
   type Space,
+  type Template,
   type TreeNode,
   type Version,
   type Visibility,
@@ -702,9 +703,16 @@ export function NewPage({
 }) {
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState(parentId);
+  const [template, setTemplate] = useState("");
+  const [templates, setTemplates] = useState<Template[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const places = flatten(tree).filter(({ node }) => canEdit(node.access));
+  useEffect(() => {
+    api<Template[]>("/docs/templates")
+      .then(setTemplates)
+      .catch(() => setTemplates([]));
+  }, []);
   async function create() {
     if (!title.trim()) return setError("Give the page a title.");
     setBusy(true);
@@ -716,6 +724,7 @@ export function NewPage({
           parentId: parent,
           title: title.trim(),
           body: "",
+          template,
         }),
       );
     } catch (e) {
@@ -743,6 +752,22 @@ export function NewPage({
           {places.map(({ node, depth }) => (
             <option key={node.id} value={node.id}>
               {" ".repeat(depth + 1)}Under {node.title}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="Template"
+        hint={
+          templates.find((x) => x.key === template)?.description ??
+          "Start from an empty page, or from a template you then fill in."
+        }
+      >
+        <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+          <option value="">Empty Page</option>
+          {templates.map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.title}
             </option>
           ))}
         </select>

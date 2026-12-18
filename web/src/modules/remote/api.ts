@@ -27,6 +27,15 @@ export type RemoteConnection = {
   jump?: JumpState;
   launchable: boolean;
   reason?: string;
+  /** open: may be opened now; request: needs an approved access request;
+   * closed: accessNote says why (hours, protocol). */
+  access?: "open" | "request" | "closed";
+  accessNote?: string;
+  canRequest?: boolean;
+  canBreakGlass?: boolean;
+  /** When the access request that lets the person in ends. */
+  grantUntil?: string;
+  breakGlassActive?: boolean;
 };
 export type AccessRight = "connect" | "watch";
 export type Protocol = "ssh" | "sftp" | "rdp" | "vnc" | "telnet";

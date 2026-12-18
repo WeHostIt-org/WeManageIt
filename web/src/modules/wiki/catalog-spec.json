@@ -209,12 +209,20 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "IAC.md",
+          "label": "Infrastructure as code",
+          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC runners"]
+        },
+        {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
           "pages": [
             "Remote connections",
             "Remote sessions",
-            "Session recordings"
+            "Session recordings",
+            "Access requests",
+            "Access policies",
+            "Access reviews"
           ]
         },
         {
@@ -323,6 +331,11 @@
           "file": "RUNBOOKS.md",
           "label": "Runbooks",
           "pages": ["Runbooks"]
+        },
+        {
+          "file": "MIGRATING-FROM-WIKIJS.md",
+          "label": "Migrating from Wiki.js",
+          "pages": ["Spaces"]
         },
         {
           "file": "SCHEDULES.md",
@@ -767,6 +780,11 @@
             "AI permissions",
             "AI usage"
           ]
+        },
+        {
+          "file": "AI-ASSISTANT.md",
+          "label": "AI assistant",
+          "pages": ["AI assistant"]
         }
       ]
     },

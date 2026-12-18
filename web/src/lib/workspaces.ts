@@ -16,6 +16,7 @@ export const workspaceAreas = [
   "Remote access",
   "Docs",
   "Artificial intelligence",
+  "Infrastructure as code",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -39,6 +40,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   "Remote access": "remote-access",
   Docs: "docs",
   "Artificial intelligence": "ai",
+  "Infrastructure as code": "iac",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -228,6 +230,9 @@ export const pageAreas = {
   "Remote connections": "Remote access",
   "Remote sessions": "Remote access",
   "Session recordings": "Remote access",
+  "Access requests": "Remote access",
+  "Access policies": "Remote access",
+  "Access reviews": "Remote access",
   // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
   // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
   Spaces: "Docs",
@@ -238,6 +243,7 @@ export const pageAreas = {
   // here from Automation; their old links still open them.
   "AI overview": "Artificial intelligence",
   "My AI": "Artificial intelligence",
+  "AI assistant": "Artificial intelligence",
   "Connect a client": "Artificial intelligence",
   "AI tools and access": "Artificial intelligence",
   "AI providers": "Artificial intelligence",
@@ -245,6 +251,12 @@ export const pageAreas = {
   "AI policy": "Artificial intelligence",
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
+  // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
+  // or Terraform configuration, run on runners and never applied (IC1).
+  "IaC overview": "Infrastructure as code",
+  "IaC projects": "Infrastructure as code",
+  "IaC runs": "Infrastructure as code",
+  "IaC runners": "Infrastructure as code",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -295,11 +307,16 @@ const navNames: Partial<Record<Page, string>> = {
   "Docs settings": "Settings",
   "AI overview": "Overview",
   "AI tools and access": "Tools and Access",
+  "AI assistant": "Assistant",
   "AI providers": "Providers",
   "AI permissions": "Permissions",
   "AI policy": "Policy",
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
+  "IaC overview": "Overview",
+  "IaC projects": "Projects",
+  "IaC runs": "Runs",
+  "IaC runners": "Runners",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -310,6 +327,8 @@ export const areaTitle = (a: WorkspaceArea) => titleCase(a);
 // leaves them out of everyone else's results.
 export const adminPages: Page[] = [
   "Activity",
+  "Access policies",
+  "Access reviews",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -380,6 +399,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "oauth",
     "connector",
   ],
+  "AI assistant": ["chat", "ask ai", "conversation", "floating button"],
   "AI tools and access": [
     "mcp tools",
     "ai keys",
@@ -391,6 +411,10 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
+  "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
+  "IaC runs": ["plans", "plan output", "resource changes", "drift"],
+  "IaC runners": ["runner images", "opentofu image", "limits"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
@@ -476,6 +500,19 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "legal hold",
     "asciicast",
   ],
+  "Access requests": [
+    "just in time access",
+    "request access",
+    "break glass",
+    "emergency access",
+  ],
+  "Access policies": [
+    "remote access policy",
+    "approval required",
+    "access hours",
+    "session limits",
+  ],
+  "Access reviews": ["access review", "recertification", "unused access"],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
