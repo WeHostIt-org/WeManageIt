@@ -1,5 +1,7 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  applicable,
+  approvalText,
   finished,
   linkedRun,
   refusedNames,
@@ -12,6 +14,7 @@ import {
 
 const run = (patch: Partial<Run>): Run => ({
   id: "r1",
+  kind: "plan",
   projectId: "p1",
   project: "network",
   environmentId: "e1",
@@ -30,6 +33,7 @@ const run = (patch: Partial<Run>): Run => ({
   startedAt: null,
   finishedAt: null,
   planFile: false,
+  stateSerial: -1,
   ...patch,
 });
 
@@ -78,4 +82,24 @@ test("showValue shows text as it is and other values as JSON", () => {
   assert.equal(showValue(null), "");
   assert.equal(showValue("(sensitive value)"), "(sensitive value)");
   assert.equal(showValue({ a: 1 }), '{\n  "a": 1\n}');
+});
+
+test("applies: only trusted plans with changes and a kept plan file", () => {
+  assert.equal(applicable(run({ state: "planned", planFile: true })), true);
+  assert.equal(
+    applicable(run({ state: "planned", planFile: true, untrusted: true })),
+    false,
+  );
+  assert.equal(applicable(run({ state: "planned" })), false);
+  assert.equal(
+    applicable(run({ kind: "apply", state: "planned", planFile: true })),
+    false,
+  );
+  assert.equal(finished(run({ state: "waiting" })), false);
+  assert.deepEqual(stateLabel("outcome_unknown"), ["Outcome Unknown", "bad"]);
+  assert.equal(
+    approvalText(run({ approvalsNeeded: 2, approvers: ["alex"] })),
+    "1 of 2 approvals",
+  );
+  assert.equal(triggerLabel(run({ trigger: "merge" })), "Apply on Merge");
 });

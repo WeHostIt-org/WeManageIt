@@ -1,7 +1,8 @@
 // Package iac is the infrastructure-as-code runner (docs/IAC.md). IC1
 // keeps projects (a Git repository, a path and a pinned tool image),
 // their environments (where and how a plan runs) and variables, runner
-// images, and plan runs.
+// images, and plan runs. IC2 adds applies of approved plans, the built-in
+// state backend and merge request comments.
 //
 // A plan runs code from a repository and from providers, so it never runs
 // in Core: each run is an execution (kind iac.plan) that starts one
@@ -14,7 +15,13 @@
 // travel in a file the container reads once and deletes, never in the
 // container's configuration or arguments, and are masked in the output.
 // The plan file comes back sealed with its own read right; the resource
-// diff keeps no sensitive value. Nothing in IC1 applies a plan.
+// diff keeps no sensitive value.
+//
+// An apply (kind iac.apply) runs exactly one sealed plan after its
+// Approvals: the same commit, variables, image digest and state version,
+// or it is refused and a new plan is needed. It checks the Change Calendar
+// when it starts, holds the state lock, and an apply that was interrupted
+// is reported as outcome unknown and never run again by itself.
 //
 // Every table is tenant-owned and queries filter by the request's tenant;
 // the area stays closed inside tenants (no tenant route reaches /api/iac).
@@ -31,6 +38,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/credentials"
@@ -42,8 +50,11 @@ import (
 	"wemanageit/internal/tenancy"
 )
 
-// Kind is the execution kind of a plan run.
-const Kind = "iac.plan"
+// Kind is the execution kind of a plan run, ApplyKind of an apply.
+const (
+	Kind      = "iac.plan"
+	ApplyKind = "iac.apply"
+)
 
 // Module serves projects, environments, variables, runner images and runs.
 type Module struct {
@@ -83,6 +94,13 @@ type Module struct {
 	// CoreEngineIDs are the IDs of the Docker engines on Core's own host,
 	// so a runner that is Core's host, even through an agent, is refused.
 	CoreEngineIDs func(ctx context.Context) []string
+	// Approvals opens, reads and closes the Approvals an apply waits for
+	// (approvals.Module); ApprovalOpen is nil when Approvals are off.
+	ApprovalOpen  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	ApprovalClose func(ctx context.Context, kind, run string)
+	ApprovalByID  func(ctx context.Context, id string) (approvals.Approval, error)
+	// ChangeGate asks the Change Calendar whether an apply may go ahead now.
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string, automatic bool) error
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -92,7 +110,8 @@ type Module struct {
 }
 
 // tables are the module's tables, all tenant-owned.
-var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries"}
+var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries",
+	"iac_state_versions", "iac_state_locks", "iac_state_tokens"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS iac_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -152,6 +171,63 @@ ALTER TABLE iac_runner_images ADD COLUMN IF NOT EXISTS approved_image text NOT N
 ALTER TABLE iac_runner_images ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '';
 ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approved_from text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'plan';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS plan_run_id uuid;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS fingerprint text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS image text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS state_version text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS state_serial bigint NOT NULL DEFAULT -1;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approvals_needed integer NOT NULL DEFAULT 0;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approvers text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approval_id text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS applying boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS outputs text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS commented boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_state_check;
+ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_check;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runs_state_v2' AND conrelid='iac_runs'::regclass) THEN
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_state_v2 CHECK(state IN ('queued','running','planned','no_changes','failed','cancelled',
+   'waiting','rejected','applied','outcome_unknown'));
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_trigger_v2 CHECK(trigger IN ('manual','push','merge_request','merge'));
+  ALTER TABLE iac_runs ADD CONSTRAINT iac_runs_kind CHECK(kind IN ('plan','apply'));
+ END IF;
+END $$;
+ALTER TABLE iac_projects ADD COLUMN IF NOT EXISTS request_comments boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS approvals integer NOT NULL DEFAULT 1 CHECK(approvals BETWEEN 1 AND 2);
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS approver_groups text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS safe boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS apply_on_merge boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_environments DROP CONSTRAINT IF EXISTS iac_environments_backend_check;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_environments_backend_v2' AND conrelid='iac_environments'::regclass) THEN
+  ALTER TABLE iac_environments ADD CONSTRAINT iac_environments_backend_v2 CHECK(backend IN ('repository','none','builtin'));
+ END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS iac_state_versions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ environment_id uuid NOT NULL REFERENCES iac_environments(id) ON DELETE CASCADE,serial bigint NOT NULL,lineage text NOT NULL DEFAULT '',
+ state text NOT NULL,bytes integer NOT NULL,source text NOT NULL CHECK(source IN ('apply','upload','client','rollback')),
+ run_id text NOT NULL DEFAULT '',created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS iac_state_versions_env ON iac_state_versions(environment_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS iac_state_locks(environment_id uuid PRIMARY KEY REFERENCES iac_environments(id) ON DELETE CASCADE,
+ lock_id text NOT NULL,holder text NOT NULL,info text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS iac_state_tokens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ environment_id uuid NOT NULL REFERENCES iac_environments(id) ON DELETE CASCADE,name text NOT NULL,hash text NOT NULL,
+ created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),last_used timestamptz);
+CREATE UNIQUE INDEX IF NOT EXISTS iac_state_tokens_hash ON iac_state_tokens(hash);
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approver_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approval_groups text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approval_safe boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS state_rescued boolean NOT NULL DEFAULT false;
+ALTER TABLE iac_state_tokens ADD COLUMN IF NOT EXISTS created_by_id text NOT NULL DEFAULT '';
+ALTER TABLE iac_state_tokens ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE iac_state_tokens SET expires_at=created_at+interval '90 days' WHERE expires_at IS NULL;
+ALTER TABLE iac_state_versions DROP CONSTRAINT IF EXISTS iac_state_versions_source_check;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_state_versions_source_v2' AND conrelid='iac_state_versions'::regclass) THEN
+  ALTER TABLE iac_state_versions ADD CONSTRAINT iac_state_versions_source_v2 CHECK(source IN ('apply','upload','client','rollback','interrupted'));
+ END IF;
+END $$;
 `
 
 // keys are the unique keys, made once tenant_id is there: names are
@@ -200,6 +276,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		// which hides runs of projects the reader may not see; the
 		// Executions API shows it to instance administrators only.
 		queue.AdminOnly(Kind)
+		queue.HandleLong(ApplyKind, m.execute, 4*time.Hour+10*time.Minute)
+		queue.AdminOnly(ApplyKind)
+		// An apply that has started, or may have, is never stopped through
+		// the Executions API either.
+		queue.GuardCancel(ApplyKind, m.applyCancellable)
 	}
 	return m, nil
 }
@@ -227,6 +308,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/runs/{id}/review", m.reviewRun)
 	mux.HandleFunc("POST /api/iac/runs/{id}/approve", m.approveRun)
 	mux.HandleFunc("GET /api/iac/runs/{id}/plan-file", m.planFile)
+	mux.HandleFunc("POST /api/iac/runs/{id}/apply", m.requestApply)
+	mux.HandleFunc("GET /api/iac/environments/{id}/state", m.stateOverview)
+	mux.HandleFunc("GET /api/iac/environments/{id}/state/download", m.downloadState)
+	mux.HandleFunc("POST /api/iac/environments/{id}/state", m.uploadState)
+	mux.HandleFunc("POST /api/iac/environments/{id}/state/versions/{version}/rollback", m.rollbackState)
+	mux.HandleFunc("POST /api/iac/environments/{id}/state/unlock", m.unlockState)
+	mux.HandleFunc("GET /api/iac/environments/{id}/outputs", m.readOutputs)
+	mux.HandleFunc("POST /api/iac/environments/{id}/state-tokens", m.createStateToken)
+	mux.HandleFunc("DELETE /api/iac/state-tokens/{id}", m.removeStateToken)
+	mux.HandleFunc("POST /api/iac/state-tokens/{id}/renew", m.renewStateToken)
 	mux.HandleFunc("GET /api/iac/runner-images", m.listImages)
 	mux.HandleFunc("POST /api/iac/runner-images", m.createImage)
 	mux.HandleFunc("PUT /api/iac/runner-images/{id}", m.updateImage)
@@ -243,6 +334,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 // RegisterHooks adds the signed webhook, on the public mux.
 func (m *Module) RegisterHooks(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/iac/{id}", m.webhook)
+	// The Terraform HTTP backend of an environment with built-in state,
+	// for clients outside WeManageIt; a state token authenticates.
+	mux.HandleFunc("/hooks/iac-state/{id}", m.httpBackend)
 }
 
 // Start cleans up after runs (and keeps doing so every minute): runs whose

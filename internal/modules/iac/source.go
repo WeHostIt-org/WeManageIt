@@ -32,6 +32,9 @@ type limits struct {
 	// Resolve resolves module and provider source hosts, so a name for an
 	// inside address is refused; nil resolves nothing.
 	Resolve func(host string) []net.IP
+	// BuiltinState refuses override files that set a backend or cloud
+	// block: Core's own override keeps the state with WeManageIt.
+	BuiltinState bool
 }
 
 func (s Settings) limits() limits {
@@ -45,7 +48,7 @@ func (s Settings) limits() limits {
 func dropped(name string) bool {
 	for _, part := range strings.Split(name, "/") {
 		switch strings.ToLower(part) {
-		case ".git", ".terraform", ".terraformrc", "terraform.rc", ".tofurc", "tofu.rc", "terraform.d", ".terraform.d", ".wmi-data", ".wmi-out", ".wmi-home":
+		case ".git", ".terraform", ".terraformrc", "terraform.rc", ".tofurc", "tofu.rc", "terraform.d", ".terraform.d", ".wmi-data", ".wmi-out", ".wmi-home", ".wmi-state", ".wmi-in", ".terraform.tfstate.lock.info":
 			return true
 		}
 	}
@@ -186,6 +189,9 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 			if err != nil {
 				return c, err
 			}
+			if lim.BuiltinState && overrideFile(name) && setsBackend(name, body.Bytes()) {
+				return c, fmt.Errorf("%s sets a backend in an override file; an environment with built-in state keeps its state with WeManageIt, so remove it", name)
+			}
 			c.TFFiles++
 			c.ModuleSrc += n
 		} else if _, err = io.Copy(tw, io.LimitReader(tr, h.Size)); err != nil {
@@ -207,6 +213,55 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 // maxConfigFile bounds one configuration file: larger ones are refused,
 // as every configuration file is read and checked.
 const maxConfigFile = 4 << 20
+
+// overrideFile reports whether a configuration file is an override file,
+// which the tool merges over the others.
+func overrideFile(name string) bool {
+	base := strings.ToLower(path.Base(name))
+	for _, s := range []string{".tf", ".tf.json", ".tofu", ".tofu.json"} {
+		if stem, ok := strings.CutSuffix(base, s); ok {
+			return stem == "override" || strings.HasSuffix(stem, "_override")
+		}
+	}
+	return false
+}
+
+// setsBackend reports whether a configuration file has a terraform block
+// with a backend or cloud block; one that cannot be read counts as one.
+func setsBackend(file string, body []byte) bool {
+	var f *hcl.File
+	var diags hcl.Diagnostics
+	if strings.HasSuffix(strings.ToLower(file), ".json") {
+		f, diags = hcljson.Parse(body, file)
+	} else {
+		f, diags = hclsyntax.ParseConfig(body, file, hcl.InitialPos)
+	}
+	if diags.HasErrors() {
+		return true
+	}
+	content, _, _ := f.Body.PartialContent(rootSchema)
+	for _, b := range content.Blocks {
+		if b.Type != "terraform" {
+			continue
+		}
+		inner, _, _ := b.Body.PartialContent(&hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "backend", LabelNames: []string{"type"}}, {Type: "cloud"}}})
+		if inner != nil && len(inner.Blocks) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// backendOverride is Core's override file for built-in state: the state is
+// a local file Core copies in and reads back.
+const backendOverride = "terraform {\n  backend \"local\" {\n    path = \"/work/.wmi-state/terraform.tfstate\"\n  }\n}\n"
+
+// extraFile is a file Core copies into a run besides its script.
+type extraFile struct {
+	Name string
+	Mode int64
+	Body []byte
+}
 
 // configFile reports whether a file is configuration the tool reads.
 func configFile(name string) bool {
@@ -423,7 +478,7 @@ func cachedResolve(resolve func(string) []net.IP) func(string) []net.IP {
 
 // runFiles are Core's own files in the container: the script, the CLI
 // configuration and the run's environment (read once and deleted).
-func runFiles(env map[string]string) ([]byte, error) {
+func runFiles(env map[string]string, extra ...extraFile) ([]byte, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	now := time.Unix(0, 0)
@@ -435,6 +490,18 @@ func runFiles(env map[string]string) ([]byte, error) {
 		mode int64
 		body string
 	}{{"wmi/run.sh", 0o500, runScript}, {"wmi/cli.tfrc", 0o400, cliConfig}, {"wmi/env", 0o400, envFile(env)}}
+	for _, f := range extra {
+		files = append(files, struct {
+			name string
+			mode int64
+			body string
+		}{f.Name, f.Mode, string(f.Body)})
+	}
+	for _, dir := range []string{"work/.wmi-state/", "work/.wmi-in/"} {
+		if err := tw.WriteHeader(&tar.Header{Name: dir, Typeflag: tar.TypeDir, Mode: 0o700, Uid: RunUID, Gid: RunUID, ModTime: now, Format: tar.FormatPAX}); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range files {
 		if err := tw.WriteHeader(&tar.Header{Name: f.name, Typeflag: tar.TypeReg, Size: int64(len(f.body)), Mode: f.mode, Uid: RunUID, Gid: RunUID, ModTime: now, Format: tar.FormatPAX}); err != nil {
 			return nil, err
@@ -471,8 +538,9 @@ func envFile(env map[string]string) string {
 // mirror such as terraform.d/plugins.
 const cliConfig = "disable_checkpoint = true\nprovider_installation {\n  direct {}\n}\n"
 
-// runScript runs the plan. Every value comes from /wmi/env, which it reads
-// once and deletes; Core never puts a value into this text.
+// runScript runs the plan, or applies a saved plan file (WMI_MODE apply).
+// Every value comes from /wmi/env, which it reads once and deletes; Core
+// never puts a value into this text.
 const runScript = `#!/bin/sh
 # WeManageIt plan runner, written by Core.
 set -u
@@ -490,6 +558,16 @@ echo "WMI_STEP init"
 "$WMI_TOOL" init -input=false -no-color -lockfile=readonly $WMI_BACKEND_FLAG || exit 10
 if [ -n "$WMI_WORKSPACE" ]; then
   "$WMI_TOOL" workspace select -no-color "$WMI_WORKSPACE" || { echo "The workspace $WMI_WORKSPACE does not exist in the backend. Plans never create one: create it outside WeManageIt, or change the environment."; exit 11; }
+fi
+if [ "${WMI_MODE:-plan}" = "apply" ]; then
+  # Exactly the saved plan file: the tool refuses it if the state moved on.
+  echo "WMI_STEP apply"
+  "$WMI_TOOL" apply -input=false -no-color -lock-timeout=120s /work/.wmi-in/plan.bin
+  code=$?
+  "$WMI_TOOL" output -json -no-color > /work/.wmi-out/outputs.json 2>/dev/null || true
+  [ "$code" = 0 ] || exit 14
+  echo "WMI_APPLY_DONE"
+  exit 0
 fi
 echo "WMI_STEP plan"
 "$WMI_TOOL" plan -input=false -no-color -lock-timeout=120s -detailed-exitcode -out=/work/.wmi-out/plan.bin

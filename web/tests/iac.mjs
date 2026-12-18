@@ -56,13 +56,19 @@ const environment = {
   pids: 512,
   timeoutMinutes: 30,
   diskQuota: false,
-  backend: "repository",
+  backend: "builtin",
   workspaceName: "",
   credentialId: "cred1",
+  approvals: 2,
+  approverGroups: ["Platform leads"],
+  safe: false,
+  applyOnMerge: false,
   version: 1,
 };
 const run = (id, state, extra = {}) => ({
   id,
+  kind: "plan",
+  stateSerial: 3,
   projectId: "p1",
   project: "network",
   environmentId: "env1",
@@ -83,6 +89,14 @@ const run = (id, state, extra = {}) => ({
   planFile: state === "planned",
   planExpires: "2026-12-02T10:01:00Z",
   ...extra,
+});
+const applyRun = run("run5", "waiting", {
+  kind: "apply",
+  planRunId: "run1",
+  planFile: false,
+  approvalsNeeded: 2,
+  approvers: [],
+  approvalId: "ap1",
 });
 const mrRun = run("run3", "planned", {
   trigger: "merge_request",
@@ -109,6 +123,7 @@ const project = {
   pushPlans: true,
   mergeRequestPlans: true,
   forkPlans: false,
+  requestComments: true,
   version: 1,
   createdAt: "2026-12-01T09:00:00Z",
   updatedAt: "2026-12-01T09:00:00Z",
@@ -183,6 +198,8 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
+  // Screenshots never catch the sidebar part-way through its slide.
+  reducedMotion: "reduce",
 });
 const calls = [];
 await context.route("http://wmi.test/**", async (route) => {
@@ -270,6 +287,67 @@ await context.route("http://wmi.test/**", async (route) => {
     });
   if (p === "/iac/runs/run3/approve" && req.method() === "POST")
     return json(run("run2", "queued", { approvedBy: "pat" }), 202);
+  if (p === "/iac/runs/run1/apply" && req.method() === "POST")
+    return json(applyRun, 202);
+  if (p === "/iac/runs/run5")
+    return json({
+      ...detail,
+      ...applyRun,
+      output: "",
+      applies: [],
+    });
+  if (p === "/iac/environments/env1/state")
+    return json({
+      backend: "builtin",
+      path: "/hooks/iac-state/env1",
+      versions: [
+        {
+          id: "sv2",
+          serial: 4,
+          lineage: "lin-1",
+          bytes: 2048,
+          source: "apply",
+          runId: "run4",
+          createdBy: "pat",
+          createdAt: "2026-12-01T11:00:00Z",
+        },
+        {
+          id: "sv1",
+          serial: 3,
+          lineage: "lin-1",
+          bytes: 1900,
+          source: "upload",
+          createdBy: "pat",
+          createdAt: "2026-12-01T09:30:00Z",
+        },
+      ],
+      tokens: [
+        {
+          id: "t1",
+          name: "ci-pipeline",
+          createdBy: "pat",
+          createdAt: "2026-12-01T09:40:00Z",
+        },
+      ],
+    });
+  if (p === "/iac/environments/env1/outputs")
+    return json({
+      runId: "run4",
+      appliedAt: "2026-12-01T11:00:00Z",
+      values: [
+        { name: "endpoint", sensitive: false, value: "db.example.com" },
+        { name: "db_password", sensitive: true },
+      ],
+    });
+  if (p === "/iac/environments/env1/state-tokens" && req.method() === "POST")
+    return json(
+      {
+        id: "t2",
+        token: "wmis_example0123456789",
+        path: "/hooks/iac-state/env1",
+      },
+      201,
+    );
   if (p === "/iac/networks")
     return json([
       {
@@ -350,6 +428,8 @@ async function fits(width) {
 }
 // closeDrawer closes the navigation drawer a narrow screen may leave open.
 async function closeDrawer(dialog = false) {
+  // A pointer left over the collapsed sidebar would open its flyout.
+  await page.mouse.move(page.viewportSize().width - 4, 4);
   await page.waitForTimeout(150);
   // A dialog being shot stays open (the drawer is closed at 1440px).
   if (!dialog) await page.keyboard.press("Escape");
@@ -406,10 +486,47 @@ for (const label of [
   "Memory (MB)",
   "Time Limit (Minutes)",
   "Credential",
+  "Approvals",
+  "Approver Groups",
 ])
   assert.ok(await envForm.getByLabel(label).first().isVisible(), label);
+assert.equal(
+  await envForm.getByLabel("Approvals", { exact: true }).inputValue(),
+  "1",
+);
 await fits(390);
 await envForm.getByRole("button", { name: "Cancel" }).click();
+
+// State: outputs without sensitive values, versions, lock and tokens.
+await page
+  .getByRole("button", { name: "State and Outputs of staging" })
+  .click();
+const stateDialog = page.getByRole("dialog", { name: "State of staging" });
+await stateDialog.waitFor();
+await stateDialog.getByText("db.example.com").waitFor();
+assert.ok(await stateDialog.getByText("Sensitive, Not Shown").isVisible());
+assert.ok(
+  await stateDialog
+    .getByRole("button", { name: "Roll back to serial 3" })
+    .isVisible(),
+);
+assert.equal(
+  await stateDialog
+    .getByRole("button", { name: "Roll back to serial 4" })
+    .count(),
+  0,
+);
+await stateDialog.getByLabel("Token Name").fill("laptop");
+await stateDialog.getByRole("button", { name: "Make Token" }).click();
+await stateDialog.getByText("wmis_example0123456789").waitFor();
+await fits(390);
+await fits(320);
+await shot("iac-state", true);
+if (!(await stateDialog.isVisible()))
+  await page
+    .getByRole("button", { name: "State and Outputs of staging" })
+    .click();
+await stateDialog.getByRole("button", { name: "Close" }).last().click();
 
 // Starting a plan opens its run.
 await page.getByRole("button", { name: "Start Plan in staging" }).click();
@@ -435,6 +552,37 @@ assert.ok(await page.getByText("(sensitive value)").isVisible());
 await fits(390);
 await fits(320);
 await shot("iac-run");
+
+// Asking for an apply: a plan that destroys needs the environment's name.
+await page.getByRole("button", { name: "Ask for Apply" }).click();
+const applyDialog = page.getByRole("dialog", { name: "Ask for Apply" });
+await applyDialog.waitFor();
+const ask = applyDialog.getByRole("button", { name: "Ask for Apply" });
+assert.equal(await ask.isDisabled(), true);
+await applyDialog.getByLabel(/Type staging to confirm/).fill("staging");
+assert.equal(await ask.isDisabled(), false);
+await fits(390);
+await fits(320);
+await shot("iac-apply", true);
+if (!(await applyDialog.isVisible())) {
+  await page.getByRole("button", { name: "Ask for Apply" }).click();
+  await applyDialog.getByLabel(/Type staging to confirm/).fill("staging");
+}
+await ask.click();
+await page.waitForURL(/run=run5/);
+assert.equal(
+  JSON.parse(calls.find((c) => c.path === "/iac/runs/run1/apply").body).confirm,
+  "staging",
+);
+await page.getByText("Waiting for Approval").first().waitFor();
+assert.ok(await page.getByText("0 of 2 approvals").isVisible());
+assert.equal(
+  await page.getByRole("button", { name: "Ask for Apply" }).count(),
+  0,
+);
+await fits(390);
+await fits(320);
+await shot("iac-apply-run");
 
 // A merge request plan: review its commit and approve it, which plans
 // that commit with Credentials and opens the new run.

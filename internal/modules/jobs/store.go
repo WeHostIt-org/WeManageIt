@@ -381,6 +381,9 @@ func (m *Module) cancelJob(ctx context.Context, u platform.User, id string, star
 	if j.State != "pending" && j.State != "running" {
 		return j, ErrFinished
 	}
+	if err = cancelGuard(ctx, j); err != nil {
+		return j, err
+	}
 	if j.CancelRequested {
 		return j, tx.Commit(ctx)
 	}

@@ -272,6 +272,13 @@ var Rights = []Right{
 			"POST /api/iac/runner-images", "PUT /api/iac/runner-images/{id}", "DELETE /api/iac/runner-images/{id}", "POST /api/iac/runner-images/digest", "PUT /api/iac/settings")},
 	{Name: "iac.plan_files", Label: "Download plan files", Separated: true, Description: "Applies to runs of the projects its holder may see: download a run's sealed plan file while it is kept. Plan files can hold secret values, so every download is audited.",
 		match: []string{"GET /api/iac/runs/{id}/plan-file"}},
+	{Name: "iac.apply", Label: "Apply infrastructure changes", Separated: true, Description: "Applies to the environments of the projects its holder may see: ask for an apply of a trusted plan, cancel one waiting for approval, and approve other people's applies. An apply runs exactly the approved plan file after its Approvals, inside the Change Calendar; the person who asked never approves it alone unless an administrator marked the environment safe. AI clients never start or approve an apply.",
+		match: append(iacReads(), "POST /api/iac/runs/{id}/apply", "POST /api/iac/runs/{id}/cancel")},
+	{Name: "iac.state", Label: "Handle infrastructure state", Separated: true, Description: "Applies to environments with built-in state of the projects its holder may see: download state versions, upload (import) a state, roll back to an earlier version, force-unlock, and make or remove state tokens for the HTTP backend. State holds secret values: every action needs a recent sign-in or is audited.",
+		match: append(iacReads(), "GET /api/iac/environments/{id}/state/download", "POST /api/iac/environments/{id}/state", "POST /api/iac/environments/{id}/state/versions/{version}/rollback",
+			"POST /api/iac/environments/{id}/state/unlock", "POST /api/iac/environments/{id}/state-tokens", "DELETE /api/iac/state-tokens/{id}", "POST /api/iac/state-tokens/{id}/renew")},
+	{Name: "iac.outputs", Label: "Read infrastructure outputs", Description: "Applies to the environments of the projects its holder may see: read the outputs of the newest apply. Sensitive outputs are never shown.",
+		match: append(iacReads(), "GET /api/iac/environments/{id}/outputs")},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
@@ -1173,5 +1180,5 @@ func principalsChecked(ctx context.Context, q querier, userID string) ([]string,
 // iacReads are the infrastructure-as-code reads every iac right includes,
 // so its holder can see what they act on.
 func iacReads() []string {
-	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks"}
+	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks", "GET /api/iac/environments/{id}/state"}
 }
