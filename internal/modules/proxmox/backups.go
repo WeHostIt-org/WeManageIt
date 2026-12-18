@@ -520,7 +520,7 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 		// The temporary guest is removed whatever happened.
 		var upid string
-		cleanup := c.do(context.WithoutCancel(ctx), "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", node, b.Type, b.TargetVMID), nil, &upid)
+		cleanup := c.change(context.WithoutCancel(ctx), "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", node, b.Type, b.TargetVMID), nil, &upid)
 		if cleanup == nil && upid != "" {
 			cleanup = c.task(context.WithoutCancel(ctx), b.Node, upid, 30*time.Minute, poll)
 		}

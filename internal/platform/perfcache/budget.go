@@ -65,7 +65,7 @@ func (l *Layer) readMemory(ctx context.Context) {
 	defer cancel()
 	v, err := l.Cache.Do(ctx, "INFO", "memory")
 	if err != nil {
-		l.failed(err)
+		l.failed(context.Background(), err)
 		return
 	}
 	raw, _ := v.(string)
@@ -106,6 +106,7 @@ type counters struct {
 	seenFlushed                  atomic.Int64
 	sampleBuffered, sampleDirect atomic.Int64
 	sampleFlushed                atomic.Int64
+	seenFailed, sampleDropped    atomic.Int64
 	liveHits, liveMisses         atomic.Int64
 }
 
@@ -140,7 +141,8 @@ type Stats struct {
 	// Bypasses are reads an explicit refresh sent past the cache.
 	Bypasses int64 `json:"bypasses"`
 	// Errors are failed Valkey commands; each one makes Core skip Valkey
-	// for a few seconds.
+	// for a few seconds. A command cut short because the page that asked
+	// was closed is not one.
 	Errors int64 `json:"errors"`
 	// Refused are writes Valkey refused at its memory limit.
 	Refused int64 `json:"refused"`
@@ -156,9 +158,16 @@ type Stats struct {
 	SampleBuffered int64 `json:"sampleBuffered"`
 	SampleDirect   int64 `json:"sampleDirect"`
 	SampleFlushed  int64 `json:"sampleFlushed"`
-	LiveHits       int64 `json:"liveHits"`
-	LiveMisses     int64 `json:"liveMisses"`
-	// LastError is the last Valkey failure, if any.
+	// SeenFailed are tenants' last-seen writes that failed (offered again
+	// at the next flush); SampleDropped are samples PostgreSQL refused even
+	// one by one, which were dropped.
+	SeenFailed    int64 `json:"seenFailed"`
+	SampleDropped int64 `json:"sampleDropped"`
+	LiveHits      int64 `json:"liveHits"`
+	LiveMisses    int64 `json:"liveMisses"`
+	// LastError is the kind of the last Valkey failure, if any (timeout,
+	// connection refused, connection lost, authentication, tls or other),
+	// never its address or text.
 	LastError string `json:"lastError"`
 	// Down reports that Core is skipping Valkey after a failure.
 	Down bool `json:"down"`
@@ -172,7 +181,7 @@ func (l *Layer) Stats() Stats {
 	c := &l.stats
 	out := Stats{Kinds: []KindStats{}, Bypasses: c.bypasses.Load(), Errors: c.errors.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		BudgetSkips: l.budget.refusals.Load(), SeenBuffered: c.seenBuffered.Load(), SeenDirect: c.seenDirect.Load(), SeenFlushed: c.seenFlushed.Load(),
-		SampleBuffered: c.sampleBuffered.Load(), SampleDirect: c.sampleDirect.Load(), SampleFlushed: c.sampleFlushed.Load(),
+		SampleBuffered: c.sampleBuffered.Load(), SampleDirect: c.sampleDirect.Load(), SampleFlushed: c.sampleFlushed.Load(), SeenFailed: c.seenFailed.Load(), SampleDropped: c.sampleDropped.Load(),
 		LiveHits: c.liveHits.Load(), LiveMisses: c.liveMisses.Load(), Down: time.Now().UnixNano() < l.down.Load()}
 	out.LastError, _ = l.lastError.Load().(string)
 	c.mu.Lock()

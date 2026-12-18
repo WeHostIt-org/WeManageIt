@@ -9,6 +9,7 @@ import { HelpTip } from "../../components/HelpTip";
 import { poll } from "../../lib/poll";
 import {
   answerKinds,
+  maxLifetime,
   formatBytes,
   memoryShare,
   sameSettings,
@@ -162,7 +163,7 @@ export function Performance() {
                 <input
                   type="number"
                   min={0}
-                  max={3600}
+                  max={maxLifetime(k.kind)}
                   value={form.lifetimes[k.kind] ?? 0}
                   onChange={(e) =>
                     set({
@@ -326,7 +327,9 @@ export function Performance() {
             {status.stats.seenBuffered}, written at once{" "}
             {status.stats.seenDirect}; samples kept{" "}
             {status.stats.sampleBuffered}, written at once{" "}
-            {status.stats.sampleDirect}.
+            {status.stats.sampleDirect}; tenants' last-seen writes that failed
+            and were tried again {status.stats.seenFailed}; samples the database
+            refused and dropped {status.stats.sampleDropped}.
           </p>
           {status.stats.lastError && (
             <p className="muted small">

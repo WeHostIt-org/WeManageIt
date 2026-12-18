@@ -14,6 +14,7 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // Connection is a provider account WeManageIt reads, and may change within
@@ -289,6 +290,10 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the connection")
 		return
 	}
+	if in.Token != "" {
+		// Answers read with the previous token are not served.
+		m.Perf.Forget(ctx, perfcache.Cloud, cacheScope(id))
+	}
 	if in.Token != "" || (in.Sync && !before.Sync) {
 		m.syncSoon(id)
 	}
@@ -331,6 +336,7 @@ func (m *Module) archiveProvider(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not archive the connection")
 		return
 	}
+	m.Perf.Forget(ctx, perfcache.Cloud, cacheScope(id))
 	w.WriteHeader(204)
 }
 
@@ -343,7 +349,8 @@ func (m *Module) refreshProvider(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "There is no such provider connection")
 		return
 	}
-	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	// Refresh reads the provider past the performance layer's cache.
+	c, cancel := context.WithTimeout(perfcache.Fresh(context.WithoutCancel(ctx)), 2*time.Minute)
 	defer cancel()
 	err := m.syncConnection(c, id, true)
 	platform.Audit(m.DB, r, "cloud.provider.refresh", id, outcome(err))
@@ -371,7 +378,7 @@ func (m *Module) provider(ctx context.Context, id string) (Provider, string, err
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the provider token")
 	}
-	p, err := newProvider(kind, token, m.client(), cacheFor{m.Perf, id})
+	p, err := newProvider(kind, token, m.client(), cacheFor{m.Perf, id, tokenVersion(sealed)})
 	return p, kind, err
 }
 

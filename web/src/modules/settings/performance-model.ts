@@ -37,6 +37,8 @@ export type PerformanceStatus = {
     sampleBuffered: number;
     sampleDirect: number;
     sampleFlushed: number;
+    seenFailed: number;
+    sampleDropped: number;
     liveHits: number;
     liveMisses: number;
     lastError: string;
@@ -50,6 +52,12 @@ export type PerformanceStatus = {
 
 /** answerKinds are the kinds of answers Core caches, in the order the card
  * shows them, with their labels. */
+/** maxLifetime is the most seconds a kind of answer may be kept. Proxmox
+ * clusters change outside Core too, so theirs is short. */
+export function maxLifetime(kind: AnswerKind) {
+  return kind === "proxmox" ? 120 : 3600;
+}
+
 export const answerKinds: { kind: AnswerKind; label: string }[] = [
   { kind: "proxmox", label: "Proxmox Clusters" },
   { kind: "registry", label: "Registry Browsing" },

@@ -120600,6 +120600,9 @@
               "sampleDirect": {
                 "type": "integer"
               },
+              "sampleDropped": {
+                "type": "integer"
+              },
               "sampleFlushed": {
                 "type": "integer"
               },
@@ -120607,6 +120610,9 @@
                 "type": "integer"
               },
               "seenDirect": {
+                "type": "integer"
+              },
+              "seenFailed": {
                 "type": "integer"
               },
               "seenFlushed": {

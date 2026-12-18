@@ -19,6 +19,7 @@ package perfcache
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -129,6 +130,18 @@ func (s Settings) Normalize() Settings {
 	return s
 }
 
+// MaxProxmoxLifetime bounds how long a cluster's answers are kept: guests'
+// state there changes outside Core too.
+const MaxProxmoxLifetime = 120
+
+// lifetimeBound is the most a kind's lifetime may be.
+func lifetimeBound(k Kind) int {
+	if k == Proxmox {
+		return MaxProxmoxLifetime
+	}
+	return MaxLifetime
+}
+
 func knownKind(k Kind) bool {
 	for _, x := range Kinds {
 		if x == k {
@@ -144,7 +157,10 @@ func (s Settings) Validate() error {
 		if !knownKind(k) {
 			return fmt.Errorf("%s is not a kind of answer Core caches", k)
 		}
-		if v < 0 || v > MaxLifetime {
+		if v < 0 || v > lifetimeBound(k) {
+			if k == Proxmox {
+				return fmt.Errorf("Keep Proxmox answers at most %d seconds", MaxProxmoxLifetime)
+			}
 			return fmt.Errorf("Keep each lifetime between 0 and %d seconds", MaxLifetime)
 		}
 	}
@@ -220,9 +236,10 @@ func (l *Layer) usable() bool {
 }
 
 // failed records a failed command. A refusal (an error reply, such as OOM
-// at the memory limit) is not an outage.
-func (l *Layer) failed(err error) {
-	if err == nil {
+// at the memory limit) is not an outage, and neither is a command cut
+// short because the caller's own context ended (a page that was closed).
+func (l *Layer) failed(ctx context.Context, err error) {
+	if err == nil || ctx.Err() != nil {
 		return
 	}
 	var refused valkey.Error
@@ -233,8 +250,28 @@ func (l *Layer) failed(err error) {
 		return
 	}
 	l.stats.errors.Add(1)
-	l.lastError.Store(err.Error())
+	// Only what kind of failure, never an address or a reply's text.
+	l.lastError.Store(errorCategory(err))
 	l.down.Store(time.Now().Add(downFor).UnixNano())
+}
+
+// errorCategory names a failure without its details.
+func errorCategory(err error) string {
+	var timeout interface{ Timeout() bool }
+	msg := strings.ToLower(err.Error())
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout():
+		return "timeout"
+	case strings.Contains(msg, "refused"):
+		return "connection refused"
+	case strings.Contains(msg, "noauth") || strings.Contains(msg, "wrongpass") || strings.Contains(msg, "auth"):
+		return "authentication"
+	case strings.Contains(msg, "tls") || strings.Contains(msg, "certificate") || strings.Contains(msg, "x509"):
+		return "tls"
+	case strings.Contains(msg, "eof") || strings.Contains(msg, "reset") || strings.Contains(msg, "closed") || strings.Contains(msg, "broken pipe"):
+		return "connection lost"
+	}
+	return "other"
 }
 
 // mac is an HMAC of parts under KeyMAC, in hex, n characters long.
@@ -274,11 +311,11 @@ func (l *Layer) open(key, sealed string) (time.Time, string, bool) {
 }
 
 func (l *Layer) get(ctx context.Context, d Doer, key string) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	c, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	v, err := d.Do(ctx, "GET", key)
+	v, err := d.Do(c, "GET", key)
 	if err != nil {
-		l.failed(err)
+		l.failed(ctx, err)
 		return "", false
 	}
 	s, ok := v.(string)
@@ -286,10 +323,10 @@ func (l *Layer) get(ctx context.Context, d Doer, key string) (string, bool) {
 }
 
 func (l *Layer) set(ctx context.Context, d Doer, key, value string, ttl time.Duration) bool {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	_, err := d.Do(ctx, "SET", key, value, "PX", strconv.FormatInt(max(ttl.Milliseconds(), 1), 10))
-	l.failed(err)
+	_, err := d.Do(c, "SET", key, value, "PX", strconv.FormatInt(max(ttl.Milliseconds(), 1), 10))
+	l.failed(context.Background(), err)
 	return err == nil
 }
 
@@ -297,11 +334,11 @@ func (l *Layer) mget(ctx context.Context, d Doer, keys []string) []any {
 	if len(keys) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	c, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	v, err := d.Do(ctx, append([]string{"MGET"}, keys...)...)
+	v, err := d.Do(c, append([]string{"MGET"}, keys...)...)
 	if err != nil {
-		l.failed(err)
+		l.failed(ctx, err)
 		return nil
 	}
 	list, _ := v.([]any)
@@ -315,40 +352,11 @@ func (l *Layer) del(ctx context.Context, d Doer, keys ...string) bool {
 	if len(keys) == 0 {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	_, err := d.Do(ctx, append([]string{"DEL"}, keys...)...)
-	l.failed(err)
+	_, err := d.Do(c, append([]string{"DEL"}, keys...)...)
+	l.failed(context.Background(), err)
 	return err == nil
-}
-
-// scan lists the keys matching pattern, at most limit of them.
-func (l *Layer) scan(ctx context.Context, d Doer, pattern string, limit int) ([]string, error) {
-	var out []string
-	cursor := "0"
-	for {
-		c, cancel := context.WithTimeout(ctx, 2*time.Second)
-		v, err := d.Do(c, "SCAN", cursor, "MATCH", pattern, "COUNT", "500")
-		cancel()
-		if err != nil {
-			l.failed(err)
-			return out, err
-		}
-		parts, _ := v.([]any)
-		if len(parts) != 2 {
-			return out, errors.New("valkey: unexpected SCAN reply")
-		}
-		cursor, _ = parts[0].(string)
-		keys, _ := parts[1].([]any)
-		for _, k := range keys {
-			if s, ok := k.(string); ok {
-				out = append(out, s)
-			}
-		}
-		if cursor == "0" || cursor == "" || len(out) >= limit {
-			return out, nil
-		}
-	}
 }
 
 // Context markers.
@@ -404,7 +412,9 @@ const MaxAnswer = 1 << 20
 // answer is then cached for the kind's lifetime. scope names what the
 // answer belongs to (an integration, a registry credential, a provider
 // connection), so a change through it can Forget its answers; parts name
-// the question. Neither ends up in the key as it is. Errors are not cached.
+// the question, and should include a version of the credential used, so a
+// changed credential never reads answers made with the old one. Neither
+// ends up in the key as it is. Errors are not cached.
 func (l *Layer) Remember(ctx context.Context, kind Kind, scope string, parts []string, fn func(context.Context) ([]byte, error)) ([]byte, error) {
 	if l == nil {
 		return fn(ctx)
@@ -416,50 +426,119 @@ func (l *Layer) Remember(ctx context.Context, kind Kind, scope string, parts []s
 	}
 	t := tenant.Of(ctx)
 	key := l.key("ans", t, string(kind), l.mac(16, scope), l.mac(32, parts...))
-	if servable(ctx) && l.usable() {
-		if raw, ok := l.get(ctx, l.Cache, key); ok {
-			if at, v, ok := l.open(key, raw); ok && time.Since(at) < ttl {
-				l.stats.hit(kind)
-				return []byte(v), nil
+	if !l.usable() {
+		return fn(ctx)
+	}
+	token, cached, ok := l.scoped(ctx, kind, scope, key)
+	if !ok {
+		// The scope's generation is unknown: nothing cached can be trusted
+		// and nothing is stored.
+		return fn(ctx)
+	}
+	if servable(ctx) {
+		if cached != "" {
+			if at, v, ok := l.open(key, cached); ok && time.Since(at) < ttl {
+				if tok, answer, ok := strings.Cut(v, "\n"); ok && tok == token {
+					l.stats.hit(kind)
+					return []byte(answer), nil
+				}
 			}
 		}
 		l.stats.miss(kind)
-		// Concurrent page reads of the same answer share one live read.
-		return l.flight.do(key, func() ([]byte, error) { return l.fill(ctx, key, ttl, fn) })
+		// Concurrent page reads of the same answer share one live read,
+		// which runs on its own time, not the first caller's: a caller that
+		// leaves does not fail the others.
+		return l.flight.do(ctx, key+"\n"+token, func() ([]byte, error) {
+			shared, cancel := context.WithTimeout(context.WithoutCancel(ctx), sharedReadLimit)
+			defer cancel()
+			return l.fill(shared, key, token, ttl, fn)
+		})
 	}
 	if IsFresh(ctx) {
 		l.stats.bypasses.Add(1)
 	}
-	return l.fill(ctx, key, ttl, fn)
+	return l.fill(ctx, key, token, ttl, fn)
 }
 
-func (l *Layer) fill(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) ([]byte, error)) ([]byte, error) {
+// sharedReadLimit bounds a live read several page reads share.
+const sharedReadLimit = time.Minute
+
+// scopeKey holds a scope's generation: a random token that every cached
+// answer of the scope carries. Forget replaces it, so every answer made
+// before is no longer served, in every tenant, without looking for them.
+// It lives in Core's own Valkey (Data) for scopeTTL, longer than any
+// answer's lifetime, and is random, so a token that expired or was lost
+// never comes back to match old answers.
+const scopeTTL = 24 * time.Hour
+
+func (l *Layer) scopeKey(kind Kind, scope string) string {
+	return l.Prefix + "perf:v1:scope:" + string(kind) + ":" + l.mac(16, scope)
+}
+
+// scoped reads a scope's token (making one when there is none) and the
+// answer cached at key, in one round trip when both live in one Valkey.
+func (l *Layer) scoped(ctx context.Context, kind Kind, scope, key string) (token, cached string, ok bool) {
+	sk := l.scopeKey(kind, scope)
+	if l.Separate {
+		token, _ = l.get(ctx, l.Data, sk)
+		if !l.usable() {
+			return "", "", false
+		}
+		if token != "" {
+			cached, _ = l.get(ctx, l.Cache, key)
+		}
+	} else {
+		list := l.mget(ctx, l.Data, []string{sk, key})
+		if list == nil {
+			return "", "", false
+		}
+		token, _ = list[0].(string)
+		cached, _ = list[1].(string)
+	}
+	if token == "" {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		_, err := l.Data.Do(c, "SET", sk, newToken(), "NX", "PX", strconv.FormatInt(scopeTTL.Milliseconds(), 10))
+		cancel()
+		if err != nil {
+			l.failed(ctx, err)
+			return "", "", false
+		}
+		if token, _ = l.get(ctx, l.Data, sk); token == "" {
+			return "", "", false
+		}
+		cached = ""
+	}
+	return token, cached, true
+}
+
+func newToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (l *Layer) fill(ctx context.Context, key, token string, ttl time.Duration, fn func(context.Context) ([]byte, error)) ([]byte, error) {
 	v, err := fn(ctx)
 	if err == nil && len(v) <= MaxAnswer && l.usable() && l.room(ctx) {
-		l.set(ctx, l.Cache, key, l.seal(key, time.Now(), string(v)), ttl)
+		l.set(ctx, l.Cache, key, l.seal(key, time.Now(), token+"\n"+string(v)), ttl)
 	}
 	return v, err
 }
 
 // Forget drops the cached answers of a scope, after a change made through
-// it (an operation on a cluster, a provider's server). It reports whether
-// they are gone; when Valkey is unavailable they expire on their own.
+// it (an operation on a cluster, a provider's server, a changed or removed
+// credential), in every tenant. It replaces the scope's token, so it looks
+// for no keys. It reports whether they are gone; when Valkey is
+// unavailable they expire on their own.
 func (l *Layer) Forget(ctx context.Context, kind Kind, scope string) bool {
-	if l == nil || !l.usable() {
+	if l == nil || l.Data == nil {
 		return false
 	}
-	keys, err := l.scan(ctx, l.Cache, l.key("ans", tenant.Of(ctx), string(kind), l.mac(16, scope), "*"), 10000)
-	if err != nil {
-		return false
-	}
-	for len(keys) > 0 {
-		n := min(len(keys), 500)
-		if !l.del(ctx, l.Cache, keys[:n]...) {
-			return false
-		}
-		keys = keys[n:]
-	}
-	return true
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	_, err := l.Data.Do(c, "SET", l.scopeKey(kind, scope), newToken(), "PX", strconv.FormatInt(scopeTTL.Milliseconds(), 10))
+	l.failed(context.Background(), err)
+	return err == nil
 }
 
 // flight shares one live read between concurrent misses of the same key.
@@ -474,23 +553,42 @@ type call struct {
 	err  error
 }
 
-func (f *flight) do(key string, fn func() ([]byte, error)) ([]byte, error) {
+// do runs fn once for concurrent callers of key. fn runs on its own, so
+// every caller, the first included, stops waiting when its own context
+// ends, and the entry is released however fn ends (even by a panic).
+func (f *flight) do(ctx context.Context, key string, fn func() ([]byte, error)) ([]byte, error) {
 	f.mu.Lock()
 	if f.calls == nil {
 		f.calls = map[string]*call{}
 	}
 	if c, ok := f.calls[key]; ok {
 		f.mu.Unlock()
-		<-c.done
-		return c.v, c.err
+		select {
+		case <-c.done:
+			return c.v, c.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	c := &call{done: make(chan struct{})}
+	c := &call{done: make(chan struct{}), err: errors.New("perfcache: the shared read did not finish")}
 	f.calls[key] = c
 	f.mu.Unlock()
-	c.v, c.err = fn()
-	f.mu.Lock()
-	delete(f.calls, key)
-	f.mu.Unlock()
-	close(c.done)
-	return c.v, c.err
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				c.v, c.err = nil, fmt.Errorf("perfcache: the shared read failed: %v", p)
+			}
+			f.mu.Lock()
+			delete(f.calls, key)
+			f.mu.Unlock()
+			close(c.done)
+		}()
+		c.v, c.err = fn()
+	}()
+	select {
+	case <-c.done:
+		return c.v, c.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

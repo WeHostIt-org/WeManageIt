@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -225,14 +228,29 @@ func (m *Module) writeLive(ctx context.Context, at time.Time, taken map[string]*
 	if len(taken) == 0 {
 		return nil
 	}
+	const upsert = `INSERT INTO host_metrics_live VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT(environment_id) DO UPDATE SET at=EXCLUDED.at,cpu=EXCLUDED.cpu,memory_used=EXCLUDED.memory_used,memory_total=EXCLUDED.memory_total,disk_used=EXCLUDED.disk_used,disk_total=EXCLUDED.disk_total,disks=EXCLUDED.disks
+ WHERE host_metrics_live.at<=EXCLUDED.at`
 	b := &pgx.Batch{}
 	for env, s := range taken {
 		disks, _ := json.Marshal(s.Disks)
-		b.Queue(`INSERT INTO host_metrics_live VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-ON CONFLICT(environment_id) DO UPDATE SET at=EXCLUDED.at,cpu=EXCLUDED.cpu,memory_used=EXCLUDED.memory_used,memory_total=EXCLUDED.memory_total,disk_used=EXCLUDED.disk_used,disk_total=EXCLUDED.disk_total,disks=EXCLUDED.disks
- WHERE host_metrics_live.at<=EXCLUDED.at`, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks)
+		b.Queue(upsert, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks)
 	}
-	return m.DB.SendBatch(ctx, b).Close()
+	err := m.DB.SendBatch(ctx, b).Close()
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	// One Server's value the database refuses must not hold back the
+	// others: each is written on its own, and one that still fails is
+	// left out (it keeps its last value).
+	var first error
+	for env, s := range taken {
+		disks, _ := json.Marshal(s.Disks)
+		if _, err := m.DB.Exec(ctx, upsert, env, at, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // liveUsage is the name of a Server's latest usage in Valkey.
@@ -241,6 +259,13 @@ const liveUsage = "usage"
 // liveAlerts is the name of the active usage alerts in Valkey.
 const liveAlerts = "usage-alerts"
 
+// How long live values are served: a value taken longer ago is read from
+// PostgreSQL, even when Valkey still holds it.
+const (
+	liveUsageFor  = 3 * time.Minute
+	liveAlertsFor = 15 * time.Second
+)
+
 // keepLatest keeps a Server's latest usage in Valkey for pages to read.
 func (m *Module) keepLatest(ctx context.Context, t tenant.ID, env string, at time.Time, s *hoststats.Sample) {
 	if !m.Perf.LiveEnabled() {
@@ -248,28 +273,33 @@ func (m *Module) keepLatest(ctx context.Context, t tenant.ID, env string, at tim
 	}
 	raw, err := json.Marshal(Latest{At: at, CPU: s.CPUPercent, MemoryUsed: s.MemoryUsed, MemoryTotal: s.MemoryTotal, DiskUsed: s.DiskUsed, DiskTotal: s.DiskTotal, Disks: s.Disks})
 	if err == nil {
-		m.Perf.PutLive(ctx, t, liveUsage, env, at, raw, 3*time.Minute)
+		m.Perf.PutLive(ctx, t, liveUsage, env, at, raw, liveUsageFor)
 	}
 }
 
-// dropAlerts forgets the active usage alerts kept in Valkey, after they
-// changed: for the Server's tenant and for the platform, whose people may
-// see every tenant's Servers.
+// dropAlerts ends the active usage alerts kept in Valkey, after they
+// changed, by replacing their generation: for the Server's tenant and for
+// the platform, whose people may see every tenant's Servers.
 func (m *Module) dropAlerts(ctx context.Context, t tenant.ID) {
-	m.Perf.DropLive(ctx, t, liveAlerts, "active")
+	m.Perf.NewLiveGeneration(ctx, t, liveAlerts)
 	if t != tenant.Platform {
-		m.Perf.DropLive(ctx, tenant.Platform, liveAlerts, "active")
+		m.Perf.NewLiveGeneration(ctx, tenant.Platform, liveAlerts)
 	}
 }
+
+// errInvalidSample is a kept sample that is not a valid one.
+var errInvalidSample = errors.New("monitoring: invalid sample")
 
 // WriteSamples inserts a batch of history samples kept in Valkey
 // (perfcache.Layer.FlushSamples); a sample already stored is left as it is.
+// A batch holding a sample that is not valid fails as a whole, so the
+// layer writes its samples one by one and drops that one.
 func (m *Module) WriteSamples(ctx context.Context, p perfcache.Pending) error {
 	b := &pgx.Batch{}
 	for i, env := range p.IDs {
 		var s hoststats.Sample
-		if json.Unmarshal(p.Values[i], &s) != nil {
-			continue
+		if json.Unmarshal(p.Values[i], &s) != nil || validSample(&s) != nil {
+			return errInvalidSample
 		}
 		disks, _ := json.Marshal(s.Disks)
 		b.Queue(`INSERT INTO host_metrics SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM environments WHERE id=$1 AND tenant_id=$9 ON CONFLICT DO NOTHING`,
@@ -335,10 +365,35 @@ func (m *Module) sample(ctx context.Context, agent string) (*hoststats.Sample, e
 		return nil, err
 	}
 	var s hoststats.Sample
-	if res.StatusCode != 200 || json.Unmarshal(b, &s) != nil || s.MemoryTotal <= 0 || s.CPUPercent < 0 || s.CPUPercent > 100 {
+	if res.StatusCode != 200 || json.Unmarshal(b, &s) != nil || validSample(&s) != nil {
 		return nil, errors.New("Invalid agent metrics")
 	}
 	return &s, nil
+}
+
+// maxDisks bounds the disks one sample may list.
+const maxDisks = 64
+
+// validSample checks a sample before it is stored or kept for a batched
+// insert, so no batch holds a value the database would refuse: numbers in
+// range, at most maxDisks disks, and names without NUL bytes or control
+// characters, of a sane length.
+func validSample(s *hoststats.Sample) error {
+	if math.IsNaN(s.CPUPercent) || s.CPUPercent < 0 || s.CPUPercent > 100 || s.MemoryTotal <= 0 || s.MemoryUsed < 0 ||
+		s.DiskTotal < 0 || s.DiskUsed < 0 || len(s.Disks) > maxDisks {
+		return errInvalidSample
+	}
+	for _, d := range s.Disks {
+		if d.Total < 0 || d.Used < 0 {
+			return errInvalidSample
+		}
+		for _, text := range []string{d.Mount, d.Device, d.FSType} {
+			if len(text) > 512 || !utf8.ValidString(text) || strings.IndexFunc(text, unicode.IsControl) >= 0 {
+				return errInvalidSample
+			}
+		}
+	}
+	return nil
 }
 
 func percent(used, total int64) float64 {
