@@ -128386,8 +128386,24 @@
       "ProxmoxProfileImport": {
         "additionalProperties": false,
         "properties": {
+          "preview": {
+            "type": "boolean"
+          },
           "replace": {
             "type": "boolean"
+          },
+          "versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "yaml": {
             "type": "string"
@@ -399993,7 +400009,7 @@
     },
     "/api/proxmox-provisioning/bootstrap": {
       "post": {
-        "description": "A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; works for Proxmox guests and any other Linux server. The script reports each step to Core.",
+        "description": "A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.",
         "operationId": "post_api_proxmox_provisioning_bootstrap",
         "parameters": [
           {
@@ -400268,7 +400284,7 @@
     },
     "/api/proxmox-provisioning/import": {
       "post": {
-        "description": "Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again.",
+        "description": "Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.",
         "operationId": "post_api_proxmox_provisioning_import",
         "parameters": [
           {
@@ -405238,7 +405254,7 @@
     },
     "/api/proxmox/{id}/guests/{vmid}/adopt": {
       "post": {
-        "description": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent and change nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar. Audited as proxmox.provisioning.adopt.check or .apply.",
+        "description": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.",
         "operationId": "post_api_proxmox_id_guests_vmid_adopt",
         "parameters": [
           {
@@ -405399,7 +405415,7 @@
     },
     "/api/proxmox/{id}/guests/{vmid}/break-glass": {
       "post": {
-        "description": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason.",
+        "description": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.",
         "operationId": "post_api_proxmox_id_guests_vmid_break_glass",
         "parameters": [
           {

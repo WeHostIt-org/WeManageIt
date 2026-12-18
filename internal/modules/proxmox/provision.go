@@ -14,6 +14,7 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,7 +27,7 @@ import (
 const provisionSchema = `
 CREATE TABLE IF NOT EXISTS proxmox_steps (
  id uuid PRIMARY KEY,
- name text NOT NULL UNIQUE,
+ name text NOT NULL,
  kind text NOT NULL DEFAULT 'custom',
  description text NOT NULL DEFAULT '',
  params jsonb NOT NULL DEFAULT '[]',
@@ -43,7 +44,7 @@ CREATE TABLE IF NOT EXISTS proxmox_steps (
 );
 CREATE TABLE IF NOT EXISTS proxmox_profiles (
  id uuid PRIMARY KEY,
- name text NOT NULL UNIQUE,
+ name text NOT NULL,
  description text NOT NULL DEFAULT '',
  includes jsonb NOT NULL DEFAULT '[]',
  variables jsonb NOT NULL DEFAULT '[]',
@@ -74,6 +75,15 @@ CREATE TABLE IF NOT EXISTS proxmox_provision_settings (
  drift_alerts boolean NOT NULL DEFAULT false,
  version integer NOT NULL DEFAULT 1
 );
+-- Names are unique within a tenant; settings are one row per tenant.
+ALTER TABLE proxmox_steps ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE proxmox_profiles ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE proxmox_provision_settings ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE proxmox_steps DROP CONSTRAINT IF EXISTS proxmox_steps_name_key;
+ALTER TABLE proxmox_profiles DROP CONSTRAINT IF EXISTS proxmox_profiles_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS proxmox_steps_tenant_name ON proxmox_steps(tenant_id,name);
+CREATE UNIQUE INDEX IF NOT EXISTS proxmox_profiles_tenant_name ON proxmox_profiles(tenant_id,name);
+CREATE UNIQUE INDEX IF NOT EXISTS proxmox_provision_settings_tenant ON proxmox_provision_settings(tenant_id);
 `
 
 // StepParam is one typed input of a Step. Type is text, number, select,
@@ -238,8 +248,11 @@ func (m *Module) publishProvisioning(ctx context.Context) {
 
 func (m *Module) provisionSettings(ctx context.Context) (ProvisionSettings, error) {
 	s := ProvisionSettings{NodeServers: map[string]string{}, Variables: []Variable{}}
+	if m.DB == nil {
+		return s, nil
+	}
 	err := m.DB.QueryRow(ctx, `SELECT naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version
- FROM proxmox_provision_settings ORDER BY id LIMIT 1`).Scan(&s.NamingPattern, &s.CoreURL, &s.CoreAddress, &s.SnippetStorage, &s.SnippetDir, &s.Variables, &s.NodeServers, &s.UnmanagedAlerts, &s.DriftAlerts, &s.Version)
+ FROM proxmox_provision_settings WHERE tenant_id=$1`, tenantOf(ctx)).Scan(&s.NamingPattern, &s.CoreURL, &s.CoreAddress, &s.SnippetStorage, &s.SnippetDir, &s.Variables, &s.NodeServers, &s.UnmanagedAlerts, &s.DriftAlerts, &s.Version)
 	if err != nil && !strings.Contains(err.Error(), "no rows") {
 		return s, err
 	}
@@ -375,11 +388,11 @@ func (m *Module) putProvisionSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_provision_settings SET naming_pattern=$1,core_url=$2,core_address=$3,snippet_storage=$4,snippet_dir=$5,variables=$6,node_servers=$7,unmanaged_alerts=$8,drift_alerts=$9,version=version+1 WHERE version=$10`,
-		in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, in.Version)
+	tag, err := m.DB.Exec(ctx, `UPDATE proxmox_provision_settings SET naming_pattern=$1,core_url=$2,core_address=$3,snippet_storage=$4,snippet_dir=$5,variables=$6,node_servers=$7,unmanaged_alerts=$8,drift_alerts=$9,version=version+1 WHERE version=$10 AND tenant_id=$11`,
+		in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, in.Version, tenantOf(ctx))
 	if err == nil && tag.RowsAffected() == 0 {
-		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_provision_settings(id,naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2 WHERE NOT EXISTS (SELECT 1 FROM proxmox_provision_settings)`, platform.ID(), in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts)
+		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_provision_settings(id,naming_pattern,core_url,core_address,snippet_storage,snippet_dir,variables,node_servers,unmanaged_alerts,drift_alerts,version,tenant_id)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,2,$11 WHERE NOT EXISTS (SELECT 1 FROM proxmox_provision_settings WHERE tenant_id=$11)`, platform.ID(), in.NamingPattern, in.CoreURL, in.CoreAddress, in.SnippetStorage, in.SnippetDir, vars, in.NodeServers, in.UnmanagedAlerts, in.DriftAlerts, tenantOf(ctx))
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the provisioning settings")
@@ -535,7 +548,18 @@ func (m *Module) saveStep(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	id := r.PathValue("step")
+	if err := m.cloudInitSecrets(in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	var err error
+	var before Step
+	if id != "" {
+		if before, err = scanStep(m.DB.QueryRow(ctx, `SELECT `+stepColumns+` FROM proxmox_steps WHERE id::text=$1`, id)); err != nil {
+			platform.Error(w, 404, "Step not found")
+			return
+		}
+	}
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(ctx, `INSERT INTO proxmox_steps(id,name,kind,description,params,apply,check_command,os,roles,runs_on,hook,template,updated_by,updated_at)
@@ -557,7 +581,7 @@ func (m *Module) saveStep(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the step")
 		return
 	}
-	platform.Audit(m.DB, r, "proxmox.provisioning.step.save", id, "success")
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.provisioning.step.save", id, "success", map[string]any{"step": in.Name, "diff": auditDiff(stepText(before), stepText(in))}))
 	m.publishProvisioning(ctx)
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
@@ -1016,9 +1040,46 @@ func (m *Module) exportProfile(w http.ResponseWriter, r *http.Request) {
 
 // ProfileImport is YAML from an export. Steps whose names exist keep the
 // library's version unless Replace is set.
+// ProfileImport imports an exported profile. With Replace, steps of the
+// same name are replaced: Preview answers what would change, and Versions
+// (step name to the version the preview showed) must match each step that
+// changes, so nothing reviewed is replaced by something else.
 type ProfileImport struct {
-	YAML    string `json:"yaml"`
-	Replace bool   `json:"replace"`
+	YAML     string         `json:"yaml"`
+	Replace  bool           `json:"replace"`
+	Preview  bool           `json:"preview"`
+	Versions map[string]int `json:"versions"`
+}
+
+// ImportChange is a step an import replaces.
+type ImportChange struct {
+	Step    string     `json:"step"`
+	Version int        `json:"version"`
+	Diff    []DiffLine `json:"diff"`
+}
+
+// stepText is a step's definition as text, for diffs.
+func stepText(s Step) string {
+	if s.Name == "" && s.Apply == "" {
+		return ""
+	}
+	b, _ := yaml.Marshal(map[string]any{"name": s.Name, "kind": s.Kind, "description": s.Description, "params": s.Params, "apply": s.Apply, "check": s.Check,
+		"os": s.OS, "roles": s.Roles, "runsOn": s.RunsOn, "hook": s.Hook})
+	return string(b)
+}
+
+// auditDiff is a diff of the changed lines only, capped for the audit log.
+func auditDiff(a, b string) []DiffLine {
+	out := []DiffLine{}
+	for _, d := range diffLines(a, b) {
+		if d.Op != " " && d.Op != "" {
+			out = append(out, DiffLine{Op: d.Op, Text: truncate(d.Text, 300)})
+		}
+		if len(out) >= 200 {
+			break
+		}
+	}
+	return out
 }
 
 func (m *Module) importProfile(w http.ResponseWriter, r *http.Request) {
@@ -1047,15 +1108,52 @@ func (m *Module) importProfile(w http.ResponseWriter, r *http.Request) {
 	for _, s := range library {
 		byName[s.Name] = s
 	}
-	for _, s := range x.Steps {
-		if err := checkStep(&s); err != nil {
+	changes := []ImportChange{}
+	for i := range x.Steps {
+		s := &x.Steps[i]
+		if err := checkStep(s); err != nil {
 			platform.Error(w, 400, s.Name+": "+err.Error())
 			return
 		}
+		if err := m.cloudInitSecrets(*s); err != nil {
+			platform.Error(w, 400, s.Name+": "+err.Error())
+			return
+		}
+		if have, ok := byName[s.Name]; ok && in.Replace {
+			if d := auditDiff(stepText(have), stepText(*s)); len(d) > 0 {
+				changes = append(changes, ImportChange{Step: s.Name, Version: have.Version, Diff: d})
+			}
+		}
+	}
+	if in.Preview {
+		platform.JSON(w, 200, map[string]any{"changes": changes})
+		return
+	}
+	for _, ch := range changes {
+		if v, ok := in.Versions[ch.Step]; !ok || v != ch.Version {
+			platform.Error(w, 409, "Step "+ch.Step+" would be replaced but was not reviewed at its current version "+strconv.Itoa(ch.Version)+"; preview the import again")
+			return
+		}
+	}
+	for _, s := range x.Steps {
 		if have, ok := byName[s.Name]; ok {
 			if in.Replace {
-				_, _ = m.DB.Exec(ctx, `UPDATE proxmox_steps SET kind=$2,description=$3,params=$4,apply=$5,check_command=$6,os=$7,roles=$8,runs_on=$9,hook=$10,version=version+1,updated_by=$11,updated_at=$12 WHERE id::text=$1`,
-					have.ID, s.Kind, s.Description, s.Params, s.Apply, s.Check, s.OS, s.Roles, s.RunsOn, s.Hook, u.Username, m.now())
+				var diff []DiffLine
+				for _, ch := range changes {
+					if ch.Step == s.Name {
+						diff = ch.Diff
+					}
+				}
+				if diff == nil {
+					continue
+				}
+				tag, err := m.DB.Exec(ctx, `UPDATE proxmox_steps SET kind=$2,description=$3,params=$4,apply=$5,check_command=$6,os=$7,roles=$8,runs_on=$9,hook=$10,version=version+1,updated_by=$11,updated_at=$12 WHERE id::text=$1 AND version=$13`,
+					have.ID, s.Kind, s.Description, s.Params, s.Apply, s.Check, s.OS, s.Roles, s.RunsOn, s.Hook, u.Username, m.now(), have.Version)
+				if err != nil || tag.RowsAffected() == 0 {
+					platform.Error(w, 409, "Step "+s.Name+" changed during the import; preview it again")
+					return
+				}
+				_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.provisioning.step.save", have.ID, "success", map[string]any{"step": s.Name, "import": true, "diff": diff}))
 			}
 			continue
 		}
@@ -1134,29 +1232,86 @@ type ResolvedStep struct {
 // instance defaults, then included profiles, then the profile, then the
 // overrides; the built-ins (guest.*, node, role, profile.*) always win.
 func (m *Module) resolve(ctx context.Context, profileID string, g GuestVars, overrides []Variable) (Resolved, error) {
-	settings, err := m.provisionSettings(ctx)
+	snap, err := m.snapshotProfile(ctx, profileID)
 	if err != nil {
 		return Resolved{}, err
 	}
-	p, err := m.profile(ctx, profileID)
-	if err != nil {
-		return Resolved{}, &provisionError{404, "Profile not found"}
-	}
+	return m.resolveSnapshot(ctx, snap, g, overrides)
+}
+
+// ProfileSnapshot is a profile, the profiles it includes and the steps they
+// use, as they were at one moment. A plan and its bootstrap token render
+// from the snapshot taken when they were made, so a later edit of a profile
+// or step never changes what an approved plan runs.
+type ProfileSnapshot struct {
+	Root     string             `json:"root"`
+	Profiles map[string]Profile `json:"profiles"`
+	Steps    map[string]Step    `json:"steps"`
+}
+
+// snapshotProfile reads a profile with its includes and steps.
+func (m *Module) snapshotProfile(ctx context.Context, profileID string) (ProfileSnapshot, error) {
+	snap := ProfileSnapshot{Root: profileID, Profiles: map[string]Profile{}, Steps: map[string]Step{}}
 	library, err := m.steps(ctx)
 	if err != nil {
-		return Resolved{}, err
+		return snap, err
 	}
 	byID := map[string]Step{}
 	for _, s := range library {
 		byID[s.ID] = s
 	}
+	var walk func(id string, depth int) error
+	walk = func(id string, depth int) error {
+		if depth > 5 {
+			return &provisionError{400, "Profiles include each other more than 5 deep"}
+		}
+		if _, ok := snap.Profiles[id]; ok {
+			return nil
+		}
+		p, err := m.profile(ctx, id)
+		if err != nil {
+			if depth == 0 {
+				return &provisionError{404, "Profile not found"}
+			}
+			return &provisionError{400, "A profile includes a profile that is gone"}
+		}
+		snap.Profiles[id] = p
+		if depth == 0 {
+			snap.Root = p.ID
+		}
+		for _, ps := range p.Steps {
+			if s, ok := byID[ps.Step]; ok {
+				snap.Steps[s.ID] = s
+			}
+		}
+		for _, inc := range p.Includes {
+			if err := walk(inc, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return snap, walk(profileID, 0)
+}
+
+// resolveSnapshot flattens a snapshot for a guest.
+func (m *Module) resolveSnapshot(ctx context.Context, snap ProfileSnapshot, g GuestVars, overrides []Variable) (Resolved, error) {
+	settings, err := m.provisionSettings(ctx)
+	if err != nil {
+		return Resolved{}, err
+	}
+	p, ok := snap.Profiles[snap.Root]
+	if !ok {
+		return Resolved{}, &provisionError{404, "Profile not found"}
+	}
+	byID := snap.Steps
 	out := Resolved{Profile: p, Values: map[string]string{}, Secrets: map[string]bool{}}
 	put := func(vars []Variable) error {
 		for _, v := range vars {
 			val := v.Value
 			if v.Secret {
+				// An empty secret leaves the value from an earlier layer.
 				if v.Sealed == "" {
-					delete(out.Values, v.Name)
 					continue
 				}
 				open, err := m.Vault.Open(v.Sealed)
@@ -1165,9 +1320,9 @@ func (m *Module) resolve(ctx context.Context, profileID string, g GuestVars, ove
 				}
 				val = open
 				out.Secrets[v.Name] = true
-			} else {
-				delete(out.Secrets, v.Name)
 			}
+			// Once a name held a secret it stays masked, whatever later
+			// layers or overrides give it.
 			out.Values[v.Name] = val
 		}
 		return nil
@@ -1181,8 +1336,8 @@ func (m *Module) resolve(ctx context.Context, profileID string, g GuestVars, ove
 			return errors.New("Profiles include each other more than 5 deep")
 		}
 		for _, inc := range p.Includes {
-			ip, err := m.profile(ctx, inc)
-			if err != nil {
+			ip, ok := snap.Profiles[inc]
+			if !ok {
 				return fmt.Errorf("%s includes a profile that is gone", p.Name)
 			}
 			if err := walk(ip, depth+1); err != nil {
@@ -1213,7 +1368,7 @@ func (m *Module) resolve(ctx context.Context, profileID string, g GuestVars, ove
 						return fmt.Errorf("%s: the secret %s cannot be read; enter it again", s.Name, v.Name)
 					}
 					values[v.Name] = open
-					out.Secrets[s.Name+"."+v.Name] = true
+					out.Secrets[stepKey(len(out.Steps)+1)+"."+v.Name] = true
 					continue
 				}
 				values[v.Name] = v.Value
@@ -1231,13 +1386,45 @@ func (m *Module) resolve(ctx context.Context, profileID string, g GuestVars, ove
 	if err := walk(p, 0); err != nil {
 		return out, &provisionError{400, err.Error()}
 	}
+	for _, v := range overrides {
+		if !varName.MatchString(v.Name) || builtinVar(v.Name) {
+			return out, &provisionError{400, fmt.Sprintf("%q cannot be overridden", v.Name)}
+		}
+	}
 	if err := put(overrides); err != nil {
 		return out, err
+	}
+	// The wizard's values win over the steps' own values of the same name.
+	for _, v := range overrides {
+		val, set := out.Values[v.Name]
+		if !set {
+			continue
+		}
+		for i := range out.Steps {
+			if _, own := out.Steps[i].Values[v.Name]; own {
+				out.Steps[i].Values[v.Name] = val
+				if out.Secrets[v.Name] {
+					out.Secrets[stepKey(out.Steps[i].Index)+"."+v.Name] = true
+				}
+			}
+		}
 	}
 	out.Values["guest.name"], out.Values["guest.ip"], out.Values["guest.vmid"] = g.Name, g.IP, strconv.Itoa(g.VMID)
 	out.Values["node"], out.Values["role"], out.Values["guest.cluster"] = g.Node, g.Role, g.Cluster
 	out.Values["profile.name"], out.Values["profile.version"] = p.Name, strconv.Itoa(p.Version)
 	return out, nil
+}
+
+// tenantOf is the tenant ctx acts for.
+func tenantOf(ctx context.Context) int64 { return int64(tenant.Of(ctx)) }
+
+// stepKey names a resolved step for its own secrets, by position, so two
+// steps with the same name never share or clear each other's masking.
+func stepKey(index int) string { return "#" + strconv.Itoa(index) }
+
+// builtinVar reports the names WeManageIt sets itself.
+func builtinVar(name string) bool {
+	return strings.HasPrefix(name, "guest.") || strings.HasPrefix(name, "profile.") || name == "node" || name == "role"
 }
 
 // render fills a template's placeholders. A step's own parameters come

@@ -16,7 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Layer 1: one idempotent bootstrap script per guest, rendered from a
@@ -74,6 +76,9 @@ CREATE TABLE IF NOT EXISTS proxmox_breakglass (
  created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(integration_id, vmid)
 );
+ALTER TABLE proxmox_bootstrap_tokens ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual',ADD COLUMN IF NOT EXISTS provision_id uuid,
+ ADD COLUMN IF NOT EXISTS snapshot jsonb,ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE proxmox_breakglass ADD COLUMN IF NOT EXISTS pending text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS pending_token uuid;
 `
 
 // tokenLife is how long a bootstrap token can be fetched and report.
@@ -88,7 +93,7 @@ func (m *Module) registerBootstrap(mux *http.ServeMux, public *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox/{id}/guests/{vmid}/break-glass", m.revealBreakGlass)
 	if public != nil {
 		public.HandleFunc("GET /hooks/proxmox-bootstrap/{token}", m.bootstrapScript)
-		public.HandleFunc("POST /hooks/proxmox-bootstrap/{token}/report", m.bootstrapReport)
+		public.HandleFunc("POST /hooks/proxmox-bootstrap/report", m.bootstrapReport)
 	}
 }
 
@@ -105,7 +110,7 @@ type bootstrapOptions struct {
 // secrets show as ********.
 func (m *Module) script(res Resolved, o bootstrapOptions, mask bool) (string, []DryRunStep, []string) {
 	var b strings.Builder
-	report := strings.TrimRight(o.CoreURL, "/") + "/hooks/proxmox-bootstrap/" + url.PathEscape(o.Token) + "/report"
+	report := strings.TrimRight(o.CoreURL, "/") + "/hooks/proxmox-bootstrap/report"
 	resolve := ""
 	if o.CoreAddress != "" {
 		if u, err := url.Parse(o.CoreURL); err == nil {
@@ -120,10 +125,13 @@ func (m *Module) script(res Resolved, o bootstrapOptions, mask bool) (string, []
 	fmt.Fprintf(&b, "#!/bin/sh\n# WeManageIt bootstrap: profile %s, version %d, for %s.\n", oneLine(res.Profile.Name), res.Profile.Version, oneLine(res.Values["guest.name"]))
 	b.WriteString("# Idempotent: a step whose check passes is skipped. Run it again at any time.\nset -u\n")
 	fmt.Fprintf(&b, "WMI_REPORT=%s\nWMI_FAILED=0\n", shellQuote(report))
+	// The token goes in a header read from a file only root can read, never
+	// on a command line other users could see.
+	fmt.Fprintf(&b, "WMI_HEADER=$(umask 077; mktemp)\ntrap 'rm -f \"$WMI_HEADER\"' EXIT\nprintf 'X-WMI-Bootstrap: %%s\\n' %s > \"$WMI_HEADER\"\n", shellQuote(o.Token))
 	b.WriteString(`wmi_report() {
   command -v curl >/dev/null 2>&1 || return 0
-  curl -fsS --retry 5 --retry-delay 3 -m 30` + resolve + ` -o /dev/null \
-    --data-urlencode "step=$1" --data-urlencode "name=$2" --data-urlencode "status=$3" --data-urlencode "output@$4" "$WMI_REPORT" || echo "  (could not report to WeManageIt)"
+  curl -fsS --retry 5 --retry-delay 3 -m 30` + resolve + ` -o /dev/null -H "@$WMI_HEADER" \
+    --data-urlencode "step=$1" --data-urlencode "status=$3" --data-urlencode "output@$4" "$WMI_REPORT" || echo "  (could not report to WeManageIt)"
 }
 wmi_step() {
   n=$1; name=$2; out=$(mktemp)
@@ -158,8 +166,8 @@ wmi_step() {
 			d.Skip = "Runs in Core when the script is made"
 		}
 		if d.Skip == "" && rs.Step.Kind != "cloudinit" {
-			apply, miss1 := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, rs.Step.Name, mask)
-			check, miss2 := render(rs.Step.Check, rs.Values, res.Values, res.Secrets, rs.Step.Name, mask)
+			apply, miss1 := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
+			check, miss2 := render(rs.Step.Check, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), mask)
 			d.Missing = append(miss1, miss2...)
 			if len(d.Missing) > 0 {
 				d.Skip = "No value for " + strings.Join(d.Missing, ", ")
@@ -182,31 +190,112 @@ wmi_step() {
 		}
 		steps = append(steps, d)
 	}
-	b.WriteString("\nif [ \"$WMI_FAILED\" = 1 ]; then echo 'Some steps failed.'; exit 1; fi\necho 'All steps done.'\n")
+	b.WriteString("\nWMI_END=$(mktemp); wmi_report 0 finished \"$( [ \"$WMI_FAILED\" = 1 ] && echo failed || echo pass )\" \"$WMI_END\"; rm -f \"$WMI_END\"\n")
+	b.WriteString("if [ \"$WMI_FAILED\" = 1 ]; then echo 'Some steps failed.'; exit 1; fi\necho 'All steps done.'\n")
 	return b.String(), steps, missingAll
 }
 
-// cloudInit merges the profile's cloud-init steps' user-data into one
-// document that also runs the bootstrap.
-func (m *Module) cloudInit(res Resolved, fetch string, extra string) (string, []string) {
-	var b strings.Builder
-	b.WriteString("#cloud-config\n")
+// cloudInit merges the profile's cloud-init steps' user-data, the
+// wizard's extra cloud-init and base (hostname, keys) into one document
+// whose runcmd also runs the bootstrap. Lists (runcmd, packages,
+// write_files, ...) are joined in order and maps merged; a later scalar
+// wins. A cloud-init step may not use a secret: the snippet stays on the
+// node's disk, so secrets go only through the fetched script.
+func (m *Module) cloudInit(res Resolved, fetch string, extra string, base map[string]any) (string, []string, error) {
+	doc := map[string]any{}
+	for k, v := range base {
+		doc[k] = v
+	}
 	missing := []string{}
+	add := func(body, what string) error {
+		var part map[string]any
+		if err := yaml.Unmarshal([]byte(body), &part); err != nil {
+			return fmt.Errorf("%s is not valid cloud-config YAML: %v", what, err)
+		}
+		mergeYAML(doc, part)
+		return nil
+	}
 	for _, rs := range res.Steps {
 		if rs.Step.Kind != "cloudinit" || rs.Skip != "" {
 			continue
 		}
-		body, miss := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, rs.Step.Name, false)
+		if name := secretPlaceholder(rs.Step.Apply, rs.Values, res.Secrets, stepKey(rs.Index)); name != "" {
+			return "", nil, fmt.Errorf("Cloud-init step %s uses the secret %s; secrets go only through the bootstrap script", rs.Step.Name, name)
+		}
+		body, miss := render(rs.Step.Apply, rs.Values, res.Values, res.Secrets, stepKey(rs.Index), false)
 		missing = append(missing, miss...)
-		b.WriteString(strings.TrimPrefix(strings.TrimSpace(body), "#cloud-config") + "\n")
+		if err := add(body, "Step "+rs.Step.Name); err != nil {
+			return "", nil, err
+		}
 	}
 	if strings.TrimSpace(extra) != "" {
-		b.WriteString(strings.TrimPrefix(strings.TrimSpace(extra), "#cloud-config") + "\n")
+		if err := add(extra, "The extra cloud-init"); err != nil {
+			return "", nil, err
+		}
 	}
 	if fetch != "" {
-		b.WriteString("runcmd:\n  - [ sh, -c, " + yamlQuote(fetch) + " ]\n")
+		run, _ := doc["runcmd"].([]any)
+		doc["runcmd"] = append(run, []any{"sh", "-c", fetch})
 	}
-	return b.String(), missing
+	out, err := yaml.Marshal(doc)
+	if err != nil {
+		return "", nil, err
+	}
+	return "#cloud-config\n" + string(out), missing, nil
+}
+
+// mergeYAML merges src into dst: lists are joined, maps merged, and other
+// values replaced.
+func mergeYAML(dst, src map[string]any) {
+	for k, v := range src {
+		switch sv := v.(type) {
+		case []any:
+			if dv, ok := dst[k].([]any); ok {
+				dst[k] = append(dv, sv...)
+				continue
+			}
+		case map[string]any:
+			if dv, ok := dst[k].(map[string]any); ok {
+				mergeYAML(dv, sv)
+				continue
+			}
+		}
+		dst[k] = v
+	}
+}
+
+// secretPlaceholder names the first placeholder of text that would render
+// a secret, or "".
+func secretPlaceholder(text string, own map[string]string, secrets map[string]bool, step string) string {
+	for _, sub := range placeholder.FindAllStringSubmatch(text, -1) {
+		name := sub[1]
+		if _, ok := own[name]; ok {
+			if secrets[step+"."+name] {
+				return name
+			}
+			continue
+		}
+		if secrets[name] {
+			return name
+		}
+	}
+	return ""
+}
+
+// cloudInitSecrets refuses a cloud-init step that uses one of its own
+// secret parameters.
+func (m *Module) cloudInitSecrets(s Step) error {
+	if s.Kind != "cloudinit" {
+		return nil
+	}
+	for _, sub := range placeholder.FindAllStringSubmatch(s.Apply, -1) {
+		for _, p := range s.Params {
+			if p.Name == sub[1] && p.Type == "secret" {
+				return fmt.Errorf("A cloud-init step cannot use the secret %s: the snippet stays on the node's disk. Use a script step for secrets", p.Name)
+			}
+		}
+	}
+	return nil
 }
 
 func yamlQuote(s string) string {
@@ -241,6 +330,13 @@ type BootstrapInput struct {
 	Overrides   []Variable `json:"overrides"`
 	ChecksOnly  bool       `json:"checksOnly"`
 	Only        []int      `json:"only"`
+	// Set by Core, never by a request: where the token comes from (manual,
+	// create or adopt), the provisioning request it serves, whether the
+	// overrides are already sealed, and the snapshot to render from.
+	source    string
+	provision string
+	sealed    bool
+	snapshot  *ProfileSnapshot
 }
 
 // Bootstrap is a new token's script address and the command that runs
@@ -261,8 +357,16 @@ func (m *Module) newBootstrap(ctx context.Context, u platform.User, in Bootstrap
 	if settings.CoreURL == "" {
 		return Bootstrap{}, &provisionError{400, "Set the address guests reach Core at in the provisioning settings"}
 	}
-	p, err := m.profile(ctx, in.Profile)
-	if err != nil {
+	snap := in.snapshot
+	if snap == nil {
+		s, err := m.snapshotProfile(ctx, in.Profile)
+		if err != nil {
+			return Bootstrap{}, err
+		}
+		snap = &s
+	}
+	p, ok := snap.Profiles[snap.Root]
+	if !ok {
 		return Bootstrap{}, &provisionError{404, "Profile not found"}
 	}
 	if !hostnamePattern.MatchString(in.Guest.Name) {
@@ -271,10 +375,21 @@ func (m *Module) newBootstrap(ctx context.Context, u platform.User, in Bootstrap
 	if in.Guest.IP != "" && !validIP(in.Guest.IP) {
 		return Bootstrap{}, &provisionError{400, "The guest's address is not an IP address"}
 	}
-	// Overrides are checked, and their secrets sealed, like a profile's.
-	overrides, err := m.sealVars(in.Overrides, nil, "Overrides")
-	if err != nil {
-		return Bootstrap{}, &provisionError{400, err.Error()}
+	// Overrides are checked, and their secrets sealed, like a profile's;
+	// a provisioning request's were sealed when it was made.
+	overrides := in.Overrides
+	if !in.sealed {
+		if overrides, err = m.sealVars(in.Overrides, nil, "Overrides"); err != nil {
+			return Bootstrap{}, &provisionError{400, err.Error()}
+		}
+	}
+	if overrides == nil {
+		overrides = []Variable{}
+	}
+	source := firstNonEmpty(in.source, "manual")
+	var provision any
+	if in.provision != "" {
+		provision = in.provision
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -289,8 +404,8 @@ func (m *Module) newBootstrap(ctx context.Context, u platform.User, in Bootstrap
 	if in.Only == nil {
 		in.Only = []int{}
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_bootstrap_tokens(id,digest,profile_id,profile_version,integration_id,guest,overrides,only_steps,checks_only,created_by,created_at,expires_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, tokenDigest(token), p.ID, p.Version, integration, in.Guest, overrides, in.Only, in.ChecksOnly, u.Username, m.now(), expires); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_bootstrap_tokens(id,digest,profile_id,profile_version,integration_id,guest,overrides,only_steps,checks_only,created_by,created_at,expires_at,source,provision_id,snapshot)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, tokenDigest(token), p.ID, p.Version, integration, in.Guest, overrides, in.Only, in.ChecksOnly, u.Username, m.now(), expires, source, provision, snap); err != nil {
 		return Bootstrap{}, err
 	}
 	address := settings.CoreURL + "/hooks/proxmox-bootstrap/" + token
@@ -314,6 +429,32 @@ func (m *Module) makeBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	var in BootstrapInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	// A token runs steps as root on a guest: a person signed in just now,
+	// never an API key or an assistant.
+	if m.Recent == nil || !m.Recent(w, r) {
+		if m.Recent == nil {
+			platform.Error(w, 403, "A recent sign-in is needed")
+		}
+		return
+	}
+	// The guest must be one the cluster has; its node and kind come from
+	// the cluster, not the request.
+	inv, err := m.Inventory(r.Context(), in.Integration)
+	if in.Integration == "" || err != nil {
+		platform.Error(w, 400, "Choose a cluster WeManageIt has read")
+		return
+	}
+	found := false
+	for _, g := range inv.Guests {
+		if g.VMID == in.Guest.VMID && in.Guest.VMID > 0 && !g.Template {
+			in.Guest.Node, in.Guest.Role, in.Guest.Cluster = g.Node, g.Type, in.Integration
+			found = true
+		}
+	}
+	if !found {
+		platform.Error(w, 400, "Choose a guest of that cluster by its ID")
 		return
 	}
 	b, err := m.newBootstrap(r.Context(), platform.CurrentUser(r), in)
@@ -341,12 +482,29 @@ type bootToken struct {
 	CreatedBy                string
 	Expires                  time.Time
 	Fetched                  *time.Time
+	Finished                 *time.Time
+	Source, Provision        string
+	Snapshot                 *ProfileSnapshot
+	Steps                    []tokenStep
+	Tenant                   int64
+}
+
+// tokenStep is a rendered step, recorded when the script is fetched, so a
+// report names the step Core rendered, not what the guest says.
+type tokenStep struct {
+	Index      int    `json:"index"`
+	Name       string `json:"name"`
+	BreakGlass bool   `json:"breakGlass,omitempty"`
 }
 
 func (m *Module) tokenByDigest(ctx context.Context, token string) (bootToken, error) {
 	var t bootToken
-	err := m.DB.QueryRow(ctx, `SELECT id::text,profile_id::text,COALESCE(integration_id::text,''),profile_version,guest,overrides,only_steps,checks_only,created_by,expires_at,fetched_at
- FROM proxmox_bootstrap_tokens WHERE digest=$1`, tokenDigest(token)).Scan(&t.ID, &t.Profile, &t.Integration, &t.Version, &t.Guest, &t.Overrides, &t.Only, &t.ChecksOnly, &t.CreatedBy, &t.Expires, &t.Fetched)
+	// A guest has no session: the token's own tenant is read first, and the
+	// caller works in it.
+	err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT id::text,profile_id::text,COALESCE(integration_id::text,''),profile_version,guest,overrides,only_steps,checks_only,created_by,expires_at,fetched_at,
+ finished_at,source,COALESCE(provision_id::text,''),snapshot,steps,tenant_id
+ FROM proxmox_bootstrap_tokens WHERE digest=$1`, tokenDigest(token)).Scan(&t.ID, &t.Profile, &t.Integration, &t.Version, &t.Guest, &t.Overrides, &t.Only, &t.ChecksOnly, &t.CreatedBy, &t.Expires, &t.Fetched,
+		&t.Finished, &t.Source, &t.Provision, &t.Snapshot, &t.Steps, &t.Tenant)
 	return t, err
 }
 
@@ -355,7 +513,8 @@ func (m *Module) tokenByDigest(ctx context.Context, token string) (bootToken, er
 func (m *Module) bootstrapScript(w http.ResponseWriter, r *http.Request) {
 	ctx, token := r.Context(), r.PathValue("token")
 	t, err := m.tokenByDigest(ctx, token)
-	if err != nil || m.now().After(t.Expires) {
+	ctx = tenant.With(ctx, tenant.ID(t.Tenant))
+	if err != nil || m.now().After(t.Expires) || t.Finished != nil {
 		http.Error(w, "echo 'This bootstrap address is unknown or expired; make a new one in WeManageIt.' >&2; exit 1\n", 404)
 		return
 	}
@@ -383,16 +542,36 @@ func (m *Module) scriptFor(ctx context.Context, t bootToken, token string) (stri
 	if err != nil {
 		return "", err
 	}
-	res, err := m.resolve(ctx, t.Profile, t.Guest, t.Overrides)
+	var res Resolved
+	if t.Snapshot != nil {
+		res, err = m.resolveSnapshot(ctx, *t.Snapshot, t.Guest, t.Overrides)
+	} else {
+		res, err = m.resolve(ctx, t.Profile, t.Guest, t.Overrides)
+	}
 	if err != nil {
 		return "", err
 	}
 	if err := m.runHooks(ctx, t, &res); err != nil {
 		return "", err
 	}
-	script, _, missing := m.script(res, bootstrapOptions{CoreURL: settings.CoreURL, CoreAddress: settings.CoreAddress, Token: token, ChecksOnly: t.ChecksOnly, Only: t.Only}, false)
-	if len(missing) > 0 && !t.ChecksOnly {
+	script, steps, missing := m.script(res, bootstrapOptions{CoreURL: settings.CoreURL, CoreAddress: settings.CoreAddress, Token: token, ChecksOnly: t.ChecksOnly, Only: t.Only}, false)
+	// A hand-made token skips Core-side steps, so steps needing their
+	// values are skipped too rather than failing the script.
+	if len(missing) > 0 && !t.ChecksOnly && t.Source != "manual" {
 		return "", errors.New("no value for " + strings.Join(missing, ", "))
+	}
+	rendered := []tokenStep{}
+	for _, d := range steps {
+		ts := tokenStep{Index: d.Index, Name: d.Name}
+		for _, rs := range res.Steps {
+			if rs.Index == d.Index && d.Skip == "" && strings.Contains(rs.Step.Apply, "breakglass.password") {
+				ts.BreakGlass = true
+			}
+		}
+		rendered = append(rendered, ts)
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE proxmox_bootstrap_tokens SET steps=$2 WHERE id::text=$1`, t.ID, rendered); err != nil {
+		return "", err
 	}
 	return script, nil
 }
@@ -402,6 +581,20 @@ func (m *Module) scriptFor(ctx context.Context, t bootToken, token string) (stri
 func (m *Module) runHooks(ctx context.Context, t bootToken, res *Resolved) error {
 	if t.ChecksOnly {
 		return nil
+	}
+	// A hand-made token never runs Core-side steps (a break-glass password,
+	// an agent enrolment) unless WeManageIt is provisioning that guest now.
+	if t.Source == "manual" {
+		var running bool
+		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_provisions WHERE integration_id::text=$1 AND vmid=$2 AND status='running')`, t.Integration, t.Guest.VMID).Scan(&running)
+		if !running {
+			for i := range res.Steps {
+				if res.Steps[i].Step.RunsOn == "core" && res.Steps[i].Skip == "" {
+					res.Steps[i].Skip = "Runs in Core only while WeManageIt provisions the guest"
+				}
+			}
+			return nil
+		}
 	}
 	actor := platform.User{Username: t.CreatedBy, Role: "admin"}
 	for _, rs := range res.Steps {
@@ -413,7 +606,7 @@ func (m *Module) runHooks(ctx context.Context, t bootToken, res *Resolved) error
 			continue
 		}
 		g := t.Guest
-		values, err := h.Run(ctx, actor, g)
+		values, err := h.Run(context.WithValue(ctx, tokenKey{}, t.ID), actor, g)
 		if err != nil {
 			return fmt.Errorf("%s: %v", rs.Step.Name, err)
 		}
@@ -433,15 +626,44 @@ func (m *Module) bootstrapReport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Invalid report")
 		return
 	}
-	t, err := m.tokenByDigest(ctx, r.PathValue("token"))
-	if err != nil || m.now().After(t.Expires) || t.Fetched == nil {
+	t, err := m.tokenByDigest(ctx, strings.TrimSpace(r.Header.Get("X-WMI-Bootstrap")))
+	switch {
+	case err == nil && t.Finished != nil:
+		platform.Error(w, 409, "This bootstrap already finished")
+		return
+	case err != nil || m.now().After(t.Expires) || t.Fetched == nil:
 		platform.Error(w, 404, "Unknown bootstrap")
 		return
 	}
+	ctx = tenant.With(ctx, tenant.ID(t.Tenant))
 	step, err := strconv.Atoi(r.PostForm.Get("step"))
 	status := r.PostForm.Get("status")
-	if err != nil || step < 1 || step > 1000 || !containsString([]string{"pass", "applied", "failed", "missing", "unknown"}, status) {
+	if err != nil || step < 0 || step > 1000 || !containsString([]string{"pass", "applied", "failed", "missing", "unknown"}, status) {
 		platform.Error(w, 400, "Invalid report")
+		return
+	}
+	if step == 0 {
+		// The script's last report: the token is spent.
+		tag, err := m.DB.Exec(ctx, `UPDATE proxmox_bootstrap_tokens SET finished_at=$2,expires_at=$2 WHERE id::text=$1 AND finished_at IS NULL`, t.ID, m.now())
+		if err != nil || tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "This bootstrap already finished")
+			return
+		}
+		if t.Provision != "" {
+			go m.cleanupSnippet(context.WithoutCancel(ctx), t.Provision)
+		}
+		m.publishProvisioning(ctx)
+		platform.JSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	name, known, breakGlass := "", false, false
+	for _, s := range t.Steps {
+		if s.Index == step {
+			name, known, breakGlass = s.Name, true, s.BreakGlass
+		}
+	}
+	if !known {
+		platform.Error(w, 400, "No such step")
 		return
 	}
 	output := truncate(r.PostForm.Get("output"), 8000)
@@ -451,14 +673,21 @@ func (m *Module) bootstrapReport(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, "Too many reports")
 		return
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_bootstrap_reports(token_id,step,name,status,output,at) VALUES($1,$2,$3,$4,$5,$6)`, t.ID, step, truncate(r.PostForm.Get("name"), 120), status, output, m.now()); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_bootstrap_reports(token_id,step,name,status,output,at) VALUES($1,$2,$3,$4,$5,$6)`, t.ID, step, truncate(name, 120), status, output, m.now()); err != nil {
 		platform.Error(w, 500, "Could not record the report")
 		return
 	}
+	// A new break-glass password replaces the old one only once the guest
+	// says it applied it.
+	if breakGlass && status == "applied" && t.Integration != "" {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_breakglass SET secret=pending,pending='',pending_token=NULL,created_at=$3 WHERE integration_id::text=$1 AND pending_token::text=$2 AND pending<>''`, t.Integration, t.ID, m.now())
+	}
 	if t.Integration != "" && t.Guest.VMID > 0 {
 		checks, _ := m.tokenChecks(ctx, t.ID)
-		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_guest_profiles SET checks=$3,checked_at=$4 WHERE integration_id::text=$1 AND vmid=$2`, t.Integration, t.Guest.VMID, checks, m.now())
-		m.driftAlert(context.WithoutCancel(ctx), t.Integration, t.Guest.VMID, t.Guest.Name, checks)
+		tag, _ := m.DB.Exec(ctx, `UPDATE proxmox_guest_profiles SET checks=$3,checked_at=$4 WHERE integration_id::text=$1 AND vmid=$2 AND token_id::text=$5`, t.Integration, t.Guest.VMID, checks, m.now(), t.ID)
+		if tag.RowsAffected() > 0 {
+			m.driftAlert(context.WithoutCancel(ctx), t.Integration, t.Guest.VMID, t.Guest.Name, checks)
+		}
 	}
 	m.publishProvisioning(ctx)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
@@ -557,7 +786,7 @@ func (m *Module) onboardingFor(ctx context.Context, cluster string, vmid int) On
 			o.Terminal = m.HostAgent(ctx, l.ID)
 		}
 	}
-	_ = m.DB.QueryRow(ctx, `SELECT true FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2`, cluster, vmid).Scan(&o.BreakGlass)
+	_ = m.DB.QueryRow(ctx, `SELECT true FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&o.BreakGlass)
 	return o
 }
 
@@ -630,7 +859,8 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, guestName(g)+" has no WeManageIt Server with an agent yet; enrol its agent first, or run the bootstrap by hand")
 		return
 	}
-	if in.Apply && m.Recent != nil && !m.Recent(w, r) {
+	// Even the checks run a script as root on the guest.
+	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
 	if in.Apply && m.ChangeGate != nil {
@@ -639,7 +869,27 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	b, err := m.newBootstrap(ctx, platform.CurrentUser(r), BootstrapInput{Profile: p.ID, Integration: cluster, Guest: vars, ChecksOnly: !in.Apply, Only: in.Only})
+	// One operation at a time per guest: the adoption is recorded as one,
+	// and refused while another is queued or running.
+	op := platform.ID()
+	tag, err := m.DB.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,status,requested_by,created_at)
+ SELECT $1::uuid,$2::uuid,$3::text,$4::int,$5::text,$6::text,$7::text,$8::text,'running',$9::text,$10::timestamptz
+ WHERE NOT EXISTS (SELECT 1 FROM proxmox_operations WHERE integration_id=$2::uuid AND vmid=$4::int AND status IN ('queued','running','approval'))
+ AND NOT EXISTS (SELECT 1 FROM job_leases WHERE resource=$11::text)`,
+		op, cluster, g.Node, g.VMID, g.Type, g.Name, map[bool]string{true: "adopt", false: "adopt-check"}[in.Apply], p.Name, platform.CurrentUser(r).Username, m.now(), fmt.Sprintf("proxmox:%s:%d", cluster, g.VMID))
+	if err != nil {
+		platform.Error(w, 500, "Could not record the adoption")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "Another operation on "+guestName(g)+" is waiting or running")
+		return
+	}
+	opStatus := "failed"
+	defer func() {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_operations SET status=$2,finished_at=$3 WHERE id=$1`, op, opStatus, m.now())
+	}()
+	b, err := m.newBootstrap(ctx, platform.CurrentUser(r), BootstrapInput{Profile: p.ID, Integration: cluster, Guest: vars, ChecksOnly: !in.Apply, Only: in.Only, source: "adopt"})
 	if err != nil {
 		var pe *provisionError
 		if errors.As(err, &pe) {
@@ -649,9 +899,6 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,guest,profile_id,profile_version,token_id,adopted,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,true,$8)
- ON CONFLICT (integration_id,vmid) DO UPDATE SET profile_id=EXCLUDED.profile_id,profile_version=EXCLUDED.profile_version,token_id=EXCLUDED.token_id,guest=EXCLUDED.guest`,
-		platform.ID(), cluster, g.VMID, guestName(g), p.ID, p.Version, b.ID, m.now())
 	exit, output, err := m.HostRun(ctx, link.ID, b.Command, 900)
 	outcome := "success"
 	if err != nil {
@@ -664,8 +911,17 @@ func (m *Module) adopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	checks, _ := m.tokenChecks(ctx, b.ID)
-	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_guest_profiles SET checks=$3,checked_at=$4 WHERE integration_id::text=$1 AND vmid=$2`, cluster, g.VMID, checks, m.now())
-	m.driftAlert(context.WithoutCancel(ctx), cluster, g.VMID, guestName(g), checks)
+	opStatus = "succeeded"
+	// Checks alone change nothing: the guest is not marked managed or
+	// bound to the profile. An apply that finished binds it.
+	if in.Apply && exit == 0 {
+		_, _ = m.DB.Exec(ctx, `INSERT INTO proxmox_guest_profiles(id,integration_id,vmid,guest,profile_id,profile_version,token_id,adopted,checks,checked_at,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,true,$8,$9,$9)
+ ON CONFLICT (integration_id,vmid) DO UPDATE SET profile_id=EXCLUDED.profile_id,profile_version=EXCLUDED.profile_version,token_id=EXCLUDED.token_id,guest=EXCLUDED.guest,checks=EXCLUDED.checks,checked_at=EXCLUDED.checked_at`,
+			platform.ID(), cluster, g.VMID, guestName(g), p.ID, p.Version, b.ID, checks, m.now())
+		m.driftAlert(context.WithoutCancel(ctx), cluster, g.VMID, guestName(g), checks)
+	} else if exit != 0 {
+		opStatus = "failed"
+	}
 	m.publishProvisioning(ctx)
 	platform.JSON(w, 200, AdoptResult{Output: tail(output), Exit: exit, Checks: checks})
 }
@@ -786,6 +1042,7 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Write why you need the password (at least 10 characters)")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
@@ -795,8 +1052,15 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Guest not found")
 		return
 	}
+	// At most 5 reveals an hour per person.
+	var recent int
+	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='proxmox.guest.breakglass.reveal' AND actor=$1 AND outcome='success' AND created_at > now()-interval '1 hour'`, platform.CurrentUser(r).Username).Scan(&recent)
+	if recent >= 5 {
+		platform.Error(w, 429, "You revealed 5 break-glass passwords in the last hour; wait before revealing another")
+		return
+	}
 	var sealed string
-	if err := m.DB.QueryRow(ctx, `SELECT secret FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2`, cluster, vmid).Scan(&sealed); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT secret FROM proxmox_breakglass WHERE integration_id::text=$1 AND vmid=$2 AND secret<>''`, cluster, vmid).Scan(&sealed); err != nil {
 		platform.Error(w, 404, "No break-glass password is stored for this guest")
 		return
 	}
@@ -820,13 +1084,56 @@ func (m *Module) BreakGlassHook() StepHook {
 			}
 			pw := base64.RawURLEncoding.EncodeToString(raw)
 			if g.Cluster != "" && g.VMID > 0 {
-				if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_breakglass(id,integration_id,vmid,guest,secret,created_at) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT (integration_id,vmid) DO UPDATE SET secret=EXCLUDED.secret,guest=EXCLUDED.guest,created_at=EXCLUDED.created_at`, platform.ID(), g.Cluster, g.VMID, g.Name, m.Vault.Seal(pw), m.now()); err != nil {
+				// The new password waits as pending: it replaces the stored one
+				// only when the guest reports the step applied it.
+				var token any
+				if id, ok := ctx.Value(tokenKey{}).(string); ok {
+					token = id
+				}
+				if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_breakglass(id,integration_id,vmid,guest,secret,pending,pending_token,created_at) VALUES($1,$2,$3,$4,'',$5,$6,$7)
+ ON CONFLICT (integration_id,vmid) DO UPDATE SET pending=EXCLUDED.pending,pending_token=EXCLUDED.pending_token,guest=EXCLUDED.guest`, platform.ID(), g.Cluster, g.VMID, g.Name, m.Vault.Seal(pw), token, m.now()); err != nil {
 					return nil, errors.New("could not store the password")
 				}
 			}
 			return map[string]string{"breakglass.password": pw}, nil
 		}}
+}
+
+// forgetGuests removes what WeManageIt keeps for a guest that is gone (or,
+// with vmid 0, every guest of a removed cluster): its break-glass password,
+// its profile binding, and any bootstrap token still usable.
+func (m *Module) forgetGuests(ctx context.Context, cluster string, vmid int) {
+	ctx = context.WithoutCancel(ctx)
+	for _, q := range []string{
+		`DELETE FROM proxmox_breakglass WHERE integration_id::text=$1 AND ($2=0 OR vmid=$2)`,
+		`DELETE FROM proxmox_guest_profiles WHERE integration_id::text=$1 AND ($2=0 OR vmid=$2)`,
+		`UPDATE proxmox_bootstrap_tokens SET expires_at=now() WHERE integration_id::text=$1 AND ($2=0 OR (guest->>'vmid')::int=$2) AND expires_at>now()`,
+	} {
+		_, _ = m.DB.Exec(ctx, q, cluster, vmid)
+	}
+}
+
+// tokenKey carries the bootstrap token a Core-side step runs for.
+type tokenKey struct{}
+
+// cleanupSnippet removes a guest's cloud-init snippet once its bootstrap
+// finished: the file goes from the node and cicustom from the guest.
+func (m *Module) cleanupSnippet(ctx context.Context, provision string) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	var cluster, node, snippet, server string
+	var vmid int
+	if m.DB.QueryRow(ctx, `SELECT integration_id::text,node,vmid,snippet,snippet_server FROM proxmox_provisions WHERE id::text=$1`, provision).
+		Scan(&cluster, &node, &vmid, &snippet, &server) != nil || snippet == "" {
+		return
+	}
+	if server != "" && m.HostRun != nil {
+		_, _, _ = m.HostRun(ctx, server, "rm -f -- "+shellQuote(snippet), 60)
+	}
+	if c, _, err := m.Connect(ctx, cluster); err == nil {
+		_ = c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/config", url.PathEscape(node), vmid), url.Values{"delete": {"cicustom"}}, nil)
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet='' WHERE id::text=$1`, provision)
 }
 
 // constantEqual compares secrets in constant time.

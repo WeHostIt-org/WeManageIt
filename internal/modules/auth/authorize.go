@@ -249,12 +249,43 @@ var noDelegation = map[string]bool{
 	"PUT /api/proxmox-pbs/{id}":                        true,
 }
 
+// raisedNever are the path prefixes and Proxmox guest suffixes no right,
+// permission or delegation raises anyone on, reads included: provisioning
+// runs steps as root on guests and holds their secrets, and a backup server
+// holds every guest's backups.
+var (
+	raisedNeverPrefixes = []string{"/api/proxmox-provisioning", "/api/proxmox-pbs"}
+	raisedNeverSuffixes = []string{"/provision", "/provisions", "/templates", "/adopt", "/break-glass", "/onboarding", "/unmanaged", "/pbs-protection"}
+)
+
+// neverRaised reports a path under raisedNever. It reads the raw path and
+// the catalog's pattern, so an encoded or odd path cannot slip past.
+func neverRaised(p string) bool {
+	p = strings.TrimRight(strings.ToLower(p), "/")
+	for _, prefix := range raisedNeverPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	if strings.HasPrefix(p, "/api/proxmox/") {
+		for _, s := range raisedNeverSuffixes {
+			if strings.HasSuffix(p, s) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // serveAs runs the request as someone with role, recording why.
 func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handler, u platform.User, role, grant string, filter *listRoute) {
 	ctx := r.Context()
 	if roleRank(role) > roleRank(u.Role) && ctx.Value(keyCapped{}) == nil {
 		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok && noDelegation[op.Method+" "+op.Path] {
 			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
+			return
+		} else if neverRaised(r.URL.Path) || ok && neverRaised(op.Path) {
+			platform.Error(w, 403, "Proxmox provisioning and Proxmox Backup Server need an administrator")
 			return
 		}
 		ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grant, Role: u.Role})

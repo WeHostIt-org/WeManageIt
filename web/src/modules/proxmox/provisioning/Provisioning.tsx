@@ -1166,6 +1166,8 @@ function ProfileEditor({
   );
 }
 
+type ImportChange = { step: string; version: number; diff: DiffLine[] };
+
 function ImportDialog({
   onClose,
   onDone,
@@ -1175,7 +1177,31 @@ function ImportDialog({
 }) {
   const [yaml, setYaml] = useState(""),
     [replace, setReplace] = useState(false),
+    [changes, setChanges] = useState<ImportChange[] | null>(null),
     { busy, act, status } = useAct();
+  async function run() {
+    if (replace && !changes) {
+      // Replacing shows each step it would change first.
+      await act(async () => {
+        const r = await api<{ changes: ImportChange[] }>(
+          `${base}/import`,
+          "POST",
+          { yaml, replace, preview: true },
+        );
+        setChanges(r.changes);
+      });
+      return;
+    }
+    const versions = Object.fromEntries(
+      (changes ?? []).map((c) => [c.step, c.version]),
+    );
+    if (
+      await act(() =>
+        api(`${base}/import`, "POST", { yaml, replace, versions }),
+      )
+    )
+      await onDone();
+  }
   return (
     <Modal title="Import Profile" onClose={onClose}>
       {status}
@@ -1187,36 +1213,54 @@ function ImportDialog({
         <textarea
           rows={12}
           value={yaml}
-          onChange={(e) => setYaml(e.target.value)}
+          onChange={(e) => {
+            setYaml(e.target.value);
+            setChanges(null);
+          }}
         />
       </Field>
       <label className="check">
         <input
           type="checkbox"
           checked={replace}
-          onChange={(e) => setReplace(e.target.checked)}
+          onChange={(e) => {
+            setReplace(e.target.checked);
+            setChanges(null);
+          }}
         />
         Replace a profile and steps of the same name
       </label>
+      {changes && (
+        <section aria-label="Steps This Import Replaces">
+          {changes.length === 0 ? (
+            <p className="help-text">No saved step changes.</p>
+          ) : (
+            changes.map((c) => (
+              <div key={c.step}>
+                <h3>
+                  {c.step} (version {c.version})
+                </h3>
+                <pre className="log-output" tabIndex={0}>
+                  {c.diff.map((l) => `${l.op || " "} ${l.text}`).join("\n")}
+                </pre>
+              </div>
+            ))
+          )}
+        </section>
+      )}
       <div className="toolbar">
         <button onClick={onClose}>Cancel</button>
         <button
           className="primary"
           disabled={busy || !yaml.trim()}
-          onClick={async () => {
-            if (
-              await act(() => api(`${base}/import`, "POST", { yaml, replace }))
-            )
-              await onDone();
-          }}
+          onClick={() => void run()}
         >
-          Import Profile
+          {replace && !changes ? "Review Changes" : "Import Profile"}
         </button>
       </div>
     </Modal>
   );
 }
-
 function StepLibrary({
   steps,
   onChange,

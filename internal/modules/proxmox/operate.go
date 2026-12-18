@@ -654,7 +654,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 // servers maps guest IDs to the Servers the inventory merged them with.
 func (m *Module) servers(ctx context.Context, id string) map[string]ServerLink {
 	out := map[string]ServerLink{}
-	rows, err := m.DB.Query(ctx, `SELECT g.ref,s.ref,s.name FROM inventory_assets g JOIN inventory_assets s ON s.kind='server' AND s.state<>'removed' AND s.id<>g.id
+	rows, err := m.DB.Query(ctx, `SELECT g.source_ref,s.source_ref,s.name FROM inventory_assets g JOIN inventory_assets s ON s.kind='server' AND s.state<>'removed' AND s.id<>g.id
  AND (s.id=g.merged_into OR s.merged_into=g.id OR (g.merged_into IS NOT NULL AND s.merged_into=g.merged_into))
  WHERE g.kind='proxmox-guest' AND g.state<>'removed' AND g.key LIKE $1`, "proxmox-guest:"+id+"/%")
 	if err != nil {

@@ -19,7 +19,7 @@ var stepCatalog = []Step{
 		},
 		Apply: `set -e
 install -d -m 755 /etc/ssh/sshd_config.d
-cat > /etc/ssh/sshd_config.d/10-wemanageit.conf <<EOF
+cat > /etc/ssh/sshd_config.d/10-wemanageit.conf <<'EOF'
 Port {{port}}
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -37,7 +37,7 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd`,
 		},
 		Apply: `set -e
 command -v nft >/dev/null || (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q nftables)
-cat > /etc/nftables.conf <<EOF
+cat > /etc/nftables.conf <<'EOF'
 #!/usr/sbin/nft -f
 flush ruleset
 table inet filter {
