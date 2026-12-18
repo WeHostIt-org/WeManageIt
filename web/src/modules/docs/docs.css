@@ -1121,3 +1121,68 @@ a.docs-tag-link:hover {
     white-space: normal;
   }
 }
+
+/* DW6: comments, watching and page health. */
+.docs-comments-panel {
+  margin-top: var(--space-24);
+}
+.docs-comments-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  justify-content: space-between;
+}
+.docs-comments-top h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.docs-comments,
+.docs-health ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.docs-comment {
+  border-top: 1px solid var(--divider);
+  padding: var(--space-8) 0;
+}
+.docs-replies {
+  margin-left: var(--space-16);
+  border-left: 2px solid var(--divider);
+  padding-left: var(--space-12);
+}
+.docs-comment-head {
+  margin: 0;
+}
+.docs-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: var(--space-4) 0;
+}
+.docs-comment-actions {
+  display: flex;
+  gap: var(--space-12);
+}
+.docs-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cyan);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  min-height: 24px;
+}
+.docs-comment-form textarea,
+.docs-comment-edit textarea {
+  width: 100%;
+}
+.docs-health {
+  margin-top: var(--space-12);
+}
+.docs-health li {
+  padding: var(--space-4) 0;
+  overflow-wrap: anywhere;
+}

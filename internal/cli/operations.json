@@ -19658,6 +19658,104 @@
     "Status": 204
   },
   {
+    "Name": "reportSpaceSPageHealth",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/health",
+    "Title": "Report a space's page health",
+    "Note": "Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. Each list holds at most 200 pages.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsHealthReport",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPageSComments",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/comments",
+    "Title": "List a page's comments",
+    "Note": "Page readers. Oldest first, at most 1000; deleted comments keep their place without text. watching says the caller watches the page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsComments",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "commentOnPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/comments",
+    "Title": "Comment on a page",
+    "Note": "Page readers. body 1 to 4000 characters; parentId answers a top-level comment. @username tells that person, and watchers hear of it, each only when they may read the page. Commenting watches the page. 30 comments a minute per person. Audited.",
+    "Access": "user",
+    "Input": "DocsCommentInput",
+    "Output": "DocsComment",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "editComment",
+    "Method": "PUT",
+    "Path": "/api/docs/comments/{id}",
+    "Title": "Edit a comment",
+    "Note": "Its author only. Audited.",
+    "Access": "user",
+    "Input": "DocsCommentInput",
+    "Output": "DocsComment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteComment",
+    "Method": "DELETE",
+    "Path": "/api/docs/comments/{id}",
+    "Title": "Delete a comment",
+    "Note": "Its author or the page's administrators. The text is no longer shown; the row is kept. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "watchPage",
+    "Method": "PUT",
+    "Path": "/api/docs/pages/{id}/watch",
+    "Title": "Watch a page",
+    "Note": "Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "stopWatchingPage",
+    "Method": "DELETE",
+    "Path": "/api/docs/pages/{id}/watch",
+    "Title": "Stop watching a page",
+    "Note": "Always allowed for one's own watch. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
     "Name": "startRunbookRun",
     "Method": "POST",
     "Path": "/api/runbooks/{id}/runs",

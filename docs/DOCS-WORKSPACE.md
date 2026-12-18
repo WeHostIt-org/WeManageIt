@@ -274,6 +274,30 @@ Pages are rendered once per revision and kept until anything is published, unpub
 
 The site's pages run no scripts: they load styles of their own and images from the site only, and may not be framed.
 
+## Comments and Watching
+
+Below every page, under **Comments**, anyone who may read the page can comment, and answer a comment (one level of answers). Authors edit their own comments; authors and the page's administrators delete them. A deleted comment keeps its place in the thread as **This comment was deleted**; its text is no longer shown. A comment is at most 4,000 characters, a page holds at most 1,000 comments, and a person may post 30 a minute.
+
+- **Mentions**: write `@username` to tell someone. They get a notification in their inbox only if they may read the page; otherwise nothing is sent, and the author is not told either way.
+- **Watch Page** sends a notification for each new comment and, at most every 15 minutes, when someone changes the page. Commenting on a page watches it. **Stop Watching** always works, even for a page you can no longer open.
+
+Each notification is decided when it is sent: a person who may not read the page at that moment is never told about it.
+
+## Page Health
+
+**Page Health** in a space's tools lists the pages of the space that need care. Only pages you may read are checked and listed:
+
+- **Review Overdue** and **Review Due Soon** (within 14 days), from each page's review-by date, with the longest overdue first;
+- **No Owner**: pages without an owner;
+- **Orphaned**: top-level pages with no subpages that no page you can read links to (the space's home page never is);
+- **Mention Decommissioned Hosts**: pages that name a host [Inventory](INVENTORY.md) lists as removed, retired or disposed. Inventory is read as you, so only hosts you may see count;
+- **Dead Runbook Links**: pages with a Runbook block that leads to no runbook you can open, whether it was deleted or is hidden from you.
+
+### Weekly Digest
+
+Once a week, every page owner whose pages are past their review-by date, or reach it within seven days, gets one notification listing them (up to 15, then how many more). Only pages the owner may still read are listed, and an owner who may read none of them gets nothing.
+
+Comments, watching, Page Health and the digest are in the full WeManageIt edition, with the rest of Docs.
 ## AI Clients
 
 An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Keeping restricted spaces from cloud models altogether is not built yet.
@@ -284,4 +308,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, templates, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches, live blocks, linked assets, Runbooks made from pages, imports, Git sync, exports, public sites, page health, comments, watching and the trash.

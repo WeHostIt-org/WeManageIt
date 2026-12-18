@@ -13797,6 +13797,71 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/pages/{id}/unpublish", {"id": id}), None, None)
 
+    def report_space_s_page_health(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report a space's page health.
+
+        Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. Each list holds at most 200 pages.
+
+        ``GET /api/docs/spaces/{space}/health`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/health", {"space": space}), query, None)
+
+    def list_page_s_comments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a page's comments.
+
+        Page readers. Oldest first, at most 1000; deleted comments keep their place without text. watching says the caller watches the page.
+
+        ``GET /api/docs/pages/{id}/comments`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/comments", {"id": id}), query, None)
+
+    def comment_on_page(self, id: str, body: Any) -> Any:
+        """Comment on a page.
+
+        Page readers. body 1 to 4000 characters; parentId answers a top-level comment. @username tells that person, and watchers hear of it, each only when they may read the page. Commenting watches the page. 30 comments a minute per person. Audited.
+
+        ``POST /api/docs/pages/{id}/comments`` · requires any role.
+        Body schema: ``DocsCommentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/comments", {"id": id}), None, body)
+
+    def edit_comment(self, id: str, body: Any) -> Any:
+        """Edit a comment.
+
+        Its author only. Audited.
+
+        ``PUT /api/docs/comments/{id}`` · requires any role.
+        Body schema: ``DocsCommentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/comments/{id}", {"id": id}), None, body)
+
+    def delete_comment(self, id: str) -> Any:
+        """Delete a comment.
+
+        Its author or the page's administrators. The text is no longer shown; the row is kept. Audited.
+
+        ``DELETE /api/docs/comments/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/comments/{id}", {"id": id}), None, None)
+
+    def watch_page(self, id: str) -> Any:
+        """Watch a page.
+
+        Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.
+
+        ``PUT /api/docs/pages/{id}/watch`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/docs/pages/{id}/watch", {"id": id}), None, None)
+
+    def stop_watching_page(self, id: str) -> Any:
+        """Stop watching a page.
+
+        Always allowed for one's own watch. Audited.
+
+        ``DELETE /api/docs/pages/{id}/watch`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/pages/{id}/watch", {"id": id}), None, None)
+
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 

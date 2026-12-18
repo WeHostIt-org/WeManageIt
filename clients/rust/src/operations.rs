@@ -14388,6 +14388,73 @@ impl Client {
         self.call("POST", &crate::path("/api/docs/pages/{id}/unpublish", &[("id", id)]), &[], None).await
     }
 
+    /// Report a space's page health.
+    ///
+    /// Space readers. Only pages the caller may read: overdue reviews (longest first), reviews due within 14 days, pages without an owner, orphans (top-level, no subpages, no readable page links to them, not the home page), pages naming hosts Inventory lists as removed, retired or disposed for the caller, and Runbook blocks leading to no runbook the caller can open. Each list holds at most 200 pages.
+    ///
+    /// `GET /api/docs/spaces/{space}/health` · requires any role.
+    pub async fn report_space_s_page_health(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/health", &[("space", space)]), query, None).await
+    }
+
+    /// List a page's comments.
+    ///
+    /// Page readers. Oldest first, at most 1000; deleted comments keep their place without text. watching says the caller watches the page.
+    ///
+    /// `GET /api/docs/pages/{id}/comments` · requires any role.
+    pub async fn list_page_s_comments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), query, None).await
+    }
+
+    /// Comment on a page.
+    ///
+    /// Page readers. body 1 to 4000 characters; parentId answers a top-level comment. @username tells that person, and watchers hear of it, each only when they may read the page. Commenting watches the page. 30 comments a minute per person. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/comments` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn comment_on_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/comments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a comment.
+    ///
+    /// Its author only. Audited.
+    ///
+    /// `PUT /api/docs/comments/{id}` · requires any role.
+    ///
+    /// Body schema: `DocsCommentInput` in the OpenAPI contract.
+    pub async fn edit_comment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a comment.
+    ///
+    /// Its author or the page's administrators. The text is no longer shown; the row is kept. Audited.
+    ///
+    /// `DELETE /api/docs/comments/{id}` · requires any role.
+    pub async fn delete_comment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/comments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Watch a page.
+    ///
+    /// Page readers. Watchers hear of comments, and of edits at most every 15 minutes, while they may read the page. Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn watch_page(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
+    /// Stop watching a page.
+    ///
+    /// Always allowed for one's own watch. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}/watch` · requires any role.
+    pub async fn stop_watching_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
     /// Start a Runbook run.
     ///
     /// Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
