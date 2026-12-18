@@ -20790,6 +20790,241 @@
     "Status": 200
   },
   {
+    "Name": "listBoards",
+    "Method": "GET",
+    "Path": "/api/work/boards",
+    "Title": "List boards",
+    "Note": "The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBoard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createBoard",
+    "Method": "POST",
+    "Path": "/api/work/boards",
+    "Title": "Create a board",
+    "Note": "Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.",
+    "Access": "user",
+    "Input": "WorkBoardInput",
+    "Output": "WorkBoard",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readBoard",
+    "Method": "GET",
+    "Path": "/api/work/boards/{id}",
+    "Title": "Read a board",
+    "Note": "Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBoard",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeBoard",
+    "Method": "PUT",
+    "Path": "/api/work/boards/{id}",
+    "Title": "Change a board",
+    "Note": "Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic or priority; quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.",
+    "Access": "user",
+    "Input": "WorkBoardInput",
+    "Output": "WorkBoard",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readBoardSCards",
+    "Method": "GET",
+    "Path": "/api/work/boards/{id}/cards",
+    "Title": "Read a board's cards",
+    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBoardView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveCard",
+    "Method": "POST",
+    "Path": "/api/work/boards/{id}/move",
+    "Title": "Move a card",
+    "Note": "Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.",
+    "Access": "user",
+    "Input": "WorkMoveInput",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listBoardSSprints",
+    "Method": "GET",
+    "Path": "/api/work/boards/{id}/sprints",
+    "Title": "List a board's sprints",
+    "Note": "Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSprint[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSprint",
+    "Method": "POST",
+    "Path": "/api/work/boards/{id}/sprints",
+    "Title": "Create a sprint",
+    "Note": "Manage Sprints permission (or project administrators), scrum boards only.",
+    "Access": "user",
+    "Input": "WorkSprintInput",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readBoardSBacklog",
+    "Method": "GET",
+    "Path": "/api/work/boards/{id}/backlog",
+    "Title": "Read a board's backlog",
+    "Note": "Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkBacklog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readBoardReport",
+    "Method": "GET",
+    "Path": "/api/work/boards/{id}/reports/{kind}",
+    "Title": "Read a board report",
+    "Note": "Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkReport",
+    "Params": [
+      "id",
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSprint",
+    "Method": "GET",
+    "Path": "/api/work/sprints/{id}",
+    "Title": "Read a sprint",
+    "Note": "Browse permission. An active sprint comes with its report so far.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSprint",
+    "Method": "PUT",
+    "Path": "/api/work/sprints/{id}",
+    "Title": "Change a sprint",
+    "Note": "Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.",
+    "Access": "user",
+    "Input": "WorkSprintInput",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startSprint",
+    "Method": "POST",
+    "Path": "/api/work/sprints/{id}/start",
+    "Title": "Start a sprint",
+    "Note": "Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.",
+    "Access": "user",
+    "Input": "WorkSprintInput",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "completeSprint",
+    "Method": "POST",
+    "Path": "/api/work/sprints/{id}/complete",
+    "Title": "Complete a sprint",
+    "Note": "Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.",
+    "Access": "user",
+    "Input": "WorkSprintComplete",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addIssuesToSprintOrTakeThemOut",
+    "Method": "POST",
+    "Path": "/api/work/sprints/{id}/issues",
+    "Title": "Add issues to a sprint or take them out",
+    "Note": "Edit Issues on each issue. In an active sprint each change counts as scope change in its report. At most 500 issues at once.",
+    "Access": "user",
+    "Input": "WorkSprintIssues",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "writeSprintRetrospective",
+    "Method": "PUT",
+    "Path": "/api/work/sprints/{id}/retro",
+    "Title": "Write a sprint retrospective",
+    "Note": "Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.",
+    "Access": "user",
+    "Input": "WorkRetroInput",
+    "Output": "WorkSprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rankIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/rank",
+    "Title": "Rank an issue",
+    "Note": "Edit Issues. Moves the issue just before or just after another issue of its project (key or ID).",
+    "Access": "user",
+    "Input": "WorkRankInput",
+    "Output": "",
+    "Params": [
+      "issue"
+    ],
+    "Status": 204
+  },
+  {
     "Name": "listRunbookRuns",
     "Method": "GET",
     "Path": "/api/runbook-runs",

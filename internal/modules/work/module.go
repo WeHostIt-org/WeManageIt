@@ -382,6 +382,7 @@ CREATE INDEX work_issues_workflow ON work_issues(tenant_id,workflow_id,status_id
 CREATE INDEX work_pending_issue ON work_pending_transitions(tenant_id,issue_id,state);
 CREATE INDEX work_pending_approval ON work_pending_transitions(approval_id);
 INSERT INTO module_migrations VALUES('work',2);`
+
 // schemaV4 adds boards, the backlog and sprints (WK3): issues get a rank
 // (fractional, compared byte by byte), estimates in story points and
 // T-shirt sizes, and a sprint. work_sprint_events records what happens to
@@ -690,6 +691,23 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/workflows/{id}/export", m.exportWorkflow)
 	mux.HandleFunc("GET /api/work/projects/{project}/workflows", m.getProjectWorkflows)
 	mux.HandleFunc("PUT /api/work/projects/{project}/workflows", m.putProjectWorkflows)
+	mux.HandleFunc("GET /api/work/boards", m.listBoards)
+	mux.HandleFunc("POST /api/work/boards", m.createBoard)
+	mux.HandleFunc("GET /api/work/boards/{id}", m.getBoard)
+	mux.HandleFunc("PUT /api/work/boards/{id}", m.updateBoard)
+	mux.HandleFunc("GET /api/work/boards/{id}/cards", m.cards)
+	mux.HandleFunc("POST /api/work/boards/{id}/move", m.moveCard)
+	mux.HandleFunc("GET /api/work/boards/{id}/sprints", m.listSprints)
+	mux.HandleFunc("POST /api/work/boards/{id}/sprints", m.createSprint)
+	mux.HandleFunc("GET /api/work/boards/{id}/backlog", m.backlog)
+	mux.HandleFunc("GET /api/work/boards/{id}/reports/{kind}", m.report)
+	mux.HandleFunc("GET /api/work/sprints/{id}", m.getSprint)
+	mux.HandleFunc("PUT /api/work/sprints/{id}", m.updateSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/start", m.startSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/complete", m.completeSprint)
+	mux.HandleFunc("POST /api/work/sprints/{id}/issues", m.sprintIssues)
+	mux.HandleFunc("PUT /api/work/sprints/{id}/retro", m.putRetro)
+	mux.HandleFunc("POST /api/work/issues/{issue}/rank", m.rankIssue)
 }
 
 // tenantOf is the caller's tenant, which every query names.

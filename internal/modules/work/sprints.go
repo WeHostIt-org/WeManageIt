@@ -17,20 +17,20 @@ import (
 // Sprint is a time box of a scrum board: future, active (at most one per
 // board) or closed. A closed sprint keeps its report.
 type Sprint struct {
-	ID          string       `json:"id"`
-	BoardID     string       `json:"boardId"`
-	ProjectID   string       `json:"projectId"`
-	Name        string       `json:"name"`
-	Goal        string       `json:"goal"`
-	State       string       `json:"state"`
-	StartsOn    *string      `json:"startsOn"`
-	EndsOn      *string      `json:"endsOn"`
-	Capacity    *float64     `json:"capacity"`
-	StartedAt   *time.Time   `json:"startedAt"`
-	CompletedAt *time.Time   `json:"completedAt"`
+	ID          string        `json:"id"`
+	BoardID     string        `json:"boardId"`
+	ProjectID   string        `json:"projectId"`
+	Name        string        `json:"name"`
+	Goal        string        `json:"goal"`
+	State       string        `json:"state"`
+	StartsOn    *string       `json:"startsOn"`
+	EndsOn      *string       `json:"endsOn"`
+	Capacity    *float64      `json:"capacity"`
+	StartedAt   *time.Time    `json:"startedAt"`
+	CompletedAt *time.Time    `json:"completedAt"`
 	Report      *SprintReport `json:"report"`
-	Retro       Retro        `json:"retro"`
-	Version     int          `json:"version"`
+	Retro       Retro         `json:"retro"`
+	Version     int           `json:"version"`
 	// Issues, Estimate and Done are totals of the issues in it now, in
 	// its board's estimation.
 	Issues   int     `json:"issues"`
@@ -81,14 +81,14 @@ type RetroInput struct {
 // SprintReport is what a sprint committed to and did, in its board's
 // estimation (Unit).
 type SprintReport struct {
-	Unit         string         `json:"unit"`
-	Committed    float64        `json:"committed"`
-	Added        float64        `json:"added"`
-	Removed      float64        `json:"removed"`
-	Completed    float64        `json:"completed"`
-	NotCompleted float64        `json:"notCompleted"`
-	Issues       []ReportIssue  `json:"issues"`
-	CarriedTo    string         `json:"carriedTo,omitempty"`
+	Unit         string        `json:"unit"`
+	Committed    float64       `json:"committed"`
+	Added        float64       `json:"added"`
+	Removed      float64       `json:"removed"`
+	Completed    float64       `json:"completed"`
+	NotCompleted float64       `json:"notCompleted"`
+	Issues       []ReportIssue `json:"issues"`
+	CarriedTo    string        `json:"carriedTo,omitempty"`
 }
 
 // ReportIssue is one issue of a sprint report: done or not, and whether
@@ -1008,7 +1008,7 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Backlog{Sprints: []SprintIssueList{}, Epics: []Epic{}, Unit: b.Config.Estimation}
 	args := []any{t, p.ID}
-	cond := []string{"i.tenant_id=$1", "i.project_id::text=$2", "i.deleted_at IS NULL", "t.level=0"}
+	cond := []string{"i.tenant_id=$1", "i.project_id=$2::uuid", "i.deleted_at IS NULL", "t.level=0"}
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		cond = append(cond, fmt.Sprintf("i.type_id::text=ANY($%d)", len(args)))
@@ -1143,4 +1143,3 @@ func (m *Module) rank(ctx context.Context, r *http.Request, x issueRef, p projec
 		return platform.AuditTx(ctx, tx, r, "work.issue.rank", x.key, "success", nil, map[string]string{"before": in.Before, "after": in.After})
 	})
 }
-

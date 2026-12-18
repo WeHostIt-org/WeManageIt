@@ -511,10 +511,10 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		statusIDs = append(statusIDs, c.StatusIDs...)
 	}
 	args := []any{t, p.ID, statusIDs}
-	cond := `i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND i.status_id::text=ANY($3) AND t.level>=-1`
+	cond := `i.tenant_id=$1 AND i.project_id=$2::uuid AND i.deleted_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1`
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
-		cond += ` AND i.type_id::text=ANY($4)`
+		cond += ` AND i.type_id=ANY($4::uuid[])`
 	}
 	if b.Kind == "scrum" {
 		sprints, err := m.sprints(ctx, b, "active")
@@ -529,7 +529,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Sprint = &sprints[0]
 		args = append(args, out.Sprint.ID)
-		cond += ` AND i.sprint_id::text=$` + itoa(len(args))
+		cond += ` AND i.sprint_id=$` + itoa(len(args)) + `::uuid`
 	} else {
 		args = append(args, b.Config.DoneDays)
 		cond += ` AND (s.category<>'done' OR i.resolved_at IS NULL OR i.resolved_at > now()-make_interval(days=>$` + itoa(len(args)) + `))`

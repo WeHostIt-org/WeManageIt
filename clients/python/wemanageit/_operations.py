@@ -14599,6 +14599,169 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
 
+    def list_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List boards.
+
+        The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+
+        ``GET /api/work/boards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/boards", query, None)
+
+    def create_board(self, body: Any) -> Any:
+        """Create a board.
+
+        Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+
+        ``POST /api/work/boards`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/boards", None, body)
+
+    def read_board(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board.
+
+        Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+
+        ``GET /api/work/boards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}", {"id": id}), query, None)
+
+    def change_board(self, id: str, body: Any) -> Any:
+        """Change a board.
+
+        Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic or priority; quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+
+        ``PUT /api/work/boards/{id}`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/boards/{id}", {"id": id}), None, body)
+
+    def read_board_s_cards(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's cards.
+
+        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+
+        ``GET /api/work/boards/{id}/cards`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/cards", {"id": id}), query, None)
+
+    def move_card(self, id: str, body: Any) -> Any:
+        """Move a card.
+
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+
+        ``POST /api/work/boards/{id}/move`` · requires any role.
+        Body schema: ``WorkMoveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/move", {"id": id}), None, body)
+
+    def list_board_s_sprints(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a board's sprints.
+
+        Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+
+        ``GET /api/work/boards/{id}/sprints`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/sprints", {"id": id}), query, None)
+
+    def create_sprint(self, id: str, body: Any) -> Any:
+        """Create a sprint.
+
+        Manage Sprints permission (or project administrators), scrum boards only.
+
+        ``POST /api/work/boards/{id}/sprints`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/sprints", {"id": id}), None, body)
+
+    def read_board_s_backlog(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's backlog.
+
+        Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+
+        ``GET /api/work/boards/{id}/backlog`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/backlog", {"id": id}), query, None)
+
+    def read_board_report(self, id: str, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board report.
+
+        Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default).
+
+        ``GET /api/work/boards/{id}/reports/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/reports/{kind}", {"id": id, "kind": kind}), query, None)
+
+    def read_sprint(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a sprint.
+
+        Browse permission. An active sprint comes with its report so far.
+
+        ``GET /api/work/sprints/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/sprints/{id}", {"id": id}), query, None)
+
+    def change_sprint(self, id: str, body: Any) -> Any:
+        """Change a sprint.
+
+        Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+
+        ``PUT /api/work/sprints/{id}`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}", {"id": id}), None, body)
+
+    def start_sprint(self, id: str, body: Any) -> Any:
+        """Start a sprint.
+
+        Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+
+        ``POST /api/work/sprints/{id}/start`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/start", {"id": id}), None, body)
+
+    def complete_sprint(self, id: str, body: Any) -> Any:
+        """Complete a sprint.
+
+        Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+
+        ``POST /api/work/sprints/{id}/complete`` · requires any role.
+        Body schema: ``WorkSprintComplete`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/complete", {"id": id}), None, body)
+
+    def add_issues_to_sprint_or_take_them_out(self, id: str, body: Any) -> Any:
+        """Add issues to a sprint or take them out.
+
+        Edit Issues on each issue. In an active sprint each change counts as scope change in its report. At most 500 issues at once.
+
+        ``POST /api/work/sprints/{id}/issues`` · requires any role.
+        Body schema: ``WorkSprintIssues`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/issues", {"id": id}), None, body)
+
+    def write_sprint_retrospective(self, id: str, body: Any) -> Any:
+        """Write a sprint retrospective.
+
+        Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+
+        ``PUT /api/work/sprints/{id}/retro`` · requires any role.
+        Body schema: ``WorkRetroInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}/retro", {"id": id}), None, body)
+
+    def rank_issue(self, issue: str, body: Any) -> Any:
+        """Rank an issue.
+
+        Edit Issues. Moves the issue just before or just after another issue of its project (key or ID).
+
+        ``POST /api/work/issues/{issue}/rank`` · requires any role.
+        Body schema: ``WorkRankInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/rank", {"issue": issue}), None, body)
+
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.
 

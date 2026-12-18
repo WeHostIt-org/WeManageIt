@@ -30,11 +30,17 @@ func (c *CLI) work(ctx context.Context, args []string) error {
 		return c.workMove(ctx, args[1:])
 	case "transitions":
 		return c.workTransitions(ctx, args[1:])
+	case "boards":
+		return c.workBoards(ctx, args[1:])
+	case "sprints":
+		return c.workSprints(ctx, args[1:])
+	case "rank":
+		return c.workRank(ctx, args[1:])
 	}
 	return usageError(workUsage)
 }
 
-const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions
+const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|transitions|boards|sprints|rank
   projects [--json]                     Projects you may browse
   issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
                                         Issues, newest change first
@@ -44,7 +50,11 @@ const workUsage = `usage: wmi work projects|issues|issue|create|comment|move|tra
   comment <KEY> --body TEXT [--public]  Comment (internal unless --public)
   move <KEY> --status NAME|--transition ID [--resolution R]
                                         Change an issue's status
-  transitions <KEY> [--json]            Transitions you may use now`
+  transitions <KEY> [--json]            Transitions you may use now
+  boards [--project KEY] [--json]       Boards you may see
+  sprints <BOARD-ID> [--state S] [--json]
+                                        A board's sprints
+  rank <KEY> --before KEY|--after KEY   Rank an issue in its project`
 
 type workIssueRow struct {
 	ID           string `json:"id"`
@@ -319,5 +329,83 @@ func (c *CLI) workTransitions(ctx context.Context, args []string) error {
 	for _, p := range out.Pending {
 		fmt.Fprintf(c.Stdout, "Waiting for approval: %s (asked by %s)\n", termSafe(p.TransitionName), termSafe(p.RequestedName))
 	}
+	return nil
+}
+
+func (c *CLI) workBoards(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work boards", flag.ContinueOnError)
+	project := fs.String("project", "", "only this project (key)")
+	asJSON := fs.Bool("json", false, "print JSON")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	var list []struct{ ID, ProjectKey, Name, Kind string }
+	if err := c.api(ctx, "GET", "/api/work/boards?project="+url.QueryEscape(*project), nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, b := range list {
+		rows = append(rows, []string{b.ID, b.ProjectKey, termSafe(b.Name), b.Kind})
+	}
+	c.table("ID\tPROJECT\tNAME\tKIND", rows)
+	return nil
+}
+
+func (c *CLI) workSprints(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work sprints", flag.ContinueOnError)
+	state := fs.String("state", "", "future, active or closed")
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi work sprints <BOARD-ID> [--state future|active|closed] [--json]")
+	}
+	var list []struct {
+		ID, Name, State  string
+		StartsOn, EndsOn *string
+		Issues           int
+		Estimate, Done   float64
+	}
+	if err := c.api(ctx, "GET", "/api/work/boards/"+url.PathEscape(rest[0])+"/sprints?state="+url.QueryEscape(*state), nil, &list); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(list)
+	}
+	day := func(s *string) string {
+		if s == nil {
+			return "-"
+		}
+		return *s
+	}
+	rows := [][]string{}
+	for _, s := range list {
+		rows = append(rows, []string{s.ID, termSafe(s.Name), s.State, day(s.StartsOn) + " to " + day(s.EndsOn), strconv.Itoa(s.Issues),
+			strconv.FormatFloat(s.Done, 'f', -1, 64) + "/" + strconv.FormatFloat(s.Estimate, 'f', -1, 64)})
+	}
+	c.table("ID\tNAME\tSTATE\tDATES\tISSUES\tDONE/ESTIMATE", rows)
+	return nil
+}
+
+func (c *CLI) workRank(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("work rank", flag.ContinueOnError)
+	before := fs.String("before", "", "rank just before this issue")
+	after := fs.String("after", "", "rank just after this issue")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 || (*before == "") == (*after == "") {
+		return usageError("usage: wmi work rank <KEY> --before KEY|--after KEY")
+	}
+	if err := c.api(ctx, "POST", "/api/work/issues/"+url.PathEscape(rest[0])+"/rank", map[string]string{"before": *before, "after": *after}, nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Stdout, "Ranked %s\n", termSafe(rest[0]))
 	return nil
 }

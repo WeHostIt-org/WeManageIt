@@ -15227,6 +15227,179 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List boards.
+    ///
+    /// The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+    ///
+    /// `GET /api/work/boards` · requires any role.
+    pub async fn list_boards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/boards", query, None).await
+    }
+
+    /// Create a board.
+    ///
+    /// Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+    ///
+    /// `POST /api/work/boards` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn create_board<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/boards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board.
+    ///
+    /// Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+    ///
+    /// `GET /api/work/boards/{id}` · requires any role.
+    pub async fn read_board(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a board.
+    ///
+    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic or priority; quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/boards/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn change_board<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/boards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's cards.
+    ///
+    /// Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+    ///
+    /// `GET /api/work/boards/{id}/cards` · requires any role.
+    pub async fn read_board_s_cards(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/cards", &[("id", id)]), query, None).await
+    }
+
+    /// Move a card.
+    ///
+    /// Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+    ///
+    /// `POST /api/work/boards/{id}/move` · requires any role.
+    ///
+    /// Body schema: `WorkMoveInput` in the OpenAPI contract.
+    pub async fn move_card<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a board's sprints.
+    ///
+    /// Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+    ///
+    /// `GET /api/work/boards/{id}/sprints` · requires any role.
+    pub async fn list_board_s_sprints(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), query, None).await
+    }
+
+    /// Create a sprint.
+    ///
+    /// Manage Sprints permission (or project administrators), scrum boards only.
+    ///
+    /// `POST /api/work/boards/{id}/sprints` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn create_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's backlog.
+    ///
+    /// Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+    ///
+    /// `GET /api/work/boards/{id}/backlog` · requires any role.
+    pub async fn read_board_s_backlog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/backlog", &[("id", id)]), query, None).await
+    }
+
+    /// Read a board report.
+    ///
+    /// Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default).
+    ///
+    /// `GET /api/work/boards/{id}/reports/{kind}` · requires any role.
+    pub async fn read_board_report(&self, id: &str, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/reports/{kind}", &[("id", id), ("kind", kind)]), query, None).await
+    }
+
+    /// Read a sprint.
+    ///
+    /// Browse permission. An active sprint comes with its report so far.
+    ///
+    /// `GET /api/work/sprints/{id}` · requires any role.
+    pub async fn read_sprint(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/sprints/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a sprint.
+    ///
+    /// Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/sprints/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn change_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start a sprint.
+    ///
+    /// Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+    ///
+    /// `POST /api/work/sprints/{id}/start` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn start_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/start", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Complete a sprint.
+    ///
+    /// Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+    ///
+    /// `POST /api/work/sprints/{id}/complete` · requires any role.
+    ///
+    /// Body schema: `WorkSprintComplete` in the OpenAPI contract.
+    pub async fn complete_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/complete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add issues to a sprint or take them out.
+    ///
+    /// Edit Issues on each issue. In an active sprint each change counts as scope change in its report. At most 500 issues at once.
+    ///
+    /// `POST /api/work/sprints/{id}/issues` · requires any role.
+    ///
+    /// Body schema: `WorkSprintIssues` in the OpenAPI contract.
+    pub async fn add_issues_to_sprint_or_take_them_out<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/issues", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Write a sprint retrospective.
+    ///
+    /// Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+    ///
+    /// `PUT /api/work/sprints/{id}/retro` · requires any role.
+    ///
+    /// Body schema: `WorkRetroInput` in the OpenAPI contract.
+    pub async fn write_sprint_retrospective<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}/retro", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rank an issue.
+    ///
+    /// Edit Issues. Moves the issue just before or just after another issue of its project (key or ID).
+    ///
+    /// `POST /api/work/issues/{issue}/rank` · requires any role.
+    ///
+    /// Body schema: `WorkRankInput` in the OpenAPI contract.
+    pub async fn rank_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/rank", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Runbook runs.
     ///
     /// runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
