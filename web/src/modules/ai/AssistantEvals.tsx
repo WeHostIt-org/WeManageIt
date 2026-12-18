@@ -243,18 +243,37 @@ export function AssistantEvals() {
   );
 }
 
-function RunResults({ run, onClose }: { run: EvalRun; onClose: () => void }) {
+function RunResults({
+  run: first,
+  onClose,
+}: {
+  run: EvalRun;
+  onClose: () => void;
+}) {
+  const [run, setRun] = useState(first);
+  // A run still going is read again every two seconds until it ends.
+  useEffect(() => {
+    if (run.state !== "running") return;
+    const t = window.setTimeout(() => {
+      api<EvalRun>(`/ai/eval-runs/${encodeURIComponent(run.id)}`)
+        .then(setRun)
+        .catch(() => undefined);
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [run]);
   const s = evalState(run);
   return (
     <Modal title="Evaluation Run" onClose={onClose} wide>
       <p>
-        <Status tone={s.tone}>{s.text}</Status> as {run.runAs},{" "}
-        {run.tokens.toString()} tokens.
+        <span role="status">
+          <Status tone={s.tone}>{s.text}</Status>
+        </span>{" "}
+        as {run.runAs}, {run.tokens.toString()} tokens.
         {run.error && <span className="error-text"> {run.error}</span>}
       </p>
       {run.state === "running" && (
         <p className="muted">
-          The run is still going; open its results again in a moment.
+          The run is still going; its cases appear here as they end.
         </p>
       )}
       {(run.results ?? []).map((r) => (
