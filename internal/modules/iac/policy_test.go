@@ -30,7 +30,10 @@ func policyLoaded() loaded {
 
 func TestRegoPolicy(t *testing.T) {
 	ctx := context.Background()
-	input := policyInput(policyLoaded(), policyDiff(), &CostEstimate{Currency: "USD", Monthly: "142.50", Diff: "42.50"})
+	input, complete := policyInput(policyLoaded(), policyDiff(), &CostEstimate{Currency: "USD", Monthly: "142.50", Diff: "42.50"})
+	if !complete {
+		t.Fatal("a whole plan is incomplete")
+	}
 	src := `package wmi
 
 deny contains msg if {

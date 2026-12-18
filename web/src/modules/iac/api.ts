@@ -83,8 +83,10 @@ export type Policy = {
   rego: string;
   /** deny blocks an apply when it fails; warn only reports. */
   enforcement: "deny" | "warn";
-  /** Environment names it applies to; empty: every environment. */
+  /** IDs of the environments it applies to; empty: every environment. */
   environments: string[];
+  /** project · environment names of the ones you may see. */
+  environmentNames: string[];
   enabled: boolean;
   updatedBy: string;
   updatedAt: string;
@@ -581,10 +583,16 @@ export const revokeWaiver = (waiver: string) =>
   api<{ ok: boolean }>("/iac/waivers/" + id(waiver) + "/revoke", "POST");
 export const loadDrift = (state = "current") =>
   api<DriftReport[]>("/iac/drift?state=" + encodeURIComponent(state));
-export const acceptDrift = (drift: string, note: string, days: number) =>
+export const acceptDrift = (
+  drift: string,
+  note: string,
+  days: number,
+  updatedAt?: string,
+) =>
   api<DriftReport>("/iac/drift/" + id(drift) + "/accept", "POST", {
     note,
     days,
+    updatedAt,
   });
 export const reconcileDrift = (drift: string) =>
   api<Run>("/iac/drift/" + id(drift) + "/reconcile", "POST");

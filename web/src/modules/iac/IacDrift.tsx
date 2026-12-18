@@ -222,7 +222,7 @@ function AcceptForm({
     e.preventDefault();
     setBusy(true);
     try {
-      await acceptDrift(drift.id, note, days);
+      await acceptDrift(drift.id, note, days, drift.updatedAt);
       onSaved();
     } catch (err) {
       setError(message(err));

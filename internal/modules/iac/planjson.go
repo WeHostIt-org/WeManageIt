@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -25,14 +26,19 @@ type ResourceChange struct {
 	Reason    string   `json:"reason,omitempty"`
 	Before    any      `json:"before"`
 	After     any      `json:"after"`
+	// Cut lists the values (as before.path or after.path) replaced because
+	// they were too large or held a secret: a policy sees that they are
+	// not given in full.
+	Cut []string `json:"cut,omitempty"`
 }
 
 // OutputChange is one root output in a plan.
 type OutputChange struct {
-	Name      string `json:"name"`
-	Action    string `json:"action"`
-	Sensitive bool   `json:"sensitive"`
-	After     any    `json:"after"`
+	Name      string   `json:"name"`
+	Action    string   `json:"action"`
+	Sensitive bool     `json:"sensitive"`
+	After     any      `json:"after"`
+	Cut       []string `json:"cut,omitempty"`
 }
 
 // Diff is what Core keeps of a plan: counts and masked changes, never the
@@ -46,6 +52,11 @@ type Diff struct {
 	// failures and changes grouped by task.
 	Hosts []HostResult `json:"hosts,omitempty"`
 	Tasks []TaskGroup  `json:"tasks,omitempty"`
+	// all is every change, for policies, while their masked size stays
+	// within maxPolicyInput; allCut says it did not. Neither is kept.
+	all        []ResourceChange
+	allCut     bool
+	outputsCut bool
 }
 
 // Placeholders shown instead of values.
@@ -177,6 +188,7 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 	}
 	secrets = usable(maskForms(secrets))
 	d := Diff{Changes: []ResourceChange{}, Outputs: []OutputChange{}}
+	size := 0
 	for _, rc := range p.ResourceChanges {
 		action := actionOf(rc.Change.Actions)
 		importing := len(rc.Change.Importing) > 0 && string(rc.Change.Importing) != "null"
@@ -197,17 +209,28 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 		if action == "no-op" && !importing {
 			continue
 		}
+		var cut []string
+		change := ResourceChange{
+			Address: clip(maskText(rc.Address, secrets), 512), Module: clip(maskText(rc.ModuleAddress, secrets), 512), Type: clip(rc.Type, 128),
+			Name: clip(maskText(rc.Name, secrets), 256), Provider: clip(rc.Provider, 256), Actions: rc.Change.Actions, Action: action, Importing: importing,
+			Reason: clip(rc.ActionReason, 128),
+			Before: masked(rc.Change.Before, rc.Change.BeforeSensitive, nil, secrets, "before", &cut),
+			After:  masked(rc.Change.After, rc.Change.AfterSensitive, rc.Change.AfterUnknown, secrets, "after", &cut),
+		}
+		change.Cut = clipCut(cut)
+		if !d.allCut {
+			b, _ := json.Marshal(change)
+			if size += len(b); size > maxPolicyInput {
+				d.all, d.allCut = nil, true
+			} else {
+				d.all = append(d.all, change)
+			}
+		}
 		if len(d.Changes) >= maxChanges {
 			d.Truncated = true
 			continue
 		}
-		d.Changes = append(d.Changes, ResourceChange{
-			Address: clip(maskText(rc.Address, secrets), 512), Module: clip(maskText(rc.ModuleAddress, secrets), 512), Type: clip(rc.Type, 128),
-			Name: clip(maskText(rc.Name, secrets), 256), Provider: clip(rc.Provider, 256), Actions: rc.Change.Actions, Action: action, Importing: importing,
-			Reason: clip(rc.ActionReason, 128),
-			Before: masked(rc.Change.Before, rc.Change.BeforeSensitive, nil, secrets),
-			After:  masked(rc.Change.After, rc.Change.AfterSensitive, rc.Change.AfterUnknown, secrets),
-		})
+		d.Changes = append(d.Changes, change)
 	}
 	names := make([]string, 0, len(p.OutputChanges))
 	for n := range p.OutputChanges {
@@ -217,7 +240,7 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 	for _, n := range names {
 		c := p.OutputChanges[n]
 		if len(d.Outputs) >= maxChanges {
-			d.Truncated = true
+			d.Truncated, d.outputsCut = true, true
 			break
 		}
 		sensitive := isTrue(c.AfterSensitive) || isTrue(c.BeforeSensitive)
@@ -225,11 +248,30 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 		if sensitive {
 			o.After = SensitiveValue
 		} else {
-			o.After = masked(c.After, c.AfterSensitive, c.AfterUnknown, secrets)
+			var cut []string
+			o.After = masked(c.After, c.AfterSensitive, c.AfterUnknown, secrets, "after", &cut)
+			o.Cut = clipCut(cut)
 		}
 		d.Outputs = append(d.Outputs, o)
 	}
 	return d, nil
+}
+
+// clipCut keeps at most 50 cut paths, each clipped.
+func clipCut(cut []string) []string {
+	if len(cut) == 0 {
+		return nil
+	}
+	sort.Strings(cut)
+	out := make([]string, 0, min(len(cut), 51))
+	for _, p := range cut {
+		if len(out) == 50 {
+			out = append(out, "(more values cut)")
+			break
+		}
+		out = append(out, clip(p, 200))
+	}
+	return out
 }
 
 // actionOf names a change's actions as one word.
@@ -254,7 +296,7 @@ func actionOf(actions []string) string {
 func isTrue(raw json.RawMessage) bool { return strings.TrimSpace(string(raw)) == "true" }
 
 // masked decodes a value and replaces what must not be shown.
-func masked(raw, sensitive, unknown json.RawMessage, secrets []string) any {
+func masked(raw, sensitive, unknown json.RawMessage, secrets []string, path string, cut *[]string) any {
 	if len(raw) == 0 || string(raw) == "null" {
 		if isTrue(unknown) {
 			return UnknownValue
@@ -262,6 +304,7 @@ func masked(raw, sensitive, unknown json.RawMessage, secrets []string) any {
 		return nil
 	}
 	if len(raw) > 4*maxValue {
+		*cut = append(*cut, path)
 		return LargeValue
 	}
 	var v any
@@ -271,8 +314,9 @@ func masked(raw, sensitive, unknown json.RawMessage, secrets []string) any {
 	var s, u any
 	_ = json.Unmarshal(sensitive, &s)
 	_ = json.Unmarshal(unknown, &u)
-	v = mask(v, s, u, secrets, 0)
+	v = mask(v, s, u, secrets, 0, path, cut)
 	if b, err := json.Marshal(v); err != nil || len(b) > maxValue {
+		*cut = append(*cut, path)
 		return LargeValue
 	}
 	return v
@@ -280,7 +324,7 @@ func masked(raw, sensitive, unknown json.RawMessage, secrets []string) any {
 
 // mask walks a value beside its sensitivity and unknown markers, which
 // have the same shape (true for a whole value).
-func mask(v, sensitive, unknown any, secrets []string, depth int) any {
+func mask(v, sensitive, unknown any, secrets []string, depth int, path string, cut *[]string) any {
 	if sensitive == true {
 		return SensitiveValue
 	}
@@ -288,6 +332,7 @@ func mask(v, sensitive, unknown any, secrets []string, depth int) any {
 		return UnknownValue
 	}
 	if depth > 32 {
+		*cut = append(*cut, path)
 		return LargeValue
 	}
 	switch x := v.(type) {
@@ -296,7 +341,7 @@ func mask(v, sensitive, unknown any, secrets []string, depth int) any {
 		um, _ := unknown.(map[string]any)
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[maskText(k, secrets)] = mask(e, sm[k], um[k], secrets, depth+1)
+			out[maskText(k, secrets)] = mask(e, sm[k], um[k], secrets, depth+1, path+"."+maskText(k, secrets), cut)
 		}
 		// Attributes only known after apply are in the marker alone.
 		for k, e := range um {
@@ -317,12 +362,13 @@ func mask(v, sensitive, unknown any, secrets []string, depth int) any {
 			if i < len(ul) {
 				ue = ul[i]
 			}
-			out[i] = mask(e, se, ue, secrets, depth+1)
+			out[i] = mask(e, se, ue, secrets, depth+1, path+"["+strconv.Itoa(i)+"]", cut)
 		}
 		return out
 	case string:
 		for _, s := range secrets {
 			if strings.Contains(x, s) {
+				*cut = append(*cut, path)
 				return MaskedValue
 			}
 		}

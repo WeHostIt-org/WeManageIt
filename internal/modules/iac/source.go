@@ -613,6 +613,25 @@ if [ "$WMI_TOOL" = "ansible" ]; then
     exit 0 ;;
   esac
 fi
+if [ "${WMI_MODE:-plan}" = "show" ]; then
+  # A fresh container that runs no repository code: it reads the sealed
+  # plan file Core gave it, with providers installed from the lock file.
+  echo "WMI_STEP show"
+  echo "$WMI_PLAN_SHA256  /work/.wmi-in/plan.bin" | sha256sum -c - >/dev/null 2>&1 || { echo "The plan file is not the sealed one."; exit 13; }
+  "$WMI_TOOL" init -input=false -no-color -lockfile=readonly -backend=false >/dev/null || exit 10
+  "$WMI_TOOL" show -json -no-color /work/.wmi-in/plan.bin > /work/.wmi-out/plan.json || exit 13
+  if [ -n "${WMI_COST:-}" ]; then
+    # An estimate is optional: it never fails the plan.
+    echo "WMI_STEP cost"
+    if command -v infracost >/dev/null 2>&1; then
+      infracost breakdown --path /work/.wmi-out/plan.json --format json --out-file /work/.wmi-out/cost.json --no-color >/dev/null 2>&1 ||
+        { echo "The cost estimate failed."; rm -f /work/.wmi-out/cost.json; }
+    else
+      echo "The runner image has no infracost, so there is no cost estimate."
+    fi
+  fi
+  exit 0
+fi
 echo "WMI_STEP init"
 "$WMI_TOOL" init -input=false -no-color -lockfile=readonly $WMI_BACKEND_FLAG || exit 10
 if [ -n "$WMI_WORKSPACE" ]; then
@@ -629,20 +648,12 @@ if [ "${WMI_MODE:-plan}" = "apply" ]; then
   exit 0
 fi
 echo "WMI_STEP plan"
+# Only the plan file comes out of this container: its JSON and the cost
+# estimate are made in a fresh one, where no repository code runs.
+rm -f /work/.wmi-out/plan.json /work/.wmi-out/cost.json
 "$WMI_TOOL" plan -input=false -no-color -lock-timeout=120s -detailed-exitcode -out=/work/.wmi-out/plan.bin
 code=$?
 case "$code" in 0|2) ;; *) exit 12 ;; esac
-"$WMI_TOOL" show -json -no-color /work/.wmi-out/plan.bin > /work/.wmi-out/plan.json || exit 13
-if [ -n "${WMI_COST:-}" ]; then
-  # An estimate is optional: it never fails the plan.
-  echo "WMI_STEP cost"
-  if command -v infracost >/dev/null 2>&1; then
-    infracost breakdown --path /work/.wmi-out/plan.json --format json --out-file /work/.wmi-out/cost.json --no-color >/dev/null 2>&1 ||
-      { echo "The cost estimate failed."; rm -f /work/.wmi-out/cost.json; }
-  else
-    echo "The runner image has no infracost, so there is no cost estimate."
-  fi
-fi
 echo "WMI_PLAN_EXIT $code"
 exit 0
 `

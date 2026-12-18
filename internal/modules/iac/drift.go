@@ -228,6 +228,9 @@ func (m *Module) acceptDrift(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Note string `json:"note"`
 		Days int    `json:"days"`
+		// UpdatedAt is the report as the person read it: accepting a report
+		// that changed since is refused.
+		UpdatedAt *time.Time `json:"updatedAt"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -250,6 +253,10 @@ func (m *Module) acceptDrift(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This drift is resolved")
 		return
 	}
+	if in.UpdatedAt != nil && !in.UpdatedAt.Equal(x.UpdatedAt) {
+		platform.Error(w, 409, errDriftChanged)
+		return
+	}
 	until := m.scheduleNow().Add(time.Duration(in.Days) * 24 * time.Hour)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -257,9 +264,15 @@ func (m *Module) acceptDrift(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE iac_drift_reports SET state='accepted',note=$2,accepted_by=$3,accepted_until=$4,updated_at=now() WHERE id::text=$1 AND state<>'resolved'`,
-		x.ID, in.Note, person.Username, until); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE iac_drift_reports SET state='accepted',note=$2,accepted_by=$3,accepted_until=$4,updated_at=now()
+ WHERE id::text=$1 AND state=$5 AND updated_at=$6`, x.ID, in.Note, person.Username, until, x.State, x.UpdatedAt)
+	if err != nil {
 		platform.Error(w, 500, "Could not accept the drift")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		// It changed since it was read: nothing is accepted or closed.
+		platform.Error(w, 409, errDriftChanged)
 		return
 	}
 	if err = platform.AuditTx(ctx, tx, r, "iac.drift.accept", "iac-drift:"+x.ID, "success", nil, in); err != nil || tx.Commit(ctx) != nil {
@@ -272,6 +285,9 @@ func (m *Module) acceptDrift(w http.ResponseWriter, r *http.Request) {
 	x, _ = m.visibleDrift(ctx, x.ID)
 	platform.JSON(w, 200, x)
 }
+
+// errDriftChanged refuses accepting a report that changed since it was read.
+const errDriftChanged = "The drift report changed since you read it; reload it and look again"
 
 // reconcileDrift starts a plan of the environment as the caller
 // (POST /api/iac/drift/{id}/reconcile); applying it goes through its

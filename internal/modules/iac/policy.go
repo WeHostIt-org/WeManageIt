@@ -16,23 +16,21 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/open-policy-agent/opa/v1/ast"
-	"github.com/open-policy-agent/opa/v1/rego"
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
 // Policies check a plan before it may be applied. They are written in Rego
-// (Open Policy Agent's language) and evaluated inside Core by a bounded
-// evaluator: a time limit per policy, no network or runtime builtins, a
-// size limit on each policy and on what it reports. A policy sees the
-// plan's masked changes (never a sensitive value), the project and the
-// environment.
+// (Open Policy Agent's language) and evaluated by Core's own bounded
+// evaluator in a short-lived child process (policyeval.go): only pure
+// builtins, a time and memory limit per policy, a size limit on each policy
+// and on what it reports. A policy sees the plan's masked changes (never a
+// sensitive value), the project and the environment.
 //
 // Administrators keep the policies, each for every environment or for
-// environments of some names (policy sets per environment, such as
-// production), enforced (deny: a failure blocks the apply) or advisory
+// some environments, chosen by ID (policy sets per environment, such as
+// production; names are shown but never decide), enforced (deny: a failure blocks the apply) or advisory
 // (warn). A project's repository may bring its own policies (Rego files
 // in the folder policy/ of the project's folder): they can only add
 // failures, never take one away, and are never waived. A failure of an
@@ -61,12 +59,15 @@ type Policy struct {
 	Rego string `json:"rego"`
 	// Enforcement is deny (a failure blocks the apply) or warn.
 	Enforcement string `json:"enforcement"`
-	// Environments are the environment names it applies to; none: all.
-	Environments []string  `json:"environments"`
-	Enabled      bool      `json:"enabled"`
-	UpdatedBy    string    `json:"updatedBy"`
-	UpdatedAt    time.Time `json:"updatedAt"`
-	Version      int       `json:"version"`
+	// Environments are the IDs of the environments it applies to; none:
+	// all. EnvironmentNames name the ones the reader may see, as
+	// project / environment.
+	Environments     []string  `json:"environments"`
+	EnvironmentNames []string  `json:"environmentNames"`
+	Enabled          bool      `json:"enabled"`
+	UpdatedBy        string    `json:"updatedBy"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+	Version          int       `json:"version"`
 }
 
 // PolicyInput creates or changes a policy.
@@ -135,82 +136,11 @@ CREATE TABLE IF NOT EXISTS iac_policy_waivers(id uuid PRIMARY KEY DEFAULT gen_ra
 
 const policyKeys = `
 CREATE UNIQUE INDEX IF NOT EXISTS iac_policies_name ON iac_policies(tenant_id,lower(name));
+ALTER TABLE iac_policies ADD COLUMN IF NOT EXISTS environment_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE iac_policies ADD COLUMN IF NOT EXISTS scoped boolean NOT NULL DEFAULT false;
+UPDATE iac_policies p SET scoped=true,environment_ids=ARRAY(SELECT e.id::text FROM iac_environments e WHERE e.tenant_id=p.tenant_id
+ AND lower(e.name)=ANY(SELECT lower(x) FROM unnest(p.environments) x) ORDER BY 1),environments='{}' WHERE cardinality(p.environments)>0;
 `
-
-// deniedBuiltins are Rego builtins a policy may not call: the network, the
-// evaluator's own runtime and environment, and printing.
-var deniedBuiltins = map[string]bool{"http.send": true, "net.lookup_ip_addr": true, "opa.runtime": true, "trace": true, "print": true,
-	"internal.print": true, "rego.parse_module": true, "io.jwt.decode_verify": true}
-
-// policyCapabilities are what a policy may use: this version's builtins
-// without the denied ones, and no network.
-func policyCapabilities() *ast.Capabilities { return capabilities() }
-
-var capabilities = sync.OnceValue(func() *ast.Capabilities {
-	c := ast.CapabilitiesForThisVersion()
-	keep := c.Builtins[:0:0]
-	for _, b := range c.Builtins {
-		if !deniedBuiltins[b.Name] {
-			keep = append(keep, b)
-		}
-	}
-	c.Builtins = keep
-	c.AllowNet = []string{}
-	return c
-})
-
-// checkRego parses a policy: package wmi, within the size limit, using
-// only the builtins policies may use.
-func checkRego(name, src string) error {
-	if len(src) > maxPolicyBytes {
-		return fmt.Errorf("The policy is longer than %d KB", maxPolicyBytes>>10)
-	}
-	mod, err := ast.ParseModuleWithOpts(name, src, ast.ParserOptions{Capabilities: policyCapabilities(), RegoVersion: ast.RegoV1})
-	if err != nil {
-		return fmt.Errorf("The policy could not be read: %s", clip(err.Error(), 300))
-	}
-	if mod.Package.Path.String() != "data.wmi" {
-		return errors.New("The policy's package must be wmi (package wmi)")
-	}
-	c := ast.NewCompiler().WithCapabilities(policyCapabilities())
-	if c.Compile(map[string]*ast.Module{name: mod}); c.Failed() {
-		return fmt.Errorf("The policy could not be compiled: %s", clip(c.Errors.Error(), 300))
-	}
-	return nil
-}
-
-// evalRego runs one policy on input, bounded in time and in what it
-// reports: the messages of its deny and warn rules. The policy is parsed
-// and compiled first (bounded by its size); its evaluation then has
-// policyTimeout.
-func evalRego(ctx context.Context, name, src string, input any) (deny, warn []string, err error) {
-	if err = checkRego(name, src); err != nil {
-		return nil, nil, err
-	}
-	q, err := rego.New(rego.Query("data.wmi"), rego.Module(name, src), rego.Capabilities(policyCapabilities()),
-		rego.StrictBuiltinErrors(true), rego.SetRegoVersion(ast.RegoV1)).PrepareForEval(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("The policy could not be compiled: %s", clip(err.Error(), 300))
-	}
-	ectx, cancel := context.WithTimeout(ctx, policyTimeout)
-	defer cancel()
-	rs, err := q.Eval(ectx, rego.EvalInput(input))
-	if err != nil {
-		if ectx.Err() != nil {
-			return nil, nil, fmt.Errorf("The policy ran longer than %s", policyTimeout)
-		}
-		return nil, nil, fmt.Errorf("The policy failed: %s", clip(err.Error(), 300))
-	}
-	for _, r := range rs {
-		for _, e := range r.Expressions {
-			if doc, ok := e.Value.(map[string]any); ok {
-				deny = append(deny, messages(doc["deny"])...)
-				warn = append(warn, messages(doc["warn"])...)
-			}
-		}
-	}
-	return deny, warn, nil
-}
 
 // messages reads a rule's value as messages: a set or array of strings or
 // objects with msg, at most maxPolicyMessages, each clipped.
@@ -255,19 +185,40 @@ func messages(v any) []string {
 	return out
 }
 
-// policyInput is what a policy sees of a plan: masked changes only.
-func policyInput(l loaded, d Diff, cost *CostEstimate) map[string]any {
+// policyInput is what a policy sees of a plan: every masked change (never
+// a sensitive value), with what was cut said per value (cut) and for the
+// plan (complete is false when changes or outputs were left out, and
+// valuesCut counts the changes with a cut value). complete reports the
+// same: an incomplete plan fails enforced policies.
+func policyInput(l loaded, d Diff, cost *CostEstimate) (map[string]any, bool) {
+	changes, complete := d.all, !d.allCut && !d.outputsCut
+	if changes == nil && !d.allCut {
+		// A diff read back from storage keeps at most maxChanges.
+		changes, complete = d.Changes, complete && !d.Truncated
+	}
+	if changes == nil {
+		changes = []ResourceChange{}
+	}
+	valuesCut := 0
+	for _, c := range changes {
+		if len(c.Cut) > 0 {
+			valuesCut++
+		}
+	}
 	return map[string]any{
+		"complete":    complete,
+		"truncated":   !complete,
+		"valuesCut":   valuesCut,
 		"cost":        cost,
 		"project":     map[string]any{"id": l.Project.ID, "name": l.Project.Name, "tool": l.Tool, "path": l.Project.Path},
 		"environment": map[string]any{"id": l.Environment.ID, "name": l.Environment.Name},
 		"run":         map[string]any{"id": l.Run.ID, "trigger": l.Run.Trigger, "commit": l.Run.Commit, "untrusted": l.Run.Untrusted},
 		"summary":     d.Summary,
-		"changes":     d.Changes,
+		"changes":     changes,
 		"outputs":     d.Outputs,
 		"hosts":       d.Hosts,
 		"tasks":       d.Tasks,
-	}
+	}, complete
 }
 
 // repoPolicies reads the Rego files in the folder policy/ of the project's
@@ -311,17 +262,26 @@ func repoPolicies(sourceFile, projectPath string) (map[string]string, error) {
 	}
 }
 
-// policiesFor are the enabled administrator policies for an environment.
-func (m *Module) policiesFor(ctx context.Context, envName string) ([]Policy, error) {
-	rows, err := m.DB.Query(ctx, `SELECT `+policyColumns+` FROM iac_policies p WHERE p.tenant_id=$1 AND p.enabled AND (cardinality(p.environments)=0 OR lower($2)=ANY(SELECT lower(x) FROM unnest(p.environments) x))
- ORDER BY lower(p.name) LIMIT `+itoa(maxPolicies), tenantArg(ctx), envName)
+// errTooManyPolicies fails a plan with more enabled policies than are
+// evaluated: none is ever skipped.
+var errTooManyPolicies = fmt.Errorf("More than %d enabled policies apply to this environment, so the plan is not checked; an administrator turns some off", maxPolicies)
+
+// policiesFor are the enabled administrator policies for an environment,
+// by its ID.
+func (m *Module) policiesFor(ctx context.Context, envID string) ([]Policy, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+policyColumns+` FROM iac_policies p WHERE p.tenant_id=$1 AND p.enabled AND (NOT p.scoped OR $2=ANY(p.environment_ids))
+ ORDER BY lower(p.name) LIMIT `+itoa(maxPolicies+1), tenantArg(ctx), envID)
 	if err != nil {
 		return nil, err
 	}
-	return scanPolicies(rows)
+	list, err := scanPolicies(rows)
+	if err == nil && len(list) > maxPolicies {
+		return nil, errTooManyPolicies
+	}
+	return list, err
 }
 
-const policyColumns = `p.id::text,p.name,p.description,p.rego,p.enforcement,p.environments,p.enabled,p.updated_by,p.updated_at,p.version`
+const policyColumns = `p.id::text,p.name,p.description,p.rego,p.enforcement,p.environment_ids,p.enabled,p.updated_by,p.updated_at,p.version`
 
 func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 	defer rows.Close()
@@ -334,6 +294,7 @@ func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 		if p.Environments == nil {
 			p.Environments = []string{}
 		}
+		p.EnvironmentNames = []string{}
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -343,22 +304,25 @@ func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 // on a recorded plan and keeps their verdicts with the run. It runs after
 // the plan is recorded, outside any transaction.
 func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *CostEstimate, repo map[string]string, repoErr error, out io.Writer) error {
-	list, err := m.policiesFor(ctx, l.Environment.Name)
+	list, err := m.policiesFor(ctx, l.Environment.ID)
 	if err != nil {
 		return err
 	}
 	if len(list) == 0 && len(repo) == 0 && repoErr == nil {
 		return nil
 	}
-	input := policyInput(l, d, cost)
+	input, complete := policyInput(l, d, cost)
 	var results []PolicyResult
+	if !complete {
+		fmt.Fprintln(out, "The plan is too large to give policies in full: enforced policies fail.")
+	}
 	if repoErr != nil {
 		// Repository policies that cannot be read block, as a failing one would.
 		results = append(results, PolicyResult{Name: "repository policies", Source: "repository", Enforced: true, Outcome: "error", Messages: []string{clip(repoErr.Error(), 300)}})
 	}
 	for _, p := range list {
 		r := PolicyResult{PolicyID: p.ID, Name: p.Name, Source: "admin", Enforced: p.Enforcement == "deny"}
-		deny, warn, err := evalRego(ctx, "policy-"+p.ID+".rego", p.Rego, input)
+		deny, warn, err := evalComplete(ctx, complete, "policy-"+p.ID+".rego", p.Rego, input)
 		r.Outcome, r.Messages = verdict(deny, warn, err, r.Enforced)
 		results = append(results, r)
 	}
@@ -371,7 +335,7 @@ func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *Cost
 		// A repository's policy only adds failures: its warnings stay
 		// warnings and nothing it says lets a plan through.
 		r := PolicyResult{Name: n, Source: "repository", Enforced: true}
-		deny, warn, err := evalRego(ctx, "repo-"+n, repo[n], input)
+		deny, warn, err := evalComplete(ctx, complete, "repo-"+n, repo[n], input)
 		r.Outcome, r.Messages = verdict(deny, warn, err, true)
 		results = append(results, r)
 	}
@@ -403,6 +367,17 @@ func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *Cost
 	return nil
 }
 
+// errIncomplete is a plan given to policies in part.
+var errIncomplete = errors.New("The plan was too large to give this policy in full (changes or outputs were left out), so it fails closed")
+
+// evalComplete evaluates a policy only on a complete plan.
+func evalComplete(ctx context.Context, complete bool, name, src string, input any) ([]string, []string, error) {
+	if !complete {
+		return nil, nil, errIncomplete
+	}
+	return evalRego(ctx, name, src, input)
+}
+
 // verdict is a policy's outcome: fail (or warn for an advisory policy)
 // when its deny rules say so, warn when its warn rules do, error when it
 // could not run (which blocks like a failure when enforced), else pass.
@@ -429,7 +404,9 @@ func (m *Module) beforeRecord(ctx context.Context, l loaded, d Diff, cost *CostE
 		}
 	}
 	repo, err := repoPolicies(sourceFile, l.Project.Path)
-	if err = m.checkPolicies(ctx, l, d, cost, repo, err, out); err != nil {
+	if err = m.checkPolicies(ctx, l, d, cost, repo, err, out); errors.Is(err, errTooManyPolicies) {
+		return err
+	} else if err != nil {
 		return errors.New("The plan's policy results could not be kept")
 	}
 	if driftRun(l) {
@@ -508,6 +485,9 @@ func (m *Module) listPolicies(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load policies")
 		return
 	}
+	for i := range list {
+		list[i].EnvironmentNames = m.environmentNames(r.Context(), list[i].Environments)
+	}
 	platform.JSON(w, 200, list)
 }
 
@@ -522,10 +502,47 @@ func (in *PolicyInput) check() error {
 	if in.Enforcement != "deny" && in.Enforcement != "warn" {
 		return errors.New("Enforcement is deny or warn")
 	}
-	if in.Environments, ok = cleanList(in.Environments, 20, 100); !ok {
-		return errors.New("Name at most 20 environments")
+	if len(in.Environments) > 20 {
+		return errors.New("Choose at most 20 environments")
 	}
+	seen := map[string]bool{}
+	ids := []string{}
+	for _, id := range in.Environments {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if !uuidPattern.MatchString(id) {
+			return errors.New("Choose environments from the list")
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	in.Environments = ids
 	return checkRego("policy.rego", in.Rego)
+}
+
+// environmentNames names the environments of ids that the caller may see,
+// as project / environment; hidden ones are left out.
+func (m *Module) environmentNames(ctx context.Context, ids []string) []string {
+	out := []string{}
+	if len(ids) == 0 {
+		return out
+	}
+	filter, fargs := m.visibleFilter(ctx, 3)
+	rows, err := m.DB.Query(ctx, `SELECT p.name || ' / ' || e.name FROM iac_environments e JOIN iac_projects p ON p.id=e.project_id
+ WHERE e.tenant_id=$1 AND e.id::text=ANY($2)`+filter+` ORDER BY 1`, append([]any{tenantArg(ctx), ids}, fargs...)...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // savePolicy creates (POST /api/iac/policies) or changes
@@ -537,6 +554,10 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if !jobs.InstanceAdmin(ctx) {
 		platform.Error(w, 403, "Only an administrator keeps IaC policies")
+		return
+	}
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients cannot change policies")
 		return
 	}
 	var in PolicyInput
@@ -556,10 +577,32 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// One save at a time per tenant: the count of enabled policies holds.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.iac.policies:' || $1))`, itoa(int(tenantArg(ctx)))); err != nil {
+		platform.Error(w, 503, "Policies unavailable")
+		return
+	}
+	var known int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM iac_environments WHERE tenant_id=$1 AND id::text=ANY($2)`, tenantArg(ctx), in.Environments).Scan(&known); err != nil || known != len(in.Environments) {
+		platform.Error(w, 400, "Choose environments from the list")
+		return
+	}
+	if in.Enabled {
+		var enabled int
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM iac_policies WHERE tenant_id=$1 AND enabled AND id::text<>$2`, tenantArg(ctx), id).Scan(&enabled); err != nil {
+			platform.Error(w, 503, "Policies unavailable")
+			return
+		}
+		if enabled >= maxPolicies {
+			platform.Error(w, 400, fmt.Sprintf("At most %d policies are enabled; turn one off first", maxPolicies))
+			return
+		}
+	}
+	scoped := len(in.Environments) > 0
 	if id == "" {
 		id = platform.ID()
-		_, err = tx.Exec(ctx, `INSERT INTO iac_policies(id,name,description,rego,enforcement,environments,enabled,updated_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			id, in.Name, in.Description, in.Rego, in.Enforcement, in.Environments, in.Enabled, u.Username, tenantArg(ctx))
+		_, err = tx.Exec(ctx, `INSERT INTO iac_policies(id,name,description,rego,enforcement,environment_ids,scoped,enabled,updated_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			id, in.Name, in.Description, in.Rego, in.Enforcement, in.Environments, scoped, in.Enabled, u.Username, tenantArg(ctx))
 	} else {
 		if !uuidPattern.MatchString(id) {
 			platform.Error(w, 404, "Policy not found")
@@ -571,8 +614,8 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		before = old
-		tag, uerr := tx.Exec(ctx, `UPDATE iac_policies SET name=$3,description=$4,rego=$5,enforcement=$6,environments=$7,enabled=$8,updated_by=$9,updated_at=now(),version=version+1
- WHERE id::text=$1 AND version=$2 AND tenant_id=$10`, id, in.Version, in.Name, in.Description, in.Rego, in.Enforcement, in.Environments, in.Enabled, u.Username, tenantArg(ctx))
+		tag, uerr := tx.Exec(ctx, `UPDATE iac_policies SET name=$3,description=$4,rego=$5,enforcement=$6,environment_ids=$7,scoped=$11,enabled=$8,updated_by=$9,updated_at=now(),version=version+1
+ WHERE id::text=$1 AND version=$2 AND tenant_id=$10`, id, in.Version, in.Name, in.Description, in.Rego, in.Enforcement, in.Environments, in.Enabled, u.Username, tenantArg(ctx), scoped)
 		err = uerr
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "The policy changed since you opened it; reload it and try again")
@@ -600,6 +643,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, code, map[string]string{"id": id})
 		return
 	}
+	saved.EnvironmentNames = m.environmentNames(ctx, saved.Environments)
 	platform.JSON(w, code, saved)
 }
 
@@ -613,6 +657,7 @@ func getPolicy(ctx context.Context, q interface {
 	if p.Environments == nil {
 		p.Environments = []string{}
 	}
+	p.EnvironmentNames = []string{}
 	return p, err
 }
 
@@ -640,6 +685,10 @@ func (m *Module) removePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only an administrator keeps IaC policies")
 		return
 	}
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients cannot change policies")
+		return
+	}
 	id := r.PathValue("id")
 	if !uuidPattern.MatchString(id) {
 		platform.Error(w, 404, "Policy not found")
@@ -663,13 +712,60 @@ func (m *Module) removePolicy(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
+// Try Policy: at most tryPerMinute evaluations per person a minute.
+const tryPerMinute = 10
+
+var tries = struct {
+	sync.Mutex
+	at map[string][]time.Time
+}{at: map[string][]time.Time{}}
+
+// tryAllowed counts one Try Policy for a person, or refuses it.
+func tryAllowed(userID string, now time.Time) bool {
+	tries.Lock()
+	defer tries.Unlock()
+	keep := tries.at[userID][:0]
+	for _, t := range tries.at[userID] {
+		if now.Sub(t) < time.Minute {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= tryPerMinute {
+		tries.at[userID] = keep
+		return false
+	}
+	tries.at[userID] = append(keep, now)
+	if len(tries.at) > 10000 {
+		// Forget people who have not tried for a minute.
+		for id, list := range tries.at {
+			if len(list) == 0 || now.Sub(list[len(list)-1]) >= time.Minute {
+				delete(tries.at, id)
+			}
+		}
+	}
+	return true
+}
+
 // testPolicy evaluates a policy draft on a run's masked changes
 // (POST /api/iac/policies/test), so administrators see what it says.
+// Administrators only, never AI clients, and rate limited per person.
 func (m *Module) testPolicy(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	ctx := r.Context()
+	if !jobs.InstanceAdmin(ctx) {
+		platform.Error(w, 403, "Only an administrator tries IaC policies")
+		return
+	}
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients cannot try policies")
+		return
+	}
+	if !tryAllowed(caller(ctx).ID, time.Now()) {
+		platform.Error(w, 429, fmt.Sprintf("Try a policy at most %d times a minute", tryPerMinute))
+		return
+	}
 	var in struct {
 		Rego  string `json:"rego"`
 		RunID string `json:"runId"`
@@ -688,7 +784,8 @@ func (m *Module) testPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, _ := m.runDiff(ctx, run)
-	deny, warn, err := evalRego(ctx, "draft.rego", in.Rego, policyInput(l, d, run.Cost))
+	input, _ := policyInput(l, d, run.Cost)
+	deny, warn, err := evalRego(ctx, "draft.rego", in.Rego, input)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -801,6 +898,10 @@ func (m *Module) revokeWaiver(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if !jobs.InstanceAdmin(ctx) {
 		platform.Error(w, 403, "Only an administrator revokes waivers")
+		return
+	}
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		platform.Error(w, 403, "AI clients cannot revoke waivers")
 		return
 	}
 	id := r.PathValue("id")

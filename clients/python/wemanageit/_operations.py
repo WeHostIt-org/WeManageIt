@@ -20623,7 +20623,7 @@ class Operations:
     def add_infrastructure_as_code_policy(self, body: Any) -> Any:
         """Add an infrastructure-as-code policy.
 
-        Administrators only. rego is checked when saved: package wmi, at most 64 KB, no network or runtime builtins (http.send, net.lookup_ip_addr, opa.runtime). enforcement deny blocks an apply when the policy fails or cannot run; warn only reports. environments are environment names (empty: every environment). Audited as iac.policy.create.
+        Administrators only, never AI clients. rego is checked when saved, in a bounded child process: package wmi, at most 64 KB, and only pure builtins (data, strings, numbers, sets, objects, regular expressions and time; nothing that reaches the network, files or the runtime). enforcement deny blocks an apply when the policy fails or cannot run; warn only reports. environments are environment IDs (empty: every environment); environmentNames name the ones the reader sees. At most 50 policies are enabled (400 past it). Audited as iac.policy.create.
 
         ``POST /api/iac/policies`` · requires administrator.
         Body schema: ``IacPolicyInput`` in the OpenAPI contract.
@@ -20633,7 +20633,7 @@ class Operations:
     def try_policy_on_plan(self, body: Any) -> Any:
         """Try a policy on a plan.
 
-        Evaluates rego on a run's masked changes, cost estimate, project and environment, as a plan's policies are, and returns its deny and warn messages. 400 when it cannot run.
+        Administrators only, never AI clients, at most 10 a minute per person (429). Evaluates rego on a run's masked changes, cost estimate, project and environment, as a plan's policies are, and returns its deny and warn messages. 400 when it cannot run.
 
         ``POST /api/iac/policies/test`` · requires administrator.
         Body schema: ``IacPolicyTest`` in the OpenAPI contract.
@@ -20708,7 +20708,7 @@ class Operations:
     def accept_drift(self, id: str, body: Any) -> Any:
         """Accept drift.
 
-        Needs Apply infrastructure changes (iac.apply). note 3 to 500 characters; days 1 to 90. Closes the alert; a drift that changes, or still differs after days, opens again. Audited as iac.drift.accept.
+        Needs Apply infrastructure changes (iac.apply). note 3 to 500 characters; days 1 to 90; updatedAt is the report as read. 409 when the report changed since, and nothing is closed. Closes the alert; a drift that changes, or still differs after days, opens again. Audited as iac.drift.accept.
 
         ``POST /api/iac/drift/{id}/accept`` · requires administrator.
         Body schema: ``IacDriftAccept`` in the OpenAPI contract.

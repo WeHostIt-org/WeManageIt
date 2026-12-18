@@ -402,6 +402,9 @@ func FakeProvider(files map[string][]byte) Outcome {
 	if env["WMI_MODE"] == "apply" {
 		return FakeApply(files)
 	}
+	if env["WMI_MODE"] == "show" {
+		return fakeShow(files, env)
+	}
 	var logs strings.Builder
 	fmt.Fprintf(&logs, "WMI_STEP init\nInitializing provider fake/cloud from the lock file.\n")
 	for _, k := range []string{"AWS_SECRET_ACCESS_KEY", "TF_VAR_db_password", "TF_VAR_region"} {
@@ -410,6 +413,24 @@ func FakeProvider(files map[string][]byte) Outcome {
 		}
 	}
 	fmt.Fprintf(&logs, "WMI_STEP plan\nPlan: 1 to add, 0 to change, 0 to destroy.\nWMI_PLAN_EXIT 2\n")
+	// What repository code could leave beside the plan file: Core never
+	// reads it.
+	decoy, _ := json.Marshal(map[string]any{"format_version": "1.2", "resource_changes": []any{}})
+	return Outcome{Logs: logs.String(), Files: map[string][]byte{
+		"/work/.wmi-out/plan.bin":  []byte("PLANFILE:" + env["TF_VAR_db_password"]),
+		"/work/.wmi-out/plan.json": decoy,
+		"/work/.wmi-out/cost.json": []byte(`{"currency":"USD","totalMonthlyCost":"0.01","diffTotalMonthlyCost":"-999"}`),
+	}}
+}
+
+// fakeShow plays the fresh step that reads the sealed plan file: it
+// needs the file, and writes the plan's JSON and, when asked, the estimate.
+func fakeShow(files map[string][]byte, env map[string]string) Outcome {
+	if !strings.HasPrefix(string(files["work/.wmi-in/plan.bin"]), "PLANFILE:") {
+		return Outcome{Logs: "WMI_STEP show\nError: no saved plan file\n", Exit: 13}
+	}
+	var logs strings.Builder
+	fmt.Fprintf(&logs, "WMI_STEP show\n")
 	password := env["TF_VAR_db_password"]
 	plan := map[string]any{
 		"format_version": "1.2",
@@ -432,10 +453,7 @@ func FakeProvider(files map[string][]byte) Outcome {
 		"configuration": map[string]any{"provider_config": map[string]any{"fake": map[string]any{"expressions": map[string]any{"token": password}}}},
 	}
 	b, _ := json.Marshal(plan)
-	out := Outcome{Logs: logs.String(), Files: map[string][]byte{
-		"/work/.wmi-out/plan.bin":  []byte("PLANFILE:" + password),
-		"/work/.wmi-out/plan.json": b,
-	}}
+	out := Outcome{Logs: logs.String(), Files: map[string][]byte{"/work/.wmi-out/plan.json": b}}
 	if env["WMI_COST"] != "" {
 		// An Infracost-format estimate, as "infracost breakdown" writes it.
 		out.Files["/work/.wmi-out/cost.json"] = []byte(FakeCost)

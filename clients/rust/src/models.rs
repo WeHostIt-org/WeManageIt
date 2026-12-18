@@ -37339,6 +37339,8 @@ pub struct IacDriftAccept {
     pub days: i64,
     #[serde(rename = "note")]
     pub note: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
 }
 
 /// `IacDriftReport` in the OpenAPI contract.
@@ -37718,6 +37720,8 @@ pub struct IacPolicy {
     pub enabled: bool,
     #[serde(rename = "enforcement")]
     pub enforcement: ::std::string::String,
+    #[serde(rename = "environmentNames", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
     pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "id")]
@@ -38436,6 +38440,8 @@ pub struct IacRunDetailChangesItem {
     pub after: ::serde_json::Value,
     #[serde(rename = "before")]
     pub before: ::serde_json::Value,
+    #[serde(rename = "cut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cut: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "importing")]
     pub importing: bool,
     #[serde(rename = "module")]
@@ -38502,6 +38508,8 @@ pub struct IacRunDetailOutputsItem {
     pub action: ::std::string::String,
     #[serde(rename = "after")]
     pub after: ::serde_json::Value,
+    #[serde(rename = "cut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cut: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "sensitive")]
