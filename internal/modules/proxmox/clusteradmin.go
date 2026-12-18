@@ -76,7 +76,7 @@ func (m *Module) clusterAdmin(w http.ResponseWriter, r *http.Request) {
 	if c.Get(ctx, "/cluster/options", &opts) == nil {
 		for _, k := range clusterOptionKeys {
 			if v, ok := opts[k]; ok && v != nil {
-				out.Options[k] = clean(fmt.Sprint(v), 300)
+				out.Options[k] = shownOption(k, v)
 			}
 		}
 	}
@@ -240,6 +240,35 @@ func (m *Module) clusterRemove(w http.ResponseWriter, r *http.Request) {
 	m.answer(w, r, "proxmox.cluster."+kind+".remove", r.PathValue("id")+"/"+name, err, nil, nil)
 }
 
+// clusterOptionChecks validate each datacenter option the form changes.
+var clusterOptionChecks = map[string]*regexp.Regexp{
+	"keyboard":    regexp.MustCompile(`^[a-z]{2}(-[a-z]{2,3})?$`),
+	"language":    regexp.MustCompile(`^[a-z]{2}(_[A-Za-z]{2,4})?$`),
+	"console":     regexp.MustCompile(`^(applet|vv|html5|xtermjs)$`),
+	"email_from":  regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}$`),
+	"http_proxy":  regexp.MustCompile(`^https?://[A-Za-z0-9.-]{1,190}(:[0-9]{1,5})?/?$`),
+	"mac_prefix":  regexp.MustCompile(`^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){0,2}$`),
+	"max_workers": regexp.MustCompile(`^([1-9]|[1-5][0-9]|6[0-4])$`),
+	"migration":   regexp.MustCompile(`^type=(secure|insecure)(,network=[0-9a-fA-F.:]{2,45}/[0-9]{1,3})?$`),
+	"ha":          regexp.MustCompile(`^shutdown_policy=(freeze|failover|conditional|migrate)$`),
+	"tag-style":   regexp.MustCompile(`^[A-Za-z0-9=,;:_.#-]{0,300}$`),
+	"next-id":     regexp.MustCompile(`^lower=[1-9][0-9]{2,8}(,upper=[1-9][0-9]{2,9})?$`),
+	"description": regexp.MustCompile(`^[^\x00-\x1f\x7f]{0,300}$`),
+}
+
+// shownOption is a datacenter option as answered: credentials in the
+// proxy address never leave Core.
+func shownOption(k string, v any) string {
+	s := clean(fmt.Sprint(v), 300)
+	if k == "http_proxy" {
+		if u, err := url.Parse(s); err == nil && u.User != nil {
+			u.User = nil
+			return u.String()
+		}
+	}
+	return s
+}
+
 func (m *Module) clusterOptions(w http.ResponseWriter, r *http.Request) {
 	c, _, ok := m.adminClient(w, r)
 	if !ok {
@@ -249,25 +278,44 @@ func (m *Module) clusterOptions(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	f := url.Values{}
+	confirm := in["confirm"]
+	delete(in, "confirm")
+	f, del := url.Values{}, []string{}
 	for k, v := range in {
-		if !slices.Contains(clusterOptionKeys, k) {
+		check, known := clusterOptionChecks[k]
+		if !known || !slices.Contains(clusterOptionKeys, k) {
 			platform.Error(w, 400, k+" cannot be changed here")
 			return
 		}
-		if strings.ContainsAny(v, "\r\n\x00") || len(v) > 300 {
-			platform.Error(w, 400, k+": keep it to one line")
+		v = strings.TrimSpace(v)
+		if v == "" {
+			del = append(del, k)
+			continue
+		}
+		if !check.MatchString(v) {
+			platform.Error(w, 400, k+" is not a valid value: see the Proxmox datacenter options")
 			return
 		}
 		f.Set(k, v)
 	}
-	if len(f) == 0 {
+	if len(f) == 0 && len(del) == 0 {
 		platform.Error(w, 400, "Change at least one option")
 		return
 	}
-	if !m.guarded(w, r, "proxmox.cluster.options", "Change datacenter options", "", "", true) {
+	if len(del) > 0 {
+		slices.Sort(del)
+		f.Set("delete", strings.Join(del, ","))
+	}
+	// Unencrypted migration sends guest memory in the clear: it needs the
+	// cluster's name typed.
+	want := ""
+	if strings.HasPrefix(f.Get("migration"), "type=insecure") {
+		_ = m.DB.QueryRow(r.Context(), `SELECT name FROM proxmox_integrations WHERE id::text=$1`, r.PathValue("id")).Scan(&want)
+		want = firstNonEmpty(want, r.PathValue("id"))
+	}
+	if !m.guarded(w, r, "proxmox.cluster.options", "Change datacenter options", want, confirm, true) {
 		return
 	}
 	err := c.Put(r.Context(), "/cluster/options", f, nil)
-	m.answer(w, r, "proxmox.cluster.options", r.PathValue("id"), err, map[string]any{"keys": keysOf(f)}, nil)
+	m.answer(w, r, "proxmox.cluster.options", r.PathValue("id"), err, map[string]any{"keys": keysOf(f), "removed": del}, nil)
 }

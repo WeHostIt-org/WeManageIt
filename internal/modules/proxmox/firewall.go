@@ -293,14 +293,14 @@ func (c *Client) readFirewall(ctx context.Context, base string, s FirewallScope)
 
 // guardServer is the node Server whose agent guards a change: the node's
 // own for a node, else any online node's.
-func (m *Module) guardServer(ctx context.Context, inv Inventory, s FirewallScope) (node, server string) {
+func (m *Module) guardServer(ctx context.Context, cluster string, inv Inventory, s FirewallScope) (node, server string) {
 	set, _ := m.provisionSettings(ctx)
 	if s.Kind == "node" {
-		return s.Name, set.NodeServers[s.Name]
+		return s.Name, m.nodeServer(set, cluster, s.Name)
 	}
 	for _, n := range inv.Nodes {
-		if n.Status == "online" && set.NodeServers[n.Name] != "" {
-			return n.Name, set.NodeServers[n.Name]
+		if n.Status == "online" && m.nodeServer(set, cluster, n.Name) != "" {
+			return n.Name, m.nodeServer(set, cluster, n.Name)
 		}
 	}
 	return "", ""
@@ -337,7 +337,7 @@ func (m *Module) firewallView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.guarded() {
-		if _, server := m.guardServer(ctx, inv, s); server != "" {
+		if _, server := m.guardServer(ctx, cluster, inv, s); server != "" {
 			lvl.Guard = "agent"
 		}
 	}
@@ -915,7 +915,7 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "Another firewall change on this cluster still waits for its confirmation or rollback; try again when it has settled")
 			return
 		}
-		job.Node, job.Server = m.guardServer(ctx, inv, s)
+		job.Node, job.Server = m.guardServer(ctx, cluster, inv, s)
 		if job.Server == "" || m.HostRun == nil {
 			platform.Error(w, 409, "Set a Server agent for a node in the provisioning settings: changes here run only with the agent's automatic rollback")
 			return
@@ -1050,7 +1050,7 @@ func (m *Module) runFirewallChange(ctx context.Context, raw json.RawMessage, out
 		// it must still reach after it.
 		targets, notProved = c.probeTargets(ctx, j.Nodes, j.Required)
 		baseline = m.probeAll(ctx, targets)
-		exit, output, err := m.HostRun(ctx, j.Server, armScript(j.Change, j.File, j.Window), 60)
+		exit, output, err := m.nodeRun(ctx, j.Server, armScript(j.Change, j.File, j.Window), 60)
 		if err != nil || exit != 0 || !strings.Contains(output, "armed") {
 			return fmt.Errorf("The agent could not arm the automatic rollback, so nothing changed: %s", firstNonEmpty(errString(err), tail(output)))
 		}
@@ -1063,7 +1063,7 @@ func (m *Module) runFirewallChange(ctx context.Context, raw json.RawMessage, out
 		_, _ = m.DB.Exec(done, `UPDATE proxmox_firewall_changes SET status=$2,evidence=$3,finished_at=$4 WHERE id::text=$1`, j.Change, status, clean(evidence, 2000), m.now())
 	}
 	rollback := func(why string) {
-		exit, output, rerr := m.HostRun(done, j.Server, rollbackScript(j.Change), 60)
+		exit, output, rerr := m.nodeRun(done, j.Server, rollbackScript(j.Change), 60)
 		if rerr == nil && exit == 0 && (strings.Contains(output, "restored")) {
 			note("Rolled back: %s.", why)
 			settle("rolled-back", why)
@@ -1161,7 +1161,7 @@ func (m *Module) runFirewallChange(ctx context.Context, raw json.RawMessage, out
 	if len(notProved) > 0 {
 		evidence += ". Not proved from Core: " + strings.Join(notProved, "; ")
 	}
-	exit, output, err := m.HostRun(ctx, j.Server, confirmScript(j.Change), 60)
+	exit, output, err := m.nodeRun(ctx, j.Server, confirmScript(j.Change), 60)
 	switch {
 	case err == nil && exit == 0 && strings.Contains(output, "confirmed"):
 		settle("confirmed", evidence)
@@ -1206,7 +1206,7 @@ func (m *Module) settleFirewallChanges(ctx context.Context, cluster, name string
 	}
 	rows.Close()
 	for _, x := range list {
-		exit, output, err := m.HostRun(ctx, x.server, outcomeScript(x.id), 30)
+		exit, output, err := m.nodeRun(ctx, x.server, outcomeScript(x.id), 30)
 		if err != nil || exit != 0 {
 			continue
 		}
@@ -1317,8 +1317,8 @@ func (m *Module) firewallAlerts(ctx context.Context, c *Client, cluster, name st
 			cluster, s.String(), on, policy, lvl.Digest, m.now())
 		// What runs, against what is configured.
 		if s.Kind == "node" && m.HostRun != nil {
-			if set, _ := m.provisionSettings(ctx); set.NodeServers[s.Name] != "" {
-				exit, output, err := m.HostRun(ctx, set.NodeServers[s.Name], "pve-firewall status 2>&1 || true\n", 30)
+			if set, _ := m.provisionSettings(ctx); m.nodeServer(set, cluster, s.Name) != "" {
+				exit, output, err := m.nodeRun(ctx, m.nodeServer(set, cluster, s.Name), "pve-firewall status 2>&1 || true\n", 30)
 				if err == nil && exit == 0 {
 					running := strings.Contains(output, "enabled/running")
 					alert(s.String()+":active", "warning", "The firewall running on "+s.Name+" differs from its configuration",

@@ -432,12 +432,12 @@ func (m *Module) rebootPlan(ctx context.Context, cluster, node string, in Reboot
 	// The host agent runs updates and HA maintenance: it must answer now.
 	if in.Updates || len(p.HA) > 0 {
 		s, _ := m.provisionSettings(ctx)
-		server := s.NodeServers[node]
+		server := m.nodeServer(s, cluster, node)
 		switch {
 		case server == "" || m.HostRun == nil:
 			p.Blockers = append(p.Blockers, "Set a Server agent for "+node+" in the provisioning settings: updates and HA maintenance run through it")
 		default:
-			exit, _, err := m.HostRun(ctx, server, "command -v apt-get >/dev/null && command -v ha-manager >/dev/null", 20)
+			exit, _, err := m.nodeRun(ctx, server, "command -v apt-get >/dev/null && command -v ha-manager >/dev/null", 20)
 			if err != nil || exit != 0 {
 				p.Blockers = append(p.Blockers, "The Server agent on "+node+" did not answer, or lacks apt-get or ha-manager")
 			} else {
@@ -490,7 +490,7 @@ func (m *Module) clusterGuards(ctx context.Context, c *Client, cluster, node str
 		}
 	}
 	var busy string
-	_ = m.DB.QueryRow(ctx, `SELECT target FROM proxmox_operations WHERE integration_id::text=$1 AND action='node-reboot' AND target<>$2 AND status IN ('queued','running') LIMIT 1`,
+	_ = m.DB.QueryRow(ctx, `SELECT target FROM proxmox_operations WHERE integration_id::text=$1 AND action IN ('node-reboot','node-power') AND target<>$2 AND status IN ('queued','running') LIMIT 1`,
 		cluster, node).Scan(&busy)
 	if busy != "" {
 		return fmt.Errorf("A reboot of %s is queued or running: reboot one node at a time", busy)
@@ -751,13 +751,13 @@ func (m *Module) runReboot(ctx context.Context, c *Client, cluster, operation, n
 	}()
 	server := ""
 	if s, _ := m.provisionSettings(ctx); s.NodeServers != nil {
-		server = s.NodeServers[node]
+		server = m.nodeServer(s, cluster, node)
 	}
 	haScript := func(on bool) error {
 		if m.HostRun == nil || server == "" {
 			return errors.New("no Server agent is set for " + node)
 		}
-		exit, output, err := m.HostRun(ctx, server, "ha-manager crm-command node-maintenance "+map[bool]string{true: "enable", false: "disable"}[on]+" '"+node+"'\n", 120)
+		exit, output, err := m.nodeRun(ctx, server, "ha-manager crm-command node-maintenance "+map[bool]string{true: "enable", false: "disable"}[on]+" '"+node+"'\n", 120)
 		if err == nil && exit != 0 {
 			err = fmt.Errorf("exit %d: %s", exit, tail(output))
 		}
@@ -825,7 +825,7 @@ func (m *Module) runReboot(ctx context.Context, c *Client, cluster, operation, n
 		if server == "" || m.HostRun == nil {
 			return step("updates", errors.New("no Server agent is set for "+node+" in the provisioning settings"))
 		}
-		exit, output, err := m.HostRun(ctx, server, "set -e\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -q\napt-get -y -q dist-upgrade\n", 3600)
+		exit, output, err := m.nodeRun(ctx, server, "set -e\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -q\napt-get -y -q dist-upgrade\n", 3600)
 		if err != nil {
 			return step("updates", err)
 		}

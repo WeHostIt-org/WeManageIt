@@ -1221,14 +1221,15 @@ export type ProxmoxAccess = { acl: ({ path: string; propagate: boolean; role: st
 export type ProxmoxAddressInput = { address?: string; guest?: string; integration?: string; note?: string; vmid?: number; };
 export type ProxmoxAddressList = { addresses: ({ address: string; createdAt: string; createdBy: string; guest: string; id: string; integration: string; networkId: string; note: string; source: string; vmid: number; })[] | null; network: { bridge: string; cidr: string; dns: string[] | null; free: number; gateway: string; id: string; name: string; pools: string[] | null; reserved: string[] | null; searchDomain: string; updatedAt: string; used: number; version: number; vlan: number; }; nextFree: string; };
 export type ProxmoxAddressRecord = { address: string; createdAt: string; createdBy: string; guest: string; id: string; integration: string; networkId: string; note: string; source: string; vmid: number; };
-export type ProxmoxAdminSettings = { drillAlertDays?: number; drillDays?: number; drillStorage?: string; expectedHours?: string; gitPath?: string; gitRepository?: string; hostBackupHours?: number; rotateDays?: number; signIns?: boolean; units?: string[] | null; version?: number; };
+export type ProxmoxAdminSettings = { captureSecrets?: boolean; drillAlertDays?: number; drillDays?: number; drillStorage?: string; drillVmidEnd?: number; drillVmidStart?: number; expectedHours?: string; gitPath?: string; gitRepository?: string; hostBackupHours?: number; rotateDays?: number; signIns?: boolean; units?: string[] | null; version?: number; };
+export type ProxmoxAdminSettingsHistory = ({ changedAt: string; changedBy: string; settings: { captureSecrets: boolean; drillAlertDays: number; drillDays: number; drillStorage: string; drillVmidEnd: number; drillVmidStart: number; expectedHours: string; gitPath: string; gitRepository: string; hostBackupHours: number; rotateDays: number; signIns: boolean; units: string[] | null; version: number; }; version: number; })[];
 export type ProxmoxAdoptInput = { apply?: boolean; confirm?: string; dryRun?: boolean; only?: number[] | null; profile?: string; };
 export type ProxmoxAdoptResult = { checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exit: number; output: string; script: string; };
 export type ProxmoxApproval = { approval: string; };
 export type ProxmoxApproverDecision = { approve?: boolean; };
 export type ProxmoxApproverState = { deleteApprover: boolean; };
 export type ProxmoxBackupInput = { mode?: string; storage: string; vmid: number; };
-export type ProxmoxBackupJob = { all?: boolean; comment?: string; compress?: string; enabled?: boolean; exclude?: number[] | null; id?: string; mode?: string; nextRun?: number | null; node?: string; notesTemplate?: string; pool?: string; retention?: string; schedule?: string; storage?: string; vmids?: number[] | null; };
+export type ProxmoxBackupJob = { all?: boolean; comment?: string; compress?: string; enabled?: boolean; exclude?: number[] | null; id?: string; mode?: string; nextRun?: number | null; node?: string; notesTemplate?: string; other?: Record<string, string> | null; pool?: string; removeOptions?: string[] | null; retention?: string; schedule?: string; script?: string; storage?: string; vmids?: number[] | null; };
 export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; node: string; notes: string; protected: boolean; size: number; storage: string; verification: string; verifiedAt: string | null; verifiedBy: string; vmid: number; volid: string; })[] | null; errors: string[] | null; records: ({ consistency: string; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; mode: string; node: string; requestedBy: string; status: string; storage: string; targetVmid: number; type: string; vmid: number; volid: string; })[] | null; };
 export type ProxmoxBootstrap = { command: string; expiresAt: string; id: string; url: string; };
 export type ProxmoxBootstrapInput = { checksOnly?: boolean; guest?: { cluster?: string; ip?: string; name?: string; node?: string; role?: string; vmid?: number; }; integration?: string; only?: number[] | null; overrides?: ({ name?: string; sealed?: string; secret?: boolean; set?: boolean; value?: string; })[] | null; profile?: string; };
@@ -1285,7 +1286,7 @@ export type ProxmoxNodeStorage = { active: boolean; avail: number; content: stri
 export type ProxmoxNodeSystem = { dns?: string[] | null; search?: string; time?: number; timezone?: string; };
 export type ProxmoxNodeUpdates = { packages: ({ new: string; old: string; origin: string; package: string; })[] | null; rebootPackages: string[] | null; rebootRequired: boolean | null; };
 export type ProxmoxNotificationInput = { kinds: string[] | null; };
-export type ProxmoxNotificationStatus = { available: string[] | null; delivered: number; deliveredAt: string | null; installed: boolean; installedAt: string | null; kinds: string[] | null; recent: ({ at: string | null; fields: Record<string, unknown> | null; id: number; kind: string; known: boolean; message: string; receivedAt: string; severity: string; subject: string; title: string; })[] | null; rejected: number; unknown: number; };
+export type ProxmoxNotificationStatus = { available: string[] | null; delivered: number; deliveredAt: string | null; error: string; installed: boolean; installedAt: string | null; kinds: string[] | null; recent: ({ at: string | null; fields: Record<string, unknown> | null; id: number; kind: string; known: boolean; message: string; receivedAt: string; severity: string; subject: string; title: string; })[] | null; rejected: number; unknown: number; };
 export type ProxmoxOnboarding = { adopted: boolean; breakGlass: boolean; checkedAt: string | null; checks: ({ at: string; name: string; output: string; status: string; step: number; })[] | null; exposure: Record<string, unknown> | null; managed: boolean; profile: string; profileId: string; profileVersion: number; server: { id: string; name: string; } | null; terminal: boolean; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOrphanCleanup = { breakGlass?: boolean; confirm: string; remove: string[] | null; };
@@ -1345,8 +1346,9 @@ export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; a
 export type ProxmoxUpdatePlanInput = { environmentId?: string; healthUrl?: string; method: string; reboot?: string; rollback?: boolean | null; vmid: number; };
 export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type ProxmoxUpgradeInput = { confirm?: string; withoutCapture?: boolean; };
 export type ProxmoxUploadResult = { task: string; };
-export type ProxmoxUserInput = { comment?: string; email?: string; enabled?: boolean; expire?: number; groups?: string[] | null; id?: string; };
+export type ProxmoxUserInput = { comment?: string; confirm?: string; email?: string; enabled?: boolean; expire?: number; groups?: string[] | null; id?: string; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
 export type ProxmoxWaiting = { operation: string; status: string; };
 export type PruneCount = { pruned: number; };
@@ -4761,10 +4763,10 @@ export interface Operations {
   refreshProxmoxNodeSPackageLists(id: string, node: string): Promise<ProxmoxTaskRef>;
   /**
    * Upgrade a Proxmox node.
-   * Type the node's name; needs a recent sign-in and the node's Server agent. The host configuration is captured first.
+   * Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
    * `POST /api/proxmox/{id}/nodes/{node}/apt/upgrade` · requires administrator.
    */
-  upgradeProxmoxNode(id: string, node: string, body: ProxmoxConfirm): Promise<Job>;
+  upgradeProxmoxNode(id: string, node: string, body: ProxmoxUpgradeInput): Promise<Job>;
   /**
    * List a Proxmox node's services.
    * The node's Proxmox services and their state.
@@ -4827,10 +4829,16 @@ export interface Operations {
   changeProxmoxNodeSDNSAndTime(id: string, node: string, body: ProxmoxNodeSystem): Promise<OK>;
   /**
    * Reboot or shut down a Proxmox node.
-   * Type the node's name; needs a recent sign-in. Refused while guests run unless force is set with a reason.
+   * Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
    * `POST /api/proxmox/{id}/nodes/{node}/power` · requires administrator.
    */
   rebootOrShutDownProxmoxNode(id: string, node: string, body: ProxmoxNodePowerInput): Promise<OK>;
+  /**
+   * Forget a Proxmox node's pinned identity.
+   * After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+   * `DELETE /api/proxmox/{id}/nodes/{node}/identity` · requires administrator.
+   */
+  forgetProxmoxNodeSPinnedIdentity(id: string, node: string, body: ProxmoxConfirm): Promise<OK>;
   /**
    * Read a Proxmox cluster's administration.
    * HA groups and resources, replication jobs, pools, resource mappings, datacenter options and join information.
@@ -4923,10 +4931,16 @@ export interface Operations {
   readProxmoxClusterSAdministrationSettings(id: string, query?: Query): Promise<ProxmoxAdminSettings>;
   /**
    * Change a Proxmox cluster's administration settings.
-   * Choosing a new Git repository or turning sign-in events off needs a recent sign-in.
+   * Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
    * `PUT /api/proxmox/{id}/admin-settings` · requires administrator.
    */
   changeProxmoxClusterSAdministrationSettings(id: string, body: ProxmoxAdminSettings): Promise<ProxmoxAdminSettings>;
+  /**
+   * List a Proxmox cluster's settings history.
+   * The last 100 versions of the administration settings, newest first.
+   * `GET /api/proxmox/{id}/admin-settings/history` · requires administrator.
+   */
+  listProxmoxClusterSSettingsHistory(id: string, query?: Query): Promise<ProxmoxAdminSettingsHistory>;
   /**
    * List Proxmox host configuration backups.
    * Encrypted captures per node, nodes not covered, drift against the live host and restore drills.
@@ -15959,6 +15973,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
+  forgetProxmoxNodeSPinnedIdentity: ["DELETE","/api/proxmox/{id}/nodes/{node}/identity",["id","node"],true],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
   generateAppSTypes: ["POST","/api/apps/types",[],true],
   generateCertificate: ["POST","/api/tls/generate",[],true],
@@ -16284,6 +16299,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxBackupServerSEvents: ["GET","/api/proxmox-pbs/{id}/events",["id"],false],
   listProxmoxBackupServers: ["GET","/api/proxmox-pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
+  listProxmoxClusterSSettingsHistory: ["GET","/api/proxmox/{id}/admin-settings/history",["id"],false],
   listProxmoxClusterSSnapshots: ["GET","/api/proxmox/{id}/snapshots",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestCreations: ["GET","/api/proxmox/{id}/provisions",["id"],false],

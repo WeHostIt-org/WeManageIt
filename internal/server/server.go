@@ -1224,22 +1224,31 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if err != nil {
 			return -1, "", err
 		}
+		// Output up to the agent's limit is kept whole; past it the answer
+		// is an explicit refusal (proxmox.ErrOutputTruncated) with the tail,
+		// never a silently shortened capture.
 		var out []byte
-		exit := -1
+		exit, truncated := -1, false
 		err = agentModule.HostScript(ctx, agent, agentprotocol.HostScript{Interpreter: "sh", Script: script, SHA256: agentprotocol.HostScriptSHA256(script),
-			RunAs: "root", TimeoutSeconds: timeout, MaxOutput: 256 << 10}, func(e agentprotocol.HostScriptEvent) {
+			RunAs: "root", TimeoutSeconds: timeout, MaxOutput: agentprotocol.HostScriptMaxOutput}, func(e agentprotocol.HostScriptEvent) {
 			switch e.Event {
 			case "output":
-				if len(out) < 256<<10 {
+				if len(out) < agentprotocol.HostScriptMaxOutput {
 					out = append(out, e.Output...)
 				}
+			case "truncated":
+				truncated = true
 			case "exit":
 				exit = e.ExitCode
-				if len(e.Tail) > 0 {
+				if e.Truncated {
+					truncated = true
 					out = e.Tail
 				}
 			}
 		})
+		if err == nil && truncated {
+			err = proxmox.ErrOutputTruncated
+		}
 		return exit, string(out), err
 	}
 	// Guest consoles open as terminal sessions; the fallback runs pct enter

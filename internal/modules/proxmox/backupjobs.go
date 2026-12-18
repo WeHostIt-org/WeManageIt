@@ -50,6 +50,37 @@ type PVEBackupJob struct {
 	NotesTemplate string `json:"notesTemplate"`
 	Comment       string `json:"comment"`
 	NextRun       *int64 `json:"nextRun,omitempty"`
+	// Other are the job's options this form does not edit (bandwidth,
+	// fleecing, notifications and the like): kept as they are on a change
+	// unless named in RemoveOptions. Script is a hook script, shown only.
+	Other         map[string]string `json:"other,omitempty"`
+	Script        string            `json:"script,omitempty"`
+	RemoveOptions []string          `json:"removeOptions,omitempty"`
+}
+
+// formKeys are the options the form edits; jobOnlyKeys say which guests
+// and when, and are not vzdump options.
+var (
+	formKeys    = []string{"id", "enabled", "schedule", "storage", "mode", "all", "vmid", "exclude", "pool", "node", "compress", "prune-backups", "notes-template", "comment", "type", "next-run", "script"}
+	jobOnlyKeys = []string{"id", "enabled", "schedule", "type", "next-run", "comment", "repeat-missed", "all", "exclude", "pool", "vmid", "node", "starttime", "dow"}
+	optionKey   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,40}$`)
+)
+
+// otherOptions are a job's options outside formKeys, as text.
+func otherOptions(v map[string]any) map[string]string {
+	out := map[string]string{}
+	for k, x := range v {
+		if slices.Contains(formKeys, k) || !optionKey.MatchString(k) || len(out) >= 50 {
+			continue
+		}
+		switch t := x.(type) {
+		case string:
+			out[k] = clean(t, 500)
+		case float64:
+			out[k] = strconv.FormatFloat(t, 'f', -1, 64)
+		}
+	}
+	return out
 }
 
 var (
@@ -96,6 +127,7 @@ func (m *Module) backupJobs(w http.ResponseWriter, r *http.Request) {
 		if !backupJobID.MatchString(j.ID) {
 			continue
 		}
+		j.Other, j.Script = otherOptions(v), str(v, "script")
 		j.Enabled = fmt.Sprint(v["enabled"]) != "0"
 		j.All = fmt.Sprint(v["all"]) == "1"
 		if n, ok := v["next-run"].(float64); ok {
@@ -239,12 +271,20 @@ func (m *Module) saveBackupJob(w http.ResponseWriter, r *http.Request) {
 				del = append(del, k)
 			}
 		}
+		// Options the form does not have stay unless removed by name.
+		for _, k := range in.RemoveOptions {
+			if !optionKey.MatchString(k) || slices.Contains(formKeys, k) && k != "script" {
+				platform.Error(w, 400, k+" is not an option this form can remove")
+				return
+			}
+			del = append(del, k)
+		}
 		if len(del) > 0 {
 			f.Set("delete", strings.Join(del, ","))
 		}
 		err = c.Put(ctx, "/cluster/backup/"+url.PathEscape(id), f, nil)
 	}
-	m.answer(w, r, "proxmox.backupjob.save", cluster+"/"+firstNonEmpty(id, in.ID), err, map[string]any{"schedule": f.Get("schedule"), "storage": f.Get("storage"), "create": create}, nil)
+	m.answer(w, r, "proxmox.backupjob.save", cluster+"/"+firstNonEmpty(id, in.ID), err, map[string]any{"schedule": f.Get("schedule"), "storage": f.Get("storage"), "create": create, "removed": in.RemoveOptions}, nil)
 }
 
 func (m *Module) removeBackupJob(w http.ResponseWriter, r *http.Request) {
@@ -304,12 +344,19 @@ func (m *Module) runBackupJobNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	str := func(k string) string { s, _ := raw[k].(string); return s }
-	base := url.Values{"storage": {str("storage")}, "mode": {firstNonEmpty(str("mode"), "snapshot")}, "compress": {firstNonEmpty(str("compress"), "zstd")}}
-	if s := str("prune-backups"); s != "" {
-		base.Set("prune-backups", s)
-	}
-	if s := str("notes-template"); s != "" {
-		base.Set("notes-template", s)
+	// Run Now runs what the schedule would: every vzdump option of the job,
+	// with Proxmox's defaults where it has none.
+	base := url.Values{"mode": {"snapshot"}, "compress": {"zstd"}}
+	for k, v := range raw {
+		if slices.Contains(jobOnlyKeys, k) || !optionKey.MatchString(k) {
+			continue
+		}
+		switch t := v.(type) {
+		case string:
+			base.Set(k, t)
+		case float64:
+			base.Set(k, strconv.FormatFloat(t, 'f', -1, 64))
+		}
 	}
 	if !storageName.MatchString(base.Get("storage")) {
 		platform.Error(w, 409, "The job's storage is not one WeManageIt can use")

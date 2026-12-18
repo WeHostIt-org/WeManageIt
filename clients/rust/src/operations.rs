@@ -4802,11 +4802,11 @@ impl Client {
 
     /// Upgrade a Proxmox node.
     ///
-    /// Type the node's name; needs a recent sign-in and the node's Server agent. The host configuration is captured first.
+    /// Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
     ///
     /// `POST /api/proxmox/{id}/nodes/{node}/apt/upgrade` · requires administrator.
     ///
-    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    /// Body schema: `ProxmoxUpgradeInput` in the OpenAPI contract.
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn upgrade_proxmox_node<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/apt/upgrade", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
@@ -4910,13 +4910,24 @@ impl Client {
 
     /// Reboot or shut down a Proxmox node.
     ///
-    /// Type the node's name; needs a recent sign-in. Refused while guests run unless force is set with a reason.
+    /// Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
     ///
     /// `POST /api/proxmox/{id}/nodes/{node}/power` · requires administrator.
     ///
     /// Body schema: `ProxmoxNodePowerInput` in the OpenAPI contract.
     pub async fn reboot_or_shut_down_proxmox_node<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/power", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a Proxmox node's pinned identity.
+    ///
+    /// After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/nodes/{node}/identity` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn forget_proxmox_node_s_pinned_identity<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/nodes/{node}/identity", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a Proxmox cluster's administration.
@@ -5080,13 +5091,22 @@ impl Client {
 
     /// Change a Proxmox cluster's administration settings.
     ///
-    /// Choosing a new Git repository or turning sign-in events off needs a recent sign-in.
+    /// Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
     ///
     /// `PUT /api/proxmox/{id}/admin-settings` · requires administrator.
     ///
     /// Body schema: `ProxmoxAdminSettings` in the OpenAPI contract.
     pub async fn change_proxmox_cluster_s_administration_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/proxmox/{id}/admin-settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox cluster's settings history.
+    ///
+    /// The last 100 versions of the administration settings, newest first.
+    ///
+    /// `GET /api/proxmox/{id}/admin-settings/history` · requires administrator.
+    pub async fn list_proxmox_cluster_s_settings_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/admin-settings/history", &[("id", id)]), query, None).await
     }
 
     /// List Proxmox host configuration backups.

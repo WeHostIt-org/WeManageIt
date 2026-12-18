@@ -6783,9 +6783,9 @@
     "Method": "POST",
     "Path": "/api/proxmox/{id}/nodes/{node}/apt/upgrade",
     "Title": "Upgrade a Proxmox node",
-    "Note": "Type the node's name; needs a recent sign-in and the node's Server agent. The host configuration is captured first.",
+    "Note": "Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.",
     "Access": "admin",
-    "Input": "ProxmoxConfirm",
+    "Input": "ProxmoxUpgradeInput",
     "Output": "Job",
     "Params": [
       "id",
@@ -6950,9 +6950,24 @@
     "Method": "POST",
     "Path": "/api/proxmox/{id}/nodes/{node}/power",
     "Title": "Reboot or shut down a Proxmox node",
-    "Note": "Type the node's name; needs a recent sign-in. Refused while guests run unless force is set with a reason.",
+    "Note": "Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.",
     "Access": "admin",
     "Input": "ProxmoxNodePowerInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "forgetProxmoxNodeSPinnedIdentity",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/identity",
+    "Title": "Forget a Proxmox node's pinned identity",
+    "Note": "After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxConfirm",
     "Output": "OK",
     "Params": [
       "id",
@@ -7184,10 +7199,24 @@
     "Method": "PUT",
     "Path": "/api/proxmox/{id}/admin-settings",
     "Title": "Change a Proxmox cluster's administration settings",
-    "Note": "Choosing a new Git repository or turning sign-in events off needs a recent sign-in.",
+    "Note": "Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.",
     "Access": "admin",
     "Input": "ProxmoxAdminSettings",
     "Output": "ProxmoxAdminSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxClusterSSettingsHistory",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/admin-settings/history",
+    "Title": "List a Proxmox cluster's settings history",
+    "Note": "The last 100 versions of the administration settings, newest first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAdminSettingsHistory",
     "Params": [
       "id"
     ],

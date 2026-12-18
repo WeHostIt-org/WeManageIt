@@ -737,13 +737,13 @@ func (m *Module) natStatus(w http.ResponseWriter, r *http.Request) {
 	s, err := m.provisionSettings(r.Context())
 	server := ""
 	if err == nil {
-		server = s.NodeServers[node]
+		server = m.nodeServer(s, r.PathValue("id"), node)
 	}
 	if server == "" || m.HostRun == nil {
 		platform.JSON(w, 200, NATStatus{Unavailable: "Set the Server whose agent runs on " + node + " under Provisioning settings to check outbound NAT"})
 		return
 	}
-	exit, out, err := m.HostRun(r.Context(), server, natScript, 30)
+	exit, out, err := m.nodeRun(r.Context(), server, natScript, 30)
 	if err != nil || exit != 0 {
 		platform.JSON(w, 200, NATStatus{Unavailable: "The agent could not read it: " + clean(errString(err)+" "+out, 200)})
 		return

@@ -269,7 +269,7 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 			p.Warnings = append(p.Warnings, "Steps without values are skipped: "+strings.Join(d.Missing, ", "))
 		}
 		settings, _ := m.provisionSettings(ctx)
-		server := settings.NodeServers[in.Node]
+		server := m.nodeServer(settings, cluster, in.Node)
 		switch {
 		case in.Kind == "qemu" && settings.SnippetStorage != "" && server != "":
 			p.Actions = append(p.Actions, "Write the cloud-init user-data through the agent on "+in.Node+"; it runs the bootstrap on first boot")
@@ -484,6 +484,13 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	// Guest IDs are taken one at a time per cluster (restores, clones,
+	// creates and drills).
+	release, err := m.vmidLock(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	defer release()
 	var next any
 	if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {
 		return errors.New("Could not get a free guest ID: " + err.Error())
@@ -506,7 +513,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 	// a profile that cannot render fails here, with nothing to clean up.
 	fetch, tokenID, userData := "", "", ""
 	var bindProfile func()
-	server := settings.NodeServers[in.Node]
+	server := m.nodeServer(settings, cluster, in.Node)
 	if in.Profile != "" {
 		res, err := m.resolveSnapshot(ctx, *snap, guest, in.Overrides)
 		if err != nil {
@@ -614,7 +621,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			dir := firstNonEmpty(settings.SnippetDir, "/var/lib/vz/snippets")
 			file := fmt.Sprintf("wmi-%d-user.yaml", vmid)
 			script := writeFileScript(dir, file, userData)
-			if exit, output, err := m.HostRun(ctx, server, script, 60); err != nil {
+			if exit, output, err := m.nodeRun(ctx, server, script, 60); err != nil {
 				return fmt.Errorf("The agent on %s did not finish writing the cloud-init snippet: %w", in.Node, err)
 			} else if exit != 0 {
 				return fmt.Errorf("The agent on %s could not write the cloud-init snippet: %s", in.Node, tail(output))
@@ -692,7 +699,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			return nil
 		}
 		script := fmt.Sprintf("pct exec %d -- sh -c %s", vmid, shellQuote(fetch))
-		exit, output, err := m.HostRun(ctx, server, script, 1800)
+		exit, output, err := m.nodeRun(ctx, server, script, 1800)
 		fmt.Fprintln(out, tail(output))
 		if err != nil {
 			// A lost agent task keeps agentprotocol.ErrOutcomeUnknown.
@@ -930,7 +937,17 @@ func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Wr
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	release, err := m.vmidLock(ctx, cluster)
+	if err != nil {
+		return err
+	}
+	defer release()
 	vmid := in.VMID
+	if vmid != 0 {
+		if err = vmidFree(ctx, c, vmid); err != nil {
+			return err
+		}
+	}
 	if vmid == 0 {
 		var next any
 		if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {

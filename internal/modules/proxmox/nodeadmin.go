@@ -6,10 +6,8 @@ package proxmox
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -19,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -94,8 +91,8 @@ func (m *Module) nodeUpdates(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Whether the node waits for a restart is only known through its agent.
-	if set, _ := m.provisionSettings(r.Context()); m.HostRun != nil && set.NodeServers[r.PathValue("node")] != "" {
-		exit, text, err := m.HostRun(r.Context(), set.NodeServers[r.PathValue("node")], rebootRequiredScript, 30)
+	if set, _ := m.provisionSettings(r.Context()); m.HostRun != nil && m.nodeServer(set, r.PathValue("id"), r.PathValue("node")) != "" {
+		exit, text, err := m.nodeRun(r.Context(), m.nodeServer(set, r.PathValue("id"), r.PathValue("node")), rebootRequiredScript, 30)
 		if err == nil && exit == 0 {
 			need := strings.Contains(text, "reboot=yes")
 			out.RebootRequired = &need
@@ -126,65 +123,7 @@ func (m *Module) nodeAptRefresh(w http.ResponseWriter, r *http.Request) {
 	m.answer(w, r, "proxmox.node.apt_refresh", r.PathValue("id")+"/"+r.PathValue("node"), err, nil, map[string]string{"task": upid})
 }
 
-type nodeUpgradeJob struct {
-	Integration string `json:"integration"`
-	Node        string `json:"node"`
-	Server      string `json:"server"`
-}
-
-// nodeUpgrade upgrades a node's packages through its agent (Proxmox has no
-// API for it): apt-get dist-upgrade, as Proxmox documents.
-func (m *Module) nodeUpgrade(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := m.nodeClient(w, r); !ok {
-		return
-	}
-	var in struct {
-		Confirm string `json:"confirm"`
-	}
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	ctx, cluster, node := r.Context(), r.PathValue("id"), r.PathValue("node")
-	set, _ := m.provisionSettings(ctx)
-	server := set.NodeServers[node]
-	if server == "" || m.HostRun == nil {
-		platform.Error(w, 409, "Set the Server whose agent runs on "+node+" under Provisioning settings to upgrade it")
-		return
-	}
-	if !m.guarded(w, r, "proxmox.node.upgrade", "Upgrade the packages of "+node, node, in.Confirm, true) {
-		return
-	}
-	j, err := m.Jobs.Enqueue(platform.WithChangeChecked(ctx), platform.CurrentUser(r), "proxmox.node-upgrade", "proxmox-node:"+cluster+":"+node, "Upgrade "+node,
-		nodeUpgradeJob{Integration: cluster, Node: node, Server: server})
-	m.networkAudit(r, "proxmox.node.upgrade", cluster+"/"+node, err, nil)
-	jobs.Accepted(w, j, err)
-}
-
-const upgradeScript = `set -e
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade
-if [ -f /run/reboot-required ]; then echo "The node asks for a restart."; fi
-`
-
-func (m *Module) runNodeUpgrade(ctx context.Context, raw json.RawMessage, out io.Writer) error {
-	var j nodeUpgradeJob
-	if json.Unmarshal(raw, &j) != nil || !nodeName.MatchString(j.Node) || m.HostRun == nil {
-		return errors.New("Invalid node upgrade")
-	}
-	// The configuration is captured first, so the upgrade can be undone by
-	// hand if needed.
-	m.captureBefore(ctx, j.Integration, j.Node, "before the upgrade", out)
-	exit, text, err := m.HostRun(ctx, j.Server, upgradeScript, 3600)
-	fmt.Fprintln(out, tail(text))
-	if err != nil {
-		return fmt.Errorf("The agent could not run the upgrade: %w", err)
-	}
-	if exit != 0 {
-		return fmt.Errorf("The upgrade ended with exit code %d", exit)
-	}
-	return nil
-}
+// (node upgrades are in upgrade.go)
 
 // NodeService is a node service and its state.
 type NodeService struct {
@@ -198,7 +137,7 @@ type NodeService struct {
 var nodeServiceName = regexp.MustCompile(`^[a-z][a-z0-9_.@-]{0,63}$`)
 
 // criticalServices cut WeManageIt or the cluster off when stopped.
-var criticalServices = []string{"pveproxy", "pvedaemon", "pve-cluster", "corosync", "sshd", "ssh", "networking"}
+var criticalServices = []string{"pveproxy", "pvedaemon", "pve-cluster", "corosync", "sshd", "ssh", "networking", "pve-firewall", "proxmox-firewall", "pve-ha-lrm", "pve-ha-crm"}
 
 func (m *Module) nodeServices(w http.ResponseWriter, r *http.Request) {
 	c, _, ok := m.nodeClient(w, r)
@@ -596,28 +535,123 @@ func (m *Module) nodePower(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	node := r.PathValue("node")
+	ctx, cluster, node := r.Context(), r.PathValue("id"), r.PathValue("node")
 	if in.Action != "shutdown" && in.Action != "reboot" {
 		platform.Error(w, 400, "Choose shutdown or reboot")
 		return
 	}
-	running := 0
-	for _, g := range inv.Guests {
-		if g.Node == node && g.Status == "running" {
-			running++
-		}
-	}
-	if running > 0 && !in.Force {
-		platform.Error(w, 409, fmt.Sprintf("%d guests run on %s; plan a reboot under Start Order, which stops and starts them in order, or force it with a reason", running, node))
+	in.Reason = strings.TrimSpace(in.Reason)
+	if strings.TrimSpace(in.Confirm) != node {
+		platform.Error(w, 400, "Type "+node+" to confirm")
 		return
 	}
-	if in.Force && len(strings.TrimSpace(in.Reason)) < 10 {
+	// The guests running now come from Proxmox, not the last poll.
+	running, ha, err := liveNodeGuests(ctx, c, node)
+	if err != nil {
+		platform.Error(w, 502, "Could not read the guests on "+node+": "+clean(err.Error(), 300))
+		return
+	}
+	if len(running) > 0 && !in.Force {
+		platform.Error(w, 409, fmt.Sprintf("%d guests run on %s; plan a reboot under Start Order, which stops and starts them in order, or force it with a reason", len(running), node))
+		return
+	}
+	if in.Force && len(in.Reason) < 10 {
 		platform.Error(w, 400, "Write why (10 characters or more)")
 		return
 	}
-	if !m.guarded(w, r, "proxmox.node.power", in.Action+" "+node, node, in.Confirm, true) {
+	// The planned reboot's guards apply even when forced: the other nodes
+	// online and out of maintenance, no other reboot or power change
+	// queued or running, and the cluster quorate.
+	if err := m.clusterGuards(ctx, c, cluster, node, inv); err != nil {
+		platform.Error(w, 409, err.Error())
 		return
 	}
-	err := c.Post(r.Context(), nodePath(r)+"/status", url.Values{"command": {in.Action}}, nil)
-	m.answer(w, r, "proxmox.node."+in.Action, r.PathValue("id")+"/"+node, err, map[string]any{"running": running, "reason": clean(in.Reason, 500)}, nil)
+	if busy := m.nodeBusy(ctx, cluster, node); busy != "" {
+		platform.Error(w, 409, busy)
+		return
+	}
+	if m.Recent != nil && !m.Recent(w, r) {
+		return
+	}
+	u := platform.CurrentUser(r)
+	if err := m.rebootGate(ctx, u, node, in.Reason); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	// Recorded as an operation, so other reboots and power changes see it.
+	id := platform.ID()
+	options := map[string]any{"reason": clean(in.Reason, 500), "running": running, "ha": ha, "force": in.Force}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,requested_by_id,created_at)
+ SELECT $1,$2::uuid,$3::text,0,'node',$3::text,'node-power',$3::text,$4,'running',$5,$7,$6
+ WHERE NOT EXISTS (SELECT 1 FROM proxmox_operations WHERE integration_id=$2::uuid AND action IN ('node-reboot','node-power') AND status IN ('approval','queued','running'))`,
+		id, cluster, node, options, u.Username, m.now(), u.ID); err != nil {
+		platform.Error(w, 500, "Could not record the change")
+		return
+	}
+	var mine bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_operations WHERE id::text=$1)`, id).Scan(&mine)
+	if !mine {
+		platform.Error(w, 409, "A reboot or power change is already waiting or running in this cluster")
+		return
+	}
+	err = c.Post(ctx, nodePath(r)+"/status", url.Values{"command": {in.Action}}, nil)
+	status, evidence := "succeeded", in.Action+" sent to "+node
+	if err != nil {
+		status, evidence = "failed", clean(err.Error(), 500)
+	}
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE proxmox_operations SET status=$2,evidence=$3,finished_at=$4 WHERE id::text=$1`, id, status, evidence, m.now())
+	m.answer(w, r, "proxmox.node."+in.Action, cluster+"/"+node, err, map[string]any{"operation": id, "running": running, "ha": ha, "force": in.Force, "reason": clean(in.Reason, 500)}, nil)
+}
+
+// nodeBusy refuses a power change while this node's own reboot is waiting
+// or running, or a power change in the cluster finished in the last 15
+// minutes (the node may still be coming back).
+func (m *Module) nodeBusy(ctx context.Context, cluster, node string) string {
+	var target string
+	_ = m.DB.QueryRow(ctx, `SELECT target FROM proxmox_operations WHERE integration_id::text=$1 AND (action IN ('node-reboot','node-power') AND status IN ('approval','queued','running')
+ OR action='node-power' AND status='succeeded' AND finished_at>$2) LIMIT 1`, cluster, m.now().Add(-15*time.Minute)).Scan(&target)
+	if target != "" {
+		return "A reboot or power change of " + target + " is waiting, running or just finished: change one node at a time"
+	}
+	return ""
+}
+
+// liveNodeGuests reads the guests running on a node now, and which of them
+// High Availability manages.
+func liveNodeGuests(ctx context.Context, c *Client, node string) (running, ha []int, err error) {
+	running, ha = []int{}, []int{}
+	managed := map[int]bool{}
+	var resources []struct {
+		SID string `json:"sid"`
+	}
+	if err := c.Get(ctx, "/cluster/ha/resources", &resources); err != nil {
+		return nil, nil, errors.New("could not read High Availability: " + err.Error())
+	}
+	for _, res := range resources {
+		if kind, id, ok := strings.Cut(res.SID, ":"); ok && (kind == "vm" || kind == "ct") {
+			if n, err := strconv.Atoi(id); err == nil {
+				managed[n] = true
+			}
+		}
+	}
+	for _, kind := range []string{"qemu", "lxc"} {
+		var list []struct {
+			VMID   number `json:"vmid"`
+			Status string `json:"status"`
+		}
+		if err := c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/"+kind, &list); err != nil {
+			return nil, nil, err
+		}
+		for _, g := range list {
+			if g.Status == "running" {
+				running = append(running, int(g.VMID))
+				if managed[int(g.VMID)] {
+					ha = append(ha, int(g.VMID))
+				}
+			}
+		}
+	}
+	slices.Sort(running)
+	slices.Sort(ha)
+	return running, ha, nil
 }

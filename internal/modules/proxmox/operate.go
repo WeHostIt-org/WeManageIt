@@ -268,6 +268,19 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.PollDue(ctx)
 			m.SweepSnapshots(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	// Administration tasks (captures, drills, sign-ins, reminders) run on
+	// their own loop, so a slow node never holds up the health poll.
+	go func() {
+		t := time.NewTicker(max(tick, 30*time.Second))
+		defer t.Stop()
+		for {
 			m.AdminDue(ctx)
 			m.MonitorDue(ctx)
 			select {
@@ -1223,6 +1236,22 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 		return m.runReboot(ctx, c, integration, j.Operation, o.Node, options, poll, note, out)
 	}
 	if guestChanges[o.Action] {
+		// Clones and creates take their guest ID under the cluster's lock,
+		// and only when it is still free in the live list.
+		if o.Action == "clone" || o.Action == "create" {
+			release, err := m.vmidLock(ctx, integration)
+			if err != nil {
+				return err
+			}
+			defer release()
+			want := g.VMID
+			if o.Action == "clone" {
+				want, _ = strconv.Atoi(o.Target)
+			}
+			if err := vmidFree(ctx, c, want); err != nil {
+				return err
+			}
+		}
 		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
 		if err != nil || done {
 			return err

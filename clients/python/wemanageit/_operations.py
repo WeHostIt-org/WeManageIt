@@ -4593,10 +4593,10 @@ class Operations:
     def upgrade_proxmox_node(self, id: str, node: str, body: Any) -> Any:
         """Upgrade a Proxmox node.
 
-        Type the node's name; needs a recent sign-in and the node's Server agent. The host configuration is captured first.
+        Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
 
         ``POST /api/proxmox/{id}/nodes/{node}/apt/upgrade`` · requires administrator.
-        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        Body schema: ``ProxmoxUpgradeInput`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/apt/upgrade", {"id": id, "node": node}), None, body)
@@ -4697,12 +4697,22 @@ class Operations:
     def reboot_or_shut_down_proxmox_node(self, id: str, node: str, body: Any) -> Any:
         """Reboot or shut down a Proxmox node.
 
-        Type the node's name; needs a recent sign-in. Refused while guests run unless force is set with a reason.
+        Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
 
         ``POST /api/proxmox/{id}/nodes/{node}/power`` · requires administrator.
         Body schema: ``ProxmoxNodePowerInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/power", {"id": id, "node": node}), None, body)
+
+    def forget_proxmox_node_s_pinned_identity(self, id: str, node: str, body: Any) -> Any:
+        """Forget a Proxmox node's pinned identity.
+
+        After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/identity`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/identity", {"id": id, "node": node}), None, body)
 
     def read_proxmox_cluster_s_administration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Proxmox cluster's administration.
@@ -4854,12 +4864,21 @@ class Operations:
     def change_proxmox_cluster_s_administration_settings(self, id: str, body: Any) -> Any:
         """Change a Proxmox cluster's administration settings.
 
-        Choosing a new Git repository or turning sign-in events off needs a recent sign-in.
+        Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
 
         ``PUT /api/proxmox/{id}/admin-settings`` · requires administrator.
         Body schema: ``ProxmoxAdminSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/proxmox/{id}/admin-settings", {"id": id}), None, body)
+
+    def list_proxmox_cluster_s_settings_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox cluster's settings history.
+
+        The last 100 versions of the administration settings, newest first.
+
+        ``GET /api/proxmox/{id}/admin-settings/history`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/admin-settings/history", {"id": id}), query, None)
 
     def list_proxmox_host_configuration_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox host configuration backups.
