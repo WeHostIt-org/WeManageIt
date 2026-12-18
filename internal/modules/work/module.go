@@ -47,7 +47,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_reactions", "work_worklogs", "work_attachments", "work_attachment_chunks", "work_links", "work_watchers", "work_votes", "work_history", "work_refs", "work_recent",
 	"work_workflows", "work_workflow_versions", "work_workflow_assignments", "work_pending_transitions", "work_actions",
 	"work_boards", "work_sprints", "work_sprint_events", "work_status_log", "work_rate",
-	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads",
+	"work_filters", "work_filter_subscriptions", "work_dashboards", "work_notify_mutes", "work_alert_links", "work_hooks", "work_email_threads", "work_hook_seen",
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback"}
 
@@ -564,12 +564,12 @@ CREATE INDEX work_hooks_project ON work_hooks(tenant_id,project_id);
 CREATE UNIQUE INDEX work_email_threads_message ON work_email_threads(tenant_id,project_id,message_id);
 INSERT INTO module_migrations VALUES('work',7);`
 
-// schemaV8 adds the service desk (WK6): a project's desk settings,
+// schemaV9 adds the service desk (WK6): a project's desk settings,
 // request types, customers' organisations and who may use the desk,
 // queues, SLA calendars, goals and timers, canned responses, satisfaction
 // ratings and knowledge base feedback. Customers are accounts of kind
 // customer; an issue raised through the portal names its request type.
-const schemaV8 = `
+const schemaV9 = `
 ALTER TABLE work_projects ADD COLUMN desk jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE work_issues ADD COLUMN request_type_id uuid;
 ALTER TABLE work_issues ADD COLUMN org_id uuid;
@@ -666,7 +666,7 @@ CREATE TABLE work_kb_feedback(
  helpful boolean NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now());`
 
-const indexesV8 = `
+const indexesV9 = `
 CREATE INDEX work_request_types_project ON work_request_types(tenant_id,project_id,position);
 CREATE UNIQUE INDEX work_org_members_one ON work_org_members(tenant_id,org_id,user_id);
 CREATE INDEX work_org_members_user ON work_org_members(tenant_id,user_id);
@@ -680,6 +680,27 @@ CREATE UNIQUE INDEX work_csat_issue ON work_csat(tenant_id,issue_id);
 CREATE UNIQUE INDEX work_kb_feedback_one ON work_kb_feedback(tenant_id,project_id,page_id,user_id);
 CREATE INDEX work_issues_reporter ON work_issues(tenant_id,reporter_id) WHERE request_type_id IS NOT NULL;
 CREATE INDEX work_issues_org ON work_issues(tenant_id,org_id) WHERE org_id IS NOT NULL;
+INSERT INTO module_migrations VALUES('work',9);`
+
+// schemaV8 hardens WK5 (review): an alert link is claimed before its
+// issue exists, so one Core opens it; email threads remember who wrote;
+// queued actions retry with back-off; signed webhook deliveries are
+// remembered for their replay window.
+const schemaV8 = `
+ALTER TABLE work_alert_links ALTER COLUMN issue_id DROP NOT NULL;
+ALTER TABLE work_email_threads ADD COLUMN sender text NOT NULL DEFAULT '';
+ALTER TABLE work_actions ADD COLUMN attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE work_actions ADD COLUMN next_at timestamptz;
+ALTER TABLE work_actions ALTER COLUMN issue_id DROP NOT NULL;
+CREATE TABLE work_hook_seen(
+ id bigserial PRIMARY KEY,
+ hook_id uuid NOT NULL,
+ delivery text NOT NULL CHECK(length(delivery) BETWEEN 1 AND 200),
+ seen_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV8 = `
+CREATE UNIQUE INDEX work_hook_seen_one ON work_hook_seen(tenant_id,hook_id,delivery);
+CREATE INDEX work_hook_seen_at ON work_hook_seen(seen_at);
 INSERT INTO module_migrations VALUES('work',8);`
 
 // schemaV3 binds a waiting transition to what was asked for (workflow
@@ -732,16 +753,25 @@ type Module struct {
 	Deliver func(ctx context.Context, n Notice, level string) error
 	// Event, when set, hears issue and sprint events after they commit
 	// (Flows' WeManageIt Event triggers): typ is work.issue.<event> or
-	// work.sprint.<event>; issueID is set for issue events, for the Flow
-	// owner's browse check.
-	Event func(ctx context.Context, typ, issueID string, data map[string]any)
+	// work.sprint.<event>; kind and id name what the Flow owner must be
+	// able to browse: work_issue and the issue, or work_project and the
+	// sprint's project.
+	Event func(ctx context.Context, typ, kind, id string, data map[string]any)
 	// Vault seals webhook secrets.
 	Vault *platform.Vault
 	// OnCall answers who is on call on a schedule now (alert intake).
 	OnCall func(ctx context.Context, scheduleID string) ([]string, error)
-	// intakeMu keeps one alert intake at a time, so a burst of one alert
-	// opens one issue.
+	// CanReadAlert says whether a person may read an alert, scoped as the
+	// alert list scopes it. Nil refuses every alert to intake.
+	CanReadAlert func(ctx context.Context, userID string, a AlertRef) bool
+	// intakeMu keeps one alert intake at a time on this Core; the claimed
+	// link row keeps it to one across Cores.
 	intakeMu sync.Mutex
+	// intakeJobs is the bounded queue intake work waits in.
+	intakeJobs chan func()
+	intakeOnce sync.Once
+	// intakeCapped remembers, per project, the minute a cap note was sent.
+	intakeCapped sync.Map
 	// OpenApproval and CloseApproval are Approvals: transitions with an
 	// approval step wait in it. Nil refuses those transitions.
 	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
@@ -859,6 +889,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV9 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=9)`).Scan(&appliedV9); err != nil {
+		return nil, err
+	}
+	if !appliedV9 {
+		if _, err = tx.Exec(ctx, schemaV9); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -909,6 +948,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV8 {
 		if _, err = tx.Exec(ctx, indexesV8); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV9 {
+		if _, err = tx.Exec(ctx, indexesV9); err != nil {
 			return nil, err
 		}
 	}

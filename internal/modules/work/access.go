@@ -120,6 +120,10 @@ func (m *Module) viewer(r *http.Request) Viewer {
 
 func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
 	v := Viewer{UserID: u.ID, Name: u.Username, Admin: u.Role == "admin", Role: u.Role, Groups: map[string]bool{}}
+	if a := platform.Automation(ctx); a != "" {
+		// History and comments name the automation next to the person.
+		v.Name += " via " + a
+	}
 	if u.ID == "" {
 		return v
 	}

@@ -409,7 +409,7 @@ func (m *Module) RunActions(ctx context.Context) int {
 		step, event                []byte
 		chain                      []string
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id,tenant_id,issue_id::text,actor_id,actor_name,kind,step,event,chain FROM work_actions WHERE state='queued' ORDER BY id LIMIT 200`)
+	rows, err := m.DB.Query(ctx, `SELECT id,tenant_id,issue_id::text,actor_id,actor_name,kind,step,event,chain FROM work_actions WHERE state='queued' AND (next_at IS NULL OR next_at<=now()) ORDER BY id LIMIT 200`)
 	if err != nil {
 		slog.Warn("work: reading queued actions failed", "error", err)
 		return 0
@@ -434,6 +434,18 @@ func (m *Module) RunActions(ctx context.Context) int {
 		}
 		tag, err := m.DB.Exec(c, `UPDATE work_actions SET state='running',done_at=now() WHERE tenant_id=$1 AND id=$2 AND state='queued'`, j.t, j.id)
 		if err != nil || tag.RowsAffected() == 0 {
+			continue
+		}
+		if j.kind == "hook" {
+			// Outbound webhooks retry with back-off before they fail.
+			state, message := m.deliverOutbound(c, j.id, j.step, j.event)
+			if state == "failed" {
+				_, _ = m.DB.Exec(c, `UPDATE work_actions SET state=CASE WHEN attempts<$3 THEN 'queued' ELSE 'failed' END,attempts=attempts+1,
+ next_at=now()+make_interval(mins=>(2<<LEAST(attempts,10))::int),message=$4,done_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, hookRetries, message)
+			} else {
+				_, _ = m.DB.Exec(c, `UPDATE work_actions SET state=$3,message=$4,done_at=now() WHERE tenant_id=$1 AND id=$2`, j.t, j.id, state, message)
+			}
+			ran++
 			continue
 		}
 		var step Step

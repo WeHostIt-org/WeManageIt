@@ -6,8 +6,14 @@ package work
 // repeats and escalations add a comment, a resolved alert adds one and,
 // when set, moves the issue along. Everything is done through Core's API
 // as the project's chosen person, with their rights now, so it has its
-// own history, notifications and audit entries. The alert's text is
-// hostile: it is cut, and kept as text.
+// own history, notifications and audit entries, marked as the intake's.
+// The alert's text is hostile: it is cut, and kept as text.
+//
+// Intake is scoped (WK5 review): a signal reaches only projects of the
+// tenant it was raised in, and only when the acting person may read that
+// alert or recovery run now, as the alert list and the run page decide.
+// Setting it up takes an instance administrator, since the project's
+// readers then see what the acting person sees.
 
 import (
 	"context"
@@ -18,6 +24,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -57,7 +64,26 @@ type Signal struct {
 	AlertID      string
 	ResourceName string
 	Link         string
+	// EnvironmentID, ResourceKind and ResourceID are what an alert is
+	// about, for the acting person's read check.
+	EnvironmentID, ResourceKind, ResourceID string
+	// RunID is a recovery run's, for the acting person's read check.
+	RunID string
 }
+
+// AlertRef is what decides whether a person may read an alert.
+type AlertRef struct {
+	ID, Type, EnvironmentID, ResourceKind, ResourceID string
+}
+
+const (
+	// intakePerMinute caps the issues one project opens from signals a
+	// minute; past it, the acting person gets one note a minute.
+	intakePerMinute = 20
+	// intakeQueue bounds the signals waiting for intake.
+	intakeQueue   = 256
+	intakeWorkers = 2
+)
 
 var intakeLevels = map[string]int{"info": 0, "warning": 1, "critical": 2}
 
@@ -138,8 +164,8 @@ func (m *Module) putIntake(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	if !can["administer"] {
-		platform.Error(w, 403, "Only project administrators change its alert intake")
+	if !can["administer"] || !m.viewer(r).Admin {
+		platform.Error(w, 403, "Only instance administrators set up alert intake: the project's readers see what the acting person sees")
 		return
 	}
 	var in AlertIntake
@@ -180,9 +206,31 @@ func (m *Module) putIntake(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, in)
 }
 
+// QueueIntake runs f on the bounded intake queue; a full queue drops it
+// with a warning. It answers whether f was queued.
+func (m *Module) QueueIntake(f func()) bool {
+	m.intakeOnce.Do(func() {
+		m.intakeJobs = make(chan func(), intakeQueue)
+		for range intakeWorkers {
+			go func() {
+				for job := range m.intakeJobs {
+					job()
+				}
+			}()
+		}
+	})
+	select {
+	case m.intakeJobs <- f:
+		return true
+	default:
+		slog.Warn("work: the alert intake queue is full; a signal was dropped")
+		return false
+	}
+}
+
 // Intake opens, comments on or resolves issues for a signal, in every
-// project of the context's tenant that takes it. Call it after the
-// signal's change committed.
+// project of the context's tenant (the one the signal was raised in) that
+// takes it. Call it after the signal's change committed.
 func (m *Module) Intake(ctx context.Context, s Signal) {
 	m.intakeMu.Lock()
 	defer m.intakeMu.Unlock()
@@ -197,10 +245,35 @@ func (m *Module) Intake(ctx context.Context, s Signal) {
 			(len(in.Types) > 0 && s.Source == "alert" && !slices.Contains(in.Types, s.Type)) {
 			continue
 		}
+		if !m.mayRead(ctx, in.ActorID, s) {
+			continue
+		}
 		if err := m.intakeOne(ctx, id, in, s); err != nil {
 			slog.Warn("work: alert intake failed", "project", id, "error", err)
 		}
 	}
+}
+
+// mayRead says whether the acting person may read the signal's alert or
+// recovery run now.
+func (m *Module) mayRead(ctx context.Context, actorID string, s Signal) bool {
+	u, ok := m.principal(ctx, actorID)
+	if !ok {
+		return false
+	}
+	switch s.Source {
+	case "alert":
+		return m.CanReadAlert != nil && s.AlertID != "" &&
+			m.CanReadAlert(ctx, u.ID, AlertRef{ID: s.AlertID, Type: s.Type, EnvironmentID: s.EnvironmentID, ResourceKind: s.ResourceKind, ResourceID: s.ResourceID})
+	case "recovery":
+		if !uuidPattern.MatchString(s.RunID) {
+			return false
+		}
+		r, _ := http.NewRequestWithContext(platform.WithUser(platform.WithoutFlowRun(ctx), u), "GET", "http://core/api/recovery", nil)
+		code, _, err := m.callJSON(r.Context(), r, "GET", "/api/recovery/runs/"+url.PathEscape(s.RunID), nil)
+		return err == nil && code == 200
+	}
+	return false
 }
 
 func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake, s Signal) error {
@@ -208,7 +281,7 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	if !ok {
 		return fmt.Errorf("the person issues are opened as may no longer act here")
 	}
-	actx := platform.WithUser(platform.WithoutFlowRun(ctx), u)
+	actx := platform.WithAutomation(platform.WithUser(platform.WithoutFlowRun(ctx), u), "work.intake:"+projectID)
 	r, _ := http.NewRequestWithContext(actx, "POST", "http://core/api/work", nil)
 	call := func(method, path string, body any, out any) error {
 		code, b, err := m.callJSON(actx, r, method, path, body)
@@ -224,17 +297,32 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 		return nil
 	}
 	var linkID int64
-	var issueID string
-	_ = m.DB.QueryRow(ctx, `SELECT id,issue_id::text FROM work_alert_links WHERE tenant_id=$1 AND project_id::text=$2 AND fingerprint=$3 AND resolved_at IS NULL`,
-		tenantOf(ctx), projectID, s.Key).Scan(&linkID, &issueID)
+	var issueID *string
+	var trashed bool
+	_ = m.DB.QueryRow(ctx, `SELECT l.id,l.issue_id::text,COALESCE(i.deleted_at IS NOT NULL,false) FROM work_alert_links l LEFT JOIN work_issues i ON i.id=l.issue_id AND i.tenant_id=l.tenant_id
+ WHERE l.tenant_id=$1 AND l.project_id::text=$2 AND l.fingerprint=$3 AND l.resolved_at IS NULL`,
+		tenantOf(ctx), projectID, s.Key).Scan(&linkID, &issueID, &trashed)
+	if linkID != 0 && issueID == nil {
+		// Another Core claimed it and is opening the issue.
+		return nil
+	}
+	if linkID != 0 && trashed {
+		// Its issue went to the trash: a new one may open.
+		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET resolved_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
+		linkID = 0
+	}
+	issue := ""
+	if issueID != nil {
+		issue = *issueID
+	}
 	title := Cut(strings.TrimSpace(s.Title), 200)
 	switch {
 	case linkID != 0 && s.Event == "resolve":
-		if err := call("POST", "/api/work/issues/"+issueID+"/comments", map[string]any{"body": "The alert resolved: " + title, "visibility": "internal"}, nil); err != nil {
+		if err := call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The alert resolved: " + title, "visibility": "internal"}, nil); err != nil {
 			return err
 		}
 		if in.ResolveTransition != "" {
-			if err := call("POST", "/api/work/issues/"+issueID+"/transition", map[string]any{"transition": in.ResolveTransition}, nil); err != nil {
+			if err := call("POST", "/api/work/issues/"+issue+"/transition", map[string]any{"transition": in.ResolveTransition}, nil); err != nil {
 				slog.Warn("work: alert intake could not move the issue along", "error", err)
 			}
 		}
@@ -246,7 +334,7 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 			return nil
 		}
 		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
-		return call("POST", "/api/work/issues/"+issueID+"/comments", map[string]any{"body": what + " (" + s.Level + "): " + title, "visibility": "internal"}, nil)
+		return call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": what + " (" + s.Level + "): " + title, "visibility": "internal"}, nil)
 	case s.Event == "resolve":
 		return nil
 	}
@@ -268,6 +356,20 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	if s.Link != "" {
 		b.WriteString("\n" + s.Link + "\n")
 	}
+	if err := m.allow(ctx, "intake:"+projectID, "intake", intakePerMinute); err != nil {
+		m.capNote(ctx, projectID, in.ActorID)
+		return nil
+	}
+	// Claim the link first, under its unique index: one Core opens it.
+	var claim int64
+	if m.DB.QueryRow(ctx, `INSERT INTO work_alert_links(tenant_id,project_id,fingerprint,source) VALUES($1,$2,$3,$4)
+ ON CONFLICT (tenant_id,project_id,fingerprint) WHERE resolved_at IS NULL DO NOTHING RETURNING id`, tenantOf(ctx), projectID, s.Key, s.Source).Scan(&claim) != nil {
+		return nil
+	}
+	release := func() {
+		// Our own claim, never filled: take it back so the next signal tries.
+		_, _ = m.DB.Exec(ctx, `DELETE FROM work_alert_links WHERE tenant_id=$1 AND id=$2 AND issue_id IS NULL`, tenantOf(ctx), claim)
+	}
 	priority := map[string]string{"critical": "highest", "warning": "high", "info": "medium"}[s.Level]
 	if priority == "" {
 		priority = "high"
@@ -287,18 +389,30 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 		// Whoever is on call may not be assignable here: open it unassigned.
 		delete(body, "assigneeId")
 		if err := call("POST", "/api/work/issues", body, &created); err != nil {
+			release()
 			return err
 		}
 	} else if err != nil {
+		release()
 		return err
 	}
 	if s.Source == "alert" && s.AlertID != "" {
 		_ = call("POST", "/api/work/issues/"+created.ID+"/refs", map[string]any{"kind": "alert", "ref": s.AlertID}, nil)
 	}
-	_, err := m.DB.Exec(ctx, `INSERT INTO work_alert_links(tenant_id,project_id,fingerprint,issue_id,source) VALUES($1,$2,$3,$4,$5)`,
-		tenantOf(ctx), projectID, s.Key, created.ID, s.Source)
+	_, err := m.DB.Exec(ctx, `UPDATE work_alert_links SET issue_id=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), claim, created.ID)
 	return err
 }
 
-// recoveryLink is where a recovery run opens.
-func recoveryLink(runID string) string { return "#Recovery%20runs?run=" + url.QueryEscape(runID) }
+// capNote tells the acting person, once a minute per project, that intake
+// stopped opening issues for the rest of the minute.
+func (m *Module) capNote(ctx context.Context, projectID, actorID string) {
+	minute := m.now().Truncate(time.Minute).Unix()
+	if last, ok := m.intakeCapped.Load(projectID); ok && last.(int64) == minute {
+		return
+	}
+	m.intakeCapped.Store(projectID, minute)
+	var key string
+	_ = m.DB.QueryRow(ctx, `SELECT key FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&key)
+	_ = m.notify(ctx, Notice{UserID: actorID, Kind: "intake", Title: "Alert Intake Paused: " + key,
+		Body: fmt.Sprintf("More than %d alerts a minute reached %s; the rest of this minute's were not opened as issues.", intakePerMinute, key), Link: "#Work%20projects"})
+}

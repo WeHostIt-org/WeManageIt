@@ -5,7 +5,69 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
-import { type IssueType, type Project, type Version } from "./model";
+import {
+  workApi,
+  type IssueType,
+  type Principal,
+  type Project,
+  type Version,
+} from "./model";
+
+/** useInstanceAdmin says whether the person is an instance administrator,
+ * who alone lets automations act as someone else. */
+function useInstanceAdmin() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    workApi
+      .settings()
+      .then((s) => setAdmin(!!s.canAdminister))
+      .catch(() => {});
+  }, []);
+  return admin;
+}
+
+/** ActAs picks who an automation acts as: the person themselves, or, for
+ * instance administrators, anyone who may work in the project. */
+function ActAs({
+  project,
+  admin,
+  value,
+  onChange,
+}: {
+  project: Project;
+  admin: boolean;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [people, setPeople] = useState<Principal[]>([]);
+  useEffect(() => {
+    if (!admin) return;
+    workApi
+      .principals("", project.key)
+      .then((p) => setPeople(p.people))
+      .catch(() => {});
+  }, [admin, project.key]);
+  if (!admin)
+    return (
+      <Field label="Act As">
+        <p className="work-note">
+          You. Only instance administrators choose someone else.
+        </p>
+      </Field>
+    );
+  return (
+    <Field label="Act As">
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Me</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
 
 /** The project's notification rules, and the caller's own mute. */
 type ProjectNotifications = {
@@ -164,6 +226,7 @@ export function AlertIntakePanel({
   const [data, setData] = useState<AlertIntake | null>(null);
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
+  const admin = useInstanceAdmin();
   useEffect(() => {
     api<AlertIntake>(base(project) + "/alert-intake")
       .then(setData)
@@ -200,7 +263,12 @@ export function AlertIntakePanel({
         Open an issue for each alert (security detections are alerts too) or
         recovery run that needs someone. Repeats and escalations comment on the
         same issue; a resolved alert comments and can move it along. Everything
-        is done as the person you choose, with their rights.
+        is done as the person you choose, with their rights, and only alerts and
+        runs that person may read are taken.
+      </p>
+      <p className="work-note">
+        Everyone who may browse this project sees what the acting person sees in
+        these issues. Only instance administrators set up alert intake.
       </p>
       <label className="check">
         <input
@@ -258,15 +326,12 @@ export function AlertIntakePanel({
               ))}
           </select>
         </Field>
-        <Field
-          label="Act As"
-          hint="A person's ID; empty means you. They must create issues."
-        >
-          <input
-            value={data.actorId}
-            onChange={(e) => set({ actorId: e.target.value.trim() })}
-          />
-        </Field>
+        <ActAs
+          project={project}
+          admin={admin}
+          value={data.actorId}
+          onChange={(actorId) => set({ actorId })}
+        />
         <Field label="Assign From On-Call Schedule" hint="A schedule's ID.">
           <input
             value={data.onCallSchedule}
@@ -326,6 +391,7 @@ export function HooksPanel({ project }: { project: Project }) {
   const [error, setError] = useState("");
   const [secret, setSecret] = useState<{ name: string; secret: string }>();
   const [removing, setRemoving] = useState("");
+  const admin = useInstanceAdmin();
   const [form, setForm] = useState({
     name: "",
     kind: "gitlab",
@@ -492,17 +558,12 @@ export function HooksPanel({ project }: { project: Project }) {
             </fieldset>
           </>
         ) : (
-          <Field
-            label="Act As"
-            hint="A person's ID; empty means you. The webhook acts as them."
-          >
-            <input
-              value={form.actorId}
-              onChange={(e) =>
-                setForm({ ...form, actorId: e.target.value.trim() })
-              }
-            />
-          </Field>
+          <ActAs
+            project={project}
+            admin={admin}
+            value={form.actorId}
+            onChange={(actorId) => setForm({ ...form, actorId })}
+          />
         )}
         <div>
           <Button disabled={!form.name.trim()} onClick={add}>
@@ -518,8 +579,9 @@ export function HooksPanel({ project }: { project: Project }) {
         >
           <p>
             Copy it now: it is not shown again. GitLab takes it as the secret
-            token; other systems sign each body with it (HMAC-SHA256, in
-            X-WMI-Signature).
+            token; other systems sign "timestamp.body" with it (HMAC-SHA256, in
+            X-WMI-Signature, with X-WMI-Timestamp and a unique X-WMI-Delivery).
+            Deliveries older than 5 minutes are refused.
           </p>
           <input
             readOnly
@@ -537,7 +599,8 @@ export function HooksPanel({ project }: { project: Project }) {
 type EmailIn = {
   enabled: boolean;
   senders: string[];
-  requireDkim: boolean;
+  authservIds: string[];
+  allowUnauthenticated: boolean;
   typeId: string;
 };
 
@@ -618,17 +681,34 @@ export function EmailInPanel({
               ))}
           </select>
         </Field>
+        <Field
+          label="Trusted Mail Servers"
+          hint="The authserv-id your receiving server writes in Authentication-Results, such as mx.example.com."
+        >
+          <input
+            value={data.authservIds.join(", ")}
+            onChange={(e) =>
+              setData({ ...data, authservIds: words(e.target.value) })
+            }
+          />
+        </Field>
         <label className="check">
           <input
             type="checkbox"
-            checked={data.requireDkim}
+            checked={data.allowUnauthenticated}
             onChange={(e) =>
-              setData({ ...data, requireDkim: e.target.checked })
+              setData({ ...data, allowUnauthenticated: e.target.checked })
             }
           />
-          Require DKIM to Pass
+          Take Mail Without DKIM or DMARC (Instance Administrators)
         </label>
       </div>
+      {data.allowUnauthenticated && (
+        <p className="work-note" role="alert">
+          Anyone can write any sender address. Without DKIM or DMARC, mail from
+          forged senders is taken too.
+        </p>
+      )}
       <Button className="primary" onClick={save}>
         Save Email In
       </Button>

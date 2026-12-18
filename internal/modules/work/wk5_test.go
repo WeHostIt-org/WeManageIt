@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -32,9 +33,10 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.m.Vault = vault
+	h.m.CanReadAlert = func(_ context.Context, _ string, a AlertRef) bool { return a.ID != "" }
 	var evMu sync.Mutex
 	var events []string
-	h.m.Event = func(_ context.Context, typ, issueID string, data map[string]any) {
+	h.m.Event = func(_ context.Context, typ, kind, id string, data map[string]any) {
 		evMu.Lock()
 		defer evMu.Unlock()
 		events = append(events, typ+" "+str(data["key"]))
@@ -118,7 +120,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	in.ActorID = op.id
 	h.call(op, "PUT", "/api/work/projects/OPS/alert-intake", in, 403)
 	h.call(admin, "PUT", "/api/work/projects/OPS/alert-intake", in, 200)
-	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%"}
+	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%", AlertID: "41"}
 	h.m.Intake(ctxP, sig)
 	sig.Event = "escalate"
 	h.m.Intake(ctxP, sig)
@@ -181,10 +183,10 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	if w := deliver(gen.ID, body, map[string]string{"X-WMI-Signature": "sha256=00"}); w.Code != 404 {
 		t.Fatalf("bad signature: %d", w.Code)
 	}
-	if w := deliver(platform.ID(), body, map[string]string{"X-WMI-Signature": sign(gen.Secret, body)}); w.Code != 404 {
+	if w := deliver(platform.ID(), body, signed(gen.Secret, body)); w.Code != 404 {
 		t.Fatalf("unknown hook: %d", w.Code)
 	}
-	w := deliver(gen.ID, body, map[string]string{"X-WMI-Signature": sign(gen.Secret, body)})
+	w := deliver(gen.ID, body, signed(gen.Secret, body))
 	if w.Code != 201 || !strings.Contains(w.Body.String(), "created OPS-") {
 		t.Fatalf("generic delivery: %d %s", w.Code, w.Body.String())
 	}
@@ -208,16 +210,21 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	}
 	// Turned off, a hook answers like an unknown one.
 	h.call(admin, "PUT", "/api/work/projects/OPS/hooks/"+gen.ID, HookInput{Name: "Monitor", ActorID: op.id, Enabled: false}, 200)
-	if w := deliver(gen.ID, body, map[string]string{"X-WMI-Signature": sign(gen.Secret, body)}); w.Code != 404 {
+	if w := deliver(gen.ID, body, signed(gen.Secret, body)); w.Code != 404 {
 		t.Fatalf("a disabled hook: %d", w.Code)
 	}
 
 	// Email in: allowed senders only, no automatic mail, threading, quotes.
-	h.call(op, "POST", "/api/work/projects/OPS/email", EmailMessage{From: "ann@example.com", Subject: "x"}, 409)
+	h.call(admin, "POST", "/api/work/projects/OPS/email", EmailMessage{From: "ann@example.com", Subject: "x"}, 409)
 	h.call(admin, "PUT", "/api/work/projects/OPS/email-in", EmailIn{Enabled: true, TypeID: ty["Task"]}, 400)
-	h.call(admin, "PUT", "/api/work/projects/OPS/email-in", EmailIn{Enabled: true, Senders: []string{"@example.com"}, TypeID: ty["Task"]}, 200)
+	h.call(admin, "PUT", "/api/work/projects/OPS/email-in", EmailIn{Enabled: true, Senders: []string{"@example.com"}, TypeID: ty["Task"]}, 400) // no trusted server
+	h.call(admin, "PUT", "/api/work/projects/OPS/email-in", EmailIn{Enabled: true, Senders: []string{"@example.com"}, AuthServIDs: []string{"mx.example.com"}, TypeID: ty["Task"]}, 200)
 	mail := func(m EmailMessage) EmailResult {
-		return decode[EmailResult](t, h.call(op, "POST", "/api/work/projects/OPS/email", m, 200))
+		if m.Headers == nil {
+			m.Headers = map[string]string{}
+		}
+		m.Headers["Authentication-Results"] = "mx.example.com; dkim=pass header.d=example.com"
+		return decode[EmailResult](t, h.call(admin, "POST", "/api/work/projects/OPS/email", m, 200))
 	}
 	if r := mail(EmailMessage{From: "Eve <eve@evil.example.net>", Subject: "Hi", Text: "x"}); r.Result != "skipped" {
 		t.Fatalf("a stranger's mail: %+v", r)
@@ -238,8 +245,9 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	if !strings.HasPrefix(last, "Still jams.") || strings.Contains(last, "old") || !strings.Contains(last, "not verified") {
 		t.Fatalf("the reply's comment: %q", last)
 	}
-	if r := mail(EmailMessage{From: "ann@example.com", Subject: "About [" + issue.Key + "]", Text: "News"}); r.Issue != issue.Key {
-		t.Fatalf("a key in the subject: %+v", r)
+	// Ann did not write, report or watch that issue: her mail opens its own.
+	if r := mail(EmailMessage{From: "ann@example.com", Subject: "About [" + issue.Key + "]", Text: "News"}); r.Result != "created" || r.Issue == issue.Key {
+		t.Fatalf("a key in the subject of someone else's issue: %+v", r)
 	}
 
 	// Release notes list resolved issues one may browse, as escaped text.
@@ -264,3 +272,9 @@ func str(v any) string {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// signed are the headers of a fresh signed generic delivery.
+func signed(secret string, body []byte) map[string]string {
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	return map[string]string{"X-WMI-Signature": sign(secret, ts, body), "X-WMI-Timestamp": ts, "X-WMI-Delivery": platform.ID()}
+}

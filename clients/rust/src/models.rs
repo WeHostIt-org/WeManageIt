@@ -85923,10 +85923,12 @@ pub struct WorkDraftInputDefinitionTransitionsItemValidatorsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkEmailIn {
+    #[serde(rename = "allowUnauthenticated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_unauthenticated: ::std::option::Option<bool>,
+    #[serde(rename = "authservIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub authserv_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
-    #[serde(rename = "requireDkim", skip_serializing_if = "::std::option::Option::is_none")]
-    pub require_dkim: ::std::option::Option<bool>,
     #[serde(rename = "senders", skip_serializing_if = "::std::option::Option::is_none")]
     pub senders: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "typeId", skip_serializing_if = "::std::option::Option::is_none")]
