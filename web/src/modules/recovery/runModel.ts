@@ -35,6 +35,7 @@ export type Evidence = {
 };
 
 export type RunStep = {
+  cutover?: CutoverState;
   stepId: string;
   title: string;
   type: StepType;
@@ -162,7 +163,57 @@ export type RunPreview = {
   environments: string[];
   canRun: boolean;
   restores: RestoreChoice[];
+  cutovers?: CutoverPreview[];
 };
+
+// SavedRecord is a record a cutover changes: the value it held when the
+// run started (from) and the one it gets (docs/RECOVERY.md#cutover).
+export type SavedRecord = {
+  zone: string;
+  zoneName: string;
+  id: string;
+  type: string;
+  name: string;
+  from: string;
+  fromTtl: number;
+  to: string;
+  ttl: number;
+  outside: boolean;
+  applied: boolean;
+};
+
+export type CutoverState = {
+  provider: string;
+  providerName: string;
+  maintenance?: string;
+  records: SavedRecord[];
+  minutes: number;
+  appliedAt?: string;
+  checkedAt?: string;
+  revertedAt?: string;
+  revertedBy?: string;
+  // history are earlier rounds of a step run again after a revert.
+  history?: { appliedAt?: string; revertedAt?: string; revertedBy?: string }[];
+  // switched says the step's records hold the values it set now.
+  switched: boolean;
+  canRevert: boolean;
+};
+
+export type CutoverPreview = CutoverState & {
+  stepId: string;
+  title: string;
+  type: string;
+  key: string;
+  problem?: string;
+};
+
+// ttlText says a TTL in words; 0 keeps the record's own.
+export function ttlText(seconds: number) {
+  if (!seconds) return "its own TTL";
+  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
 
 export type RestoreChoice = {
   stepId: string;

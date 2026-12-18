@@ -180,3 +180,16 @@ func TestMaskWithLongText(t *testing.T) {
 		t.Errorf("Find reported %d matches", len(Find(b.String())))
 	}
 }
+
+func TestMaskURLCredentials(t *testing.T) {
+	in := "GET /cb?code=REVOAUTHCODE123456&state=abc&access_token=REVACCESSTOKEN123456#id_token=REVIDTOKEN1234567 X-Amz-Signature=REVSIGNATURE0123456789abcdef"
+	out := Mask(in, true)
+	for _, s := range []string{"REVOAUTHCODE", "REVACCESSTOKEN", "REVIDTOKEN", "REVSIGNATURE"} {
+		if strings.Contains(out, s) {
+			t.Fatalf("%s left in %s", s, out)
+		}
+	}
+	if !strings.Contains(out, "state=abc") {
+		t.Fatalf("state masked: %s", out)
+	}
+}

@@ -92,3 +92,33 @@ func TestIacReview(t *testing.T) {
 		t.Fatalf("networks %d %q", code, out)
 	}
 }
+
+// TestIacStateAndOutputs: wmi iac state lists versions and the lock; wmi
+// iac outputs shows values and hides sensitive ones.
+func TestIacStateAndOutputs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/iac/environments/env1/state":
+			json.NewEncoder(w).Encode(map[string]any{"backend": "builtin", "lock": map[string]any{"holder": "token:laptop", "createdAt": "2026-12-01T10:00:00Z"},
+				"versions": []map[string]any{{"id": "v2", "serial": 7, "bytes": 120, "source": "apply", "createdBy": "inc-admin", "createdAt": "2026-12-01T10:00:00Z"}}})
+		case "/api/iac/environments/env1/outputs":
+			json.NewEncoder(w).Encode(map[string]any{"values": []map[string]any{{"name": "endpoint", "value": "db.example.com"}, {"name": "password", "sensitive": true}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+	run := func(args ...string) (int, string) {
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String()
+	}
+	if code, out := run("iac", "state", "env1"); code != 0 || !strings.Contains(out, "Locked by token:laptop") || !strings.Contains(out, "apply") || !strings.Contains(out, "7") {
+		t.Fatalf("state %d %q", code, out)
+	}
+	if code, out := run("iac", "outputs", "env1"); code != 0 || !strings.Contains(out, "db.example.com") || !strings.Contains(out, "(sensitive)") {
+		t.Fatalf("outputs %d %q", code, out)
+	}
+}

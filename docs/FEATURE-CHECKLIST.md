@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 373 | 33 |
+| Infrastructure | 383 | 28 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
-| Backup & recovery | 117 | 11 |
-| Security & access | 189 | 40 |
+| Backup & recovery | 121 | 9 |
+| Security & access | 197 | 38 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 83 | 125 |
-| Artificial intelligence | 34 | 18 |
-| **Total** | **1299** | **425** |
+| Platform | 93 | 126 |
+| Artificial intelligence | 61 | 8 |
+| **Total** | **1358** | **407** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1241,7 +1241,16 @@ Lives in the plugins repository.
 - [x] WMI-2112 — Source checks that parse configuration as the tool does, check every file whole, resolve names, check provider sources and drop plugin folders, documented as a first check behind the container and its network.
 - [x] WMI-2113 — Time limits inside the container, containers found by label, the next run waiting for the previous container, disk use watched, Git fetches limited in size and time and plan JSON streamed.
 - [x] WMI-2114 — Masking of escaped, URL-encoded and base64 forms across interleaved output and in resource keys, addresses and names, Not Secret names for Credentials, and plans that never create a backend workspace.
-### Backup & recovery
+- [x] WMI-1451 — Built-in encrypted state backend (HTTP backend protocol) with locking, versions, rollback, and outputs readable by right.
+- [x] WMI-1452 — Import of existing state and guided migration from local or S3 backends.
+- [x] WMI-1453 — Apply flow: plan, a review of the plan's changes, Approvals, apply of the exact saved plan, and recorded outputs; policy results come with policy checks (WMI-1463).
+- [x] WMI-1454 — Change Calendar windows for apply, and applies approved by the person who asked only on environments marked safe.
+- [x] WMI-1455 — Merge request integration: plan on a merge request with a summary comment and an apply asked for on merge by policy, with plans from forks off by default.
+- [x] WMI-2180 — Applies wait for one or two Approvals from different people, never the person who asked outside safe environments, limited to approver groups; lowering an environment's approval policy needs an administrator.
+- [x] WMI-2181 — An apply runs only the sealed plan it was approved for, once: the same commit, environment, variables, Credential, image digest and state version, or it fails and asks for a new plan; destroys confirmed by the environment's name; API keys and AI clients never ask for or approve an apply.
+- [x] WMI-2182 — Interrupted applies end as Outcome Unknown with what is known, are never run again by themselves and keep the state locked until someone unlocks it.
+- [x] WMI-2183 — Built-in state refused for untrusted plans and unapproved images, repository backend overrides refused, and environments with state removed only by an administrator who confirms its name.
+- [x] WMI-2184 — State tokens for the HTTP backend, shown once, with writes that need the lock, the lineage and a newer serial, audited use, and `wmi iac state` and `wmi iac outputs`.### Backup & recovery
 
 #### Core database backups
 
@@ -1403,7 +1412,14 @@ Lives in the plugins repository.
 - [x] WMI-2023 — Destructive steps, and Action, Procedure, Flow and Runbook steps, cannot be part of a drill.
 - [x] WMI-2024 — Automatic cleanup when a drill ends, whatever its end, with leftovers reported and alerted, and a longest-drill time limit.
 - [x] WMI-2025 — Scheduled drills that run as a named person whose account and drill right are checked again each time; losing either pauses the schedule and stops a drill under way.
-- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per target.
+- [x] WMI-2026 — Right `recovery.drill`; drills never hold back a live run and run one at a time per Server.
+
+**Recovery: RO5**
+
+- [x] WMI-1912 — Step type for DNS or route cutover.
+- [x] WMI-1489 — Generated failback plans in reverse order, with data re-sync guidance.
+- [x] WMI-2260 — Cutover contribution for plugins (API 12): a records handler, an apply handler that changes a record only while it holds its old value, and an optional maintenance page handler.
+- [x] WMI-2261 — Cutover runs that show every record's old and new value before starting, need the run's Approval and an administrator, check the change through configurable public DNS servers within a TTL-based time, and revert in one step to the saved values.
 
 ### Security & access
 
@@ -1652,6 +1668,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1981 — Alert type `remote_break_glass`, linked to Remote Access → Access Requests.
 - [x] WMI-1983 — Access policies on a Server's own connection hold every terminal on that Server (Terminals page, CLI, desktop app, API keys, AI tools, container and pod terminals) with all their controls, and refuse one-off commands and consoles that cannot keep them; a refused terminal offers Request Access.
 - [x] WMI-1984 — Access requests keep what was approved and need every set of approvers; approver groups by ID; break-glass only from a recent browser or desktop sign-in, never for Everyone or every connection, with its alert sent through an outbox; limits counted with the insert.
+- [x] WMI-1606 — Core-side bridge from the guacd add-on to a browser canvas client, reading every Guacamole instruction both ways with size limits. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#graphical-sessions).
+- [x] WMI-1607 — Browser RDP and VNC through the agent tunnel, with credentials injected server-side: guacd reaches the desktop through a one-time relay on Core and the Server's agent.
+- [x] WMI-1608 — Clipboard, file transfer, drive mapping, sound and resizing as policy options, off by default, with size limits and an audit entry for each copy and file.
+- [x] WMI-1609 — Graphical session recording with in-browser replay, under the same retention and hash chain, keeping the drawing only.
+- [x] WMI-2140 — Graphical Gateway settings: the guacd add-on to use, the relay address, the one address guacd connects from and guacd's pinned TLS certificate; guacd on its own internal network, reached in the clear only on Core's own server.
+- [x] WMI-2380 — RDP security per connection: NLA by default or TLS only, and the desktop's certificate verified, pinned, trusted on first use then pinned, or ignored by an administrator with an audit entry for each session.
+- [x] WMI-2381 — VNC connections without a Credential only where every access policy allows it.
+- [x] WMI-2141 — Remote Desktop Credential type for RDP and VNC connections, given to the gateway only and limited to its allowed hosts.
 
 ### Websites
 
@@ -1952,6 +1976,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
 - [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
 - [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
+- [x] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
+- [x] WMI-2005 — Help With AI on failed executions: a What Will Be Shared preview after masking where parts can be left out, nothing sent until the person sends it, its own AI policy switch (off by default), rules per page and item, and a personal opt-out.
+- [x] WMI-2006 — Logs for AI: an AI policy switch (off by default) that also gates AI clients' log tools, rules per page and per container, reads as the person within a window, line count and hourly limit, masked before cutting, audited without content, and an AI Can Read Logs note on the container's Logs tab.
+- [x] WMI-2007 — Tests with hostile log lines: lines that try to steer the model reach it only as data, and a tool they ask for is still decided by the rules.
 
 ## Remaining
 
@@ -2238,13 +2266,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-2100 — Pulumi projects, with an image per version.
 
-**IaC runner: IC2**
-
-- [ ] WMI-1451 — Built-in encrypted state backend (HTTP backend protocol) with locking, versions, rollback, and outputs readable by right.
-- [ ] WMI-1452 — Import of existing state and guided migration from local or S3 backends.
-- [ ] WMI-1453 — Apply flow: plan, a review page with diff and policy results, Approvals, apply of the exact saved plan, and recorded outputs.
-- [ ] WMI-1454 — Change Calendar windows for apply, and auto-apply only on environments marked safe.
-- [ ] WMI-1455 — GitLab merge request integration: plan on a merge request with a summary comment and apply on merge by policy, with plans from forks off by default.
 
 **IaC runner: IC3**
 
@@ -2273,10 +2294,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Recovery orchestration
 
-**Recovery: RO2**
-
-- [ ] WMI-1912 — Step type for DNS or route cutover.
-
 **Recovery: RO3**
 
 - [ ] WMI-1480 — Evidence capture: probe screenshots.
@@ -2291,7 +2308,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Recovery: RO5**
 
 - [ ] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
-- [ ] WMI-1489 — Generated failback plans in reverse order, with data re-sync guidance.
 
 **Recovery: RO6**
 
@@ -2384,10 +2400,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA4**
 
-- [ ] WMI-1606 — Core-side bridge from the guacd add-on to a browser canvas client.
-- [ ] WMI-1607 — Browser RDP and VNC through the agent tunnel, with credentials injected server-side.
-- [ ] WMI-1608 — Clipboard, file transfer, drive mapping, audio, resize and multiple monitors as policy options.
-- [ ] WMI-1609 — Graphical session recording with in-browser replay, under the same retention and hash chain.
+- [ ] WMI-2142 — Several monitors for one RDP desktop.
+- [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
 - [ ] WMI-1610 — Wake-on-LAN through an agent on the same network.
 
 **Remote Access: RA5**
@@ -2619,8 +2633,18 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
 - [ ] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
 - [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
-- [ ] WMI-1770 — Publish-time link audit so internal links never leak.
-
+- [x] WMI-1770 — Publish-time link audit so internal links never leak.
+- [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
+- [x] WMI-2301 — A site's own host name, used only after its DNS TXT record proves it; on that name only the site answers.
+- [x] WMI-2302 — Site title, accent colour from an accessible palette, footer, page navigation, search over published pages only, page descriptions, canonical addresses, and robots and sitemap listing only published pages.
+- [x] WMI-2303 — Pages are published one by one as the revision reviewed; later edits stay drafts until published again, and unpublishing takes effect at once.
+- [x] WMI-2304 — Optional password for a site, with a signed reader cookie, limited attempts, and every reader signed out by a new password.
+- [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
+- [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
+- [ ] WMI-2307 — Single sign-on gate for a public site.
+- [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+- [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
+- [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**
 
 - [ ] WMI-1771 — Page owners and review-by dates, with reports of stale, orphaned and ownerless pages, pages that mention decommissioned hosts, and dead runbook links.
@@ -2744,22 +2768,32 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
-**Artificial Intelligence: AI3**
-
-- [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
-
 **Artificial Intelligence: AI4**
 
 - [ ] WMI-1805 — Incident and alert helpers: summaries, correlation with logs, metrics and changes, a likely cause with evidence, noisy alert deduplication, and status-page and post-incident drafts.
-- [ ] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
-- [ ] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
-- [ ] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
-- [ ] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
-- [ ] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
-- [ ] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
-- [ ] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
-- [ ] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
-- [ ] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-1806 — Observe helpers: natural language to PromQL, LogQL and TraceQL shown before running, log pattern explanations, dashboard suggestions and anomaly flags.
+- [x] WMI-1807 — Change and security helpers: explain a diff or drift, risk-review a plan, and prioritise vulnerabilities by exposure.
+- [x] WMI-1808 — Backup and cost helpers: a weekly backup digest, restore-test reminders and cost-spike explanations.
+- [x] WMI-1809 — Automation helpers: Action script help, runbook drafting and failed-run diagnosis, alongside Build With AI and Fix With AI.
+- [x] WMI-1810 — Search helpers: natural-language answers in Ctrl+K, explain this page and ask the docs, plus daily or weekly ops digests.
+- [x] WMI-1811 — Help me fix this on errors, failed runs and jobs, failed backups and deploys, health failures and alerts, with a preview of what will be shared.
+- [x] WMI-1812 — Container logs for AI, opt-in per container, server, category or globally: only logs the user can read, windowed, redacted before truncation, audited without content and marked on the container.
+- [x] WMI-1813 — Knowledge store indexing docs, runbooks and incident history with permission-aware retrieval and local embeddings by default, with indexing status and re-index.
+- [x] WMI-1814 — Each helper labelled AI generated, with its own Policy switch and the sources it used.
+- [x] WMI-2220 — Logs for AI decided by what is actually read: the container by name and its Server, whatever a request calls it, for Error Help, helpers and the AI log tool, which keeps to the policy's lines, window and hourly limit.
+- [x] WMI-2221 — What Will Be Shared bound to the provider, model and masking it was previewed for, used once only when the reply starts, capped per person and swept when expired.
+- [x] WMI-2222 — Secret scanning of error text and details for every provider, and masking of OAuth codes, tokens and request signatures in addresses.
+- [x] WMI-2223 — AI policy changes keep the fields they leave out, and raising a log limit or retention asks for a recent sign-in.
+- [x] WMI-2224 — Run output read by AI clients (get_run) decided for the run itself, so a rule on one execution applies.
+- [x] WMI-2225 — Observe log queries by AI clients and the assistant bounded by the AI policy's logs switch, lines, window and hourly limit, and audited as ai.logs.read.
+- [x] WMI-2226 — AI ops digests sent straight to their Alerters, never stored in the shared alerts list, always masked, with only links into Core kept.
+- [x] WMI-2227 — Alerters opened for AI digests by an administrator (off by default); people who are not administrators choose only those, checked at save and at every run.
+- [x] WMI-2228 — Send Now for digests obeys the digest switch and the kill switch; digests run in their own bounded worker and catch up once after downtime.
+- [x] WMI-2229 — AI rules on an incident, approval, Action or run decided on the item's own ID, whatever spelling a request uses.
+- [x] WMI-2230 — Knowledge passages checked against their item as it is now, decided at its page, masked for secrets, and the store kept in step with edits, moves, deletions and space visibility.
+- [x] WMI-2231 — Helper sources decided at their own pages, masked for secrets, and restricted Docs pages left out of search results for cloud providers.
+- [x] WMI-2232 — Observe log queries for AI decided on the Servers their selectors name, and refused when they cannot be tied while a Server deny exists.
+- [x] WMI-2233 — Search By Meaning needs Use AI, is limited per person and in concurrency, runs on Search only, and the kill switch stops embedding calls.
 
 **Artificial Intelligence: AI5**
 

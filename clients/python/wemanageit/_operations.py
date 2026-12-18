@@ -5898,7 +5898,7 @@ class Operations:
     def change_a_i_policy(self, body: Any) -> Any:
         """Change the AI policy.
 
-        Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).
+        Current version required (409). Fields left out keep their current values. Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), the log bounds (logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500; 0 is the defaults 200, 60 and 30), helpers (a switch per helper key, merged into the current ones), digests, knowledge and its embedder (local, ai_ollama or ai_openai_compatible on the private network, with knowledgeModel). Loosening redaction, turning the act tier, Error Help, logs, a helper, digests or the Knowledge store on, changing the embedder, or raising a log bound or retention needs a recent sign-in. Audited (ai.policy.update).
 
         ``PUT /api/ai/policy`` · requires administrator.
         Body schema: ``AIPolicyInput`` in the OpenAPI contract.
@@ -6330,6 +6330,119 @@ class Operations:
         Body schema: ``AIGroupLimit`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/ai/limits/groups", None, body)
+
+    def preview_what_error_help_would_share(self, body: Any) -> Any:
+        """Preview what Error Help would share.
+
+        Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads logs as the person (logs.kind container, the default; observe with datasource and a LogQL query; service with source, administrators) through the same access as the page (only logs they could read). What is read decides: the container's name is read from the container, and the rules on container/<name> and server/<id> apply whatever item the request names. In the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Error text and details are scanned for secrets whatever the provider. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput) with the same provider and model; a preview is used once, by its person, only when the reply starts, and decided again then (a changed masking needs a new preview). At most 20 previews not sent per person (429).
+
+        ``POST /api/ai/help/preview`` · requires any role.
+        Body schema: ``AIHelpInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/help/preview", None, body)
+
+    def list_a_i_helpers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI helpers.
+
+        Every helper with its category, page (node), the item kind it needs, whether it needs the person's words (needsQuery) or text from the page (needsText), and on: the AI policy's switch for it. Every helper is off until an administrator turns it on.
+
+        ``GET /api/ai/helpers`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/helpers", query, None)
+
+    def preview_what_a_i_helper_would_share(self, body: Any) -> Any:
+        """Preview what an AI helper would share.
+
+        Needs Use AI, the helper on in the AI policy and the rules to allow explain at its page and item (403 otherwise). The helper reads what it needs through the API as the person (403 when a required read is refused; others are left out and listed in skipped), adds passages from the Knowledge store it may use (only items the person may open; restricted Docs spaces never for a cloud model), and answers the parts masked for the reply's provider, with sources and the question to send. Nothing reaches a model: send the shareId with POST /api/ai/conversations/{id}/messages (help), once, within 15 minutes. The reply is labelled with the helper and lists the sources.
+
+        ``POST /api/ai/helpers/preview`` · requires any role.
+        Body schema: ``AIHelperInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/helpers/preview", None, body)
+
+    def read_knowledge_store_s_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Knowledge store's status.
+
+        Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+
+        ``GET /api/ai/knowledge`` · requires administrator.
+        """
+        return self.call("GET", "/api/ai/knowledge", query, None)
+
+    def index_knowledge_store_again(self) -> Any:
+        """Index the Knowledge store again.
+
+        Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+
+        ``POST /api/ai/knowledge/reindex`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/ai/knowledge/reindex", None, None)
+
+    def search_knowledge_store_by_meaning(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search the Knowledge store by meaning.
+
+        q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
+
+        ``GET /api/ai/knowledge/search`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/knowledge/search", query, None)
+
+    def list_your_ops_digests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your ops digests.
+
+        The caller's own scheduled digests with their next and last runs.
+
+        ``GET /api/ai/digests`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/digests", query, None)
+
+    def schedule_ops_digest(self, body: Any) -> Any:
+        """Schedule an ops digest.
+
+        Needs Use AI and Ops Digests on in the AI policy (403). name, cadence daily or weekly, hour (UTC, 0 to 23), weekday (0 Sunday to 6), sections (alerts, incidents, backups, changes, costs, vulnerabilities; each needs explain at its page), route (1 to 10 Alerter IDs it is sent through: any enabled Alerter for administrators, only those with aiDigests for everyone else, 403 otherwise; checked again at every run), provider and model the person may use, enabled. At most 3 per person and 20 in all (409). Each run reads as the person, has no tools, counts against their usage limits and is sent straight to the Alerters, never stored as an alert, labelled AI generated with its sources, always masked, and with only links into Core kept. Audited.
+
+        ``POST /api/ai/digests`` · requires any role.
+        Body schema: ``AIDigestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/digests", None, body)
+
+    def change_ops_digest(self, id: str, body: Any) -> Any:
+        """Change an ops digest.
+
+        The caller's own; as creating. Audited.
+
+        ``PUT /api/ai/digests/{id}`` · requires any role.
+        Body schema: ``AIDigestInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/digests/{id}", {"id": id}), None, body)
+
+    def remove_ops_digest(self, id: str) -> Any:
+        """Remove an ops digest.
+
+        The caller's own. Audited.
+
+        ``DELETE /api/ai/digests/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/ai/digests/{id}", {"id": id}), None, None)
+
+    def send_ops_digest_now(self, id: str) -> Any:
+        """Send an ops digest now.
+
+        The caller's own, at most once an hour (429); 403 while ops digests are off or the kill switch is on. Answers the digest with lastState sent or failed and lastError. Audited.
+
+        ``POST /api/ai/digests/{id}/run`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/digests/{id}/run", {"id": id}), None, None)
+
+    def list_alerters_for_ops_digests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Alerters for ops digests.
+
+        Needs Use AI. Every enabled Alerter for administrators; for everyone else only those an administrator marked aiDigests. IDs, names and kinds only.
+
+        ``GET /api/ai/digests/alerters`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/digests/alerters", query, None)
 
     def test_redaction_rules(self, body: Any) -> Any:
         """Test the redaction rules.
@@ -13862,6 +13975,62 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/spaces/{space}/git/sync", {"space": space}), None, None)
 
+    def read_space_s_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a space's public site.
+
+        Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
+
+        ``GET /api/docs/spaces/{space}/site`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/site", {"space": space}), query, None)
+
+    def set_space_s_public_site(self, space: str, body: Any) -> Any:
+        """Set a space's public site.
+
+        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+
+        ``PUT /api/docs/spaces/{space}/site`` · requires any role.
+        Body schema: ``DocsPublicSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/spaces/{space}/site", {"space": space}), None, body)
+
+    def verify_public_site_s_host_name(self, space: str) -> Any:
+        """Verify a public site's host name.
+
+        Space administrators. Looks up the TXT record _wemanageit-docs.<host> for the site's token; Core never fetches the host itself. 409 when the claim expired. A verified name is checked again daily and stops being served when its record is gone. Audited.
+
+        ``POST /api/docs/spaces/{space}/site/verify`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/spaces/{space}/site/verify", {"space": space}), None, None)
+
+    def list_space_s_pages_for_its_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a space's pages for its public site.
+
+        Space administrators. Each page with the revision published (stable) and whether it changed since (draft), why it cannot be published, and the link audit: what the site leaves out or shows as plain text.
+
+        ``GET /api/docs/spaces/{space}/site/pages`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/site/pages", {"space": space}), query, None)
+
+    def publish_page_on_its_space_s_public_site(self, id: str, body: Any) -> Any:
+        """Publish a page on its space's public site.
+
+        Space administrators. revision is the revision reviewed (409 when the page changed since). Refused for spaces that are not public, pages in the trash and pages with a deny on them or above them. Audited.
+
+        ``POST /api/docs/pages/{id}/publish`` · requires any role.
+        Body schema: ``DocsPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/publish", {"id": id}), None, body)
+
+    def take_page_off_its_space_s_public_site(self, id: str) -> Any:
+        """Take a page off its space's public site.
+
+        Space administrators. Takes effect at once. Audited.
+
+        ``POST /api/docs/pages/{id}/unpublish`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/unpublish", {"id": id}), None, None)
+
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 
@@ -16610,7 +16779,7 @@ class Operations:
     def change_recovery_settings(self, body: Any) -> Any:
         """Change recovery settings.
 
-        Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included.
+        Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included. cutoverResolvers (1 to 5 public IP addresses, default 1.1.1.1, 8.8.8.8 and 9.9.9.9) are the DNS servers a cutover asks to check its change from outside.
 
         ``PUT /api/recovery/settings`` · requires administrator.
         Body schema: ``RecoverySettings`` in the OpenAPI contract.
@@ -16764,7 +16933,7 @@ class Operations:
     def preview_starting_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Preview starting a recovery run.
 
-        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots),cutovers (each cutover and maintenance step with every record it changes: its current value and TTL saved as from and fromTtl, the new value and TTL, whether public DNS shows it, minutes to wait for caches, and key; send the keys back as cutovers), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
 
         ``GET /api/recovery/plans/{id}/run-preview`` · requires administrator.
         """
@@ -16773,7 +16942,7 @@ class Operations:
     def start_recovery_run(self, id: str, body: Any) -> Any:
         """Start a recovery run.
 
-        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). A plan with cutover or maintenance steps always needs the run's Approval (breakGlass does not skip it) and an administrator (403 otherwise); cutovers must hold the keys the preview showed, and a record that changed since answers 409. The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
 
         ``POST /api/recovery/plans/{id}/runs`` · requires administrator.
         Body schema: ``RecoveryStartRun`` in the OpenAPI contract.
@@ -16874,6 +17043,43 @@ class Operations:
         Body schema: ``RecoveryStartDrill`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/recovery/plans/{id}/drills", {"id": id}), None, body)
+
+    def list_d_n_s_and_route_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List DNS and route providers.
+
+        The configured connections of installed plugins that contribute cutover handlers (plugin API 12): id (<plugin>|<connection>), name, label and whether it can show a maintenance page. Empty without such a plugin. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+
+        ``GET /api/recovery/cutover-providers`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/cutover-providers", query, None)
+
+    def list_provider_s_records(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a provider's records.
+
+        The provider's zones (or sites) and records as it has them now: id, type, name, content, ttl and outside (public DNS shows content as it is). For choosing what a cutover or maintenance step changes. Administrators only. 404 for a provider that is not configured; 502 when it does not answer.
+
+        ``GET /api/recovery/cutover-providers/{id}/records`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/recovery/cutover-providers/{id}/records", {"id": id}), query, None)
+
+    def revert_cutover_step(self, id: str, step: str, body: Any) -> Any:
+        """Revert a cutover step.
+
+        Puts back, in one step, the values a cutover saved when its run started (or takes back a maintenance step). Every record the step changed is checked first: one that holds neither value stops the revert with 409 and nothing changes; records the run never changed are never touched. A step still checking from outside fails. reason is required. Live runs only; administrators, with a recent sign-in. AI principals are refused. Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/revert`` · requires administrator.
+        Body schema: ``RecoveryRevert`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/revert", {"id": id, "step": step}), None, body)
+
+    def generate_failback_plan(self, id: str) -> Any:
+        """Generate a failback plan.
+
+        Creates the draft plan Failback: <name> from the plan's published version (or its draft): stages and steps in reverse order, each step waiting for those that waited for it; a cutover switches back to the values the plan's last live run saved (a manual step listing the records when none was saved); a maintenance step flips; restores become manual re-sync steps with guidance; Actions, Procedures, Flows and Runbooks become manual steps saying what to undo; rollback stages are left out. Its description says what a person must check before publishing it. Holders of recovery.manage. AI principals are refused. Audited as recovery.plan.failback.
+
+        ``POST /api/recovery/plans/{id}/failback`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/recovery/plans/{id}/failback", {"id": id}), None, None)
 
     def list_drill_results(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List drill results.
@@ -20518,7 +20724,7 @@ class Operations:
     def save_remote_connection(self, body: Any) -> Any:
         """Save a remote connection.
 
-        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
 
         ``POST /api/remote/connections`` · requires administrator.
         Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
@@ -20727,7 +20933,7 @@ class Operations:
     def create_access_policy(self, body: Any) -> Any:
         """Create an access policy.
 
-        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create.
+        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.
 
         ``POST /api/remote/policies`` · requires administrator.
         Body schema: ``RemotePolicy`` in the OpenAPI contract.
@@ -20771,6 +20977,25 @@ class Operations:
         Body schema: ``RemoteAccessSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/remote/access-settings", None, body)
+
+    def read_graphical_gateway_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the graphical gateway settings.
+
+        Administrators by their own role. The installed guacd add-ons, the chosen one, the relay and whether RDP and VNC connections can open (ready, or problem saying why not).
+
+        ``GET /api/remote/gateway`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/gateway", query, None)
+
+    def save_graphical_gateway_settings(self, body: Any) -> Any:
+        """Save the graphical gateway settings.
+
+        installation is an installed guacd add-on (empty turns graphical sessions off). relayAddress is the loopback or private address on Core that guacd reaches for each session's one-time relay, and sourceAddress the one loopback or private address guacd connects from; empty, both come from the add-on's internal network. fingerprint is the SHA-256 of guacd's TLS certificate: set, Core reaches guacd only over TLS with that certificate, and a gateway on another server than Core is refused without it. Audited.
+
+        ``PUT /api/remote/gateway`` · requires administrator.
+        Body schema: ``RemoteGatewaySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/remote/gateway", None, body)
 
     def list_access_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List access requests.
@@ -21046,6 +21271,92 @@ class Operations:
         ``POST /api/iac/runs/{id}/cancel`` · requires administrator.
         """
         return self.call("POST", self._path("/api/iac/runs/{id}/cancel", {"id": id}), None, None)
+
+    def ask_for_apply_of_plan(self, id: str, body: Any) -> Any:
+        """Ask for an apply of a plan.
+
+        Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients are refused. The plan must be trusted, have changes and a kept plan file; a plan that destroys needs confirm set to the environment's name. The apply waits for the environment's Approvals (one or two people, never the asker alone unless an administrator marked it safe), then runs exactly the plan file: a different commit, variable, Credential, runner image or state version fails it and a new plan is needed. It checks the Change Calendar when it starts and holds the state lock. Each plan is applied once (409). An interrupted apply ends as outcome_unknown and is never run again by itself.
+
+        ``POST /api/iac/runs/{id}/apply`` · requires administrator.
+        Body schema: ``IacApplyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/iac/runs/{id}/apply", {"id": id}), None, body)
+
+    def read_environment_s_state(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an environment's state.
+
+        Built-in state versions (newest first, at most 50, without their contents), the lock and the state tokens (never the token).
+
+        ``GET /api/iac/environments/{id}/state`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/environments/{id}/state", {"id": id}), query, None)
+
+    def import_state(self, id: str, body: Any) -> Any:
+        """Import a state.
+
+        Stores a version 4 state file (at most 32 MB) as the newest version: a migration from another backend or a correction. Needs iac.state and a recent sign-in; 409 while the state is locked, or for another lineage or an older serial unless replace is set.
+
+        ``POST /api/iac/environments/{id}/state`` · requires administrator.
+        Body schema: ``IacStateUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state", {"id": id}), None, body)
+
+    def roll_back_state(self, id: str, version: str) -> Any:
+        """Roll back the state.
+
+        Stores an earlier version again as the newest, with the next serial. Needs iac.state and a recent sign-in; 409 while the state is locked.
+
+        ``POST /api/iac/environments/{id}/state/versions/{version}/rollback`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state/versions/{version}/rollback", {"id": id, "version": version}), None, None)
+
+    def unlock_state(self, id: str) -> Any:
+        """Unlock the state.
+
+        Removes the lock a client or an apply holds. Needs iac.state and a recent sign-in; 409 while the apply holding it still runs. Unlock after an outcome_unknown apply once the provider's resources are checked.
+
+        ``POST /api/iac/environments/{id}/state/unlock`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state/unlock", {"id": id}), None, None)
+
+    def make_state_token(self, id: str, body: Any) -> Any:
+        """Make a state token.
+
+        A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment.
+
+        ``POST /api/iac/environments/{id}/state-tokens`` · requires administrator.
+        Body schema: ``IacStateTokenInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/environments/{id}/state-tokens", {"id": id}), None, body)
+
+    def remove_state_token(self, id: str) -> Any:
+        """Remove a state token.
+
+        Needs iac.state.
+
+        ``DELETE /api/iac/state-tokens/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/iac/state-tokens/{id}", {"id": id}), None, None)
+
+    def renew_state_token(self, id: str, body: Any) -> Any:
+        """Renew a state token.
+
+        Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in.
+
+        ``POST /api/iac/state-tokens/{id}/renew`` · requires administrator.
+        Body schema: ``IacStateTokenRenew`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/iac/state-tokens/{id}/renew", {"id": id}), None, body)
+
+    def read_environment_s_outputs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an environment's outputs.
+
+        The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited.
+
+        ``GET /api/iac/environments/{id}/outputs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/iac/environments/{id}/outputs", {"id": id}), query, None)
 
     def list_runner_images(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List runner images.

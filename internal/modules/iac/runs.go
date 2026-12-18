@@ -150,7 +150,8 @@ func fullSHA(s string) bool {
 }
 
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
- r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at`
+ r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at,
+ r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
  LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now()`
@@ -159,7 +160,8 @@ func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.ProjectID, &r.Project, &r.EnvironmentID, &r.Environment, &r.JobID, &r.Trigger, &r.Commit, &r.MergeRequest, &r.Untrusted,
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
-		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires)
+		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires,
+		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion)
 	r.PlanFile = r.PlanExpires != nil
 	return r, err
 }
@@ -257,15 +259,30 @@ func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Run not found")
 		return
 	}
-	d := RunDetail{Run: run, Changes: []ResourceChange{}, Outputs: []OutputChange{}}
+	d := RunDetail{Run: run, Changes: []ResourceChange{}, Outputs: []OutputChange{}, Applies: []Run{}}
+	if run.Kind == "plan" {
+		if rows, err := m.DB.Query(ctx, `SELECT `+runColumns+runFrom+` WHERE r.plan_run_id=$1 AND r.tenant_id=$2 ORDER BY r.created_at DESC LIMIT 20`, run.ID, tenantArg(ctx)); err == nil {
+			for rows.Next() {
+				if a, err := scanRun(rows); err == nil {
+					d.Applies = append(d.Applies, a)
+				}
+			}
+			rows.Close()
+		}
+	}
+	// An apply shows the changes of the plan it runs.
+	diffRun := run.ID
+	if run.Kind == "apply" && run.PlanRunID != "" {
+		diffRun = run.PlanRunID
+	}
 	if run.JobID != "" {
 		if j, err := m.Jobs.Get(ctx, run.JobID); err == nil {
 			d.Output = m.Jobs.MaskText(ctx, run.JobID, j.Output)
 		}
 	}
 	var sealed string
-	if m.DB.QueryRow(ctx, `SELECT diff FROM iac_runs WHERE id=$1`, run.ID).Scan(&sealed) == nil && sealed != "" {
-		if plain, _, err := m.Vault.OpenFor("iac.diff", run.ID, sealed); err == nil {
+	if m.DB.QueryRow(ctx, `SELECT diff FROM iac_runs WHERE id=$1`, diffRun).Scan(&sealed) == nil && sealed != "" {
+		if plain, _, err := m.Vault.OpenFor("iac.diff", diffRun, sealed); err == nil {
 			var diff Diff
 			if json.Unmarshal([]byte(plain), &diff) == nil {
 				d.Changes, d.Outputs, d.Truncated = diff.Changes, diff.Outputs, diff.Truncated
@@ -285,8 +302,51 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Run not found")
 		return
 	}
+	// Cancelling needs the right of the run's kind.
+	person, err := m.person(ctx, caller(ctx).ID)
+	if err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
+	if run.Kind == "apply" {
+		if !m.holds(ctx, person, "iac.apply") {
+			platform.Error(w, 403, "Cancelling an apply needs the Apply Infrastructure Changes right")
+			return
+		}
+	} else if !m.holds(ctx, person, "iac.plan") {
+		platform.Error(w, 403, "Cancelling a plan needs the Start Infrastructure Plans right")
+		return
+	}
+	if run.State == "waiting" {
+		if m.ApprovalClose != nil {
+			m.ApprovalClose(ctx, ApprovalKind, run.ID)
+		}
+		m.endApply(ctx, run.ID, "cancelled", "Cancelled before it was approved")
+		platform.Audit(m.DB, r, "iac.apply.cancel", "iac-run:"+run.ID, "success")
+		platform.JSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
 	if run.State != "queued" && run.State != "running" {
 		platform.Error(w, 409, "The run has ended")
+		return
+	}
+	if run.Kind == "apply" {
+		// Only an apply that has not started is cancelled, in one step that
+		// fails once it starts; its execution then finds nothing to run.
+		tag, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='cancelled',error='Cancelled before it started',finished_at=now() WHERE id=$1 AND kind='apply' AND state='queued' AND NOT applying`, run.ID)
+		if err != nil {
+			platform.Error(w, 500, "Could not cancel the apply")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "An apply that is running is not stopped: stopping it partway could leave resources half changed")
+			return
+		}
+		if run.JobID != "" {
+			_, _ = m.Jobs.Cancel(ctx, platform.CurrentUser(r), run.JobID)
+		}
+		platform.Audit(m.DB, r, "iac.apply.cancel", "iac-run:"+run.ID, "success")
+		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
 	j, err := m.Jobs.Cancel(ctx, platform.CurrentUser(r), run.JobID)
@@ -385,7 +445,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
+	apply := l.Run.Kind == "apply"
 	if l.Run.State != "queued" {
+		if apply && l.Run.State == "running" {
+			// Core stopped while this apply ran: it is never run again.
+			m.markUnknown(ctx, l.Run.ID, "The apply was interrupted (Core restarted while it ran)."+unknownHelp)
+		}
 		return errors.New("This run has already started")
 	}
 	jobID := jobs.Current(ctx)
@@ -398,12 +463,24 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err = m.serialise(ctx, l.Project.ID, l.Run.ID, out); err != nil {
 		return err
 	}
-	if _, err = m.DB.Exec(ctx, `UPDATE iac_runs SET state='running',started_at=now() WHERE id=$1 AND state='queued'`, l.Run.ID); err != nil {
+	// Only one execution starts a run: another that got here first, or a
+	// cancel, leaves nothing to start.
+	tag, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='running',started_at=now() WHERE id=$1 AND state='queued'`, l.Run.ID)
+	if err != nil {
 		return err
 	}
+	if tag.RowsAffected() != 1 {
+		return errNotStarted
+	}
 	// The person the run acts as, checked again now: still active, still
-	// allowed to plan, still seeing the project and running on its runner.
-	actor, err := m.mayPlan(ctx, l.StartedByID, l.Project)
+	// allowed to plan (or apply), still seeing the project and running on
+	// its runner.
+	var actor platform.User
+	if apply {
+		actor, err = m.mayApply(ctx, l.StartedByID, l.Project, l.Environment)
+	} else {
+		actor, err = m.mayPlan(ctx, l.StartedByID, l.Project)
+	}
 	if err != nil {
 		return err
 	}
@@ -411,7 +488,29 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	settings := m.settings(ctx)
-	fmt.Fprintf(out, "Plan of %s in %s with %s.\n", l.Project.Name, l.Environment.Name, l.Image)
+	builtin := l.Environment.Backend == "builtin"
+	var planFile []byte
+	if apply {
+		fmt.Fprintf(out, "Apply of %s in %s with %s, approved by %s.\n", l.Project.Name, l.Environment.Name, l.Image, l.Run.ApprovedBy)
+		if planFile, err = m.sealedPlan(ctx, l); err != nil {
+			return err
+		}
+		// The Change Calendar decides now, as the apply starts.
+		if m.ChangeGate != nil {
+			if err = m.ChangeGate(ctx, actor, ApplyKind, "Apply "+l.Project.Name+" in "+l.Environment.Name, l.Run.Trigger == "merge"); err != nil {
+				return fmt.Errorf("The Change Calendar holds this apply: %w", err)
+			}
+		}
+	} else {
+		fmt.Fprintf(out, "Plan of %s in %s with %s.\n", l.Project.Name, l.Environment.Name, l.Image)
+		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET image=$2 WHERE id=$1`, l.Run.ID, l.Image)
+	}
+	if builtin && l.Run.Untrusted {
+		return errors.New("An untrusted plan does not run in an environment with built-in state, which holds secret values: approve the commit to plan it")
+	}
+	if builtin && !l.ImageApproved {
+		return fmt.Errorf("The runner image %s is not approved by an administrator at this digest; environments with built-in state need an approved image", l.Image)
+	}
 	if l.Run.ApprovedBy != "" {
 		fmt.Fprintf(out, "%s approved this commit of the merge request for a plan with Credentials.\n", l.Run.ApprovedBy)
 	}
@@ -431,12 +530,73 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if given {
 		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET credentials_given=true WHERE id=$1`, l.Run.ID)
 	}
+	print := m.fingerprint(env, l)
+	if apply && print != l.Run.Fingerprint {
+		return errors.New("The variables, the Credential, the runner image or the folder " + errChanged.Error())
+	}
+	if !apply {
+		_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET fingerprint=$2 WHERE id=$1`, l.Run.ID, print)
+	}
+
+	// Built-in state: the newest version goes into the run. An apply holds
+	// the lock, and runs only from the version its plan was made from.
+	var extra []extraFile
+	lockHeld := false
+	defer func() {
+		if lockHeld {
+			m.releaseRunLock(ctx, l, runErr)
+		}
+	}()
+	if builtin {
+		if apply {
+			// The lock's ID is new for each start and never told to anyone.
+			lock, got, err := m.lockState(ctx, l.Environment.ID, runHolder+l.Run.ID+":"+platform.ID(), runHolder+l.Run.ID, "Apply "+l.Run.ID)
+			if err != nil {
+				return err
+			}
+			if !got {
+				return fmt.Errorf("The state is locked by %s; nothing was applied", holderName(lock.Holder))
+			}
+			lockHeld = true
+		}
+		v, body, have, err := m.latestState(ctx, m.DB, l.Environment.ID)
+		if err != nil {
+			return err
+		}
+		version, serial := "", int64(-1)
+		if have {
+			version, serial = v.ID, v.Serial
+			extra = append(extra, extraFile{Name: "work/.wmi-state/terraform.tfstate", Mode: 0o600, Body: body})
+		}
+		if apply && version != l.Run.StateVersion {
+			return errors.New("The state " + errChanged.Error())
+		}
+		if !apply {
+			_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state_version=$2,state_serial=$3 WHERE id=$1`, l.Run.ID, version, serial)
+			if have {
+				fmt.Fprintf(out, "Planning from built-in state serial %d.\n", serial)
+			} else {
+				fmt.Fprintln(out, "The environment has no state yet.")
+			}
+		}
+		dir := "work/"
+		if l.Project.Path != "." {
+			dir += l.Project.Path + "/"
+		}
+		extra = append(extra, extraFile{Name: dir + "wmi_backend_override.tf", Mode: 0o444, Body: []byte(backendOverride)})
+	}
+	if apply {
+		extra = append(extra, extraFile{Name: "work/.wmi-in/plan.bin", Mode: 0o400, Body: planFile})
+	}
 
 	// The source: Core fetches the commit and checks it before it reaches
 	// the runner.
-	source, commit, err := m.source(ctx, l, settings, out)
+	source, commit, err := m.source(ctx, l, settings, builtin, out)
 	if err != nil {
 		return err
+	}
+	if apply && commit != l.Run.Commit {
+		return errors.New("The commit " + errChanged.Error())
 	}
 	defer os.Remove(source.Name())
 	defer source.Close()
@@ -448,10 +608,14 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	env["WMI_WORKSPACE"] = l.Environment.WorkspaceName
 	env["WMI_BACKEND_FLAG"] = ""
 	env["WMI_TIMEOUT"] = strconv.Itoa(int(timeout.Seconds()))
+	env["WMI_MODE"] = "plan"
+	if apply {
+		env["WMI_MODE"] = "apply"
+	}
 	if l.Environment.Backend == "none" {
 		env["WMI_BACKEND_FLAG"] = "-backend=false"
 	}
-	files, err := runFiles(env)
+	files, err := runFiles(env, extra...)
 	if err != nil {
 		return err
 	}
@@ -503,12 +667,20 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	var diff Diff
 	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
 		MemoryMB: l.Environment.MemoryMB, DiskMB: l.Environment.DiskMB, Pids: l.Environment.Pids, DiskQuota: l.Environment.DiskQuota,
-		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files,
-		ReadPlan: func(r io.Reader) error {
+		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files}
+	if apply {
+		spec.Apply = true
+		spec.ReadBack = []string{"/work/.wmi-out/outputs.json"}
+		if builtin {
+			spec.ReadBack = append(spec.ReadBack, "/work/.wmi-state/terraform.tfstate")
+		}
+	} else {
+		spec.ReadPlan = func(r io.Reader) error {
 			var err error
 			diff, err = parsePlanStream(r, secrets)
 			return err
-		}}
+		}
+	}
 	if network != "none" {
 		spec.ProxyURL = l.Environment.ProxyURL
 	} else {
@@ -521,16 +693,24 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		}
 	}
 	created := func(id string) {
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE iac_runs SET runner_environment=$2,container=$3,cleaned=false WHERE id=$1`, l.Run.ID, runnerEnv, id)
+		// An apply's container may change things from here on.
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE iac_runs SET runner_environment=$2,container=$3,cleaned=false,applying=(kind='apply') WHERE id=$1`, l.Run.ID, runnerEnv, id)
 	}
 	removed := func(string) {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE iac_runs SET cleaned=true WHERE id=$1`, l.Run.ID)
 	}
 	res, err := runContainer(ctx, engine, pull, spec, created, removed, out)
+	if apply {
+		return m.finishApply(ctx, l, res, err, secrets, out, &lockHeld)
+	}
 	if err != nil {
 		return err
 	}
-	return m.record(ctx, l.Run.ID, settings, diff, res.Plan, out)
+	if err = m.record(ctx, l.Run.ID, settings, diff, res.Plan, out); err != nil {
+		return err
+	}
+	m.afterPlan(ctx, l, actor, diff, out)
+	return nil
 }
 
 // serialise waits until no other run of the project holds it, and until
@@ -732,7 +912,7 @@ func ParseCredentialVariables(text string) (map[string]string, error) {
 // source fetches the commit with the repository's own account, within the
 // time and size the settings allow, and writes the checked archive to a
 // temporary file.
-func (m *Module) source(ctx context.Context, l loaded, s Settings, out io.Writer) (*os.File, string, error) {
+func (m *Module) source(ctx context.Context, l loaded, s Settings, builtin bool, out io.Writer) (*os.File, string, error) {
 	if m.Git == nil {
 		return nil, "", errors.New("Git is unavailable")
 	}
@@ -756,6 +936,7 @@ func (m *Module) source(ctx context.Context, l loaded, s Settings, out io.Writer
 	fmt.Fprintf(out, "Fetching %s (%s).\n", repo.Name, ref)
 	lim := s.limits()
 	lim.Resolve = lookupHost
+	lim.BuiltinState = builtin
 	fetchMinutes := s.FetchMinutes
 	if fetchMinutes <= 0 {
 		fetchMinutes = DefaultSettings.FetchMinutes
@@ -836,7 +1017,7 @@ func (m *Module) record(ctx context.Context, id string, s Settings, d Diff, plan
 // finish records how a run ended when it did not record a plan: failed
 // with its error (masked), or cancelled.
 func (m *Module) finish(id, jobID string, stopped bool, secrets []string, err error) {
-	if err == nil {
+	if err == nil || errors.Is(err, errNotStarted) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -847,6 +1028,10 @@ func (m *Module) finish(id, jobID string, stopped bool, secrets []string, err er
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state=$2,error=$3,finished_at=now() WHERE id=$1 AND state IN ('queued','running')`, id, state, clip(msg, 2000))
 }
+
+// errNotStarted is an execution that found its run already started or
+// cancelled: it leaves the run alone.
+var errNotStarted = errors.New("This run has already started or was cancelled")
 
 // maskText hides secrets in text.
 func maskText(text string, secrets []string) string {

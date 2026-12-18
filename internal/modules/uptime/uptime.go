@@ -64,6 +64,8 @@ type Module struct {
 	TLSState func(host string) TLSState
 	// CoreNames are Core's own names, which status pages may not take.
 	CoreNames func() []string
+	// HostTaken says another module (a public Docs site) proved a name.
+	HostTaken func(ctx context.Context, host string) bool
 	// ServesTLS says whether Core terminates TLS; without it every status
 	// domain's certificate is the proxy's.
 	ServesTLS func() bool

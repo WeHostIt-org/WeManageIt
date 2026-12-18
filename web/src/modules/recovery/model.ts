@@ -121,6 +121,7 @@ export type Settings = {
   drillTag: string;
   maxDrillMinutes: number;
   notifyDrills: boolean;
+  cutoverResolvers: string[];
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -346,6 +347,13 @@ export function settingsProblems(s: Settings): string[] {
     s.maxActiveRuns > 200
   )
     out.push("Allow 1 to 200 active runs.");
+  const resolvers = s.cutoverResolvers ?? [];
+  if (
+    resolvers.length < 1 ||
+    resolvers.length > 5 ||
+    resolvers.some((r) => !/^[0-9a-fA-F:.]{2,45}$/.test(r))
+  )
+    out.push("List 1 to 5 DNS servers by IP address.");
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(s.drillTag ?? ""))
     out.push(
       "The drill tag is 1 to 100 letters, digits, dots, dashes or underscores.",

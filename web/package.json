@@ -60,6 +60,7 @@
     "test:ai": "node tests/ai.mjs",
     "test:ai2": "node tests/ai2.mjs",
     "test:ai3": "node tests/ai3.mjs",
+    "test:ai4": "node tests/ai4.mjs",
     "test:action-runtimes": "node tests/action-runtimes.mjs",
     "test:action-authoring": "node tests/action-authoring.mjs",
     "test:action-dependencies": "node tests/action-dependencies.mjs",

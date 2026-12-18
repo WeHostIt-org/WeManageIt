@@ -341,3 +341,25 @@
     min-width: 0;
   }
 }
+
+/* Cutover (docs/RECOVERY.md#cutover): chosen records, the record picker
+   and the records a run saved. */
+.recovery-records input {
+  width: 100%;
+  min-width: 8rem;
+}
+.recovery-record-picker {
+  max-height: 24rem;
+  overflow: auto;
+  margin: var(--space-8) 0;
+}
+.recovery-cutover {
+  margin: var(--space-8) 0;
+}
+.recovery-cutover summary {
+  cursor: pointer;
+  min-height: 24px;
+}
+.recovery-cutover code {
+  overflow-wrap: anywhere;
+}

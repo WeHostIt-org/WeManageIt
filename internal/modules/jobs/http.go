@@ -72,7 +72,7 @@ func (m *Module) cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j, err := m.Cancel(r.Context(), platform.CurrentUser(r), r.PathValue("id"))
-	if errors.Is(err, ErrFinished) {
+	if errors.Is(err, ErrFinished) || errors.Is(err, ErrNotCancellable) {
 		platform.Error(w, 409, err.Error())
 		return
 	}

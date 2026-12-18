@@ -53,6 +53,16 @@ type Policy struct {
 	ClipboardKB  int  `json:"clipboardKb"`
 	FileTransfer bool `json:"fileTransfer"`
 	TransferMB   int  `json:"transferMb"`
+	// For graphical sessions (RDP and VNC): Audio plays the desktop's sound
+	// in the browser, Drive maps a drive for file transfer (RDP, with
+	// FileTransfer) and FixedSize keeps the desktop at the size it opened
+	// with. Off by default.
+	Audio     bool `json:"audio"`
+	Drive     bool `json:"drive"`
+	FixedSize bool `json:"fixedSize"`
+	// VNCWithoutCredential lets a VNC connection without a Credential open:
+	// whoever reaches such a desktop uses it. Off by default.
+	VNCWithoutCredential bool `json:"vncWithoutCredential"`
 	// Controls.
 	RecordingRequired bool `json:"recordingRequired"`
 	StepUp            bool `json:"stepUp"`
@@ -90,7 +100,7 @@ const (
 var zoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$`)
 
 const policyColumns = `id::text,name,description,enabled,principals,connections,folders,tags,days,start_minute,end_minute,time_zone,protocols,
- clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at`
+ clipboard,clipboard_kb,file_transfer,transfer_mb,recording_required,step_up,approval_required,break_glass,max_minutes,idle_minutes,approver_groups,updated_by,updated_at,audio,drive,fixed_size,vnc_without_credential`
 
 func scanPolicy(row pgx.Row) (Policy, error) {
 	var p Policy
@@ -99,7 +109,7 @@ func scanPolicy(row pgx.Row) (Policy, error) {
 	var at time.Time
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Enabled, &p.Principals, &p.Connections, &p.Folders, &p.Tags, &days, &start, &end, &p.TimeZone,
 		&p.Protocols, &p.Clipboard, &p.ClipboardKB, &p.FileTransfer, &p.TransferMB, &p.RecordingRequired, &p.StepUp, &p.ApprovalRequired, &p.BreakGlass,
-		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at)
+		&p.MaxMinutes, &p.IdleMinutes, &p.ApproverGroups, &p.UpdatedBy, &at, &p.Audio, &p.Drive, &p.FixedSize, &p.VNCWithoutCredential)
 	p.Days = []int{}
 	for _, d := range days {
 		p.Days = append(p.Days, int(d))
@@ -253,8 +263,15 @@ type Controls struct {
 	ClipboardKB  int  `json:"clipboardKb"`
 	FileTransfer bool `json:"fileTransfer"`
 	TransferMB   int  `json:"transferMb"`
-	MaxMinutes   int  `json:"maxMinutes"`
-	IdleMinutes  int  `json:"idleMinutes"`
+	// Audio and Drive are allowed only when every policy that applies
+	// allows them; FixedSize when any sets it.
+	Audio     bool `json:"audio"`
+	Drive     bool `json:"drive"`
+	FixedSize bool `json:"fixedSize"`
+	// VNCWithoutCredential needs every policy that applies to allow it.
+	VNCWithoutCredential bool `json:"vncWithoutCredential"`
+	MaxMinutes           int  `json:"maxMinutes"`
+	IdleMinutes          int  `json:"idleMinutes"`
 	// approvals are the sets of approvers the policies that require
 	// approval ask for, one per distinct set: group IDs of the approval
 	// workspace, or none for administrators. A request needs an answer
@@ -291,9 +308,15 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 		explicit := p.namesExplicitly(principals) && len(p.Connections)+len(p.Folders)+len(p.Tags) > 0
 		out.Requestable = out.Requestable || p.ApprovalRequired && explicit
 		out.BreakGlass = out.BreakGlass || p.BreakGlass && explicit
+		out.FixedSize = out.FixedSize || p.FixedSize
 		if first {
 			out.Clipboard, out.ClipboardKB, out.FileTransfer, out.TransferMB = p.Clipboard, p.ClipboardKB, p.FileTransfer, p.TransferMB
+			out.Audio, out.Drive = p.Audio, p.Drive
+			out.VNCWithoutCredential = p.VNCWithoutCredential
 		} else {
+			out.VNCWithoutCredential = out.VNCWithoutCredential && p.VNCWithoutCredential
+			out.Audio = out.Audio && p.Audio
+			out.Drive = out.Drive && p.Drive
 			out.Clipboard = out.Clipboard && p.Clipboard
 			out.FileTransfer = out.FileTransfer && p.FileTransfer
 			out.ClipboardKB = min(out.ClipboardKB, p.ClipboardKB)
@@ -308,6 +331,7 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 	}
 	if !out.FileTransfer {
 		out.TransferMB = 0
+		out.Drive = false
 	}
 	return out
 }
@@ -443,6 +467,7 @@ func (m *Module) validatePolicy(ctx context.Context, p *Policy) error {
 	}
 	if !p.FileTransfer {
 		p.TransferMB = 0
+		p.Drive = false
 	}
 	if len(p.ApproverGroups) > maxApproverGroups {
 		return fmt.Errorf("Name up to %d approver groups", maxApproverGroups)
@@ -601,6 +626,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, `UPDATE remote_policies SET name=$1,description=$2,enabled=$3,principals=$4,connections=$5,folders=$6,tags=$7,days=$8,start_minute=$9,
  end_minute=$10,time_zone=$11,protocols=$12,clipboard=$13,clipboard_kb=$14,file_transfer=$15,transfer_mb=$16,recording_required=$17,step_up=$18,
  approval_required=$19,break_glass=$20,max_minutes=$21,idle_minutes=$22,approver_groups=$23,updated_by=$24,updated_at=now() WHERE tenant_id=$25 AND id::text=$26`, append(args, id)...)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE remote_policies SET audio=$1,drive=$2,fixed_size=$3,vnc_without_credential=$6 WHERE tenant_id=$4 AND id::text=$5`, in.Audio, in.Drive, in.FixedSize, t, id, in.VNCWithoutCredential)
 	}
 	if err != nil {
 		platform.Error(w, 500, "Could not save the access policy")

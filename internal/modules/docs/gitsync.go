@@ -780,11 +780,11 @@ func (m *Module) syncCreate(ctx context.Context, g gitSyncRow, wd *world, parent
 			id, g.t, g.space, parentArg, slug, title, body, clean, g.ownerID, g.OwnerName); err != nil {
 			return err
 		}
-		if err := indexPage(ctx, tx, g.t, id); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7,$8)`,
 			id, g.t, title, slug, body, strings.TrimSpace("From Git "+commit), g.ownerID, g.OwnerName); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, g.t, id); err != nil {
 			return err
 		}
 		return refreshLinks(ctx, tx, g.t, g.space, id, body)
@@ -812,11 +812,11 @@ func (m *Module) syncUpdate(ctx context.Context, g gitSyncRow, id, title string,
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,body=$4,tags=$5,revision=revision+1,updated_by=$6,updated_by_name=$7,updated_at=now() WHERE tenant_id=$1 AND id=$2`, g.t, id, title, body, clean, g.ownerID, g.OwnerName); err != nil {
 			return err
 		}
-		if err := indexPage(ctx, tx, g.t, id); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,$7,$8,$9)`,
 			id, g.t, rev+1, title, slug, body, strings.TrimSpace("From Git "+commit), g.ownerID, g.OwnerName); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, g.t, id); err != nil {
 			return err
 		}
 		return refreshLinks(ctx, tx, g.t, g.space, id, body)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -113,6 +114,62 @@ func (m *Module) Renderers(ctx context.Context) ([]Renderer, error) {
 			r.Detail = strings.TrimSpace(r.Detail + " " + RendererExposedDetail)
 		}
 		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Gateway is an installed guacd add-on: the address Core reaches it on
+// for graphical Remote Access sessions (RDP and VNC), "" when Core does
+// not use it. guacd runs alone on an internal network (SUBNET): Source is
+// its fixed address there, the one address the relay takes connections
+// from, and Relay the network's first address, on Core's host. Local says
+// the add-on runs on Core's own host (its server's Docker is Core's local
+// socket), the only place Core reaches guacd without TLS.
+type Gateway struct {
+	Installation string
+	Name         string
+	Environment  string
+	Address      string
+	Local        bool
+	Source       string
+	Relay        string
+	Status       string
+	Detail       string
+}
+
+// GatewayExposedDetail says why Core does not use a guacd whose network
+// is not private: guacd has no password, and whoever reaches it can open
+// connections to any address.
+const GatewayExposedDetail = "Not used: guacd has no password and its network is not a private one. Use a private network, such as the default 172.31.248.0/29."
+
+// Gateways lists installed guacd add-ons.
+func (m *Module) Gateways(ctx context.Context) ([]Gateway, error) {
+	installs, err := m.installations(ctx, "guacd")
+	if err != nil {
+		return nil, err
+	}
+	out := []Gateway{}
+	for _, i := range installs["guacd"] {
+		g := Gateway{Installation: i.ID, Name: i.Name, Environment: i.Environment, Status: i.Status, Detail: i.Detail}
+		params, endpoint := m.deploymentValues(ctx, i.ID, i.EnvironmentID)
+		g.Local = strings.HasPrefix(endpoint, "unix:")
+		prefix, perr := netip.ParsePrefix(strings.TrimSpace(params["SUBNET"]))
+		addr, aerr := netip.ParseAddr(strings.TrimSpace(params["GUACD_ADDRESS"]))
+		switch {
+		case perr != nil || aerr != nil || !prefix.Contains(addr):
+			g.Detail = strings.TrimSpace(g.Detail + " Its network or address is not set; reinstall it.")
+		case !prefix.Addr().IsPrivate():
+			g.Status = RendererExposed
+			g.Detail = strings.TrimSpace(g.Detail + " " + GatewayExposedDetail)
+		default:
+			g.Address = net.JoinHostPort(addr.String(), "4822")
+			g.Source = addr.String()
+			g.Relay = prefix.Masked().Addr().Next().String()
+			if !g.Local {
+				g.Detail = strings.TrimSpace(g.Detail + " Runs on another server than Core: Core reaches it only over TLS with a pinned certificate, and needs a route to its network.")
+			}
+		}
+		out = append(out, g)
 	}
 	return out, nil
 }

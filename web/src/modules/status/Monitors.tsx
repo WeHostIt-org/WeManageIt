@@ -34,6 +34,7 @@ import {
   type Tag,
 } from "./model";
 import { poll } from "../../lib/poll";
+import { AIHelpButton } from "../ai/assistant/AIHelp";
 import { currentEdition } from "../../lib/edition";
 
 // useMonitorRoute follows #monitor/<id>/<tab> links; the list stays
@@ -434,6 +435,19 @@ export default function Monitors({
                           <small className="st-since">
                             <Ago at={m.state.lastChange} prefix="since " />
                           </small>
+                        )}
+                        {m.state.status === "down" && (
+                          <AIHelpButton
+                            kind="error"
+                            node="status/monitors"
+                            title={m.name}
+                            item={{ kind: "monitor", id: m.id, name: m.name }}
+                            error={
+                              m.state.recent?.at(-1)?.message ||
+                              `The health check ${m.name} is down.`
+                            }
+                            details={{ Type: typeLabel(m.type) }}
+                          />
                         )}
                       </td>
                       <td className="st-beats-cell">

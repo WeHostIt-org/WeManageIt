@@ -1553,6 +1553,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Break-glass needs a recent sign-in in a browser or desktop session.
 	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
+	// Graphical sessions (RDP and VNC) run through an installed guacd.
+	remoteModule.Gateways = func(ctx context.Context) ([]remote.Gateway, error) {
+		list, err := addonModule.Gateways(ctx)
+		out := make([]remote.Gateway, 0, len(list))
+		for _, g := range list {
+			out = append(out, remote.Gateway{Installation: g.Installation, Name: g.Name, Environment: g.Environment, Address: g.Address,
+				Local: g.Local, Source: g.Source, Relay: g.Relay, Status: g.Status, Detail: g.Detail})
+		}
+		return out, err
+	}
 	remoteModule.Register(route("remote", private))
 	// Infrastructure as code: plans run in disposable containers on the
 	// runners environments choose, never on Core (docs/IAC.md).
@@ -1689,6 +1699,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		go aiModule.WatchFlowsNotice(ctx)
 		// The assistant's retention and turns a stopped replica left running.
 		go aiModule.WatchAssistant(ctx)
+		go aiModule.WatchDigests(ctx)
 		// Unused OAuth clients, spent codes and tokens, and old grants.
 		go aiModule.SweepOAuth(ctx)
 		return nil
@@ -1866,6 +1877,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	docsModule.Register(route("docs", private))
+	docsModule.RegisterPublic(route("docs", public))
 	// Work on existing pages and files (links, search language, stored
 	// bytes, image metadata, rescans) runs in small batches after start.
 	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
@@ -2058,6 +2070,25 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		aiModule.Execute = mcpModule.Execute
 		// The built-in assistant (AI3) uses the same tool layer as AI clients.
 		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
+		aiModule.AssistantLogs = mcpModule.AssistantLogs
+		aiModule.AssistantRead = mcpModule.AssistantRead
+		aiModule.ContainerName = mcpModule.ContainerName
+		aiModule.DigestAlerters = func(ctx context.Context) ([]ai.DigestAlerter, error) {
+			list, err := alertModule.EnabledAlerters(ctx)
+			out := make([]ai.DigestAlerter, 0, len(list))
+			for _, a := range list {
+				out = append(out, ai.DigestAlerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Digests: a.AIDigests})
+			}
+			return out, err
+		}
+		aiModule.SendDigest = func(ctx context.Context, alerterID, key, title, text string) error {
+			a, ok := alertModule.AlerterByID(ctx, alerterID)
+			if !ok {
+				return errors.New("the Alerter is gone or turned off")
+			}
+			return alertModule.SendThrough(ctx, a, alerts.Notification{Event: "ai_digest", Key: key, Title: title, Body: text,
+				Alert: alerts.Alert{Type: "ai_digest", Level: "info", Title: title, Message: text, StartedAt: time.Now()}})
+		}
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
@@ -2079,6 +2110,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.TLS = certificateModule.TLSConfig
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreNames = certificateModule.CoreNames
+	// Public Docs sites neither claim nor answer on a tenant's domain, a
+	// status page's, the File Share page's or a website preview's; those
+	// in turn never take a name a Docs site proved.
+	docsModule.HostTaken = func(ctx context.Context, host string) bool {
+		var taken bool
+		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT (to_regclass('tenant_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM tenant_domains WHERE domain=$1 AND status='verified'))
+ OR (to_regclass('uptime_domains') IS NOT NULL AND EXISTS(SELECT 1 FROM uptime_domains WHERE hostname=$1))
+ OR (to_regclass('file_page_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>''))
+ OR (to_regclass('website_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM website_settings WHERE preview_domain<>'' AND ($1=preview_domain OR $1 LIKE '%.'||preview_domain)))`, host).Scan(&taken)
+		return err != nil || taken
+	}
+	if has("docs") {
+		uptimeModule.HostTaken = docsModule.HostVerified
+		fileshareModule.HostTaken = docsModule.HostVerified
+	}
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2737,6 +2784,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
+	// Cutover steps need the plugins that switch traffic; an edition without
+	// plugins (WeRecoverIt) offers neither cutover nor maintenance steps.
+	if has("plugins") {
+		wireRecoveryCutover(recoveryModule, pluginModule)
+	} else {
+		wireRecoveryCutover(recoveryModule, nil)
+	}
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)
@@ -2832,11 +2886,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("websites") {
 		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
+	// Public Docs sites answer on their own host names (docs/DOCS-WORKSPACE.md).
+	if has("docs") {
+		outer = hostRouter(docsModule.SiteHosts, outer)
+	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.
 	var indexable func(*http.Request) bool
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
+	}
+	if has("docs") {
+		status := indexable
+		indexable = func(r *http.Request) bool {
+			return (status != nil && status(r)) || docsModule.SiteSurface(r)
+		}
 	}
 	// Tenancy (docs/TENANCY.md): every module's tables exist now, so
 	// tenant-owned ones get tenant_id and their row-level security policies
@@ -2913,6 +2977,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				return true
 			}
 		}
+		if has("docs") && docsModule.HostVerified(ctx, host) {
+			return true
+		}
 		return false
 	}
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
@@ -2929,6 +2996,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
+	// Applies of IaC plans wait for Approvals and ask the Change Calendar
+	// when they start.
+	iacModule.ApprovalOpen, iacModule.ApprovalClose, iacModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
+	approvalModule.RegisterKind(iac.ApprovalKind, approvals.Kind{StepUp: true, Permit: iacModule.ApprovalPermit, Resolved: iacModule.ApprovalResolved})
+	if has("changes") {
+		iacModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, automatic bool) error {
+			origin := platform.OriginManual
+			if automatic {
+				origin = platform.OriginAutomation
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Actor: u, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
 	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full

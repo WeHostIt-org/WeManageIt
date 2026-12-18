@@ -80,8 +80,8 @@ ALTER TABLE ai_requests ADD COLUMN turn_id text NOT NULL DEFAULT '';
 CREATE INDEX ai_requests_turn ON ai_requests(turn_id) WHERE turn_id<>'';
 INSERT INTO module_migrations VALUES('ai',5);`
 
-// AssistantTables are AI3's tables, all tenant-owned.
-var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations"}
+// AssistantTables are AI3's and AI4's tables, all tenant-owned.
+var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations", "ai_help_shares", "ai_log_reads", "ai_digests", "ai_knowledge", "ai_knowledge_state", "ai_knowledge_searches"}
 
 // registerAssistant adds the assistant's routes.
 func (m *Module) registerAssistant(mux *http.ServeMux) {
@@ -99,6 +99,10 @@ func (m *Module) registerAssistant(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/assistant/conversations/{id}/clear", m.clearConversation)
 	mux.HandleFunc("PUT /api/ai/limits/groups", m.putGroupLimit)
 	mux.HandleFunc("POST /api/ai/redaction/test", m.testRedaction)
+	m.registerHelp(mux)
+	m.registerHelpers(mux)
+	m.registerKnowledge(mux)
+	m.registerDigests(mux)
 }
 
 // sealPurpose binds the assistant's sealed text to its tenant, person and
@@ -147,6 +151,9 @@ type AssistantPrefs struct {
 	// FinishInBackground lets a reply go on when the browser goes away (it
 	// is stored and shown next time); off, the reply ends with the page.
 	FinishInBackground bool `json:"finishInBackground"`
+	// ErrorHelpOff turns Error Help off for the person (AI4), wherever an
+	// administrator turned it on.
+	ErrorHelpOff bool `json:"errorHelpOff"`
 }
 
 var defaultPrefs = AssistantPrefs{ShowButton: true, Position: "bottom-right", HiddenPages: []string{}, ShareContext: true}
@@ -229,7 +236,11 @@ type AssistantState struct {
 	ActEnabled    bool `json:"actEnabled"`
 	CanAct        bool `json:"canAct"`
 	RetentionDays int  `json:"retentionDays"`
-	Admin         bool `json:"admin"`
+	// Digests says people may schedule ops digests (the AI policy).
+	Digests bool `json:"digests"`
+	// Knowledge says the Knowledge store is on, for search by meaning.
+	Knowledge bool `json:"knowledge"`
+	Admin     bool `json:"admin"`
 	// Limits and Groups are for administrators.
 	Limits []GroupLimit `json:"limits,omitempty"`
 	Groups []GroupInfo  `json:"groups,omitempty"`
@@ -333,7 +344,7 @@ func (m *Module) assistantState(w http.ResponseWriter, r *http.Request) {
 	}
 	prefs := m.prefs(ctx, u.ID)
 	hasUse := m.HasRight != nil && m.HasRight(ctx, u.ID, RightUse)
-	out := AssistantState{KillSwitch: p.KillSwitch, Settings: s, Prefs: prefs, ActEnabled: p.ActEnabled, RetentionDays: p.RetentionDays,
+	out := AssistantState{KillSwitch: p.KillSwitch, Settings: s, Prefs: prefs, ActEnabled: p.ActEnabled, RetentionDays: p.RetentionDays, Digests: p.Digests, Knowledge: p.Knowledge,
 		Admin: u.Role == "admin", Providers: []AssistantProvider{}}
 	out.CanAct = p.ActEnabled && m.HasRight != nil && m.HasRight(ctx, u.ID, RightAct)
 	switch {
@@ -607,10 +618,17 @@ type ChatMessage struct {
 	Tools    []ToolUse `json:"tools,omitempty"`
 	Requests []string  `json:"requests,omitempty"`
 	// Page is the page a person's message was sent from, when shared.
-	Page     string `json:"page,omitempty"`
-	Provider string `json:"provider,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Locality string `json:"locality,omitempty"`
+	Page string `json:"page,omitempty"`
+	// Shared says the message carried what the person previewed for help
+	// (AI4); the shared parts themselves are not kept.
+	Shared bool `json:"shared,omitempty"`
+	// Helper names the AI helper a reply answers for (AI4), labelled AI
+	// generated, with the Sources the helper read as the person.
+	Helper   string       `json:"helper,omitempty"`
+	Sources  []HelpSource `json:"sources,omitempty"`
+	Provider string       `json:"provider,omitempty"`
+	Model    string       `json:"model,omitempty"`
+	Locality string       `json:"locality,omitempty"`
 	// State is done, stopped or failed for a reply.
 	State string `json:"state,omitempty"`
 	Error string `json:"error,omitempty"`
@@ -889,6 +907,8 @@ func (m *Module) clear(ctx context.Context, userID, id string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// Unsent previews go with the conversations they were for.
+	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_help_shares WHERE tenant_id=$1 AND user_id=$2`, tid(ctx), userID)
 	return tag.RowsAffected(), nil
 }
 
@@ -1018,6 +1038,7 @@ func (m *Module) WatchAssistant(ctx context.Context) {
 	for i := 0; ; i++ {
 		if i%60 == 0 {
 			m.SweepAssistant(ctx)
+			m.SweepShares(ctx)
 		} else {
 			m.sweepTurns(ctx)
 		}

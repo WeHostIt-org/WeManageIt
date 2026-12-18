@@ -15,7 +15,7 @@ The workspace has these pages:
 | Tools and Access | Everyone | The MCP tools a client of yours gets at each tier and why others are left out, the requests AI clients made; for administrators everyone's clients, the OAuth clients (to delete one) and how clients may connect |
 | Providers | Everyone | Each provider, where it runs and whether you may use it; for managers its policy and shared keys |
 | Permissions | Everyone | What AI may do on each workspace and page, and the rules for you, your groups or everyone |
-| Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier and retention |
+| Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier, retention, and Error Help and logs for AI |
 | Usage | Workspace members and managers | A workspace's AI use, limits and prices; each person's use and personal limits |
 | Evaluations | Workspace members | Every Evaluation of a workspace's Flows with its last run |
 
@@ -125,6 +125,12 @@ AI only reads, explains and proposes until an administrator turns on the act tie
 
 Keep Conversations sets how many days the assistant's conversations are kept after their last message (90 by default). They are sealed for the person who had them; administrators cannot read them.
 
+## Error Help And Logs
+
+Error Help and logs for AI are off until an administrator turns them on here; the permission rules then decide where, and log reads are bounded by **Log Lines Per Read**, **Log Window (Minutes)** and **Log Reads Per Person Per Hour**. Turning either on asks for a recent sign-in. While logs for AI are off, no rule can allow the `logs` capability, for the assistant or for AI clients over MCP. See [AI Assistant](AI-ASSISTANT.md#error-help-and-logs).
+
+**AI Helpers**, **Ops Digests** and the **Knowledge Store** have their own switches here, each off by default; see [AI Helpers](AI-ASSISTANT.md#ai-helpers), [Ops Digests](AI-ASSISTANT.md#ops-digests) and [Knowledge Store](AI-ASSISTANT.md#knowledge-store). Turning any of them on, changing the embedder, or raising a log limit or how long conversations are kept asks for a recent sign-in. A change sent to `PUT /api/ai/policy` keeps every field it leaves out.
+
 ## Permissions
 
 The Permissions page decides what AI may do on each workspace and page. Nothing is allowed until a rule allows it.
@@ -145,7 +151,7 @@ Each rule allows or denies one capability on a workspace or a page:
 | Propose Changes | Draft a change for a person to apply |
 | Act With Approval | Run an operation, through an Approval |
 
-Secrets are never readable by AI, whatever the rules say. Nor does AI ever propose or act on **Recovery runs** or **Recovery drills**: people start, approve and decide them.
+Secrets are never readable by AI, whatever the rules say. Nor does AI ever propose or act on **Recovery runs** or **Recovery drills**, including DNS and route cutovers, their reverts and failback plans: people start, approve and decide them.
 
 How rules combine:
 
@@ -221,6 +227,16 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | GET, PUT | `/api/ai/assistant`, `/api/ai/assistant/settings`, `/api/ai/assistant/prefs`, `/api/ai/assistant/here` | Use AI; settings administrators |
 | GET, POST | `/api/ai/assistant/conversations`, `.../{id}`, `.../{id}/messages`, `.../{id}/stop`, `.../{id}/clear`, `.../{id}/export`, `/api/ai/assistant/clear` | The person whose conversation it is |
 | POST | `/api/ai/redaction/test` | Managers |
+| POST | `/api/ai/help/preview` | Use AI, with Error Help or logs for AI allowed |
+| GET | `/api/ai/helpers` | Everyone signed in: the helpers and whether each is on |
+| POST | `/api/ai/helpers/preview` | Use AI, with the helper on and Explain allowed |
+| GET, POST | `/api/ai/digests` | Use AI, with digests on: your own digests |
+| PUT, DELETE | `/api/ai/digests/{id}` | Your own digest |
+| POST | `/api/ai/digests/{id}/run` | Your own digest, once an hour, with digests on and the kill switch off |
+| GET | `/api/ai/digests/alerters` | Use AI: the Alerters you may send digests through (every enabled one for administrators, those opened for digests for everyone else) |
+| GET | `/api/ai/knowledge` | Administrators: the Knowledge store's status |
+| POST | `/api/ai/knowledge/reindex` | Administrators, with the Knowledge store on |
+| GET | `/api/ai/knowledge/search` | Everyone signed in, with the Knowledge store on: passages you may open |
 | GET | `/api/ai/access` (`?all=1` administrators) | Everyone: AI keys and OAuth clients |
 | POST | `/api/me/ai/keys` | Use AI and Connect AI clients, signed in (not with an API key) |
 | POST | `/api/ai/access/keys/{id}/revoke`, `/api/ai/access/grants/{id}/revoke` | The owner, or administrators with a reason |
@@ -235,5 +251,4 @@ The full schemas are in the [OpenAPI document](openapi.json).
 
 ## Not Included Yet
 
-- Error help and container log explanations from the assistant come in a later phase.
 - The desktop client does not show the Artificial Intelligence workspace yet.

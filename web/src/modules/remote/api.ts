@@ -4,6 +4,9 @@ import { api } from "../../lib/api";
  * Credential, never a secret. */
 export type RemoteConnection = {
   id: string;
+  rdpSecurity?: RDPSecurity;
+  certificate?: CertificateCheck;
+  fingerprints?: string[];
   source: "inventory" | "saved";
   name: string;
   folderId?: string;
@@ -73,7 +76,13 @@ export type ConnectionInput = {
   tags: string[];
   description: string;
   recording: "" | "required";
+  /** RDP only: NLA or TLS, and how the desktop's certificate is checked. */
+  rdpSecurity?: RDPSecurity | "";
+  certificate?: CertificateCheck | "";
+  fingerprints?: string[];
 };
+export type RDPSecurity = "nla" | "tls";
+export type CertificateCheck = "verify" | "pin" | "tofu" | "ignore";
 export type ConnectAccess = {
   id: string;
   scope: "connection" | "folder";

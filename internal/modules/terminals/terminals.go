@@ -64,6 +64,9 @@ type Info struct {
 	// ConnectionID is the Remote Access connection the terminal was
 	// launched from, if any.
 	ConnectionID string `json:"connectionId,omitempty"`
+	// Graphical is "rdp" or "vnc" for a graphical session: the browser
+	// draws it from Guacamole instructions instead of terminal output.
+	Graphical string `json:"graphical,omitempty"`
 	// Recorded says the session is being recorded (Remote Access), so
 	// everyone in it can see that.
 	Recorded bool   `json:"recorded,omitempty"`
@@ -129,6 +132,10 @@ type Input struct {
 	// network) and target server. The person needs Connect access to the
 	// connection on top of everything a Server terminal there needs.
 	ConnectionID string `json:"connectionId"`
+	// Width and Height are, for an RDP or VNC connection, the desktop size
+	// the browser asks for in pixels.
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // RemoteTarget is a Remote Access connection resolved for a launch. Host
@@ -165,6 +172,30 @@ type RemoteTarget struct {
 	// Standing: the person's own Connect access let them in (not their
 	// role or an access request), so access reviews count it as a use.
 	Standing bool
+	// For graphical sessions (RDP and VNC, Remote Access RA4): the rights
+	// the policies give beyond seeing and using the desktop, all off
+	// unless a policy allows them, and the size the browser asked for in
+	// pixels.
+	Clipboard            bool
+	ClipboardKB          int
+	FileTransfer         bool
+	TransferMB           int
+	Audio, Drive, Resize bool
+	Width, Height        int
+	// VNCWithoutCredential: the policies let a VNC desktop without a
+	// Credential open.
+	VNCWithoutCredential bool
+}
+
+// Graphical reports whether a protocol opens a graphical session (RDP or
+// VNC through the gateway) rather than a terminal.
+func Graphical(protocol string) bool { return protocol == "rdp" || protocol == "vnc" }
+
+// narrower reports whether now gives fewer graphical rights than was.
+func narrower(now, was RemoteTarget) bool {
+	return was.Clipboard && (!now.Clipboard || now.ClipboardKB < was.ClipboardKB) ||
+		was.FileTransfer && (!now.FileTransfer || now.TransferMB < was.TransferMB) ||
+		was.Audio && !now.Audio || was.Drive && !now.Drive || was.Resize && !now.Resize
 }
 
 // Recorder tracks Remote Access sessions and records terminals
@@ -336,6 +367,8 @@ type session struct {
 	rec Recording
 	// reason says why the session was ended, when Core ended it.
 	reason string
+	// opened: a graphical session's one browser attached once.
+	opened bool
 }
 
 // input passes typed input to the session's recording.
@@ -638,6 +671,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		remote = launch
+		remote.Width, remote.Height = in.Width, in.Height
 		// An access policy may ask for a recent sign-in first.
 		if remote.StepUp && (m.StepUp == nil || !m.StepUp(w, r)) {
 			if m.StepUp == nil {
@@ -751,6 +785,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, ConnectionID: in.ConnectionID, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now,
 		elsewhere: remote != nil && remote.Host != ""}, subs: map[chan []byte]bool{}}
+	if remote != nil && Graphical(remote.Protocol) {
+		s.info.Graphical = remote.Protocol
+	}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -859,8 +896,13 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if now.EnvironmentID != launched.EnvironmentID || now.Host != launched.Host || now.Port != launched.Port || now.Login != launched.Login ||
-				now.Workspace != launched.Workspace || now.Credential != launched.Credential {
+				now.Workspace != launched.Workspace || now.Credential != launched.Credential || now.Protocol != launched.Protocol {
 				return errors.New("The connection changed; open it again")
+			}
+			if Graphical(launched.Protocol) && narrower(now, launched) {
+				// The rights a graphical session opened with are fixed in
+				// it: fewer rights now end it.
+				return errors.New("The access policy changed what this session may do; open it again")
 			}
 			if err := m.Remote.MayUse(ctx, who, now); err != nil {
 				return err
@@ -878,7 +920,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	s.rec = rec
 	if rec != nil && rec.Recorded() {
 		s.info.Recorded = true
-		s.scroll = append(s.scroll, Notice...)
+		if s.info.Graphical == "" {
+			s.scroll = append(s.scroll, Notice...)
+		}
 	}
 	info := s.info
 	s.mu.Unlock()
@@ -1038,9 +1082,13 @@ func (m *Module) pump(s *session) {
 		if n > 0 {
 			chunk := append([]byte(nil), buf[:n]...)
 			s.mu.Lock()
-			s.scroll = append(s.scroll, chunk...)
-			if len(s.scroll) > 2*scrollback {
-				s.scroll = append([]byte(nil), s.scroll[len(s.scroll)-scrollback:]...)
+			// A graphical session keeps no scrollback: its drawing cannot be
+			// replayed to a second browser, so only one ever attaches.
+			if s.info.Graphical == "" {
+				s.scroll = append(s.scroll, chunk...)
+				if len(s.scroll) > 2*scrollback {
+					s.scroll = append([]byte(nil), s.scroll[len(s.scroll)-scrollback:]...)
+				}
 			}
 			s.info.LastActivity = time.Now()
 			for ch := range s.subs {
@@ -1053,7 +1101,15 @@ func (m *Module) pump(s *session) {
 			rec := s.rec
 			s.mu.Unlock()
 			if rec != nil {
-				rec.Output(chunk)
+				if f, ok := s.backend.(interface{ ForRecording([]byte) []byte }); ok {
+					// The drawing only: no clipboard text, files or sound,
+					// as the filter decided for this very chunk.
+					if keep := f.ForRecording(chunk); len(keep) > 0 {
+						rec.Output(keep)
+					}
+				} else {
+					rec.Output(chunk)
+				}
 			}
 		}
 		if err != nil {
@@ -1266,6 +1322,11 @@ func (m *Module) announce(id, text string, recorded bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.info.Recorded = recorded
+	if s.info.Graphical != "" {
+		// A desktop has no text to print into: the page shows the
+		// recording state from Recorded.
+		return
+	}
 	s.scroll = append(s.scroll, chunk...)
 	for ch := range s.subs {
 		select {

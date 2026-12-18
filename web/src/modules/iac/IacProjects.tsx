@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Check,
+  Database,
   KeyRound,
   Pencil,
   Play,
@@ -49,6 +50,7 @@ import {
 } from "./api";
 import type { RunnerServer } from "./IacRunners";
 import { runLink } from "./RunTable";
+import { StateDialog } from "./IacState";
 import "./iac.css";
 
 type Option = { id: string; name: string; type?: string };
@@ -210,6 +212,7 @@ function ProjectView({
     [editing, setEditing] = useState(false),
     [env, setEnv] = useState<Environment | "new" | null>(null),
     [variable, setVariable] = useState<Variable | "new" | null>(null),
+    [stateOf, setStateOf] = useState<Environment | null>(null),
     [secret, setSecret] = useState<{ secret: string; path: string } | null>(
       null,
     ),
@@ -340,6 +343,10 @@ function ProjectView({
                         {e.workspaceName
                           ? " · workspace " + e.workspaceName
                           : ""}
+                        {e.backend === "builtin" ? " · Built-in state" : ""}
+                        {" · " +
+                          (e.approvals > 1 ? "Two approvals" : "One approval")}
+                        {e.safe ? ", safe" : ""}
                       </small>
                     </td>
                     <td>
@@ -364,6 +371,13 @@ function ProjectView({
                         >
                           <Play size={16} />
                           Start Plan
+                        </button>
+                        <button
+                          onClick={() => setStateOf(e)}
+                          aria-label={`State and Outputs of ${e.name}`}
+                        >
+                          <Database size={16} />
+                          State
                         </button>
                         <button
                           onClick={() => setEnv(e)}
@@ -566,6 +580,9 @@ function ProjectView({
           }}
         />
       )}
+      {stateOf && (
+        <StateDialog env={stateOf} onClose={() => setStateOf(null)} />
+      )}
       {env && (
         <EnvironmentForm
           project={p}
@@ -614,6 +631,7 @@ function ProjectForm({
       pushPlans: project?.pushPlans ?? true,
       mergeRequestPlans: project?.mergeRequestPlans ?? true,
       forkPlans: project?.forkPlans ?? false,
+      requestComments: project?.requestComments ?? false,
       version: project?.version ?? 0,
     }),
     [repos, setRepos] = useState<Option[] | null>([]),
@@ -795,6 +813,14 @@ function ProjectForm({
               Plan Merge Requests From Forks (Always Without Credentials)
             </span>
           </label>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.requestComments}
+              onChange={(e) => set({ requestComments: e.target.checked })}
+            />
+            <span>Post Each Plan's Summary on Its Merge Request</span>
+          </label>
           <p>
             Merge request plans always run without Credentials or secrets. To
             plan one with them, review its commit on the run and approve it.
@@ -842,6 +868,10 @@ function EnvironmentForm({
         backend: "repository",
         workspaceName: "",
         credentialId: "",
+        approvals: 1,
+        approverGroups: [],
+        safe: false,
+        applyOnMerge: false,
         version: 0,
       },
     ),
@@ -1022,7 +1052,7 @@ function EnvironmentForm({
         <div className="iac-form-row">
           <Field
             label="State"
-            hint="Use the repository's backend settings, or plan without a backend (local, empty state)."
+            hint="Use the repository's backend settings, keep the state in WeManageIt (encrypted, with versions, lock and rollback), or plan without a backend."
           >
             <select
               value={form.backend}
@@ -1031,6 +1061,7 @@ function EnvironmentForm({
               }
             >
               <option value="repository">Repository's Backend</option>
+              <option value="builtin">Built-In State</option>
               <option value="none">No Backend</option>
             </select>
           </Field>
@@ -1040,6 +1071,7 @@ function EnvironmentForm({
           >
             <input
               maxLength={90}
+              disabled={form.backend === "builtin"}
               value={form.workspaceName}
               onChange={(e) => set({ workspaceName: e.target.value.trim() })}
             />
@@ -1074,6 +1106,70 @@ function EnvironmentForm({
             )}
           </Field>
         </div>
+        <fieldset className="iac-form">
+          <legend>Applies</legend>
+          <div className="iac-form-row">
+            <Field
+              label="Approvals"
+              hint="How many people approve each apply. With two, they are two different people and neither is the person who asked."
+            >
+              <select
+                value={form.approvals}
+                onChange={(e) =>
+                  set({
+                    approvals: Number(e.target.value),
+                    safe: Number(e.target.value) > 1 ? false : form.safe,
+                  })
+                }
+              >
+                <option value={1}>One Approval</option>
+                <option value={2}>Two Approvals</option>
+              </select>
+            </Field>
+            <Field
+              label="Approver Groups"
+              hint="Optional groups of the project's workspace, separated by commas. Empty: anyone with the apply right who sees the project."
+            >
+              <input
+                maxLength={800}
+                value={(form.approverGroups ?? []).join(", ")}
+                onChange={(e) =>
+                  set({
+                    approverGroups: e.target.value
+                      .split(",")
+                      .map((g) => g.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+            </Field>
+          </div>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.safe}
+              disabled={form.approvals > 1}
+              onChange={(e) => set({ safe: e.target.checked })}
+            />
+            <span>
+              Safe Environment: the Person Who Asks May Approve Their Own Apply
+            </span>
+          </label>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.applyOnMerge}
+              onChange={(e) => set({ applyOnMerge: e.target.checked })}
+            />
+            <span>Ask for an Apply When a Plan of the Branch Has Changes</span>
+          </label>
+          <p>
+            Only administrators lower approvals, change approver groups or mark
+            an environment safe. Applies on merge are only asked for: each still
+            waits for its Approvals, and plans that destroy are asked for by
+            hand.
+          </p>
+        </fieldset>
         <div className="iac-actions">
           <button type="button" onClick={onClose}>
             Cancel

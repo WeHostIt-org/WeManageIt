@@ -1,6 +1,6 @@
 // AI Policy (docs/AI.md): the kill switch, how Flows' AI calls are
-// decided, redaction defaults, the act tier and how long conversations are
-// kept. Administrators change it; Manage AI holders read it.
+// decided, redaction defaults, the act tier, how long conversations are
+// kept, and Error Help and logs for AI (docs/AI-ASSISTANT.md). Administrators change it; Manage AI holders read it.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -16,6 +16,8 @@ import {
 } from "./model";
 import { FlowsNotice } from "./shared";
 import { aiStatusChanged } from "./KillSwitchBanner";
+import { helpersList, type Helper } from "./assistant/AIHelp";
+import { KnowledgeStatus } from "./KnowledgeStatus";
 
 const redactionLabels: [keyof Omit<Redaction, "patterns">, string][] = [
   ["secrets", "Secrets and passwords"],
@@ -33,6 +35,19 @@ export default function AIPolicy() {
   const [patterns, setPatterns] = useState("");
   const [act, setAct] = useState(false);
   const [days, setDays] = useState(90);
+  const [help, setHelp] = useState({
+    errorHelp: false,
+    containerLogs: false,
+    logLines: 200,
+    logMinutes: 60,
+    logReadsPerHour: 30,
+    helpers: {} as Record<string, boolean>,
+    digests: false,
+    knowledge: false,
+    knowledgeEmbedder: "local",
+    knowledgeModel: "",
+  });
+  const [helperList, setHelperList] = useState<Helper[]>([]);
   const [reason, setReason] = useState("");
   const load = useCallback(async () => {
     try {
@@ -42,6 +57,19 @@ export default function AIPolicy() {
       setPatterns(v.redaction.patterns.join("\n"));
       setAct(v.actEnabled);
       setDays(v.retentionDays);
+      setHelp({
+        errorHelp: v.errorHelp,
+        containerLogs: v.containerLogs,
+        logLines: v.logLines,
+        logMinutes: v.logMinutes,
+        logReadsPerHour: v.logReadsPerHour,
+        helpers: v.helpers ?? {},
+        digests: v.digests,
+        knowledge: v.knowledge,
+        knowledgeEmbedder: v.knowledgeEmbedder || "local",
+        knowledgeModel: v.knowledgeModel ?? "",
+      });
+      setHelperList(await helpersList());
       setError("");
     } catch (e) {
       setError(message(e));
@@ -95,6 +123,7 @@ export default function AIPolicy() {
         redaction: { ...red, patterns: list },
         actEnabled: act,
         retentionDays: days,
+        ...help,
         version: p.version,
       });
       setP(v);
@@ -255,6 +284,188 @@ export default function AIPolicy() {
                     onChange={(e) => setDays(Number(e.target.value))}
                   />
                 </Field>
+              </Panel>
+              <Panel title="AI Helpers">
+                <HelpTip doc="ai.assistant" section="AI Helpers">
+                  Each helper is off until you turn it on. Permission rules
+                  (Explain) then decide where it is offered. A helper reads as
+                  the person, shows what would be shared and sends nothing until
+                  they send it; its reply is labelled AI generated with its
+                  sources.
+                </HelpTip>
+                {[...new Set(helperList.map((h) => h.category))].map((cat) => (
+                  <fieldset key={cat} className="ai-helper-group">
+                    <legend>{cat}</legend>
+                    {helperList
+                      .filter((h) => h.category === cat)
+                      .map((h) => (
+                        <label key={h.key} className="check">
+                          <input
+                            type="checkbox"
+                            checked={!!help.helpers[h.key]}
+                            disabled={!edit}
+                            onChange={(e) =>
+                              setHelp({
+                                ...help,
+                                helpers: {
+                                  ...help.helpers,
+                                  [h.key]: e.target.checked,
+                                },
+                              })
+                            }
+                          />
+                          <span>
+                            {h.title}
+                            <span className="help-text small">
+                              {" "}
+                              {h.description}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                  </fieldset>
+                ))}
+              </Panel>
+              <Panel title="Ops Digests And Knowledge Store">
+                <HelpTip doc="ai.assistant" section="Ops Digests">
+                  Digests let people schedule a daily or weekly summary, sent
+                  through the Alerters they choose. Each run reads as its owner,
+                  has no tools and counts against their usage limits.
+                </HelpTip>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.digests}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, digests: e.target.checked })
+                    }
+                  />
+                  Let people schedule ops digests
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.knowledge}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, knowledge: e.target.checked })
+                    }
+                  />
+                  Index Docs, Runbooks and incidents in the Knowledge store
+                </label>
+                <div className="ai-help-limits">
+                  <Field label="Embedder">
+                    <select
+                      value={help.knowledgeEmbedder}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({ ...help, knowledgeEmbedder: e.target.value })
+                      }
+                    >
+                      <option value="local">
+                        Built In (Nothing Leaves Core)
+                      </option>
+                      <option value="ai_ollama">Ollama On Your Network</option>
+                      <option value="ai_openai_compatible">
+                        OpenAI-Compatible On Your Network
+                      </option>
+                    </select>
+                  </Field>
+                  {help.knowledgeEmbedder !== "local" && (
+                    <Field label="Embedding Model">
+                      <input
+                        value={help.knowledgeModel}
+                        maxLength={200}
+                        disabled={!edit}
+                        onChange={(e) =>
+                          setHelp({ ...help, knowledgeModel: e.target.value })
+                        }
+                      />
+                    </Field>
+                  )}
+                </div>
+                <p className="help-text small">
+                  Passages are found only in items the person may open, and
+                  passages from restricted Docs spaces never go to a cloud
+                  model.
+                </p>
+              </Panel>
+              <Panel title="Error Help And Logs">
+                <HelpTip doc="ai.assistant" section="Error Help And Logs">
+                  Both are off until you turn them on here. Permission rules
+                  then decide where, down to one container, and people can turn
+                  Error Help off for themselves. Nothing is sent until a person
+                  has seen what will be shared and sends it.
+                </HelpTip>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.errorHelp}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, errorHelp: e.target.checked })
+                    }
+                  />
+                  Offer Help With AI on errors and failed runs
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.containerLogs}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, containerLogs: e.target.checked })
+                    }
+                  />
+                  Let AI read logs people can read
+                </label>
+                <p className="help-text small">
+                  Logs are read as the person, only where they could read them
+                  on the page, and every read is audited without its content.
+                  This also covers AI clients over MCP.
+                </p>
+                <div className="ai-help-limits">
+                  <Field label="Log Lines Per Read">
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000}
+                      value={help.logLines}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({ ...help, logLines: Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Log Window (Minutes)">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={help.logMinutes}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({ ...help, logMinutes: Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Log Reads Per Person Per Hour">
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={help.logReadsPerHour}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({
+                          ...help,
+                          logReadsPerHour: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
                 {edit && (
                   <div className="form-actions">
                     <button type="submit" className="primary">
@@ -270,6 +481,7 @@ export default function AIPolicy() {
               </Panel>
             </form>
           )}
+          {p && <KnowledgeStatus canEdit={p.canEdit} />}
         </>
       )}
     </section>

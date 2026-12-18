@@ -106,3 +106,50 @@ func compareURL(r Repo, branch string) string {
 	}
 	return "https://" + host + "/" + path + "/compare/" + url.PathEscape(r.Branch) + "..." + url.PathEscape(branch)
 }
+
+// CommentRequest posts a comment on a merge request (GitLab, "!12") or pull
+// request (GitHub, Gitea, Forgejo, "#12") with the repository's own account.
+// Callers hold no database transaction while it runs.
+func (m *Module) CommentRequest(ctx context.Context, repoID, number, body string) error {
+	r, c, err := m.Credentials(ctx, repoID)
+	if err != nil {
+		return err
+	}
+	return CommentRequest(ctx, r, c, number, body)
+}
+
+// CommentRequest posts body on request number of a repository.
+func CommentRequest(ctx context.Context, r Repo, c Credential, number, body string) error {
+	if c.Token == "" {
+		return errors.New("The repository has no account with a token, so WeManageIt cannot comment")
+	}
+	n := strings.TrimLeft(number, "!#")
+	if n == "" || len(n) > 12 || strings.Trim(n, "0123456789") != "" {
+		return errors.New("Not a merge request number")
+	}
+	if len(body) > 60000 {
+		body = body[:60000]
+	}
+	host, path, err := repoPath(r)
+	if err != nil {
+		return err
+	}
+	var out map[string]any
+	switch r.Provider {
+	case "gitlab":
+		api := strings.TrimRight(c.API, "/")
+		if api == "" {
+			api = "https://" + host + "/api/v4"
+		}
+		return apiCall(ctx, c, "POST", api+"/projects/"+url.PathEscape(path)+"/merge_requests/"+n+"/notes", map[string]string{"PRIVATE-TOKEN": c.Token}, map[string]any{"body": body}, &out)
+	case "github":
+		return apiCall(ctx, c, "POST", githubAPI(c, r.URL)+"/repos/"+path+"/issues/"+n+"/comments", map[string]string{"Authorization": "Bearer " + c.Token, "Accept": "application/vnd.github+json"}, map[string]any{"body": body}, &out)
+	case "gitea", "forgejo":
+		api := strings.TrimRight(c.API, "/")
+		if api == "" {
+			api = "https://" + host + "/api/v1"
+		}
+		return apiCall(ctx, c, "POST", api+"/repos/"+path+"/issues/"+n+"/comments", map[string]string{"Authorization": "token " + c.Token}, map[string]any{"body": body}, &out)
+	}
+	return fmt.Errorf("WeManageIt comments on GitLab, GitHub, Gitea and Forgejo, not %s", r.Provider)
+}

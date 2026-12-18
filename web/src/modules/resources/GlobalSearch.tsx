@@ -45,6 +45,7 @@ import {
   type WorkspaceArea,
 } from "../../lib/workspaces";
 import { message } from "../../lib/api";
+import { AIHelperButton } from "../ai/assistant/AIHelp";
 import { shownVisits } from "../../lib/recent";
 import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
@@ -839,6 +840,18 @@ export default function GlobalSearch({
           <p className="search-status" role="status">
             {status}
           </p>
+          {mode === "all" &&
+            term.trim().length > 2 &&
+            !/^[>#?@]/.test(term) && (
+              <div className="ai-helpers">
+                <AIHelperButton
+                  helper="search_answer"
+                  node="overview/search"
+                  query={term.trim()}
+                  label="Ask AI"
+                />
+              </div>
+            )}
           <footer className="palette-hints" id={id + "-hints"}>
             <dl>
               <div>

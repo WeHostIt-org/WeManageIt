@@ -10,6 +10,7 @@ import { useLive as useLiveUpdates } from "../../../lib/live";
 import { pageHash } from "../../../lib/workspaces";
 import { useSectionView, visible } from "../../../lib/sections";
 import { Chat, useLive } from "./Chat";
+import { PageHelpers } from "./AIHelp";
 import { hiddenHere, type AssistantState, type Here } from "./store";
 import "./assistant.css";
 
@@ -156,6 +157,7 @@ export function AssistantButton({
               {here.reason && !here.available && `: ${here.reason}`}
             </p>
           )}
+          <PageHelpers node={node} />
           <Chat
             state={state}
             compact

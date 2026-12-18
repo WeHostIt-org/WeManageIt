@@ -312,6 +312,9 @@ func (m *Module) checkNewHostname(ctx context.Context, host string, confirmSameS
 	if used {
 		return errors.New("A status page uses that name")
 	}
+	if m.HostTaken != nil && m.HostTaken(ctx, host) {
+		return errors.New("A public Docs site uses that name")
+	}
 	if m.PublicURL != nil {
 		if u, err := url.Parse(m.PublicURL(ctx)); err == nil && u.Hostname() != "" && sameSite(host, strings.ToLower(u.Hostname())) && !confirmSameSite {
 			return &sameSiteError{core: u.Hostname()}

@@ -33,7 +33,10 @@ func TestAIClientsCannotStartApproveOrDecideRunsOrDrills(t *testing.T) {
 		"POST /api/recovery/drill-schedules",
 		"PUT /api/recovery/drill-schedules/d1",
 		"POST /api/recovery/drill-targets",
+		"POST /api/recovery/runs/r1/steps/s1/revert",
+		"POST /api/recovery/plans/p1/failback",
 		"PUT /api/recovery/drill-targets/t1",
+		"PUT /api/recovery/settings",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		w := httptest.NewRecorder()

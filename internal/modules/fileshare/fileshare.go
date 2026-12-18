@@ -250,7 +250,9 @@ type Module struct {
 	SetHostname func(host string)
 	CoreNames   func() []string
 	HostCert    func(host string) HostCertificate
-	hosts       fileHosts
+	// HostTaken says another module (a public Docs site) proved a name.
+	HostTaken func(ctx context.Context, host string) bool
+	hosts     fileHosts
 
 	// Connect opens a LAN connector's connection to an agent
 	// (agents.Module.Terminal with mode "connector"); AgentCall runs a

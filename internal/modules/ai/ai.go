@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -162,6 +162,22 @@ type Module struct {
 	// these: the tools its person may use now, and one call as them.
 	AssistantTools func(ctx context.Context, userID string, p platform.AIPrincipal) ([]AssistantTool, error)
 	AssistantCall  func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
+	// AssistantLogs reads a container's logs as the person for Error Help
+	// (AI4), with secrets masked; it answers the text and its line count.
+	AssistantLogs func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until, q string) (string, int, error)
+	// ContainerName resolves a container's name as the person sees it, so
+	// logs are decided by what is read (logs.go).
+	ContainerName func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string) (string, error)
+	// AssistantRead reads Core's API as the person for a helper (AI4): GET
+	// or a read-only POST, secrets masked; it answers the JSON as text.
+	AssistantRead func(ctx context.Context, userID string, p platform.AIPrincipal, method, path string, body any) (string, error)
+	// DigestAlerters lists the enabled Alerters, with whether each is
+	// marked for digests; SendDigest sends a digest through one directly,
+	// with no row in the shared alerts list.
+	DigestAlerters func(ctx context.Context) ([]DigestAlerter, error)
+	SendDigest     func(ctx context.Context, alerterID, key, title, text string) error
+	// KnowledgeSync indexes the Knowledge store before answering (tests).
+	KnowledgeSync bool
 	// CloseApprovals cancels a request's waiting Approval (approvals.Close).
 	CloseApprovals func(ctx context.Context, kind, run string)
 }

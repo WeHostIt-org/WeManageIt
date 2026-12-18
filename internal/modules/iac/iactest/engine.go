@@ -366,6 +366,9 @@ func Env(files map[string][]byte) map[string]string {
 // holding TF_VAR_db_password, one replaced resource and a sensitive output.
 func FakeProvider(files map[string][]byte) Outcome {
 	env := Env(files)
+	if env["WMI_MODE"] == "apply" {
+		return FakeApply(files)
+	}
 	var logs strings.Builder
 	fmt.Fprintf(&logs, "WMI_STEP init\nInitializing provider fake/cloud from the lock file.\n")
 	for _, k := range []string{"AWS_SECRET_ACCESS_KEY", "TF_VAR_db_password", "TF_VAR_region"} {
@@ -400,6 +403,38 @@ func FakeProvider(files map[string][]byte) Outcome {
 		"/work/.wmi-out/plan.bin":  []byte("PLANFILE:" + password),
 		"/work/.wmi-out/plan.json": b,
 	}}
+}
+
+// FakeApply applies a saved plan: it needs the plan file, writes the next
+// state serial (keeping the lineage of the state it was given) and the
+// outputs, one of them sensitive.
+func FakeApply(files map[string][]byte) Outcome {
+	env := Env(files)
+	if !strings.HasPrefix(string(files["work/.wmi-in/plan.bin"]), "PLANFILE:") {
+		return Outcome{Logs: "WMI_STEP apply\nError: no saved plan file\n", Exit: 14}
+	}
+	var state struct {
+		Serial  int64  `json:"serial"`
+		Lineage string `json:"lineage"`
+	}
+	state.Lineage = "lineage-fake-0001"
+	if b, ok := files["work/.wmi-state/terraform.tfstate"]; ok {
+		_ = json.Unmarshal(b, &state)
+	}
+	next, _ := json.Marshal(map[string]any{"version": 4, "terraform_version": "1.9.0", "serial": state.Serial + 1, "lineage": state.Lineage,
+		"outputs": map[string]any{"endpoint": map[string]any{"value": "db.example.com", "type": "string"}}, "resources": []any{}})
+	outputs, _ := json.Marshal(map[string]any{
+		"endpoint":    map[string]any{"sensitive": false, "type": "string", "value": "db.example.com"},
+		"db_password": map[string]any{"sensitive": true, "type": "string", "value": env["TF_VAR_db_password"]},
+	})
+	out := map[string][]byte{"/work/.wmi-out/outputs.json": outputs}
+	for name := range files {
+		// Core's override file means the state is a local file it reads back.
+		if strings.HasSuffix(name, "/wmi_backend_override.tf") {
+			out["/work/.wmi-state/terraform.tfstate"] = next
+		}
+	}
+	return Outcome{Logs: "WMI_STEP init\nWMI_STEP apply\nApply complete! Resources: 1 added, 0 changed, 0 destroyed.\nWMI_APPLY_DONE\n", Files: out}
 }
 
 // Most reports the most containers that ran at once.

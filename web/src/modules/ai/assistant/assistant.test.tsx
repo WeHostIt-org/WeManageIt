@@ -9,8 +9,16 @@ import {
   parseBlocks,
   parseInline,
 } from "./markdown";
-import { bindAssistantUser, parseEvents, send, snapshot } from "./store";
+import {
+  bindAssistantUser,
+  pageExtra,
+  parseEvents,
+  send,
+  setPageExtra,
+  snapshot,
+} from "./store";
 import { isShortcut } from "./AssistantButton";
+import { helpersHere, type Helper } from "./AIHelp";
 
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
 
@@ -205,4 +213,110 @@ test("another person signing in ends the reply and forgets the conversation", as
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("pages share their item and filters until they close", () => {
+  setPageExtra("automation/executions", {
+    filters: { filter: "state:failed" },
+    item: { kind: "execution", id: "r1", name: "r1" },
+  });
+  assert.equal(
+    pageExtra("automation/executions")?.filters?.filter,
+    "state:failed",
+  );
+  assert.equal(pageExtra("infrastructure/containers"), undefined);
+  setPageExtra("automation/executions", null);
+  assert.equal(pageExtra("automation/executions"), undefined);
+});
+
+test("help sends the preview's id and only the parts kept", async () => {
+  const bodies: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (input.endsWith("/messages")) {
+      bodies.push(String(init?.body ?? ""));
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.close();
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        id: "c2",
+        title: "",
+        provider: "",
+        model: "",
+        messages: [],
+        requests: [],
+        running: false,
+        createdAt: "",
+        updatedAt: "",
+      }),
+      { status: 201 },
+    );
+  }) as typeof fetch;
+  try {
+    bindAssistantUser("person-c");
+    await send("Explain these logs", "ai_ollama", "fake", undefined, {
+      shareId: "s1",
+      parts: ["logs"],
+    });
+    const sent = JSON.parse(bodies[0]) as {
+      help?: { shareId: string; parts: string[] };
+    };
+    assert.equal(sent.help?.shareId, "s1");
+    assert.equal(sent.help?.parts.join(","), "logs");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("pages offer only their own helpers that are on, for their open item", () => {
+  const h = (key: string, more: Partial<Helper>): Helper => ({
+    key,
+    title: key,
+    category: "",
+    description: "",
+    needsQuery: false,
+    needsText: false,
+    on: true,
+    ...more,
+  });
+  const list = [
+    h("incident_summary", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+    }),
+    h("incident_review", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+      on: false,
+    }),
+    h("alert_dedupe", { node: "overview/alerts" }),
+    h("runbook_draft", {
+      node: "incidents/incidents",
+      itemKind: "incident",
+      needsQuery: true,
+    }),
+    h("explain_page", { needsText: true }),
+  ];
+  const keys = (node: string, item?: { kind: string }) =>
+    helpersHere(list, node, item).map((x) => x.key);
+  assert.deepEqual(keys("incidents/incidents", { kind: "incident" }), [
+    "incident_summary",
+    "runbook_draft",
+    "explain_page",
+  ]);
+  assert.deepEqual(keys("incidents/incidents"), [
+    "runbook_draft",
+    "explain_page",
+  ]);
+  assert.deepEqual(keys("overview/alerts", { kind: "incident" }), [
+    "alert_dedupe",
+    "explain_page",
+  ]);
 });

@@ -71,12 +71,12 @@ type PublishRequest struct {
 
 // refLabels name each kind of reference in messages.
 var refLabels = map[string]string{"service": "Service", "server": "Server", "action": "Action", "procedure": "Procedure", "flow": "Flow",
-	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential"}
+	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential", "cutover-provider": "DNS or route provider"}
 
 // useLevel is the level a person needs to put a reference in a step.
 func useLevel(kind string) int {
 	switch kind {
-	case "action", "procedure", "flow", "credential":
+	case "action", "procedure", "flow", "credential", "cutover-provider":
 		return 2
 	}
 	return 1
@@ -131,6 +131,15 @@ func (rs *resolver) state(ref Ref) refState {
 			st.Found = true
 			if rs.see.Service(s) {
 				st.Level, st.Name, st.Facts = 2, s.Name, &s
+			}
+		}
+	case "cutover-provider":
+		// Everyone may see which provider a plan switches traffic through;
+		// only administrators use it.
+		if p, ok := rs.m.cutoverProvider(rs.ctx, ref.ID); ok {
+			st = refState{Found: true, Level: 1, Name: p.Name}
+			if rs.u.Role == "admin" {
+				st.Level = 2
 			}
 		}
 	default:

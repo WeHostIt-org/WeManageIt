@@ -1,6 +1,6 @@
 # Infrastructure as Code
 
-The **Infrastructure as code** area plans the OpenTofu or Terraform configuration kept in your Git repositories. A plan runs in a disposable, isolated container on a runner you choose, shows what would change and keeps a sealed plan file. Plans never change infrastructure: this phase has no apply.
+The **Infrastructure as code** area plans the OpenTofu or Terraform configuration kept in your Git repositories. A plan runs in a disposable, isolated container on a runner you choose, shows what would change and keeps a sealed plan file. A plan never changes infrastructure; an **apply** runs exactly one approved plan file, after its Approvals and inside the Change Calendar.
 
 The area is part of the full WeManageIt only. The standalone apps (Status, Observe, Vulnerabilities and Backup) do not include it.
 
@@ -9,8 +9,8 @@ The area is part of the full WeManageIt only. The standalone apps (Status, Obser
 | Page | What it shows |
 |---|---|
 | IaC Overview | Counts of projects, environments, running and failed plans, and the newest runs |
-| IaC Projects | Projects, each with its environments, variables and webhook |
-| IaC Runs | Every plan, newest first, with its output, resource changes and plan file |
+| IaC Projects | Projects, each with its environments, variables, webhook, state and outputs |
+| IaC Runs | Every plan and apply, newest first, with its output, resource changes, plan file and Approvals |
 | IaC Runners | The tool images plans run from, and the area's limits |
 
 ## Getting Started
@@ -60,7 +60,7 @@ These checks are a first check, not the boundary. What keeps a plan from your in
 
 The container then runs Core's own script, never one from the repository: `init -lockfile=readonly`, selecting the tool workspace if one is set (a plan never creates one: a missing workspace fails the run with a clear message; create it outside WeManageIt), `plan -detailed-exitcode -out` and `show -json`. Variables cannot add flags: they reach the tool as `TF_VAR_<name>` or as environment variables, and names that change how the tool or the shell behaves (starting `TF_`, `TF_CLI_ARGS`, `WMI_`, `LD_`, `DYLD_`, `GIT_`, `TOFU_`, and `PATH`, `HOME`, the proxy variables and similar) are refused.
 
-**State.** With **Repository's Backend**, `init` uses the backend the configuration names, with the Credential's variables. With **No Backend**, the plan starts from empty state. A plan does not write state; it may take the backend's lock while it runs.
+**State.** With **Repository's Backend**, `init` uses the backend the configuration names, with the Credential's variables. With **Built-In State**, WeManageIt keeps the state (see [Built-In State](#built-in-state)). With **No Backend**, the plan starts from empty state. A plan does not write state; it may take the backend's lock while it runs.
 
 ## Variables and Credentials
 
@@ -84,6 +84,58 @@ A run shows:
 
 If Core restarts during a run, the run ends as Failed ("interrupted") and its container is removed; plans are never resumed half-way. Expired plan files are deleted.
 
+## Applies
+
+On a plan with changes, **Ask for Apply** asks to apply exactly that plan file. Only a person can ask: API keys and AI clients cannot ask for or approve an apply. Asking needs the **Apply infrastructure changes** right, a recent sign-in, the plan to be trusted (not an unapproved merge request plan) and its plan file still kept. A plan that destroys resources needs the environment's name typed to confirm. A plan gets at most one apply; to apply again, plan again.
+
+1. The apply waits for its **Approvals** ([Approvals](APPROVALS.md)). The environment sets how many: one, or two given by two different people. The person who asked never approves their own apply, except on an environment an administrator marked **Safe**, which allows one approval only. **Approver Groups** limit who may approve to groups of the project's workspace; approvers need the apply right and must see the project. The Approval lasts until the plan file expires, at most seven days. The rule in force when the apply was asked for governs all its Approvals; if the environment's rule becomes stricter in the meantime (more approvals, no longer Safe, narrower approver groups), the stricter one applies. Approvers are told apart by account, so one person never gives both approvals, even under another name.
+2. When approved, the apply waits for the project's queue and the [Change Calendar](CHANGE-CALENDAR.md): an apply held by a freeze window fails with the calendar's reason and nothing is applied.
+3. Before running, Core checks that nothing changed since the plan: the commit, the project's repository, branch and folder, the environment's runner, network, proxy, limits, backend and workspace, every variable and the Credential, the runner image's digest and, with built-in state, the state version. Any change fails the apply ("changed since the plan"), and a new plan is needed.
+4. The apply runs the sealed plan file in a new container with the same isolation as a plan, then records the outputs. With built-in state, the state is locked for the whole apply and the new state is stored as a new version. The plan file is deleted as soon as the apply container starts. Each apply runs once: a second execution of the same apply finds nothing to run.
+
+An apply that is waiting for Approvals, or approved but not yet started, can be cancelled by someone with the **Apply infrastructure changes** right (a plan by someone with **Run infrastructure plans**). An apply that has started cannot be stopped from IaC Runs, Executions or anywhere else.
+
+**Outcome unknown.** If Core restarts or loses the runner while an apply runs, or the container ends without a result, the apply ends as **Outcome Unknown**: resources may or may not have changed. It is never run again by itself. With built-in state, the state stays locked, and whatever state the apply left is read back from its stopped container before the container is removed (also after a time limit, a lost runner connection or a Core restart) and kept as a version marked **from an interrupted apply**. When no state can be read back, the apply also ends as Outcome Unknown. Check the resources at the provider, upload the state the provider shows if needed, unlock the state and plan again. Unlocking a state an apply kept locked needs the **Apply infrastructure changes** right and a recent sign-in.
+
+**Apply on merge.** With **Ask for an Apply When a Plan of the Branch Has Changes** on, a push plan of the branch (such as after a merge request is merged) asks for an apply by itself, acting as the webhook's person, who must hold the **Apply infrastructure changes** right; otherwise no apply is asked for. It still waits for its Approvals and the Change Calendar; plans that destroy resources are never asked for this way.
+
+Lowering an environment's approvals, changing its approver groups or marking it safe needs an administrator. When someone who is not an administrator changes where or how a **Safe** environment applies (its name, Credential, runner, network, proxy, backend or workspace) or a variable that holds a secret (sensitive, or a reference), the environment is no longer Safe until an administrator marks it again.
+
+## Built-In State
+
+With the **Built-In State** backend, WeManageIt keeps the environment's state: sealed with Core's key, one version per change, with a lock. The repository's own backend block is replaced for WeManageIt's runs, and a repository override file (`override.tf`, `*_override.tf`) that sets a backend is refused. Plans of untrusted commits and runner images that are not approved are refused on such environments, because the state holds secret values.
+
+Choose **State** on an environment to see:
+
+- its **outputs** from the newest apply. Sensitive outputs are never shown. Reading outputs needs the **Read infrastructure outputs** right and is audited;
+- its **lock**: who holds it and since when. **Unlock** frees it; unlock only when nothing is writing the state;
+- its **versions**: serial, where each came from (apply, interrupted apply, import, client or rollback), who stored it and when. **Download** and **Roll Back** (the version becomes the newest again with the next serial; resources change only at the next apply);
+- **Import State File**: a state as `tofu state pull` prints it. It must continue the newest version (same lineage, higher serial; the same serial only with the same content) unless **Replace** is chosen. Replace never keeps a state with the newest serial and other content;
+- **state tokens** for clients outside WeManageIt, shown once. A token lasts 90 days unless another lifetime (1 to 365 days) is chosen; **Renew** extends it from now, and the person who renews it becomes the one it depends on. A token stops working when that person loses the **Handle infrastructure state** right or no longer sees the project.
+
+Downloading, importing, rolling back, unlocking and tokens need the **Handle infrastructure state** right and a recent sign-in in a browser session (never an API key or an AI client), and are audited, refused downloads too. An environment with state versions can be removed only by an administrator who confirms by its name.
+
+**Moving state from another backend** (local files, S3 and others):
+
+1. In a checkout that uses the old backend, run `tofu state pull > terraform.tfstate`.
+2. On the environment, choose **State**, then **Import State File**. The state must not be locked.
+3. Plan the environment. When nothing else uses the old backend, remove its block from the repository.
+
+**HTTP backend for other clients.** Tools outside WeManageIt reach the state over the HTTP backend protocol (OpenTofu and Terraform `http` backend) at `https://wmi.example.com/hooks/iac-state/<environment>`, with any user name and a state token as the password:
+
+```hcl
+terraform {
+  backend "http" {
+    address        = "https://wmi.example.com/hooks/iac-state/<environment>"
+    lock_address   = "https://wmi.example.com/hooks/iac-state/<environment>"
+    unlock_address = "https://wmi.example.com/hooks/iac-state/<environment>"
+    username       = "wmi"
+  }
+}
+```
+
+Give the token as `TF_HTTP_PASSWORD`. Writing needs the lock held by the same token with the same ID, the same lineage and a higher serial (the same serial only with the same content). A client never frees or writes under a lock another client or an apply holds; when the state is locked, the backend names who holds it, never the lock's ID. Lock IDs starting with `run:` are WeManageIt's own and refused. Deleting state over the backend is refused. Every state write, from clients, imports, rollbacks and applies, is checked and stored in one step.
+
 ## Webhooks
 
 Choose **Set Webhook** on a project to get its address (`/hooks/iac/<project>`) and a secret, shown once. Add it to the repository's webhooks: GitLab sends the secret as its token; GitHub, Gitea and Forgejo sign deliveries with it. Deliveries that are not authenticated are refused, and a delivery whose ID was already received is ignored. Plans a webhook starts act as the person who set or last confirmed it, checked at each delivery and again when the run starts: while they are active, may start plans, see the project and run on its runners.
@@ -99,6 +151,8 @@ A manual plan of a commit that is not on the project's branch is untrusted too.
 
 One delivery starts at most one plan per environment, for at most ten environments.
 
+**Merge request comments.** With **Post Each Plan's Summary on Its Merge Request** on, a merge request plan posts a comment with its counts (to add, change, destroy) and the run's state, using the repository's saved token. Comments never hold output, values or resource names.
+
 ## Rights
 
 | Right | Covers |
@@ -107,6 +161,9 @@ One delivery starts at most one plan per environment, for at most ten environmen
 | Run infrastructure plans (`iac.plan`) | Starting and stopping plans and approving merge request commits, with read; runners also need execute rights on their Server |
 | Manage infrastructure as code (`iac.manage`) | Projects, environments, variables, runner images, webhooks and limits, with read. Approving images and allowing networks are for administrators |
 | Download plan files (`iac.plan_files`) | Downloading sealed plan files; separated from administration |
+| Apply infrastructure changes (`iac.apply`) | Asking for, approving and cancelling applies; separated from administration |
+| Handle infrastructure state (`iac.state`) | Downloading, importing, rolling back and unlocking built-in state, and state tokens; separated from administration |
+| Read infrastructure outputs (`iac.outputs`) | Reading the outputs of the newest apply, sensitive ones never |
 
 A project with an **Access** list (`user:<id>`, `group:<id>`) is shown only to the people and groups on it and to administrators; to everyone else it looks missing. An empty list shows it to everyone with an iac right. People who change an access list must keep themselves on it.
 
@@ -124,8 +181,8 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Command Line
 
-`wmi iac` lists projects, runs, runner images and allowed networks, starts plans, shows runs and shows what a merge request's commit changes (`wmi iac review`): see [CLI](CLI.md). Approving happens in the web app, after signing in again.
+`wmi iac` lists projects, runs (plans and applies), runner images and allowed networks, starts plans, shows runs, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
 
 ## Not Included Yet
 
-Applying plans, policy checks, cost estimates, drift detection schedules and comments on merge requests are not part of this phase.
+Policy checks, cost estimates and drift detection schedules are not part of this phase: the apply review shows the plan's changes only. Applies cannot be asked for from the command line.

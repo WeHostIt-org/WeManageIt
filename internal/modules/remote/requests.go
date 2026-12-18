@@ -511,8 +511,8 @@ func (m *Module) applyAnswer(ctx context.Context, a approvals.Approval) error {
 	defer tx.Rollback(ctx)
 	var q struct {
 		user, conn, username, state, fp string
-		minutes                            int
-		keys, approved                     []string
+		minutes                         int
+		keys, approved                  []string
 	}
 	err = tx.QueryRow(ctx, `SELECT user_id,connection_id,username,state,fingerprint,minutes,approval_keys,approved_keys FROM remote_access_requests
  WHERE id::text=$1 AND tenant_id=$2 FOR UPDATE`, a.RunID, t).Scan(&q.user, &q.conn, &q.username, &q.state, &q.fp, &q.minutes, &q.keys, &q.approved)

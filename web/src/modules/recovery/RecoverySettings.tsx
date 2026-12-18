@@ -239,6 +239,26 @@ export default function RecoverySettings({
             </p>
           </fieldset>
           <fieldset className="recovery-fieldset">
+            <legend>Cutover</legend>
+            <Field
+              label="Cutover DNS Servers"
+              hint="Public DNS servers a cutover asks to check its change from outside, one IP address per line. 1 to 5."
+            >
+              <textarea
+                rows={3}
+                value={(s.cutoverResolvers ?? []).join("\n")}
+                onChange={(e) =>
+                  setS({
+                    ...s,
+                    cutoverResolvers: e.target.value
+                      .split(/[\s,]+/)
+                      .filter((x) => x !== ""),
+                  })
+                }
+              />
+            </Field>
+          </fieldset>
+          <fieldset className="recovery-fieldset">
             <legend>Drills</legend>
             <Field
               label="Drill Tag"

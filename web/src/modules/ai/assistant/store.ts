@@ -28,6 +28,11 @@ export type ChatMessage = {
   tools?: ToolUse[];
   requests?: string[];
   page?: string;
+  /** shared says the message carried what the person previewed for help. */
+  shared?: boolean;
+  /** helper names the AI helper a reply answers for; sources what it read. */
+  helper?: string;
+  sources?: HelpSource[];
   provider?: string;
   model?: string;
   locality?: string;
@@ -81,6 +86,8 @@ export type AssistantPrefs = {
   model: string;
   /** finishInBackground lets a reply go on when the page closes. */
   finishInBackground: boolean;
+  /** errorHelpOff turns Error Help off for the person (AI4). */
+  errorHelpOff?: boolean;
 };
 export type GroupLimit = {
   groupId: string;
@@ -101,6 +108,8 @@ export type AssistantState = {
   actEnabled: boolean;
   canAct: boolean;
   retentionDays: number;
+  digests?: boolean;
+  knowledge?: boolean;
   admin: boolean;
   limits?: GroupLimit[];
   groups?: { id: string; name: string }[];
@@ -116,8 +125,56 @@ export type PageContext = {
   node: string;
   title: string;
   item?: { kind: string; id: string; name: string };
+  filters?: Record<string, string>;
   share: boolean;
 };
+
+/** What a page shares beyond its key and title: the item it shows and its
+ * filters (WMI-1913). Pages set it while they are open; the assistant
+ * sends it only when the person shares the page. */
+export type PageExtra = Pick<PageContext, "item" | "filters">;
+const extras = new Map<string, PageExtra>();
+const extraListeners = new Set<() => void>();
+export function setPageExtra(node: string, extra: PageExtra | null) {
+  if (extra) extras.set(node, extra);
+  else extras.delete(node);
+  extraListeners.forEach((l) => l());
+}
+export const pageExtra = (node: string) => extras.get(node);
+export function subscribePageExtra(l: () => void) {
+  extraListeners.add(l);
+  return () => {
+    extraListeners.delete(l);
+  };
+}
+
+/** A preview of what Error Help or a log explanation would share (AI4). */
+export type HelpPart = {
+  id: string;
+  title: string;
+  text: string;
+  masked: number;
+  cut: boolean;
+};
+export type HelpPreview = {
+  shareId: string;
+  /** error, logs or a helper's key. */
+  kind: string;
+  title: string;
+  parts: HelpPart[];
+  provider: string;
+  providerTitle?: string;
+  sources?: HelpSource[];
+  skipped?: string[];
+  model: string;
+  locality: string;
+  redacted: boolean;
+  expiresAt: string;
+  question: string;
+};
+/** HelpSource is one place a helper read, as the person. */
+export type HelpSource = { title: string; ref: string };
+export type HelpShare = { shareId: string; parts: string[] };
 
 /** One server-sent event. */
 export type StreamEvent = { event: string; data: unknown };
@@ -265,6 +322,7 @@ export async function send(
   provider: string,
   model: string,
   context?: PageContext,
+  help?: HelpShare,
 ) {
   if (live.running) return;
   if (!live.conversation) await newConversation();
@@ -275,6 +333,7 @@ export async function send(
     role: "user",
     text,
     page: context?.share ? context.title : undefined,
+    shared: !!help,
     createdAt: new Date().toISOString(),
   };
   set({
@@ -301,7 +360,7 @@ export async function send(
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
-        body: JSON.stringify({ text, provider, model, context }),
+        body: JSON.stringify({ text, provider, model, context, help }),
         signal: mineAbort.signal,
       },
     );

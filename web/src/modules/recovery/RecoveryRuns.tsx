@@ -195,6 +195,7 @@ type Dialog =
   | { kind: "retry"; step: RunStep }
   | { kind: "decide"; step: RunStep }
   | { kind: "complete"; step: RunStep }
+  | { kind: "revert"; step: RunStep }
   | null;
 
 function RunView({ id, onBack }: { id: string; onBack: () => void }) {
@@ -450,6 +451,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                     <strong>{s.title}</strong>{" "}
                     <Status tone={tone}>{text}</Status>
                     <StepDetail step={s} compact />
+                    {s.cutover && <CutoverDetail step={s} />}
                   </div>
                   <StepActions
                     run={run}
@@ -626,8 +628,23 @@ function StepActions({
   busy: boolean;
   onDialog: (d: Dialog) => void;
 }) {
-  if (!activeRun(run.state) || run.state === "approval") return null;
   const buttons = [];
+  if (s.cutover?.canRevert)
+    buttons.push(
+      <button
+        key="revert"
+        type="button"
+        className="danger"
+        disabled={busy}
+        onClick={() => onDialog({ kind: "revert", step: s })}
+      >
+        <Undo2 size={16} aria-hidden="true" /> Revert
+      </button>,
+    );
+  if (!activeRun(run.state) || run.state === "approval")
+    return buttons.length ? (
+      <span className="recovery-row-actions">{buttons}</span>
+    ) : null;
   if (s.canComplete)
     buttons.push(
       <button
@@ -791,6 +808,14 @@ function RunDialog({
       body = { decision: outcome, note, confirm };
       done = "Decision recorded.";
       break;
+    case "revert":
+      title = `Revert ${s?.title}`;
+      submit = "Revert";
+      ready = note.trim() !== "";
+      path = stepPath("revert");
+      body = { reason: note };
+      done = "The saved values are back.";
+      break;
     case "complete":
       title = `Complete ${s?.title}`;
       submit = "Record Outcome";
@@ -812,6 +837,28 @@ function RunDialog({
             Steps that finished stay done: cancelling undoes nothing. Running
             steps are asked to stop and may have partly run.
           </p>
+        )}
+        {dialog.kind === "revert" && s?.cutover && (
+          <>
+            <p>
+              {s.type === "maintenance"
+                ? "This takes the maintenance step back."
+                : "This puts back the values these records held when the run started. Every record is checked first; if one holds neither value, nothing changes."}{" "}
+              It needs a recent sign-in.
+            </p>
+            {s.type === "cutover" && (
+              <ul className="plain-list">
+                {s.cutover.records
+                  .filter((r) => r.applied)
+                  .map((r) => (
+                    <li key={r.zone + "/" + r.id} className="recovery-wrap">
+                      <strong>{r.type}</strong> {r.name}: <code>{r.to}</code>{" "}
+                      back to <code>{r.from}</code>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </>
         )}
         {dialog.kind === "complete" && s?.instructions && (
           <p className="recovery-wrap recovery-instructions">
@@ -846,11 +893,17 @@ function RunDialog({
         )}
         <Field
           label={
-            dialog.kind === "cancel" || dialog.kind === "skip"
+            dialog.kind === "cancel" ||
+            dialog.kind === "skip" ||
+            dialog.kind === "revert"
               ? "Reason"
               : "Note"
           }
-          required={dialog.kind === "cancel" || dialog.kind === "skip"}
+          required={
+            dialog.kind === "cancel" ||
+            dialog.kind === "skip" ||
+            dialog.kind === "revert"
+          }
           hint="Recorded in the run's record. No secrets."
         >
           <textarea
@@ -888,7 +941,9 @@ function RunDialog({
           <button
             type="submit"
             className={
-              dialog.kind === "cancel" || needsTitle ? "danger" : "primary"
+              dialog.kind === "cancel" || dialog.kind === "revert" || needsTitle
+                ? "danger"
+                : "primary"
             }
             disabled={busy || !ready}
           >
@@ -897,5 +952,49 @@ function RunDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// CutoverDetail shows the records a cutover or maintenance step saved,
+// what they become, and whether they were checked or reverted.
+function CutoverDetail({ step: s }: { step: RunStep }) {
+  const c = s.cutover;
+  if (!c || c.records.length === 0) return null;
+  return (
+    <details className="recovery-cutover">
+      <summary>
+        {c.records.length} {c.records.length === 1 ? "record" : "records"}
+        {c.providerName ? ` at ${c.providerName}` : ""}
+        {c.switched
+          ? " · switched now; Revert puts the saved values back"
+          : c.revertedAt
+            ? ` · saved values put back by ${c.revertedBy}`
+            : c.appliedAt
+              ? " · changed nothing"
+              : " · not changed yet"}
+        {c.history && c.history.length > 0
+          ? ` · ${c.history.length} earlier ${c.history.length === 1 ? "round" : "rounds"} reverted`
+          : ""}
+      </summary>
+      <ul className="plain-list">
+        {c.records.map((r) => (
+          <li key={r.zone + "/" + r.id} className="recovery-wrap">
+            <strong>{r.type}</strong> {r.name}: <code>{r.from}</code>
+            {s.type === "cutover" && (
+              <>
+                {" "}
+                to <code>{r.to}</code>
+              </>
+            )}
+            {!r.outside && (
+              <span className="muted">
+                {" "}
+                · read back from the provider, not checked from outside
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

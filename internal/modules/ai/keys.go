@@ -493,6 +493,12 @@ func (m *Module) DeleteUserKeys(ctx context.Context, tx pgx.Tx, userID string) e
 	if _, err := tx.Exec(ctx, `DELETE FROM ai_keys WHERE tenant_id=$1 AND scope='user' AND owner=$2`, tid(ctx), userID); err != nil {
 		return err
 	}
+	// Their previews, log read counts and digests go with them.
+	for _, table := range []string{"ai_help_shares", "ai_log_reads", "ai_digests"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id=$1 AND user_id=$2`, tid(ctx), userID); err != nil {
+			return err
+		}
+	}
 	// Their AI clients stop at once; the records stay for the audit trail.
 	for _, table := range []string{"ai_access_keys", "ai_oauth_grants"} {
 		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET revoked_at=now(),revoked_by='system',revoke_reason='Account deleted' WHERE tenant_id=$1 AND user_id=$2 AND revoked_at IS NULL`, tid(ctx), userID); err != nil {

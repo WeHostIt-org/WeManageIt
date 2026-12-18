@@ -75,6 +75,14 @@ func (m *Module) resolve(ctx context.Context, u platform.User, id string, live b
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
+	if terminals.Graphical(c.Protocol) && !live {
+		if _, _, err := m.gateway(ctx); err != nil {
+			return t, &terminals.RemoteError{Status: 409, Message: err.Error()}
+		}
+		if c.Protocol == "rdp" && c.Credential == "" {
+			return t, &terminals.RemoteError{Status: 409, Message: "The connection has no Remote Desktop Credential; an administrator chooses one"}
+		}
+	}
 	if _, ok := m.agentServer(ctx, c.EnvironmentID); !ok {
 		return t, &terminals.RemoteError{Status: 409, Message: "The connection's server is gone or no longer agent-managed"}
 	}
@@ -93,7 +101,9 @@ func target(c Connection, v verdict) terminals.RemoteTarget {
 	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
 		Workspace: c.Workspace, Credential: c.Credential, Standing: v.Standing,
 		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
-		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute}
+		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute,
+		Clipboard: v.Controls.Clipboard, ClipboardKB: v.Controls.ClipboardKB, FileTransfer: v.Controls.FileTransfer, TransferMB: v.Controls.TransferMB,
+		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize, VNCWithoutCredential: v.Controls.VNCWithoutCredential}
 	if v.Grant != nil {
 		t.Grant = v.Grant.ID
 		if v.Grant.ExpiresAt != nil {
@@ -200,6 +210,9 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	c, err := m.one(ctx, t.ID)
 	if err != nil {
 		return nil, errors.New("The connection is gone")
+	}
+	if terminals.Graphical(c.Protocol) {
+		return m.openDesktop(ctx, u, t, c, agentID, terminalID)
 	}
 	if err := m.credentialHere(ctx, c.Workspace, c.Credential); err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ import {
   applySuggestion,
   cleanStep,
   changeText,
+  isDestructive,
   moveStage,
   moveStep,
   newID,
@@ -14,6 +15,7 @@ import {
   variablesIn,
   waitCandidates,
   type Definition,
+  type Step,
 } from "./planModel";
 
 function plan(): Definition {
@@ -171,4 +173,41 @@ test("labels", () => {
     "Login",
   );
   assert.equal(plansLink("a b"), "#Recovery%20plans?plan=a%20b");
+});
+
+test("cutover steps keep only what they switch and are always destructive", () => {
+  const s: Step = {
+    id: "dns",
+    type: "cutover",
+    title: "Point app at the recovery site",
+    provider: "dns-example|main",
+    instructions: "dropped",
+    records: [
+      {
+        zone: "z1",
+        zoneName: "example.com",
+        id: "r1",
+        type: "A",
+        name: "app.example.com",
+        to: " {{vars.ip}} ",
+        ttl: 60,
+      },
+    ],
+  };
+  const c = cleanStep(s);
+  assert.equal(c.instructions, undefined);
+  assert.equal(c.records?.[0].to, "{{vars.ip}}");
+  assert.equal(c.records?.[0].ttl, 60);
+  assert.ok(isDestructive(c));
+  assert.deepEqual(variablesIn(c), ["ip"]);
+  assert.deepEqual(stepProblems(c), []);
+  assert.ok(
+    stepProblems({ ...c, records: [{ ...c.records![0], to: "", ttl: 5 }] })
+      .length === 2,
+  );
+  const m = cleanStep({ ...s, type: "maintenance" });
+  assert.equal(m.maintenance, "on");
+  assert.equal(m.records?.[0].to, undefined);
+  assert.equal(m.records?.[0].ttl, undefined);
+  assert.ok(stepProblems({ ...m, provider: "" }).length === 1);
 });
