@@ -61,7 +61,10 @@ func (m *Module) Correlate(ctx context.Context) error {
 	}
 	rows.Close()
 	groups := map[[2]string][]string{}
-	strength := map[[2]string]int{}
+	// Each asset's own claim: a pair shares an identifier only as strongly
+	// as the weaker of its two claims (state an IaC run read claims a
+	// cloud server's ID less strongly than the provider does).
+	strength := map[[3]string]int{}
 	rows, err = m.DB.Query(ctx, `SELECT i.asset_id::text,i.scheme,i.value,i.strength FROM inventory_identifiers i JOIN inventory_assets a ON a.id=i.asset_id
  WHERE i.trusted AND a.state<>'removed' AND i.scheme NOT IN ('cidr','vlan')`)
 	if err != nil {
@@ -73,40 +76,11 @@ func (m *Module) Correlate(ctx context.Context) error {
 		if rows.Scan(&id, &scheme, &value, &s) == nil {
 			k := [2]string{scheme, value}
 			groups[k] = append(groups[k], id)
-			strength[k] = s
+			strength[[3]string{id, scheme, value}] = s
 		}
 	}
 	rows.Close()
-	scores := map[[2]string]*pairScore{}
-	for k, ids := range groups {
-		if len(ids) < 2 || len(ids) > 20 {
-			// A value shared by many assets (a NAT address, a default
-			// hostname) identifies nothing.
-			continue
-		}
-		for i := 0; i < len(ids); i++ {
-			for j := i + 1; j < len(ids); j++ {
-				if ids[i] == ids[j] {
-					continue
-				}
-				p := pairKey(ids[i], ids[j])
-				sc := scores[p]
-				if sc == nil {
-					sc = &pairScore{}
-					scores[p] = sc
-				}
-				switch strength[k] {
-				case 3:
-					sc.strong++
-				case 2:
-					sc.medium++
-				default:
-					sc.weak++
-				}
-				sc.shared = append(sc.shared, map[string]string{"scheme": k[0], "value": k[1]})
-			}
-		}
-	}
+	scores := scorePairs(groups, strength)
 	// Decisions people made stay: rejected pairs never merge, accepted
 	// ones stay merged.
 	decided := map[[2]string]string{}
@@ -281,4 +255,40 @@ func scoresOf(scores map[[2]string]*pairScore, a, b string) []map[string]string 
 		return s.shared
 	}
 	return []map[string]string{}
+}
+
+// scorePairs counts the identifiers each pair of assets shares, by the
+// weaker of the two assets' claims to each.
+func scorePairs(groups map[[2]string][]string, strength map[[3]string]int) map[[2]string]*pairScore {
+	scores := map[[2]string]*pairScore{}
+	for k, ids := range groups {
+		if len(ids) < 2 || len(ids) > 20 {
+			// A value shared by many assets (a NAT address, a default
+			// hostname) identifies nothing.
+			continue
+		}
+		for i := 0; i < len(ids); i++ {
+			for j := i + 1; j < len(ids); j++ {
+				if ids[i] == ids[j] {
+					continue
+				}
+				p := pairKey(ids[i], ids[j])
+				sc := scores[p]
+				if sc == nil {
+					sc = &pairScore{}
+					scores[p] = sc
+				}
+				switch min(strength[[3]string{ids[i], k[0], k[1]}], strength[[3]string{ids[j], k[0], k[1]}]) {
+				case 3:
+					sc.strong++
+				case 2:
+					sc.medium++
+				default:
+					sc.weak++
+				}
+				sc.shared = append(sc.shared, map[string]string{"scheme": k[0], "value": k[1]})
+			}
+		}
+	}
+	return scores
 }

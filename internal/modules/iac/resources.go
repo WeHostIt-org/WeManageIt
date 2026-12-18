@@ -2,7 +2,10 @@ package iac
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,6 +61,7 @@ CREATE TABLE IF NOT EXISTS iac_resources(id bigserial PRIMARY KEY,
  addresses text[] NOT NULL DEFAULT '{}',state_version text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS iac_resources_environment ON iac_resources(environment_id);
 CREATE INDEX IF NOT EXISTS iac_resources_external ON iac_resources(cloud,external_id) WHERE external_id<>'';
+ALTER TABLE iac_environments ADD COLUMN IF NOT EXISTS indexed_version text NOT NULL DEFAULT '';
 `
 
 // maxResources bounds the resources indexed per environment.
@@ -67,6 +71,31 @@ const maxResources = 2000
 // providers. Plugins' clouds are not listed: they report their own
 // resources to the inventory.
 var cloudTypes = map[string]string{"hcloud_server": "hetzner", "digitalocean_droplet": "digitalocean"}
+
+// externalTypes are the resource types whose provider ID is kept: cloud
+// servers, volumes, addresses and load balancers, whose IDs are the
+// provider's own. Other resources' id attributes (random_*, local files,
+// generated names and keys) can hold anything, and are never stored.
+var externalTypes = map[string]bool{
+	"hcloud_server": true, "hcloud_volume": true, "hcloud_primary_ip": true, "hcloud_floating_ip": true, "hcloud_load_balancer": true, "hcloud_network": true,
+	"digitalocean_droplet": true, "digitalocean_volume": true, "digitalocean_reserved_ip": true, "digitalocean_loadbalancer": true, "digitalocean_vpc": true,
+	"aws_instance": true, "aws_ebs_volume": true, "aws_eip": true, "google_compute_instance": true, "google_compute_disk": true,
+	"azurerm_linux_virtual_machine": true, "azurerm_windows_virtual_machine": true, "proxmox_vm_qemu": true, "proxmox_lxc": true,
+}
+
+// maxAddress bounds a resource's address; a longer one keeps its start and
+// a hash of the whole, so two long addresses never index as one.
+const maxAddress = 512
+
+// resourceAddress is a resource's address as indexed.
+func resourceAddress(addr string) string {
+	addr = clipLine(addr, 1<<16)
+	if len(addr) <= maxAddress {
+		return addr
+	}
+	sum := sha256.Sum256([]byte(addr))
+	return cutText(addr, maxAddress-18) + "#" + hex.EncodeToString(sum[:8])
+}
 
 // addressAttributes are the attributes read as a resource's addresses.
 var addressAttributes = []string{"ipv4_address", "ipv6_address", "ipv4_address_private", "public_ip", "private_ip", "ip_address", "access_ip_v4", "access_ip_v6"}
@@ -124,9 +153,12 @@ func stateResources(body []byte) []Resource {
 					}
 					v = n.String()
 				}
-				return clip(v, 200)
+				return clipLine(v, 200)
 			}
-			x := Resource{Address: clip(addr, 512), Type: clip(r.Type, 128), Provider: providerSource(r.Provider), ExternalID: text("id"), Cloud: cloudTypes[r.Type], Addresses: []string{}}
+			x := Resource{Address: resourceAddress(addr), Type: clipLine(r.Type, 128), Provider: providerSource(r.Provider), Cloud: cloudTypes[r.Type], Addresses: []string{}}
+			if externalTypes[r.Type] {
+				x.ExternalID = text("id")
+			}
 			for _, a := range addressAttributes {
 				if v := text(a); v != "" && addressPattern.MatchString(strings.SplitN(v, "/", 2)[0]) {
 					x.Addresses = append(x.Addresses, strings.SplitN(v, "/", 2)[0])
@@ -149,13 +181,16 @@ func providerSource(p string) string {
 	if len(parts) >= 2 {
 		p = parts[len(parts)-2] + "/" + parts[len(parts)-1]
 	}
-	return clip(p, 200)
+	return clipLine(p, 200)
 }
 
 // indexResources replaces an environment's indexed resources with those of
-// a state version, in the transaction that stores it.
+// a state version, and records which version is indexed.
 func indexResources(ctx context.Context, q execer, env, version string, body []byte) error {
 	if _, err := q.Exec(ctx, `DELETE FROM iac_resources WHERE environment_id=$1`, env); err != nil {
+		return err
+	}
+	if _, err := q.Exec(ctx, `UPDATE iac_environments SET indexed_version=$2 WHERE id=$1`, env, version); err != nil {
 		return err
 	}
 	list := stateResources(body)
@@ -241,11 +276,13 @@ func (m *Module) listResources(w http.ResponseWriter, r *http.Request) {
 }
 
 // Managed says which of a Cloud provider's servers (by the provider's ID)
-// an IaC environment the caller may see manages. Hidden projects look
-// unmanaged.
+// an IaC environment manages, for a caller who holds Read infrastructure
+// as code and sees the project; to anyone else every server looks
+// unmanaged. Cloud also checks the server's own labels name the
+// environment (wmi_environment_id) before it shows the badge.
 func (m *Module) Managed(ctx context.Context, cloud string, externalIDs []string) map[string]ManagedRef {
 	out := map[string]ManagedRef{}
-	if cloud == "" || len(externalIDs) == 0 {
+	if cloud == "" || len(externalIDs) == 0 || !m.holds(ctx, caller(ctx), "iac.read") {
 		return out
 	}
 	list, err := m.resources(ctx, "", "", cloud, externalIDs, 5000)
@@ -258,29 +295,117 @@ func (m *Module) Managed(ctx context.Context, cloud string, externalIDs []string
 	return out
 }
 
-// wmiTags is the value of the wmi_tags variable every Terraform or OpenTofu
-// run gets (as TF_VAR_wmi_tags, an HCL map), for modules that declare it
-// and tag what they make with it: the resources then name the project and
-// environment that manage them, even outside WeManageIt's index.
-func wmiTags(project, environment string) string {
-	return `{ wmi_managed = "iac", wmi_project = "` + project + `", wmi_environment = "` + environment + `" }`
+// Readable says whether the caller may see an environment's project: Read
+// infrastructure as code and the project's Access list. Cloud shows a
+// pool's IaC target only to them.
+func (m *Module) Readable(ctx context.Context, envID string) bool {
+	if !uuidPattern.MatchString(envID) || !m.holds(ctx, caller(ctx), "iac.read") {
+		return false
+	}
+	_, _, err := m.environment(ctx, envID)
+	return err == nil
 }
 
-// Members lists the provider's server IDs an environment's newest built-in
-// state holds, for a Cloud pool scaled through IaC. Cloud's autoscaler
-// reads them for the pool an administrator tied to the environment.
-func (m *Module) Members(ctx context.Context, environmentID, cloud string) []string {
+// labelValue makes a value usable as a cloud label or tag value: lower
+// case letters, digits, dots, dashes and underscores, at most 63.
+func labelValue(s string) string {
+	b := make([]byte, 0, len(s))
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b = append(b, byte(r))
+		case r == ' ' || r == '/':
+			b = append(b, '_')
+		}
+	}
+	return cutText(strings.Trim(string(b), "._-"), 63)
+}
+
+// wmiTags is the value of the wmi_tags variable every Terraform or OpenTofu
+// run gets (as TF_VAR_wmi_tags, an HCL map), for modules that declare it
+// and label what they make with it. Cloud counts a server as the
+// environment's only when its labels carry wmi_environment_id. Values are
+// label-safe; wmi_tags is not part of the plan's fingerprint.
+func wmiTags(projectName, environmentName, environmentID string) string {
+	return `{ wmi_managed = "iac", wmi_project = "` + labelValue(projectName) + `", wmi_environment = "` + labelValue(environmentName) +
+		`", wmi_environment_id = "` + labelValue(environmentID) + `" }`
+}
+
+// Members lists the provider's server IDs an environment's built-in state
+// holds, for a Cloud pool scaled through IaC, and whether the index is the
+// environment's newest built-in state version: a pool never decides on an
+// index that is missing or behind.
+func (m *Module) Members(ctx context.Context, environmentID, cloud string) ([]string, bool) {
+	var indexed bool
+	if m.DB.QueryRow(ctx, `SELECT e.backend='builtin' AND e.indexed_version<>'' AND e.indexed_version=COALESCE((SELECT v.id::text FROM iac_state_versions v
+ WHERE v.environment_id=e.id ORDER BY v.created_at DESC,v.serial DESC LIMIT 1),'') FROM iac_environments e WHERE e.id::text=$1`, environmentID).Scan(&indexed) != nil || !indexed {
+		return nil, false
+	}
 	rows, err := m.DB.Query(ctx, `SELECT external_id FROM iac_resources WHERE environment_id::text=$1 AND cloud=$2 AND external_id<>'' ORDER BY external_id LIMIT `+itoa(maxResources), environmentID, cloud)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {
 		var id string
-		if rows.Scan(&id) == nil {
-			out = append(out, id)
+		if rows.Scan(&id) != nil {
+			return nil, false
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err() == nil
+}
+
+// indexBestEffort indexes a new state version without ever failing the
+// write that stores it: the state is what matters after a real apply. In
+// a transaction the index is written under a savepoint and rolled back
+// alone when it fails; the environment then shows as not indexed (a pool
+// waits) until the next version, or the back-fill at start, indexes it.
+func indexBestEffort(ctx context.Context, q execer, env, version string, body []byte) {
+	if _, err := q.Exec(ctx, `SAVEPOINT iac_index`); err != nil {
+		// Not in a transaction: each statement stands alone.
+		if err := indexResources(ctx, q, env, version, body); err != nil {
+			log.Printf("iac: indexing state version %s of environment %s failed", version, env)
+		}
+		return
+	}
+	if err := indexResources(ctx, q, env, version, body); err != nil {
+		log.Printf("iac: indexing state version %s of environment %s failed", version, env)
+		_, _ = q.Exec(ctx, `ROLLBACK TO SAVEPOINT iac_index`)
+	}
+	_, _ = q.Exec(ctx, `RELEASE SAVEPOINT iac_index`)
+}
+
+// backfillResources indexes, at start, the newest built-in state version of
+// environments whose index is missing or behind (versions stored before
+// indexing existed, or whose indexing failed): at most 200 at a time.
+func (m *Module) backfillResources(ctx context.Context) {
+	rows, err := m.DB.Query(ctx, `SELECT e.id::text,v.id::text,v.state FROM iac_environments e
+ JOIN LATERAL (SELECT id,state FROM iac_state_versions WHERE environment_id=e.id ORDER BY created_at DESC,serial DESC LIMIT 1) v ON true
+ WHERE e.backend='builtin' AND e.indexed_version<>v.id::text ORDER BY e.id LIMIT 200`)
+	if err != nil {
+		return
+	}
+	type pending struct{ env, version, sealed string }
+	var list []pending
+	for rows.Next() {
+		var x pending
+		if rows.Scan(&x.env, &x.version, &x.sealed) == nil {
+			list = append(list, x)
 		}
 	}
-	return out
+	rows.Close()
+	for _, x := range list {
+		body, err := m.openState(x.version, x.sealed)
+		if err != nil {
+			continue
+		}
+		tx, err := m.DB.Begin(ctx)
+		if err != nil {
+			return
+		}
+		indexBestEffort(ctx, tx, x.env, x.version, body)
+		_ = tx.Commit(ctx)
+	}
 }

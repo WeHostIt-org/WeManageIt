@@ -307,7 +307,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
-	if _, err = tx.Exec(ctx, keys+policyKeys+readmeKeys); err != nil {
+	if _, err = tx.Exec(ctx, keys+policyKeys+readmeKeys+autoscaleKeys); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -405,6 +405,7 @@ func (m *Module) RegisterHooks(mux *http.ServeMux) {
 // plan files past their time.
 func (m *Module) Start(ctx context.Context) error {
 	go func() {
+		m.backfillResources(ctx)
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {

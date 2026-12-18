@@ -10,7 +10,6 @@ import (
 	"path"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"wemanageit/internal/platform"
 )
@@ -73,14 +72,10 @@ func readReadme(sourceFile, projectPath string) (string, bool, error) {
 		}
 		best, bestRank = string(b), rank
 	}
+	// Read as text: no NUL or control characters (newlines and tabs stay),
+	// valid UTF-8, cut on a character boundary.
 	cut := len(best) > maxReadme
-	if cut {
-		best = best[:maxReadme]
-		for !utf8.ValidString(best) && len(best) > 0 {
-			best = best[:len(best)-1]
-		}
-	}
-	return strings.ToValidUTF8(best, ""), cut, nil
+	return cutText(stripControls(best, true), maxReadme), cut, nil
 }
 
 // keepReadme stores the README a trusted plan of the branch read.

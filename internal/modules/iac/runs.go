@@ -53,6 +53,9 @@ type trigger struct {
 	// Overrides set Terraform variables for this run only (a Cloud pool's
 	// count); they are not secret and are shown with the run.
 	Overrides map[string]string
+	// AutoscaleFrom is how many servers the pool counted when it asked
+	// for an autoscale plan, to check the plan's changes go its way.
+	AutoscaleFrom int
 }
 
 // maxWaiting bounds the runs of one project waiting to start, whatever
@@ -81,6 +84,19 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 	if waiting >= maxWaiting {
 		return Run{}, jobs.Job{}, errTooMany
 	}
+	// One autoscale plan of an environment at a time, checked under the
+	// project's queue lock so two evaluations never both queue one.
+	if t.Kind == "autoscale" {
+		var pending bool
+		if err = tx.QueryRow(ctx, autoscalePendingSQL, e.ID).Scan(&pending); err != nil {
+			return Run{}, jobs.Job{}, err
+		}
+		if pending {
+			return Run{}, jobs.Job{}, errAutoscalePending
+		}
+	} else {
+		t.AutoscaleFrom = -1
+	}
 	id := platform.ID()
 	if p.Tool == "ansible" && t.HostAccess == "" {
 		t.HostAccess = "none"
@@ -93,8 +109,8 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 		b, _ := json.Marshal(t.Overrides)
 		overrides = string(b)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags,host_access,overrides)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags, t.HostAccess, overrides); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id,limit_hosts,run_tags,host_access,overrides,autoscale_from)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx), t.Limit, t.Tags, t.HostAccess, overrides, t.AutoscaleFrom); err != nil {
 		return Run{}, jobs.Job{}, err
 	}
 	what := "plan"
@@ -194,7 +210,7 @@ func fullSHA(s string) bool {
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
  r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at,
  r.kind,COALESCE(r.plan_run_id::text,''),r.state_serial,r.approvals_needed,r.approvers,r.approval_id,r.fingerprint,r.image,r.state_version,
- COALESCE(i.tool,''),r.limit_hosts,r.run_tags,r.host_access,r.cost,r.overrides`
+ COALESCE(i.tool,''),r.limit_hosts,r.run_tags,r.host_access,r.cost,r.overrides,r.autoscale_warning`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
  LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now() LEFT JOIN iac_runner_images i ON i.id=p.image_id`
@@ -206,7 +222,7 @@ func scanRun(row pgx.Row) (Run, error) {
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
 		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires,
 		&r.Kind, &r.PlanRunID, &r.StateSerial, &r.ApprovalsNeeded, &r.Approvers, &r.ApprovalID, &r.Fingerprint, &r.image, &r.StateVersion,
-		&r.Tool, &r.Limit, &r.Tags, &r.HostAccess, &cost, &overrides)
+		&r.Tool, &r.Limit, &r.Tags, &r.HostAccess, &cost, &overrides, &r.AutoscaleWarning)
 	if overrides != "" {
 		_ = json.Unmarshal([]byte(overrides), &r.Overrides)
 	}
@@ -1057,7 +1073,7 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 				env["TF_VAR_"+name] = value
 			}
 		}
-		env["TF_VAR_wmi_tags"] = wmiTags(l.Project.ID, l.Environment.ID)
+		env["TF_VAR_wmi_tags"] = wmiTags(l.Project.Name, l.Environment.Name, l.Environment.ID)
 	}
 	if len(secrets) > 0 || len(refs) > 0 {
 		if err = needsApproved(); err != nil {
@@ -1233,13 +1249,19 @@ func (m *Module) record(ctx context.Context, id string, s Settings, d Diff, plan
 			state = "planned"
 		}
 	}
+	// An autoscale plan whose changes do not go the way the pool asked is
+	// flagged: it is never applied without the environment's name typed.
+	warning := m.autoscaleWarning(ctx, id, d.Summary)
+	if warning != "" {
+		fmt.Fprintf(out, "WARNING: %s\n", warning)
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `UPDATE iac_runs SET state=$2,adds=$3,changes=$4,destroys=$5,imports=$6,diff=$7,finished_at=now() WHERE id=$1`,
-		id, state, d.Summary.Add, d.Summary.Change, d.Summary.Destroy, d.Summary.Import, m.Vault.SealFor("iac.diff", id, string(b))); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE iac_runs SET state=$2,adds=$3,changes=$4,destroys=$5,imports=$6,diff=$7,autoscale_warning=$8,finished_at=now() WHERE id=$1`,
+		id, state, d.Summary.Add, d.Summary.Change, d.Summary.Destroy, d.Summary.Import, m.Vault.SealFor("iac.diff", id, string(b)), warning); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO iac_plan_files(run_id,plan,bytes,expires_at,tenant_id) SELECT $1,$2,$3,now()+make_interval(hours=>$4),tenant_id FROM iac_runs WHERE id=$1

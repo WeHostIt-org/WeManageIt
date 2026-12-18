@@ -149,8 +149,10 @@ func (m *Module) putState(ctx context.Context, q execer, env string, body []byte
 	if err != nil {
 		return "", err
 	}
-	// The newest version is the one indexed (see resources.go).
-	return id, indexResources(ctx, q, env, id, body)
+	// The newest version is the one indexed (see resources.go), best
+	// effort: indexing never fails the state write.
+	indexBestEffort(ctx, q, env, id, body)
+	return id, nil
 }
 
 // runHolder is the holder of the lock an apply takes; lock IDs and holders
