@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 375 | 36 |
+| Infrastructure | 383 | 37 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 107 | 16 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1221** | **475** |
+| **Total** | **1229** | **476** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -603,6 +603,14 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2613 — Guest address registry: networks with gateway, DNS, reserved ranges and pools, no overlaps, the next free address, and addresses recorded by the create wizard.
 - [x] WMI-2614 — Guest onboarding checklist from the bootstrap's reports; adopting an existing guest with a dry run, checks only, or applying the profile through its agent; unmanaged guests; drift and unmanaged-guest alerts, both off by default.
 - [x] WMI-2615 — Break-glass password reveal for a provisioned guest: administrators only, with a recent sign-in and a written reason, recorded in Activity.
+- [x] WMI-2619 — Proxmox guest configuration edited against Proxmox's digest: CPU, memory, ballooning, disks (add, grow, move, detach), network cards, boot order, CD/ISO, cloud-init, tags, description, start on boot, agent and protection; for containers resources, mount points, features and DNS. Changes that wait for a restart are shown; secrets are never sent back.
+- [x] WMI-2620 — Clone a Proxmox guest (full or linked, to a node and storage), make a guest from a template, convert a stopped guest to a template, and create a virtual machine or container from scratch.
+- [x] WMI-2621 — Delete a Proxmox guest with its typed name, a recent sign-in, the Change Calendar, refused while protected or running, and an optional second administrator who approves it.
+- [x] WMI-2622 — Proxmox guest console through Core, never exposing the token, falling back to the node's host agent; a terminal session that is audited and cannot run commands sent from outside.
+- [x] WMI-2623 — Proxmox task list across nodes with each task's log.
+- [x] WMI-2624 — Proxmox snapshot retention by kind (before updates, taken by people, other tools) with names never removed, a cluster snapshot list with age, kind, owner and chain, a clean-up with a preview and a schedule, each deletion recorded, and alerts for old snapshots and long chains.
+- [x] WMI-2625 — Proxmox start order per guest (start on boot, order, delays) with dependencies shown as a graph; a planned node reboot that checks backups and health, shuts down in reverse order, can apply updates, reboots, waits for the node, starts guests in order and reports, stopping at a failed step; approval and the Change Calendar or a written reason; alerts held while the node is in maintenance.
+- [x] WMI-2626 — Decommission a Proxmox guest with a checklist of what refers to it from each connected source, each kept or removed after the guest is gone with the result recorded, sources that are not connected listed as skipped; an orphan scan with a reviewed clean-up and an alert, off by default.
 
 ### Automation
 
@@ -1958,6 +1966,7 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
 - [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
 - [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
+- [ ] WMI-2627 — Alert when a guest's snapshots use a large share of a storage.
 
 ### Automation
 

@@ -4101,7 +4101,7 @@ export interface Operations {
   saveProxmoxGuestManagementSettings(body: ProxmoxGuestSettings): Promise<Version>;
   /**
    * Create a Proxmox guest from scratch.
-   * A virtual machine (optionally with an ISO) or a container from a template; dryRun answers what would be made. Needs a recent sign-in and the Change Calendar.
+   * A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.
    * `POST /api/proxmox/{id}/guests` · requires administrator.
    */
   createProxmoxGuestFromScratch(id: string, body: ProxmoxCreateGuestInput): Promise<Job>;

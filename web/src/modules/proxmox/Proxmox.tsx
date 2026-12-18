@@ -1,3 +1,11 @@
+import {
+  GuestSettingsPanel,
+  NewGuestDialog,
+  OrphansPanel,
+  SnapshotsPanel,
+  StartOrderPanel,
+  TasksPanel,
+} from "./ClusterManage";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -79,6 +87,7 @@ export default function Proxmox({
   const [items, setItems] = useState<Integration[] | null>(null),
     [selected, setSelected] = useState(""),
     [inventory, setInventory] = useState<Inventory | null>(null),
+    [creating, setCreating] = useState(false),
     [overview, setOverview] = useState<Overview | null>(null),
     [editing, setEditing] = useState<Integration | null | undefined>(undefined),
     [busy, setBusy] = useState(false),
@@ -300,7 +309,12 @@ export default function Proxmox({
             { id: "backups", label: "Backups" },
             { id: "updates", label: "Updates" },
             { id: "provisioning", label: "Provisioning" },
+            { id: "tasks", label: "Tasks" },
+            { id: "snapshots", label: "Snapshots" },
+            { id: "start-order", label: "Start Order" },
+            { id: "orphans", label: "Orphans" },
             { id: "operations", label: "Operations" },
+            { id: "guest-settings", label: "Guest Settings" },
           ]}
           active={tab}
           onChange={setTab}
@@ -405,6 +419,11 @@ export default function Proxmox({
           )}
           {tab === "guests" && (
             <>
+              <div className="form-actions">
+                <button type="button" onClick={() => setCreating(true)}>
+                  New Guest
+                </button>
+              </div>
               <FilterBar
                 search={filters.search}
                 onSearch={(search) => set({ search })}
@@ -613,9 +632,35 @@ export default function Proxmox({
             <Provisioning cluster={selected} inventory={inventory} />
           )}
           {tab === "operations" && <OperationsTable cluster={selected} />}
+          {tab === "tasks" && (
+            <TasksPanel
+              cluster={selected}
+              nodes={inventory.nodes.map((n) => n.name)}
+            />
+          )}
+          {tab === "snapshots" && (
+            <SnapshotsPanel cluster={selected} clusterName={current.name} />
+          )}
+          {tab === "start-order" && (
+            <StartOrderPanel cluster={selected} inventory={inventory} />
+          )}
+          {tab === "orphans" && (
+            <OrphansPanel cluster={selected} clusterName={current.name} />
+          )}
+          {tab === "guest-settings" && <GuestSettingsPanel />}
         </Tabs>
       )}
       {ops.dialogs}
+      {creating && inventory && (
+        <NewGuestDialog
+          cluster={selected}
+          inventory={inventory}
+          onClose={() => {
+            setCreating(false);
+            void refresh();
+          }}
+        />
+      )}
       {editing !== undefined && (
         <Editor
           integration={editing}

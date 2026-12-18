@@ -84,6 +84,51 @@ Each action is an execution that follows the Proxmox task and keeps its log, so 
 
 The Guest page also shows the Guest's live status, lock and HA state, its IP addresses (from the QEMU guest agent, or the container's interfaces), disks, snapshots (and which one it runs from), and its operations. The **Operations** tab lists every Guest's.
 
+### Configuration, consoles and deleting
+
+The Guest page's **Configuration** tab lists the Guest's settings with any that wait for a restart. Edit a value, empty it to remove the setting, or add one by name (for example `net1`). WeManageIt sends only what changed, against the configuration Proxmox gave (its digest): if the Guest changed in Proxmox meanwhile, the save is refused and the page asks you to reload. The settings that can be changed are CPU and cores, memory and ballooning, disks, network cards, boot order, CD/ISO, cloud-init, tags, description, start on boot, the QEMU guest agent and protection; for containers, cores, memory and swap, mount points, features, DNS and network. Settings that let a Guest run commands on the node (hook scripts, raw arguments) are refused. Secret values (the cloud-init password) are never shown; leave them empty to keep them. Detaching or deleting a disk needs the Guest's name, a recent sign-in and the [Change Calendar](CHANGE-CALENDAR.md). **Grow Disk** and **Move Disk** change one disk; disks only grow.
+
+The **Console** tab opens the Guest's console through Core: Proxmox's own terminal (a container's shell, or a virtual machine's serial console, which needs `serial0: socket`), with the token kept in Core. When Proxmox refuses and **Open consoles through the host agent** is on (Guest Settings), or with **Open Through Host Agent**, the node's WeManageIt agent runs `pct enter` or `qm terminal` instead; the node's Server is the one set under Provisioning settings. A console needs a recent sign-in, is a session under [Terminals](TERMINALS.md) that only its owner and administrators see, cannot run commands sent from outside, and is audited (`proxmox.console.open`).
+
+The Guest's menu also has:
+
+- **Clone…** (or **New Guest From Template…**): a full or linked copy, to a node and storage, with the next free ID when none is given.
+- **Convert to Template…**: a stopped Guest, with its name typed.
+- **Start Order…**: start on boot, order, delays and the Guests it waits for (see below).
+- **Delete…**: the Guest must be stopped and not protected. The dialog lists what refers to the Guest (see Decommission), its name typed, a recent sign-in and the Change Calendar. With **A second administrator approves** on (Guest Settings), the deletion waits under **Operations** until another administrator approves it; the requester cannot.
+
+**New Guest** on the Guests tab creates a virtual machine (with an optional ISO) or a container from a template; [provisioning](PROXMOX-PROVISIONING.md) creates them from profiles instead.
+
+### Tasks
+
+The **Tasks** tab lists what Proxmox ran on every node, from WeManageIt or elsewhere, with its status and user; a task's name opens its log. Choose a node to see only its failed tasks.
+
+### Snapshots and retention
+
+The **Snapshots** tab lists every Guest's snapshots with their age, kind (taken before an update by WeManageIt, taken by people, or by other tools), who took it, how long the chain is, and what retention does with it. **Guest Settings** sets how many days to keep each kind (0 keeps them), names never removed (`*` matches any text), and a daily clean-up at an hour. **Preview Clean-Up** shows what would go; removing it needs the cluster's name, a recent sign-in and the Change Calendar. Protected snapshots, the named ones, and a snapshot a Guest was rolled back to (until **Mark Reviewed**) are never removed automatically. Each clean-up is audited (`proxmox.snapshot.cleanup.run`) with every snapshot it removed, kept or failed to remove, and the last result is shown.
+
+Alerts, off until set: a snapshot older than a limit, and a chain longer than a number.
+
+### Start order and planned reboots
+
+The **Start Order** tab shows Guests as a graph: each step starts once the Guests it waits for run. Start on boot, order and delays are Proxmox's own (`onboot`, `startup`); the Guests one waits for stay in WeManageIt and are used by planned reboots. A cycle is refused.
+
+**Plan Reboot…** on a node shows the checks (backups in the last day, node and Guest health), the Guests that shut down in reverse order and start again in order. Requesting it needs the node's name, a recent sign-in, the Change Calendar or a written reason, and a reason when a check found a problem; another administrator approves it under **Operations**. The run then:
+
+1. holds the node's alerts (maintenance) and records why;
+2. shuts its running Guests down in reverse start order;
+3. applies package updates through the node's agent, when chosen;
+4. reboots the node and waits for it to come back;
+5. starts the Guests in order, each after the Guests it waits for are running;
+6. checks health and reports.
+
+A failed step stops the run and says which. Maintenance ends with the run.
+
+### Decommission and orphans
+
+Deleting a Guest lists what refers to it, from each source that is connected: the address registry, provisioning (profile and break-glass password, always removed with the Guest), start-order dependencies, the Server it is linked to (removed under Servers), and what other modules and plugins register. Each item is kept or removed; removal happens after Proxmox deleted the Guest, and each result is in the execution's log. Sources that are not connected are listed as not checked.
+
+The **Orphans** tab lists records that refer to Guests no longer in the cluster. Choose the ones to remove and type the cluster's name; only what a new scan still finds is removed, and the clean-up is audited (`proxmox.orphans.cleanup`). **Alert when the orphan scan finds records** (Guest Settings, off by default) raises an informational alert.
 ### An operator token
 
 Create a role for WeManageIt on the cluster (Datacenter → Permissions → Roles) with `VM.Audit`, `VM.PowerMgmt`, `VM.Migrate`, `VM.Snapshot`, `VM.Snapshot.Rollback`, `VM.Backup`, `VM.Console`, `Datastore.Audit`, `Datastore.AllocateSpace` and `Sys.Audit`, and give it to the token on `/` (or on `/vms` and `/storage`), alongside PVEAuditor. Privileges given only on some Guests (`/vms/<id>` or a pool) count as "some Guests".
@@ -151,12 +196,19 @@ The cluster's **Provisioning** tab creates virtual machines and containers from 
 - `POST /api/proxmox-update-plans/{id}/decision` (`approve`, `note`); `POST /api/proxmox-update-plans/{id}/run` (`digest`, `override`).
 - `GET /api/proxmox/{id}/backups`: backups on the cluster's backup storages and WeManageIt's backup, restore and verification records; `POST /api/proxmox/{id}/backups` (`vmid`, `storage`, `mode`), `POST /api/proxmox/{id}/backups/verify` (`volid`, `node`, `storage`) and `POST /api/proxmox/{id}/backups/restore` (`volid`, `node`, `storage`, `targetVmid`, `overwrite`, `start`).
 - `GET|PUT /api/proxmox-updates/settings`: `secondApprover`, windows, `requireWindow`, `healthSeconds`, `rebootMinutes`.
+- `GET|PUT /api/proxmox-guests/settings`: deletion approval, snapshot retention and alerts, console fallback, orphan alert.
+- `GET|PUT /api/proxmox/{id}/guests/{vmid}/config` (`digest`, `set`, `delete`, `confirm`); `POST …/disks/resize` and `…/disks/move`; `POST …/clone`, `…/convert`; `DELETE /api/proxmox/{id}/guests/{vmid}` (`confirm`, `purge`); `POST /api/proxmox/{id}/guests` creates one; `POST /api/proxmox/{id}/operations/{operation}/decision`.
+- `POST /api/proxmox/{id}/guests/{vmid}/console` (`path`, `cols`, `rows`): a terminal session to attach to.
+- `GET /api/proxmox/{id}/tasks` (`node`, `vmid`, `errors`) and `GET …/tasks/log` (`node`, `upid`).
+- `GET /api/proxmox/{id}/snapshots`, `POST …/snapshots/cleanup` (`dryRun`, `confirm`), `POST …/snapshots/review`.
+- `GET /api/proxmox/{id}/start-order`, `PUT …/guests/{vmid}/start-order`, `POST /api/proxmox/{id}/nodes/{node}/reboot` (`dryRun`, `updates`, `reason`, `confirm`).
+- `GET|POST /api/proxmox/{id}/guests/{vmid}/decommission`, `GET /api/proxmox/{id}/orphans`, `POST …/orphans/cleanup` (`remove`, `confirm`).
 
-All need an administrator.
+All need an administrator. Consoles, deleting, approving, planned reboots, orphan clean-up and the guest settings are never given to others through rights or delegation.
 
 ## Verification
 
-Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail.
+Polling and Guest operations are tested against a stateful fake of the Proxmox VE 9 API (`TestProxmoxPolling`, `TestProxmoxGuestOperations`): health, HA and the token's capabilities; alerts for lost quorum, a node down for two polls, storage at 90% and 96%, three failed polls, and their resolution; power changes with confirmation and state checks, a live migration with local disks, snapshots taken with memory, rolled back and deleted, a failed task, the operations list and the audit trail. Guest management (`TestProxmoxGuestManagement`) covers configuration against the digest, refused settings, tasks with hostile task IDs, the snapshot list and clean-up preview, start order with a refused cycle, a reboot plan, the decommission checklist, orphan clean-up, deletion with a second administrator, and a console through the host agent.
 
 Discovery is tested against a fake of the Proxmox VE API over TLS that checks the token header, with a pinned self-signed certificate, a guest the token may not read, local and shared storage, a wrong pin and a refused token. Backups are tested against the same fake: a vzdump backup whose log shows the guest agent froze the file systems, the listing of two storages' backups, a verification that restores to a temporary guest, checks its disks and removes it, a restore as a new guest, and refusing to overwrite a running guest. Guest updates are tested against the same fake extended with snapshots, tasks, guest-agent commands, restarts and rollbacks: validation of what each method can update, the second approver, digests and required windows, a run that restarts and passes its health checks, a run rolled back after its health address fails, and a failed upgrade rolled back. Runs through a WeManageIt agent in a guest are covered by planning checks and the package update tests, not end to end.
 

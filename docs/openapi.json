@@ -406520,7 +406520,7 @@
     },
     "/api/proxmox/{id}/guests": {
       "post": {
-        "description": "A virtual machine (optionally with an ISO) or a container from a template; dryRun answers what would be made. Needs a recent sign-in and the Change Calendar.",
+        "description": "A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.",
         "operationId": "post_api_proxmox_id_guests",
         "parameters": [
           {

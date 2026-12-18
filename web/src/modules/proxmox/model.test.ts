@@ -1,12 +1,17 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  configChange,
   filterGuests,
+  needsRestart,
+  startLayers,
+  taskTone,
   guestActions,
   noFilters,
   operationLabel,
   snapshotNameError,
   storageTone,
   tokenReason,
+  type ConfigEntry,
   type Guest,
 } from "./model";
 
@@ -135,4 +140,51 @@ test("colours storage by how full it is", () => {
   assert.equal(storageTone(85, 100), "warn");
   assert.equal(storageTone(96, 100), "bad");
   assert.equal(storageTone(0, 0), "neutral");
+});
+
+test("turns configuration edits into set and delete", () => {
+  const entries: ConfigEntry[] = [
+    { key: "cores", value: "2", editable: true },
+    { key: "memory", value: "2048", pending: "4096", editable: true },
+    { key: "cipassword", value: "set", editable: true, secret: true },
+    { key: "description", value: "web", editable: true },
+    { key: "digest", value: "x", editable: false },
+  ];
+  assert.deepEqual(
+    configChange(entries, {
+      cores: "4",
+      memory: "4096",
+      cipassword: "",
+      description: " ",
+      digest: "y",
+      tags: "prod",
+    }),
+    { set: { cores: "4", tags: "prod" }, delete: ["description"] },
+  );
+  assert.deepEqual(configChange(entries, { cipassword: "new" }).set, {
+    cipassword: "new",
+  });
+  assert.equal(needsRestart("cores", true), true);
+  assert.equal(needsRestart("tags", true), false);
+  assert.equal(needsRestart("cores", false), false);
+});
+
+test("lays out start dependencies and colours tasks", () => {
+  const d = (vmid: number, ...on: number[]) => ({
+    vmid,
+    dependsOn: on.map((dependsOn) => ({ vmid, dependsOn, waitSeconds: 300 })),
+  });
+  assert.deepEqual(
+    startLayers([d(100), d(101, 100), d(102, 101, 100), d(103, 999)]),
+    [[100, 103], [101], [102]],
+  );
+  // A cycle does not loop.
+  assert.equal(startLayers([d(1, 2), d(2, 1)]).flat().length, 2);
+  assert.equal(taskTone({ status: "OK", running: false }), "good");
+  assert.equal(taskTone({ status: "", running: true }), "warn");
+  assert.equal(taskTone({ status: "command failed", running: false }), "bad");
+  assert.equal(
+    operationLabel({ action: "node-reboot", target: "", node: "pve1" }),
+    "Planned reboot of pve1",
+  );
 });
