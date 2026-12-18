@@ -25,7 +25,7 @@ func (m *Module) Reap(ctx context.Context) {
 	// An apply whose container may have started is never "failed": what it
 	// changed is unknown, and it is not run again.
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs r SET state='outcome_unknown',
- error='The apply ended while it ran (Core restarted or its execution stopped).'||$1,finished_at=COALESCE(r.finished_at,now())
+ error='The apply ended while it ran (Core restarted or its execution stopped).'||$1::text,finished_at=COALESCE(r.finished_at,now())
  FROM jobs j WHERE j.id::text=r.job_id AND r.kind='apply' AND r.applying AND r.state IN ('queued','running') AND j.state NOT IN ('pending','running')`, unknownHelp)
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs r SET state=CASE WHEN j.state='cancelled' THEN 'cancelled' ELSE 'failed' END,
  error=CASE WHEN j.state='cancelled' THEN 'Stopped' WHEN j.interrupted THEN 'Interrupted: Core restarted while the plan ran. Nothing was changed; start the plan again.' ELSE 'The run ended without a plan' END,
