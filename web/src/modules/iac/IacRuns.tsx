@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Download,
   FileSearch,
+  Play,
   RefreshCw,
   ShieldCheck,
   Square,
@@ -13,8 +14,11 @@ import { formatDateTime } from "../../lib/datetime";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { Badge, ErrorBox, Modal, SectionTitle } from "../../components/ui";
 import {
+  applicable,
+  approvalText,
   approveRun,
   cancelRun,
+  requestApply,
   finished,
   loadProjects,
   loadRun,
@@ -49,9 +53,10 @@ const actionLabel: Record<string, string> = {
   read: "Read",
 };
 
-/** IacRuns lists plan runs, newest first, and shows one run: its output
- * (secrets masked), the resources it would change (sensitive values
- * replaced) and, for holders of the right, its plan file. */
+/** IacRuns lists plan and apply runs, newest first, and shows one run:
+ * its output (secrets masked), the resources it changes (sensitive values
+ * replaced), for holders of the right its plan file, and the applies of a
+ * plan with their Approvals. */
 export default function IacRuns() {
   const [runs, setRuns] = useState<Run[] | null>(null),
     [projects, setProjects] = useState<Project[]>([]),
@@ -95,7 +100,7 @@ export default function IacRuns() {
         helpDoc="iac"
         eyebrow="INFRASTRUCTURE AS CODE"
         title="IaC Runs"
-        description="Every plan, newest first. Runs of one project run one at a time."
+        description="Every plan and apply, newest first. Runs of one project run one at a time."
         action={
           <button onClick={() => void load()}>
             <RefreshCw size={16} />
@@ -138,6 +143,7 @@ export default function IacRuns() {
 function RunView({ id, onBack }: { id: string; onBack: () => void }) {
   const [run, setRun] = useState<RunDetail | null>(null),
     [reviewing, setReviewing] = useState(false),
+    [applying, setApplying] = useState(false),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -152,13 +158,22 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     return poll(load, 3000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  const isApply = run?.kind === "apply";
   async function stop() {
     if (
-      !(await confirmAction({
-        title: "Stop This Run?",
-        body: "The plan's container is removed. Nothing has been changed by the plan.",
-        confirmLabel: "Stop Run",
-      }))
+      !(await confirmAction(
+        isApply
+          ? {
+              title: "Cancel This Apply?",
+              body: "Its Approval is closed and nothing is applied. The plan can be asked for again while its plan file is kept.",
+              confirmLabel: "Cancel Apply",
+            }
+          : {
+              title: "Stop This Run?",
+              body: "The plan's container is removed. Nothing has been changed by the plan.",
+              confirmLabel: "Stop Run",
+            },
+      ))
     )
       return;
     try {
@@ -169,11 +184,15 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     }
   }
   const [label, tone] = run ? stateLabel(run.state) : ["", ""];
+  const open = (next: string) => {
+    history.replaceState(null, "", "#IaC%20runs?run=" + next);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
   return (
     <section className="iac-page">
       <SectionTitle
         helpDoc="iac"
-        eyebrow="IAC RUN"
+        eyebrow={isApply ? "IAC APPLY" : "IAC RUN"}
         title={run ? run.project + " · " + run.environment : "Run"}
         description={run ? triggerLabel(run) : ""}
         action={
@@ -182,10 +201,16 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               <ArrowLeft size={16} />
               All Runs
             </button>
-            {run && !finished(run) && (
+            {run && !finished(run) && !(isApply && run.state === "running") && (
               <button onClick={() => void stop()}>
                 <Square size={16} />
-                Stop Run
+                {isApply ? "Cancel Apply" : "Stop Run"}
+              </button>
+            )}
+            {run && applicable(run) && (
+              <button className="primary" onClick={() => setApplying(true)}>
+                <Play size={16} />
+                Ask for Apply
               </button>
             )}
             {run?.trigger === "merge_request" && run.untrusted && (
@@ -213,7 +238,24 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               {run.approvedBy && (
                 <Badge tone="good">Approved by {run.approvedBy}</Badge>
               )}
+              {isApply && <Badge tone="neutral">{approvalText(run)}</Badge>}
             </span>
+            {isApply && run.state === "waiting" && (
+              <p>
+                This apply waits for its Approvals on{" "}
+                <a href="#Approvals">Approvals</a>. It then runs exactly the
+                plan file that was approved, once, inside the Change Calendar.
+              </p>
+            )}
+            {run.state === "outcome_unknown" && (
+              <p className="iac-unknown">
+                The apply may have changed resources, but how it ended is not
+                known. It is never run again by itself. Check the resources at
+                the provider, then plan again; with built-in state, upload the
+                state the provider shows or unlock the state on the environment
+                first.
+              </p>
+            )}
             <dl className="iac-values">
               <div>
                 <dt>Commit</dt>
@@ -232,11 +274,30 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               <div>
                 <dt>Plan</dt>
                 <dd>
-                  {run.state === "planned" || run.state === "no_changes"
-                    ? summaryText(run.summary)
-                    : "—"}
+                  {run.state === "failed" || run.state === "cancelled"
+                    ? "—"
+                    : summaryText(run.summary)}
                 </dd>
               </div>
+              {run.stateSerial >= 0 && (
+                <div>
+                  <dt>State Serial</dt>
+                  <dd>{run.stateSerial}</dd>
+                </div>
+              )}
+              {isApply && run.planRunId && (
+                <div>
+                  <dt>Plan Run</dt>
+                  <dd>
+                    <button
+                      className="link-button"
+                      onClick={() => open(run.planRunId!)}
+                    >
+                      Open Plan
+                    </button>
+                  </dd>
+                </div>
+              )}
             </dl>
             <ErrorBox error={run.error} />
             {run.planFile && (
@@ -253,6 +314,30 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               </p>
             )}
           </div>
+          {(run.applies?.length ?? 0) > 0 && (
+            <div className="iac-section">
+              <header>
+                <h3>Applies</h3>
+              </header>
+              <ul className="iac-changes">
+                {run.applies!.map((a) => {
+                  const [l, t] = stateLabel(a.state);
+                  return (
+                    <li key={a.id}>
+                      <Badge tone={t}>{l}</Badge>{" "}
+                      <button
+                        className="link-button"
+                        onClick={() => open(a.id)}
+                      >
+                        Asked by {a.startedBy}, {formatDateTime(a.createdAt)}
+                      </button>{" "}
+                      <span className="muted">{approvalText(a)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
           {(run.changes?.length ?? 0) > 0 && (
             <div className="iac-section">
               <header>
@@ -323,6 +408,16 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
             </pre>
           </div>
         </>
+      )}
+      {applying && run && (
+        <ApplyDialog
+          run={run}
+          onClose={() => setApplying(false)}
+          onAsked={(next) => {
+            setApplying(false);
+            open(next);
+          }}
+        />
       )}
       {reviewing && run && (
         <ReviewDialog
@@ -424,6 +519,80 @@ function ReviewDialog({
           >
             <ShieldCheck size={16} />
             Approve and Plan
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** ApplyDialog asks for an apply of a plan: it waits for the environment's
+ * Approvals and then runs exactly this plan file. A plan that destroys
+ * needs the environment's name typed. Asking needs a recent sign-in. */
+function ApplyDialog({
+  run,
+  onClose,
+  onAsked,
+}: {
+  run: Run;
+  onClose: () => void;
+  onAsked: (run: string) => void;
+}) {
+  const [confirm, setConfirm] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const destroys = run.summary.destroy > 0;
+  async function ask() {
+    setBusy(true);
+    try {
+      const next = await requestApply(run.id, confirm);
+      onAsked(next.id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Ask for Apply" onClose={onClose} medium>
+      <div className="iac-review">
+        <ErrorBox error={error} />
+        <p>
+          Apply the plan of {run.project} in {run.environment}:{" "}
+          {summaryText(run.summary)}.
+        </p>
+        <p>
+          The apply waits for the environment&apos;s Approvals, then runs
+          exactly this plan file inside the Change Calendar. If the commit, a
+          variable, the Credential, the runner image or the state changes first,
+          nothing is applied and a new plan is needed.
+        </p>
+        {destroys && (
+          <div className="field">
+            <label htmlFor="iac-apply-confirm">
+              This plan destroys {run.summary.destroy}{" "}
+              {run.summary.destroy === 1 ? "resource" : "resources"}. Type{" "}
+              <strong>{run.environment}</strong> to confirm.
+            </label>
+            <input
+              id="iac-apply-confirm"
+              value={confirm}
+              autoComplete="off"
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={busy || (destroys && confirm !== run.environment)}
+            onClick={() => void ask()}
+          >
+            <Play size={16} />
+            Ask for Apply
           </button>
         </div>
       </div>

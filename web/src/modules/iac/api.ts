@@ -9,16 +9,28 @@ export type Summary = {
 };
 
 export type RunState =
-  "queued" | "running" | "planned" | "no_changes" | "failed" | "cancelled";
+  | "queued"
+  | "running"
+  | "planned"
+  | "no_changes"
+  | "failed"
+  | "cancelled"
+  | "waiting"
+  | "rejected"
+  | "applied"
+  | "outcome_unknown";
 
 export type Run = {
   id: string;
+  /** A plan, or an apply of planRunId. */
+  kind: "plan" | "apply";
+  planRunId?: string;
   projectId: string;
   project: string;
   environmentId: string;
   environment: string;
   jobId: string;
-  trigger: "manual" | "push" | "merge_request";
+  trigger: "manual" | "push" | "merge_request" | "merge";
   commit: string;
   mergeRequest: string;
   untrusted: boolean;
@@ -36,6 +48,11 @@ export type Run = {
   finishedAt: string | null;
   planFile: boolean;
   planExpires?: string;
+  /** The built-in state serial a plan was made from (-1: kept elsewhere). */
+  stateSerial: number;
+  approvalsNeeded?: number;
+  approvers?: string[] | null;
+  approvalId?: string;
 };
 
 export type ResourceChange = {
@@ -64,6 +81,7 @@ export type RunDetail = Run & {
   changes: ResourceChange[] | null;
   outputs: OutputChange[] | null;
   truncated: boolean;
+  applies: Run[] | null;
 };
 
 export type Environment = {
@@ -81,9 +99,15 @@ export type Environment = {
   pids: number;
   timeoutMinutes: number;
   diskQuota: boolean;
-  backend: "repository" | "none";
+  backend: "repository" | "builtin" | "none";
   workspaceName: string;
   credentialId: string;
+  /** How many people approve an apply; safe lets the asker approve alone
+   * (one approval only); applyOnMerge asks for an apply after a branch plan. */
+  approvals: number;
+  approverGroups: string[] | null;
+  safe: boolean;
+  applyOnMerge: boolean;
   version: number;
 };
 export type EnvironmentInput = Omit<
@@ -123,6 +147,7 @@ export type Project = {
   pushPlans: boolean;
   mergeRequestPlans: boolean;
   forkPlans: boolean;
+  requestComments: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -142,6 +167,7 @@ export type ProjectInput = {
   pushPlans: boolean;
   mergeRequestPlans: boolean;
   forkPlans: boolean;
+  requestComments: boolean;
   version: number;
 };
 
@@ -195,6 +221,40 @@ export type Network = {
   untrusted: boolean;
   createdBy: string;
   createdAt: string;
+};
+
+export type StateVersion = {
+  id: string;
+  serial: number;
+  lineage: string;
+  bytes: number;
+  source: "apply" | "upload" | "client" | "rollback";
+  runId?: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type StateToken = {
+  id: string;
+  name: string;
+  createdBy: string;
+  createdAt: string;
+  lastUsed?: string;
+};
+
+/** An environment's built-in state: versions (newest first), lock, tokens. */
+export type StateOverview = {
+  backend: string;
+  versions: StateVersion[] | null;
+  lock?: { holder: string; info?: string; createdAt: string };
+  tokens: StateToken[] | null;
+  path: string;
+};
+
+export type Outputs = {
+  runId?: string;
+  appliedAt?: string;
+  values: { name: string; sensitive: boolean; value?: unknown }[] | null;
 };
 
 export type Overview = {
@@ -264,6 +324,44 @@ export const approveRun = (run: string, commit: string) =>
   api<Run>("/iac/runs/" + id(run) + "/approve", "POST", { commit });
 export const confirmWebhook = (project: string) =>
   api("/iac/projects/" + id(project) + "/webhook/confirm", "POST");
+/** Asking for an apply needs a recent sign-in; a plan that destroys needs
+ * the environment's name as confirm. */
+export const requestApply = (run: string, confirm = "") =>
+  api<Run>("/iac/runs/" + id(run) + "/apply", "POST", { confirm });
+export const loadState = (env: string) =>
+  api<StateOverview>("/iac/environments/" + id(env) + "/state");
+export const uploadState = (env: string, state: unknown, replace = false) =>
+  api<{ serial: number }>("/iac/environments/" + id(env) + "/state", "POST", {
+    state,
+    replace,
+  });
+export const rollbackState = (env: string, version: string) =>
+  api<{ serial: number }>(
+    "/iac/environments/" +
+      id(env) +
+      "/state/versions/" +
+      id(version) +
+      "/rollback",
+    "POST",
+  );
+export const unlockState = (env: string) =>
+  api("/iac/environments/" + id(env) + "/state/unlock", "POST");
+export const createStateToken = (env: string, name: string) =>
+  api<{ id: string; token: string; path: string }>(
+    "/iac/environments/" + id(env) + "/state-tokens",
+    "POST",
+    { name },
+  );
+export const removeStateToken = (token: string) =>
+  api("/iac/state-tokens/" + id(token), "DELETE");
+export const loadOutputs = (env: string) =>
+  api<Outputs>("/iac/environments/" + id(env) + "/outputs");
+/** A state version's download link (an attachment; audited). */
+export const stateUrl = (env: string, version = "") =>
+  "/api/iac/environments/" +
+  id(env) +
+  "/state/download" +
+  (version ? "?version=" + id(version) : "");
 /** The plan file's download link (an attachment; audited). */
 export const planFileUrl = (run: string) =>
   "/api/iac/runs/" + id(run) + "/plan-file";
@@ -315,8 +413,28 @@ export function stateLabel(state: RunState): [string, string] {
       return ["Failed", "bad"];
     case "cancelled":
       return ["Cancelled", "neutral"];
+    case "waiting":
+      return ["Waiting for Approval", "info"];
+    case "rejected":
+      return ["Rejected", "bad"];
+    case "applied":
+      return ["Applied", "good"];
+    case "outcome_unknown":
+      return ["Outcome Unknown", "bad"];
   }
 }
+
+/** Where an apply's Approvals stand: "1 of 2 approvals". */
+export function approvalText(r: Run): string {
+  const need = r.approvalsNeeded ?? 1;
+  const have = r.approvers?.length ?? 0;
+  return have + " of " + need + (need === 1 ? " approval" : " approvals");
+}
+
+/** Whether a plan can be asked to apply: trusted, with changes and a kept
+ * plan file. */
+export const applicable = (r: Run) =>
+  r.kind !== "apply" && r.state === "planned" && !r.untrusted && r.planFile;
 
 /** A plan's counts in words: "2 to add, 1 to change, 0 to destroy". */
 export function summaryText(s: Summary): string {
@@ -336,13 +454,15 @@ export function triggerLabel(r: Run): string {
       return "Push";
     case "merge_request":
       return "Merge Request " + r.mergeRequest;
+    case "merge":
+      return "Apply on Merge";
     default:
       return "Started by " + (r.startedBy || "someone");
   }
 }
 
 export const finished = (r: Run) =>
-  r.state !== "queued" && r.state !== "running";
+  r.state !== "queued" && r.state !== "running" && r.state !== "waiting";
 
 /** A value of a plan's change as text, for the diff view. */
 export function showValue(v: unknown): string {
