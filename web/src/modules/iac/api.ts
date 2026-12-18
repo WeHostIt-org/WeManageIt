@@ -41,6 +41,8 @@ export type Run = {
   /** Terraform variables set for this run only, such as a Cloud pool's
    * server count. */
   overrides?: Record<string, string>;
+  /** Set when an autoscale plan's changes do not go the way its pool asked. */
+  autoscaleWarning?: string;
   commit: string;
   mergeRequest: string;
   untrusted: boolean;

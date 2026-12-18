@@ -155,7 +155,9 @@ export function PoolsTab({
                     </small>
                     {p.backend === "iac" && (
                       <small>
-                        Through IaC: {p.iacTarget} ({p.iacVariable})
+                        Through IaC:{" "}
+                        {p.iacTarget || "an environment you may not see"} (
+                        {p.iacVariable})
                         {p.iacPending && " · Plan Waiting in IaC"}
                       </small>
                     )}

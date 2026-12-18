@@ -58,7 +58,6 @@ import type { RunnerServer } from "./IacRunners";
 import { runLink } from "./RunTable";
 import { StateDialog } from "./IacState";
 import "./iac.css";
-import { formatDateTime } from "../../lib/datetime";
 
 /** ReadmeView shows the README the newest trusted plan read from the
  * project's folder, as plain text: it is repository content. */

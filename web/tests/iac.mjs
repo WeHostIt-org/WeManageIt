@@ -547,6 +547,17 @@ await context.route("http://wmi.test/**", async (route) => {
         planFile: false,
       }),
     ]);
+  if (p === "/iac/runs/run9")
+    return json({
+      ...detail,
+      id: "run9",
+      trigger: "autoscale",
+      startedBy: "pat",
+      summary: { add: 2, change: 0, destroy: 0, import: 0 },
+      overrides: { server_count: "3" },
+      autoscaleWarning:
+        "This autoscale plan was asked to change 1 servers, but it changes 2 resources",
+    });
   if (p === "/iac/runs/run1")
     return json({
       ...detail,
@@ -1345,7 +1356,8 @@ assert.ok(accepted.updatedAt, "accept sends the report as read");
 await page.getByRole("button", { name: "Reconcile network · staging" }).click();
 await page.waitForURL(/run=run2/);
 
-// Resources: what built-in state manages, searchable, by environment.
+// An autoscale plan that does not go the way its pool asked is flagged
+// and needs the environment, searchable, by environment.
 await open("#IaC%20resources", "IaC Resources");
 const resources = page.getByRole("region", { name: "IaC resources" });
 assert.ok(

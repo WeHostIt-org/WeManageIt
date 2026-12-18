@@ -226,3 +226,10 @@ code.iac-secret {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.iac-warning {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--status-warn);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8) var(--space-12);
+  margin: var(--space-8) 0;
+}
