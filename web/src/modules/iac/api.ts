@@ -240,6 +240,8 @@ export type StateToken = {
   createdBy: string;
   createdAt: string;
   lastUsed?: string;
+  /** When it stops working unless renewed. */
+  expiresAt: string;
 };
 
 /** An environment's built-in state: versions (newest first), lock, tokens. */
@@ -346,11 +348,18 @@ export const rollbackState = (env: string, version: string) =>
   );
 export const unlockState = (env: string) =>
   api("/iac/environments/" + id(env) + "/state/unlock", "POST");
-export const createStateToken = (env: string, name: string) =>
-  api<{ id: string; token: string; path: string }>(
+export const createStateToken = (env: string, name: string, days: number) =>
+  api<{ id: string; token: string; path: string; expiresAt: string }>(
     "/iac/environments/" + id(env) + "/state-tokens",
     "POST",
-    { name },
+    { name, days },
+  );
+/** Renews a state token for days from now. */
+export const renewStateToken = (token: string, days: number) =>
+  api<{ ok: boolean; expiresAt: string }>(
+    "/iac/state-tokens/" + id(token) + "/renew",
+    "POST",
+    { days },
   );
 export const removeStateToken = (token: string) =>
   api("/iac/state-tokens/" + id(token), "DELETE");

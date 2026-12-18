@@ -781,10 +781,12 @@ export type IacRunDetail = { applies: ({ approvalId: string; approvalsNeeded: nu
 export type IacRunnerImage = { approved: boolean; approvedBy: string; id: string; image: string; licence: string; name: string; projects: number; tool: string; updatedAt: string; version: string; };
 export type IacRunnerImageInput = { image: string; name: string; tool: "tofu" | "terraform"; version?: string; };
 export type IacSettings = { fetchMinutes?: number; maxFileMb?: number; maxFiles?: number; maxSourceMb?: number; planFileHours?: number; };
-export type IacStateOverview = { backend: string; lock: { createdAt: string; holder: string; info: string; } | null; path: string; tokens: ({ createdAt: string; createdBy: string; id: string; lastUsed: string | null; name: string; })[] | null; versions: ({ bytes: number; createdAt: string; createdBy: string; id: string; lineage: string; runId: string; serial: number; source: string; })[] | null; };
+export type IacStateOverview = { backend: string; lock: { createdAt: string; holder: string; info: string; } | null; path: string; tokens: ({ createdAt: string; createdBy: string; expiresAt: string; id: string; lastUsed: string | null; name: string; })[] | null; versions: ({ bytes: number; createdAt: string; createdBy: string; id: string; lineage: string; runId: string; serial: number; source: string; })[] | null; };
 export type IacStateSerial = { ok: boolean; serial: number; };
-export type IacStateToken = { id: string; path: string; token: string; };
-export type IacStateTokenInput = { name: string; };
+export type IacStateToken = { expiresAt: string; id: string; path: string; token: string; };
+export type IacStateTokenInput = { days?: string; name: string; };
+export type IacStateTokenRenew = { days?: string; };
+export type IacStateTokenRenewed = { expiresAt: string; ok: string; };
 export type IacStateUpload = { replace?: boolean; state: Record<string, unknown>; };
 export type IacVariableInput = { environmentId?: string; kind: "terraform" | "env"; name: string; reference?: string; sensitive?: boolean; source: "value" | "reference"; value?: string; };
 export type IacWebhookInput = { off?: boolean; };
@@ -14822,7 +14824,7 @@ export interface Operations {
   unlockState(id: string): Promise<OK>;
   /**
    * Make a state token.
-   * A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment.
+   * A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Lasts days (1 to 365, 90 by default) and stops working when its creator loses iac.state. Needs iac.state and a recent sign-in; at most 10 per environment.
    * `POST /api/iac/environments/{id}/state-tokens` · requires administrator.
    */
   makeStateToken(id: string, body: IacStateTokenInput): Promise<IacStateToken>;
@@ -14832,6 +14834,12 @@ export interface Operations {
    * `DELETE /api/iac/state-tokens/{id}` · requires administrator.
    */
   removeStateToken(id: string): Promise<OK>;
+  /**
+   * Renew a state token.
+   * Extends the token by days (1 to 365, 90 by default) from now; the renewing person becomes the one it depends on. Needs iac.state and a recent sign-in.
+   * `POST /api/iac/state-tokens/{id}/renew` · requires administrator.
+   */
+  renewStateToken(id: string, body: IacStateTokenRenew): Promise<IacStateTokenRenewed>;
   /**
    * Read an environment's outputs.
    * The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited.
@@ -16616,6 +16624,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   renameQuickAccessEntry: ["PUT","/api/me/quick-access/items/{id}",["id"],true],
   renderCollectorConfiguration: ["POST","/api/observe/collectors/render",[],true],
+  renewStateToken: ["POST","/api/iac/state-tokens/{id}/renew",["id"],true],
   renewWaiver: ["POST","/api/compliance/waivers/{id}/renew",["id"],true],
   reopenIncident: ["POST","/api/incidents/{id}/reopen",["id"],true],
   reopenReview: ["POST","/api/incidents/{id}/review/reopen",["id"],false],
