@@ -14780,7 +14780,7 @@ class Operations:
         """
         return self.call("POST", self._path("/api/work/issues/{issue}/comments", {"issue": issue}), None, body)
 
-    def edit_comment(self, id: str, body: Any) -> Any:
+    def edit_comment_2(self, id: str, body: Any) -> Any:
         """Edit a comment.
 
         The author with comment permission, or a project administrator. Audited.

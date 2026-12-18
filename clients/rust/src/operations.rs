@@ -15421,7 +15421,7 @@ impl Client {
     /// `PUT /api/work/comments/{id}` · requires any role.
     ///
     /// Body schema: `WorkCommentInput` in the OpenAPI contract.
-    pub async fn edit_comment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+    pub async fn edit_comment_2<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/comments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 

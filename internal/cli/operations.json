@@ -21023,7 +21023,7 @@
     "Status": 201
   },
   {
-    "Name": "editComment",
+    "Name": "editComment2",
     "Method": "PUT",
     "Path": "/api/work/comments/{id}",
     "Title": "Edit a comment",

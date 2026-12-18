@@ -1253,7 +1253,7 @@ export type PlatformTenantSections = { catalog: ({ billing: boolean; fixed: bool
 export type PlatformTenantSectionsInput = { withheld: string[]; };
 export type Plugin = { area: string; areaChosen: string; configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { $schema: string; api: number; area: string; category: string; connection: { auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; fields: (Record<string, unknown>)[] | null; multiple: boolean; scopes: { label: string; source: string; } | null; share: { fields: Record<string, string> | null; kind: string; } | null; test: string; }; consoles: ({ audit: string[] | null; enabledBy: string; id: string; input: { change: boolean; enabledBy: string; max: number; perMinute: number; right: string; } | null; label: string; open: string; ports: number[] | null; right: string; })[] | null; contributes: { alerts: ({ label: string; type: string; })[] | null; apps: ({ id: string; images: string[] | null; label: string; project: string; releases: string; update: string; })[] | null; assets: { interval: string; relations: ({ id: string; label: string; reverse: boolean; type: string; })[] | null; source: string; types: ({ bind: string; category: string; class: string; detail: string; facts: ({ format: string; key: string; label: string; track: boolean; })[] | null; hardware: boolean; hardwareFacts: Record<string, string> | null; health: { default: string; key: string; map: Record<string, string> | null; } | null; icon: string; id: string; identifiers: string[] | null; label: string; })[] | null; } | null; complianceBenchmarks: ({ assetKind: string; checks: string[] | null; id: string; name: string; })[] | null; complianceChecks: ({ applies: string; assetKind: string; controls: string[] | null; evidence: string; expr: string; facts: string[] | null; fix: { text: string; } | null; id: string; rationale: string; severity: string; title: string; })[] | null; complianceFacts: ({ assetKind: string; family: string; handler: string; maxBytes: number; schema: unknown; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; costs: { currency: string; every: string; months: number; source: string; } | null; cutover: { apply: string; label: string; maintenance: string; records: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; images: ({ reference: string; service: string; })[] | null; imports: ({ fields: (Record<string, unknown>)[] | null; id: string; label: string; scan: string; })[] | null; notify: { eventTypes: ({ description: string; example: Record<string, unknown> | null; fields: ({ label: string; name: string; })[] | null; key: string; label: string; severity: string; })[] | null; providers: ({ description: string; docs: string; fields: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; formats: string[] | null; group: string; id: string; label: string; send: string; })[] | null; sources: ({ description: string; eventTypes: string[] | null; id: string; label: string; mode: string; poll: { handler: string; intervalSec: number; } | null; settings: ({ default: string; egress: boolean; hint: string; label: string; name: string; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; setup: string; webhook: { handler: string; mapping: Record<string, unknown> | null; verification: Record<string, unknown> | null; } | null; })[] | null; templates: ({ body: string; eventType: string; format: string; subject: string; })[] | null; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; provisioners: ({ consumers: string[] | null; fields: (Record<string, unknown>)[] | null; handler: string; id: string; kind: string; label: string; })[] | null; search: ({ access: { from: string; kind: string; } | null; fields: ({ facet: boolean; kind: string; name: string; })[] | null; handler: string; icon: string; label: string; link: string; mode: string; type: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; credentials: ({ auth: ({ clientId: string; clientSecret: string; exchange: { body: Record<string, string> | null; bodyType: string; expiresIn: string; headers: Record<string, string> | null; method: string; password: string; token: string; ttl: string; url: string; username: string; } | null; host: string; in: string; login: string; name: string; password: string; path: string; prefix: string | null; scopes: string[] | null; sign: { accessKeyId: string; account: string; algorithm: string; audience: string; claims: Record<string, string> | null; encoding: string; headers: Record<string, string> | null; issuer: string; key: string; keyEncoding: string; keyId: string; message: string; region: string; service: string; sessionToken: string; split: string; subject: string; ttl: string; user: string; variant: string; version: string; } | null; style: string; token: string; tokenUrl: { field: string; map: Record<string, string> | null; }; ttl: string; type: string; username: string; value: string; when: Record<string, string[] | null> | null; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; hosts: string[] | null; id: string; oauth2: { authParams: string; authUrl: string; clientAuth: string; grant: string; pkce: boolean | null; scopes: string[] | null; tokenHeader: string; tokenParams: Record<string, string> | null; tokenPrefix: string; tokenUrl: string; } | null; test: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; })[] | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { approval: { approvers: string; expires: string; when: string; } | null; audit: string[] | null; bulk: { arg: string; max: number; } | null; change: boolean; enabledBy: string; export: string; file: string; label: string; mode: string; right: string; stepUp: boolean; timeout: number; workspaceRole: string; }> | null; homepage: string; hooks: ({ actAs: string; authorization: boolean; handler: string; host: string[] | null; id: string; })[] | null; host: string[] | null; icon: string; id: string; install: string; keywords: string[] | null; license: string; name: string; nodes: ({ credentials: ({ label: string; name: string; required: boolean; types: string[] | null; })[] | null; description: string; group: string; icon: string; id: string; operations: ({ action: string; approval: { approvers: string; expires: string; when: string; } | null; batch: { interval: string; size: number; } | null; change: boolean; description: string; enabledBy: string; handler: string; id: string; mode: string; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; resource: string; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; right: string; title: string; workspaceRole: string; })[] | null; parameters: (Record<string, unknown>)[] | null; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; title: string; trigger: { event: string; poll: { dedupe: string; every: string; handler: string; request: { baseUrl: string; body: unknown; bodyType: string; headers: Record<string, string> | null; method: string; query: Record<string, unknown> | null; url: string; } | null; response: { errors: { message: string; when: string; } | null; items: string; map: unknown; pagination: { cursor: string; max: number; next: string; send: { in: string; name: string; type: string; } | null; start: number; step: number; type: string; while: string; } | null; } | null; since: string; } | null; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; subscribe: string; unsubscribe: string; verify: string; } | null; } | null; version: number; })[] | null; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; confirmText: string; console: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; confirmText: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; rights: ({ description: string; id: string; label: string; })[] | null; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { encoding: string; format: string; handler: string; header: string; prefix: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; suggestedArea: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
 export type PluginApprovalRequest = { approvalId: string; approver: string; approvers: string; connection: string; createdAt: string; digest: string; error: string; handler: string; id: string; jobId: string; label: string; requester: string; resolvedAt: string | null; result: unknown; scope: string; state: string; workspace: string; };
-export type PluginAreaInput = { area: "dashboard" | "overview" | "infrastructure" | "automation" | "backup-recovery" | "security-access" | "integrations" | "websites" | "web-views" | "file-sharing" | "status" | "incidents" | "notifications" | "observe" | "remote-access" | "docs" | "ai" | "iac"; };
+export type PluginAreaInput = { area: "dashboard" | "overview" | "infrastructure" | "automation" | "backup-recovery" | "security-access" | "integrations" | "websites" | "web-views" | "file-sharing" | "status" | "incidents" | "notifications" | "observe" | "remote-access" | "docs" | "ai" | "iac" | "work"; };
 export type PluginBundle = string;
 export type PluginCallInput = { args?: Record<string, unknown> | null; confirmed?: string; connection?: string; scope?: string; };
 export type PluginCatalog = { channel: string; error: string; expires: string | null; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; serial: number; tier: string; tokenSaved: boolean; tokenType: string; url: string; };
@@ -1325,6 +1325,16 @@ export type ProxmoxMigrateCheck = { ha: boolean; localDisks: string[] | null; lo
 export type ProxmoxMigrateInput = { target: string; };
 export type ProxmoxOperation = { action: string; createdAt: string; evidence: string; finishedAt: string | null; guest: string; id: string; jobId: string; node: string; requestedBy: string; status: string; target: string; type: string; vmid: number; };
 export type ProxmoxOverview = { busy: Record<string, string> | null; error: string; failures: number; polledAt: string | null; servers: Record<string, { id: string; name: string; }> | null; status: { capabilities: Record<string, { allowed: boolean; partial: boolean; privilege: string; }> | null; checkedAt: string; ha: { manager: string; quorum: string; resources: ({ node: string; sid: string; state: string; vmid: number; })[] | null; }; name: string; nodes: ({ cpu: number; ip: string; kernel: string; load: number; maxCpu: number; maxMem: number; mem: number; name: string; online: boolean; rootTotal: number; rootUsed: number; uptime: number; version: string; })[] | null; quorate: boolean; standalone: boolean; version: string; } | null; };
+export type ProxmoxPBSCall = { args?: Record<string, unknown> | null; confirm?: string; };
+export type ProxmoxPBSCallResult = { result: unknown; };
+export type ProxmoxPBSCarried = { carried: number; lines: string[] | null; };
+export type ProxmoxPBSEvent = { at: string; data: unknown; id: string; key: string; label: string; message: string; outcome: string; resolve: boolean; source: string; title: string; type: string; };
+export type ProxmoxPBSHandler = { confirm: string; dryRun: string; label: string; name: string; recent: boolean; write: boolean; };
+export type ProxmoxPBSInput = { allowChanges?: boolean; clusterId?: string; clusterNs?: string; clusterStore?: string; fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; viaServer?: string; };
+export type ProxmoxPBSMigration = { fromCore: number; fromPlugin: number; legacyServers: number; pluginConnections: number; pluginInstalled: boolean; servers: number; waiting: number; };
+export type ProxmoxPBSProtection = { groups: ({ group: string; kind: string; last: string | null; ns: string; server: string; serverId: string; snapshots: number; store: string; vmid: number; })[] | null; links: ({ covers: string; ns: string; readAt: string | null; server: string; store: string; })[] | null; problems: string[] | null; };
+export type ProxmoxPBSServer = { allowChanges: boolean; carriedAt: string | null; carriedFrom: string; checkError: string; checkedAt: string | null; clusterId: string; clusterNs: string; clusterStore: string; fingerprint: string; hasSecret: boolean; id: string; name: string; pollError: string; polledAt: string | null; tokenId: string; url: string; version: number; viaServer: string; webhook: boolean; webhookAt: string | null; webhookEvents: number; webhookRejected: number; };
+export type ProxmoxPBSWebhookSecret = { body: string; path: string; secret: string; };
 export type ProxmoxPowerInput = { action: string; confirm?: string; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
 export type ProxmoxSnapshotChange = { confirm: string; start?: boolean; };
@@ -1406,16 +1416,20 @@ export type RemoteAccessInput = { principal: string; right?: string; scope: "con
 export type RemoteAccessRequest = { active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed"; userId: string; username: string; waitUntil: string; };
 export type RemoteAccessSettings = { approvalWorkspace?: string; approvalWorkspaceName?: string; breakGlassMinutes?: number; requestMaxMinutes?: number; requestWaitHours?: number; reviewDays?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteCatalogue = { connections: ({ access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
+export type RemoteChangeWindow = { id: string; mode: string; on: boolean; title: string; };
 export type RemoteConnection = { access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
-export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet"; rdpSecurity?: string; recording?: string; tags?: string[] | null; workspace?: string; };
+export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp"; rdpSecurity?: string; recording?: string; tags?: string[] | null; workspace?: string; };
 export type RemoteEndInput = { reason?: string; };
+export type RemoteFileListing = { blocked: string[] | null; entries: ({ dir: boolean; link: boolean; mode: string; modified: string; name: string; path: string; size: number; })[] | null; limitMb: number; path: string; readOnly: boolean; recording: boolean; scanned: boolean; transfer: boolean; truncated: boolean; };
+export type RemoteFileUpload = { bytes: number; path: string; sha256: string; };
 export type RemoteFolder = { automatic: boolean; id: string; name: string; parentId: string; };
 export type RemoteFolderInput = { name: string; parentId?: string; };
 export type RemoteGatewaySettings = { fingerprint?: string; installation?: string; relayAddress?: string; sourceAddress?: string; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteGatewayView = { gateways: ({ address: string; detail: string; environment: string; installation: string; local: boolean; name: string; relay: string; source: string; status: string; })[] | null; problem: string; ready: boolean; relayInUse: string; settings: { fingerprint: string; installation: string; relayAddress: string; sourceAddress: string; updatedAt: string | null; updatedBy: string; }; sourceInUse: string; };
 export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
-export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; audio?: boolean; breakGlass?: boolean; clipboard?: boolean; clipboardKb?: number; connections?: string[] | null; days?: number[] | null; description?: string; drive?: boolean; enabled?: boolean; end?: string; fileTransfer?: boolean; fixedSize?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet")[]; recordingRequired?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; vncWithoutCredential?: boolean; };
+export type RemoteNewFolderInput = { path: string; };
+export type RemotePolicy = { approvalRequired?: boolean; approverGroups?: string[] | null; approverNames?: Record<string, string> | null; audio?: boolean; blockedExtensions?: string[] | null; breakGlass?: boolean; changeFreezes?: boolean; changeWindows?: string[] | null; clipboard?: boolean; clipboardKb?: number; commands?: ({ action?: string; pattern?: string; })[] | null; connections?: string[] | null; days?: number[] | null; description?: string; drive?: boolean; enabled?: boolean; end?: string; fileTransfer?: boolean; fixedSize?: boolean; folders?: string[] | null; id?: string; idleMinutes?: number; maxMinutes?: number; missing?: string[] | null; name: string; principalNames?: Record<string, string> | null; principals: string[] | null; protocols?: ("ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp")[]; recordingRequired?: boolean; scanFiles?: boolean; sharedTyping?: boolean; start?: string; stepUp?: boolean; tags?: string[] | null; timeZone?: string; transferMb?: number; updatedAt?: string | null; updatedBy?: string; vncWithoutCredential?: boolean; };
 export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; parts: number; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
 export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; status: string; };
 export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
@@ -1423,9 +1437,11 @@ export type RemoteRecordingShare = { createdAt: string; createdBy: string; expir
 export type RemoteRequestInput = { breakGlass?: boolean; connectionId: string; minutes?: number; reason: string; };
 export type RemoteReviewInput = { note: string; };
 export type RemoteReviews = { breakGlass: ({ active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: string; userId: string; username: string; waitUntil: string; })[] | null; grants: ({ createdAt: string; createdBy: string; due: boolean; id: string; lastUsedAt: string | null; name: string; principal: string; reviewedAt: string | null; reviewedBy: string; right: string; scope: string; scopeId: string; scopeName: string; unused: boolean; })[] | null; reviewDays: number; };
-export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
+export type RemoteSession = { canShare: boolean; canTerminate: boolean; canType: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; typists: ({ id: string; name: string; })[] | null; userId: string; username: string; };
 export type RemoteShareInput = { hours: number; userId: string; };
+export type RemoteTeleportSession = { cluster: string; connection: string; connectionName: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; serverId: string; startedAt: string; terminalId: string; user: string; };
 export type RemoteTerminateInput = { reason?: string; };
+export type RemoteTypistInput = { userId: string; };
 export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
@@ -1731,7 +1747,7 @@ export type TenantWorkResult = { deployed: boolean; error: string; id: string; k
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; connectionId?: string; container?: string; environmentId: string; height?: number; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; width?: number; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; graphical: string; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
+export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; graphical: string; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; service: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; typists: ({ id: string; name: string; })[] | null; via: string; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -1852,6 +1868,47 @@ export type WebsiteReport = { baseImages: string[] | null; build: string; ci: st
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; checkUrl: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; previewDockerfile: string; previewEnvironmentId: string; previewPort: number; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; checkUrl?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; previewDockerfile?: string; previewEnvironmentId?: string; previewPort?: number; repositoryId: string; version?: number; };
+export type WorkAttachment = { contentType: string; createdAt: string; createdBy: string; createdByName: string; id: string; issueId: string; name: string; sha256: string; size: number; };
+export type WorkChange = { actorId: string; actorName: string; at: string; field: string; from: string; to: string; };
+export type WorkComment = { authorId: string; authorName: string; body: string; canEdit: boolean; createdAt: string; editedAt: string | null; id: string; issueId: string; reactions: ({ count: number; emoji: string; mine: boolean; })[] | null; visibility: string; };
+export type WorkCommentInput = { body: string; visibility?: string; };
+export type WorkComponent = { archived: boolean; description: string; id: string; leadId: string; leadName: string; name: string; projectId: string; };
+export type WorkComponentInput = { archived?: boolean; description?: string; leadId?: string; name: string; };
+export type WorkField = { archived: boolean; default: unknown; description: string; editAccess: string; id: string; name: string; options: ({ children: ({ disabled: boolean; id: string; value: string; })[]; disabled: boolean; id: string; value: string; })[] | null; position: number; projectIds: string[] | null; required: boolean; type: string; typeIds: string[] | null; validation: { max: number | null; maxLength: number; min: number | null; }; version: number; viewAccess: string; };
+export type WorkFieldInput = { archived?: boolean; default?: unknown; description?: string; editAccess?: string; name: string; options?: ({ children?: ({ disabled?: boolean; id?: string; value?: string; })[]; disabled?: boolean; id?: string; value?: string; })[] | null; position?: number; projectIds?: string[] | null; required?: boolean; type: string; typeIds?: string[] | null; validation?: { max?: number | null; maxLength?: number; min?: number | null; }; version?: number; viewAccess?: string; };
+export type WorkInfrastructure = { alerts: ({ id: number; level: string; resolvedAt: string | null; resourceName: string; startedAt: string; title: string; })[] | null; assets: ({ available: boolean; health: string; id: string; key: string; kind: string; location: string; name: string; state: string; })[] | null; deployments: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; development: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; runbooks: ({ available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; })[] | null; };
+export type WorkIssue = { affectedVersionIds: string[] | null; archived: boolean; assigneeId: string; assigneeName: string; can: string[] | null; children: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; componentIds: string[] | null; createdAt: string; deletedAt: string | null; description: string; dueDate: string | null; fields: Record<string, unknown> | null; fixVersionIds: string[] | null; id: string; key: string; labels: string[] | null; originalEstimate: number | null; parent: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; } | null; parentId: string; priority: string; projectId: string; projectKey: string; remainingEstimate: number | null; reporterId: string; reporterName: string; resolution: string; resolvedAt: string | null; revision: number; statusCategory: string; statusId: string; statusName: string; summary: string; timeSpent: number; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; voted: boolean; votes: number; watching: boolean; };
+export type WorkIssueInput = { affectedVersionIds?: string[] | null; assigneeId?: string; componentIds?: string[] | null; description?: string; dueDate?: string | null; fields?: Record<string, unknown> | null; fixVersionIds?: string[] | null; labels?: string[] | null; originalEstimate?: number | null; parentId?: string; priority?: string; projectId: string; summary: string; typeId: string; };
+export type WorkIssuePage = { items: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; limit: number; offset: number; total: number; };
+export type WorkIssueType = { archived: boolean; description: string; icon: string; id: string; level: number; name: string; position: number; };
+export type WorkIssueTypeInput = { archived?: boolean; description?: string; icon?: string; level: number; name: string; position?: number; };
+export type WorkIssueUpdate = { affectedVersionIds?: string[] | null | null; assigneeId?: string | null; componentIds?: string[] | null | null; description?: string | null; dueDate?: string | null; fields?: Record<string, unknown> | null; fixVersionIds?: string[] | null | null; labels?: string[] | null | null; originalEstimate?: number | null; parentId?: string | null; priority?: string | null; remainingEstimate?: number | null; reporterId?: string | null; revision: number; summary?: string | null; typeId?: string | null; };
+export type WorkLink = { direction: string; id: string; issue: { assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; }; label: string; typeId: string; };
+export type WorkLinkInput = { direction?: string; issueId: string; typeId: string; };
+export type WorkLinkType = { archived: boolean; id: string; inward: string; name: string; outward: string; };
+export type WorkLinkTypeInput = { archived?: boolean; inward: string; name: string; outward: string; };
+export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; resolution: string; statusCategory: string; statusId: string; statusName: string; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
+export type WorkPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
+export type WorkProject = { archivedAt: string | null; can: string[] | null; category: string; createdAt: string; description: string; icon: string; id: string; issueTypeIds: string[] | null; key: string; leadId: string; leadName: string; name: string; open: number; template: string; total: number; updatedAt: string; version: number; };
+export type WorkProjectInput = { category?: string; description?: string; icon?: string; issueTypeIds?: string[] | null; key?: string; leadId?: string; name: string; template?: string; version?: number; };
+export type WorkReactionInput = { emoji: string; };
+export type WorkRef = { available: boolean; createdAt: string; createdBy: string; kind: string; ref: string; title: string; url: string; };
+export type WorkRefInput = { kind: string; ref: string; title?: string; url?: string; };
+export type WorkRules = { fingerprint: string; permissions: string[] | null; rules: ({ deny: boolean; id: string; permissions: string[] | null; principalId: string; principalKind: string; principalName: string; })[] | null; };
+export type WorkRulesInput = { fingerprint: string; rules: ({ deny?: boolean; id?: string; permissions?: string[] | null; principalId?: string; principalKind?: string; principalName?: string; })[] | null; };
+export type WorkScreen = { explicit: boolean; fields: string[] | null; kind: string; projectId: string; typeId: string; };
+export type WorkScreenInput = { fields: string[] | null; kind: string; projectId?: string; typeId?: string; };
+export type WorkSettings = { attachmentTypes: string[] | null; canAdminister: boolean; canCreateProjects: boolean; createRole: string; maxAttachmentMb: number; maxLevel: number; updatedAt: string; updatedBy: string; version: number; };
+export type WorkSettingsInput = { attachmentTypes: string[] | null; createRole: string; maxAttachmentMb: number; maxLevel: number; version: number; };
+export type WorkStatus = { archived: boolean; category: string; id: string; name: string; position: number; };
+export type WorkStatusInput = { archived?: boolean; category: string; name: string; position?: number; };
+export type WorkTransitionInput = { resolution?: string; revision: number; statusId: string; };
+export type WorkVersion = { archived: boolean; description: string; id: string; name: string; projectId: string; releaseDate: string | null; released: boolean; startDate: string | null; };
+export type WorkVersionInput = { archived?: boolean; description?: string; name: string; releaseDate?: string | null; released?: boolean; startDate?: string | null; };
+export type WorkWatcher = { name: string; userId: string; };
+export type WorkWatcherInput = { userId?: string; };
+export type WorkWorklog = { createdAt: string; id: string; issueId: string; minutes: number; note: string; startedAt: string; userId: string; userName: string; };
+export type WorkWorklogInput = { minutes: number; note?: string; startedAt?: string | null; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
 export type WorkerGroup = { autoscale?: { actionId?: string; cooldownSeconds?: number; enabled?: boolean; max?: number; min?: number; }; concurrency?: number; createdAt?: string; dedicated?: string; description?: string; hasToken?: boolean; initScript?: string; name?: string; pending?: number; periodicMinutes?: number; periodicScript?: string; running?: number; tags?: string[] | null; version?: number; workers?: ({ alive?: boolean; arch?: string; hostname?: string; id?: string; lastSeen?: string; name?: string; os?: string; running?: number; runtimes?: string[] | null; startedAt?: string; version?: string; })[] | null; };
 export type WorkerToken = { token: string; };
@@ -4084,7 +4141,7 @@ export interface Operations {
   addProxmoxCluster(body: ProxmoxInput): Promise<IDVersion>;
   /**
    * Update a Proxmox cluster.
-   * Current version required. An empty tokenSecret keeps the saved one.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.
    * `PUT /api/proxmox/{id}` · requires administrator.
    */
   updateProxmoxCluster(id: string, body: ProxmoxInput): Promise<IDVersion>;
@@ -4219,6 +4276,78 @@ export interface Operations {
    * `PUT /api/proxmox-updates/settings` · requires administrator.
    */
   saveGuestUpdateRules(body: ProxmoxUpdateSettings): Promise<ProxmoxUpdateSettings>;
+  /**
+   * List Proxmox Backup Servers.
+   * Backup servers read with API tokens; the token's secret and the webhook's secret are never returned. clusterId links one to a Proxmox VE cluster; carriedFrom says whether it came from the retired PBS plugin (plugin) or the earlier built-in page (core).
+   * `GET /api/proxmox-pbs` · requires administrator.
+   */
+  listProxmoxBackupServers(query?: Query): Promise<ProxmoxPBSServer[]>;
+  /**
+   * Add a Proxmox Backup Server.
+   * url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent the caller may run things on (not with fingerprint). allowChanges or viaServer need a recent sign-in.
+   * `POST /api/proxmox-pbs` · requires administrator.
+   */
+  addProxmoxBackupServer(body: ProxmoxPBSInput): Promise<IDVersion>;
+  /**
+   * Update a Proxmox Backup Server.
+   * Current version required. An empty tokenSecret keeps the saved one, unless url, viaServer or fingerprint changes: then the secret must be entered again (400). Those changes and turning allowChanges on need a recent sign-in and are audited with old and new values. viaServer must be a Server the caller may run things on, and cannot be combined with fingerprint. clusterStore and clusterNs name the datastore and namespace the linked cluster backs up to. Never raised by permissions or rights.
+   * `PUT /api/proxmox-pbs/{id}` · requires administrator.
+   */
+  updateProxmoxBackupServer(id: string, body: ProxmoxPBSInput): Promise<IDVersion>;
+  /**
+   * Remove a Proxmox Backup Server.
+   * Removes it and its recorded events from WeManageIt; nothing changes on the server.
+   * `DELETE /api/proxmox-pbs/{id}` · requires administrator.
+   */
+  removeProxmoxBackupServer(id: string): Promise<OK>;
+  /**
+   * Test a Proxmox Backup Server.
+   * Reads the version and the datastores the token may see. 502 with why when it cannot be read.
+   * `POST /api/proxmox-pbs/{id}/test` · requires administrator.
+   */
+  testProxmoxBackupServer(id: string): Promise<Message>;
+  /**
+   * Run a Proxmox Backup Server operation.
+   * handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.<handler>; destructive ones need confirm: the value of the handler's confirm input, followed by ' in <store>' or ' in <store>/<ns>' when it is inside a datastore (pruneDatastore: <store> or <store>/<ns>; deleteNamespace: <store>/<ns>), and for apiConsole changes METHOD path; the API console never changes the token WeManageIt uses or its user (403). Prune dry runs are reads. Downloads (downloadFile, downloadPath, taskLogFile, report) are audited with store, snapshot, path and size, never contents. Access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.
+   * `POST /api/proxmox-pbs/{id}/call/{handler}` · requires administrator.
+   */
+  runProxmoxBackupServerOperation(id: string, handler: string, body: ProxmoxPBSCall): Promise<ProxmoxPBSCallResult>;
+  /**
+   * List a Proxmox Backup Server's events.
+   * The 200 latest events from the health poll (every 5 minutes) and the notifications webhook, newest first, with what each did: alert raised or resolved, triggers started.
+   * `GET /api/proxmox-pbs/{id}/events` · requires administrator.
+   */
+  listProxmoxBackupServerSEvents(id: string, query?: Query): Promise<ProxmoxPBSEvent[]>;
+  /**
+   * Make a Proxmox Backup Server webhook secret.
+   * Needs a recent sign-in. Shown once: give it to the server's webhook target as Authorization: Bearer <secret>, with the body template returned. Replaces the earlier secret.
+   * `POST /api/proxmox-pbs/{id}/webhook-secret` · requires administrator.
+   */
+  makeProxmoxBackupServerWebhookSecret(id: string): Promise<ProxmoxPBSWebhookSecret>;
+  /**
+   * List Proxmox Backup Server operations.
+   * Each operation's name and label, whether it changes something, the input its confirmation repeats and whether it needs a recent sign-in.
+   * `GET /api/proxmox-pbs-handlers` · requires administrator.
+   */
+  listProxmoxBackupServerOperations(query?: Query): Promise<ProxmoxPBSHandler[]>;
+  /**
+   * Read the Proxmox Backup Server carry-over.
+   * Whether the retired PBS plugin is still installed, its connections and the earlier built-in servers, and how many wait to be carried over.
+   * `GET /api/proxmox-pbs-migration` · requires administrator.
+   */
+  readProxmoxBackupServerCarryOver(query?: Query): Promise<ProxmoxPBSMigration>;
+  /**
+   * Carry Proxmox Backup Servers over.
+   * Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are, and a server carried over once is never carried over again, even after it is removed. Core also does this once, the first time it starts with the built-in.
+   * `POST /api/proxmox-pbs-migration` · requires administrator.
+   */
+  carryProxmoxBackupServersOver(): Promise<ProxmoxPBSCarried>;
+  /**
+   * Read which guests a backup server protects.
+   * The cluster's own guests' backup groups (vm/<vmid> for virtual machines, ct/<vmid> for containers) on the backup servers linked to it, in the datastore and namespace each link names (links), as the last health poll read them, with their snapshot count and latest backup; problems lists servers that could not be read.
+   * `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
+   */
+  readWhichGuestsBackupServerProtects(id: string, query?: Query): Promise<ProxmoxPBSProtection>;
   /**
    * Check pending package updates.
    * Lists the server's pending package updates with its package manager (apt, dnf, apk or zypper, recognized from /etc/os-release) from its cached package lists, read-only, with when they were refreshed (metadataAt), security updates, restart needs and the command's output as evidence; keeps the result. Needs host management on and the agent's -host-root.
@@ -10951,6 +11080,390 @@ export interface Operations {
    */
   startRunbookRun(id: string, body: RunbookStart): Promise<RunbookRun>;
   /**
+   * Read the Work settings.
+   * Everyone signed in. canCreateProjects and canAdminister say what the caller may do. The tenant's built-in issue types, statuses and link types are made on first use.
+   * `GET /api/work/settings` · requires any role.
+   */
+  readWorkSettings(query?: Query): Promise<WorkSettings>;
+  /**
+   * Change the Work settings.
+   * Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+   * `PUT /api/work/settings` · requires any role.
+   */
+  changeWorkSettings(body: WorkSettingsInput): Promise<WorkSettings>;
+  /**
+   * List people and groups for Work pickers.
+   * With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each.
+   * `GET /api/work/principals` · requires any role.
+   */
+  listPeopleAndGroupsForWorkPickers(query?: Query): Promise<WorkPrincipals>;
+  /**
+   * List your work.
+   * Open issues assigned to the caller, open issues they watch and issues they opened lately, in projects they may browse.
+   * `GET /api/work/my-work` · requires any role.
+   */
+  listYourWork(query?: Query): Promise<WorkMyWork>;
+  /**
+   * List Work projects.
+   * Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+   * `GET /api/work/projects` · requires any role.
+   */
+  listWorkProjects(query?: Query): Promise<WorkProject[]>;
+  /**
+   * Create a Work project.
+   * Roles from the settings' createRole up. key is 2 to 10 capital letters and digits and never changes; template software, kanban, tasks or incident enables its issue types. The lead (the creator by default) holds every permission; a creator who names another lead keeps administer. Audited.
+   * `POST /api/work/projects` · requires any role.
+   */
+  createWorkProject(body: WorkProjectInput): Promise<WorkProject>;
+  /**
+   * Read a Work project.
+   * project is the ID or key. 404 when the caller may not browse it.
+   * `GET /api/work/projects/{project}` · requires any role.
+   */
+  readWorkProject(project: string, query?: Query): Promise<WorkProject>;
+  /**
+   * Change a Work project.
+   * Administer permission. Name, description, category, icon, lead and the enabled issue types; the key and template stay. Current version required. Audited.
+   * `PUT /api/work/projects/{project}` · requires any role.
+   */
+  changeWorkProject(project: string, body: WorkProjectInput): Promise<WorkProject>;
+  /**
+   * Archive a Work project.
+   * Administer permission. Its issues stay and become read-only; nothing is deleted. Audited.
+   * `POST /api/work/projects/{project}/archive` · requires any role.
+   */
+  archiveWorkProject(project: string): Promise<WorkProject>;
+  /**
+   * Restore an archived Work project.
+   * Administer permission. Audited.
+   * `POST /api/work/projects/{project}/restore` · requires any role.
+   */
+  restoreArchivedWorkProject(project: string): Promise<WorkProject>;
+  /**
+   * Read a project's rights.
+   * Administer permission. The rules with the fingerprint to send when changing them, and every permission there is.
+   * `GET /api/work/projects/{project}/rules` · requires any role.
+   */
+  readProjectSRights(project: string, query?: Query): Promise<WorkRules>;
+  /**
+   * Set a project's rights.
+   * Administer permission. Replaces the rules: principalKind everyone, group or user (Applies To) with permissions (browse, create, edit, assign, transition, comment, delete, watchers, administer; every one needs browse) or deny, which removes every permission. The lead and administrators always hold every permission. 409 when the fingerprint is not current. Audited with the rules before and after.
+   * `PUT /api/work/projects/{project}/rules` · requires any role.
+   */
+  setProjectSRights(project: string, body: WorkRulesInput): Promise<WorkRules>;
+  /**
+   * List a project's components.
+   * Browse permission.
+   * `GET /api/work/projects/{project}/components` · requires any role.
+   */
+  listProjectSComponents(project: string, query?: Query): Promise<WorkComponent[]>;
+  /**
+   * Add a component.
+   * Administer permission. Audited.
+   * `POST /api/work/projects/{project}/components` · requires any role.
+   */
+  addComponent(project: string, body: WorkComponentInput): Promise<WorkComponent>;
+  /**
+   * Change a component.
+   * Administer permission in its project. Archive instead of removing. Audited.
+   * `PUT /api/work/components/{id}` · requires any role.
+   */
+  changeComponent(id: string, body: WorkComponentInput): Promise<ID>;
+  /**
+   * List a project's versions.
+   * Browse permission. Unreleased first.
+   * `GET /api/work/projects/{project}/versions` · requires any role.
+   */
+  listProjectSVersions(project: string, query?: Query): Promise<WorkVersion[]>;
+  /**
+   * Add a version.
+   * Administer permission. Dates are written 2006-01-02. Audited.
+   * `POST /api/work/projects/{project}/versions` · requires any role.
+   */
+  addVersion(project: string, body: WorkVersionInput): Promise<WorkVersion>;
+  /**
+   * Change a version.
+   * Administer permission in its project. Audited.
+   * `PUT /api/work/versions/{id}` · requires any role.
+   */
+  changeVersion(id: string, body: WorkVersionInput): Promise<ID>;
+  /**
+   * List issue types.
+   * Everyone signed in. level -1 is a sub-task, 0 a standard issue, 1 an epic and higher levels above.
+   * `GET /api/work/issue-types` · requires any role.
+   */
+  listIssueTypes(query?: Query): Promise<WorkIssueType[]>;
+  /**
+   * Add an issue type.
+   * Administrators. level from -1 to the settings' maxLevel. Audited.
+   * `POST /api/work/issue-types` · requires any role.
+   */
+  addIssueType(body: WorkIssueTypeInput): Promise<ID>;
+  /**
+   * Change an issue type.
+   * Administrators. The level stays once issues use the type; archive instead of removing. Audited.
+   * `PUT /api/work/issue-types/{id}` · requires any role.
+   */
+  changeIssueType(id: string, body: WorkIssueTypeInput): Promise<ID>;
+  /**
+   * List statuses.
+   * Everyone signed in. category is todo, in_progress or done.
+   * `GET /api/work/statuses` · requires any role.
+   */
+  listStatuses(query?: Query): Promise<WorkStatus[]>;
+  /**
+   * Add a status.
+   * Administrators. Audited.
+   * `POST /api/work/statuses` · requires any role.
+   */
+  addStatus(body: WorkStatusInput): Promise<ID>;
+  /**
+   * Change a status.
+   * Administrators. At least one status stays. Audited.
+   * `PUT /api/work/statuses/{id}` · requires any role.
+   */
+  changeStatus(id: string, body: WorkStatusInput): Promise<ID>;
+  /**
+   * List link types.
+   * Everyone signed in.
+   * `GET /api/work/link-types` · requires any role.
+   */
+  listLinkTypes(query?: Query): Promise<WorkLinkType[]>;
+  /**
+   * Add a link type.
+   * Administrators. outward and inward are how each side reads it (blocks, is blocked by). Audited.
+   * `POST /api/work/link-types` · requires any role.
+   */
+  addLinkType(body: WorkLinkTypeInput): Promise<ID>;
+  /**
+   * Change a link type.
+   * Administrators. Audited.
+   * `PUT /api/work/link-types/{id}` · requires any role.
+   */
+  changeLinkType(id: string, body: WorkLinkTypeInput): Promise<ID>;
+  /**
+   * List custom fields.
+   * Everyone signed in. Values follow each field's viewAccess.
+   * `GET /api/work/fields` · requires any role.
+   */
+  listCustomFields(query?: Query): Promise<WorkField[]>;
+  /**
+   * Add a custom field.
+   * Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+   * `POST /api/work/fields` · requires any role.
+   */
+  addCustomField(body: WorkFieldInput): Promise<ID>;
+  /**
+   * Change a custom field.
+   * Administrators. Options stay (disable them instead). Current version required. Audited.
+   * `PUT /api/work/fields/{id}` · requires any role.
+   */
+  changeCustomField(id: string, body: WorkFieldInput): Promise<ID>;
+  /**
+   * Read a screen.
+   * kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).
+   * `GET /api/work/screens` · requires any role.
+   */
+  readScreen(query?: Query): Promise<WorkScreen>;
+  /**
+   * Set a screen.
+   * Administrators for every project; project administrators for their project. fields are system field names and cf:<field ID>; empty returns the scope to the one above it. Audited.
+   * `PUT /api/work/screens` · requires any role.
+   */
+  setScreen(body: WorkScreenInput): Promise<WorkScreen>;
+  /**
+   * List and search issues.
+   * Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
+   * `GET /api/work/issues` · requires any role.
+   */
+  listAndSearchIssues(query?: Query): Promise<WorkIssuePage>;
+  /**
+   * Create an issue.
+   * Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.
+   * `POST /api/work/issues` · requires any role.
+   */
+  createIssue(body: WorkIssueInput): Promise<WorkIssue>;
+  /**
+   * Read an issue.
+   * issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.
+   * `GET /api/work/issues/{issue}` · requires any role.
+   */
+  readIssue(issue: string, query?: Query): Promise<WorkIssue>;
+  /**
+   * Change an issue.
+   * Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+   * `PUT /api/work/issues/{issue}` · requires any role.
+   */
+  changeIssue(issue: string, body: WorkIssueUpdate): Promise<WorkIssue>;
+  /**
+   * Change an issue's status.
+   * Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+   * `POST /api/work/issues/{issue}/transition` · requires any role.
+   */
+  changeIssueSStatus(issue: string, body: WorkTransitionInput): Promise<WorkIssue>;
+  /**
+   * Move an issue to the trash.
+   * Delete permission. Not while it has child issues. Nothing is removed; restore brings it back. Audited.
+   * `DELETE /api/work/issues/{issue}` · requires any role.
+   */
+  moveIssueToTrash(issue: string): Promise<WorkIssue>;
+  /**
+   * Restore an issue from the trash.
+   * Delete permission. Audited.
+   * `POST /api/work/issues/{issue}/restore` · requires any role.
+   */
+  restoreIssueFromTrash(issue: string): Promise<WorkIssue>;
+  /**
+   * Read an issue's history.
+   * Browse permission. Changes to fields the caller may not see are left out.
+   * `GET /api/work/issues/{issue}/history` · requires any role.
+   */
+  readIssueSHistory(issue: string, query?: Query): Promise<WorkChange[]>;
+  /**
+   * List an issue's comments.
+   * Browse permission. Oldest first, with reactions.
+   * `GET /api/work/issues/{issue}/comments` · requires any role.
+   */
+  listIssueSComments(issue: string, query?: Query): Promise<WorkComment[]>;
+  /**
+   * Comment on an issue.
+   * Comment permission. visibility internal (the default) or public. @mentions tell the people named who may browse the project. Audited.
+   * `POST /api/work/issues/{issue}/comments` · requires any role.
+   */
+  commentOnIssue(issue: string, body: WorkCommentInput): Promise<WorkComment>;
+  /**
+   * Edit a comment.
+   * The author with comment permission, or a project administrator. Audited.
+   * `PUT /api/work/comments/{id}` · requires any role.
+   */
+  editComment2(id: string, body: WorkCommentInput): Promise<WorkComment>;
+  /**
+   * Remove a comment.
+   * The author with comment permission, or a project administrator. The comment is hidden, not erased. Audited.
+   * `DELETE /api/work/comments/{id}` · requires any role.
+   */
+  removeComment(id: string): Promise<unknown>;
+  /**
+   * Toggle a reaction.
+   * Comment permission. emoji thumbs-up, thumbs-down, heart, party, eyes or check.
+   * `POST /api/work/comments/{id}/reactions` · requires any role.
+   */
+  toggleReaction(id: string, body: WorkReactionInput): Promise<WorkComment>;
+  /**
+   * List an issue's work logs.
+   * Browse permission.
+   * `GET /api/work/issues/{issue}/worklogs` · requires any role.
+   */
+  listIssueSWorkLogs(issue: string, query?: Query): Promise<WorkWorklog[]>;
+  /**
+   * Log work.
+   * Edit permission. minutes 1 to 100000; the remaining estimate goes down by as much. Audited.
+   * `POST /api/work/issues/{issue}/worklogs` · requires any role.
+   */
+  logWork(issue: string, body: WorkWorklogInput): Promise<WorkWorklog>;
+  /**
+   * Remove a work log.
+   * The person who logged it with edit permission, or a project administrator. Audited.
+   * `DELETE /api/work/worklogs/{id}` · requires any role.
+   */
+  removeWorkLog(id: string): Promise<unknown>;
+  /**
+   * List an issue's files.
+   * Browse permission.
+   * `GET /api/work/issues/{issue}/attachments` · requires any role.
+   */
+  listIssueSFiles(issue: string, query?: Query): Promise<WorkAttachment[]>;
+  /**
+   * Attach a file.
+   * Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.
+   * `POST /api/work/issues/{issue}/attachments` · requires any role.
+   */
+  attachFile(issue: string, body: WebsiteImage): Promise<WorkAttachment>;
+  /**
+   * Download an issue's file.
+   * Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
+   * `GET /api/work/attachments/{id}` · requires any role.
+   */
+  downloadIssueSFile(id: string, query?: Query): Promise<WebsiteImageFile>;
+  /**
+   * Remove a file.
+   * The person who attached it with edit permission, or a project administrator. The file is hidden, not erased. Audited.
+   * `DELETE /api/work/attachments/{id}` · requires any role.
+   */
+  removeFile(id: string): Promise<unknown>;
+  /**
+   * List an issue's links.
+   * Browse permission. Only linked issues the caller may browse, so a link never shows an issue of another project.
+   * `GET /api/work/issues/{issue}/links` · requires any role.
+   */
+  listIssueSLinks(issue: string, query?: Query): Promise<WorkLink[]>;
+  /**
+   * Link two issues.
+   * Edit permission on this issue and browse on the other. direction outward (this issue blocks the other) or inward. Audited.
+   * `POST /api/work/issues/{issue}/links` · requires any role.
+   */
+  linkTwoIssues(issue: string, body: WorkLinkInput): Promise<ID>;
+  /**
+   * Remove a link.
+   * Edit permission on either issue. Audited.
+   * `DELETE /api/work/links/{id}` · requires any role.
+   */
+  removeLink(id: string): Promise<unknown>;
+  /**
+   * List an issue's watchers.
+   * Browse permission.
+   * `GET /api/work/issues/{issue}/watchers` · requires any role.
+   */
+  listIssueSWatchers(issue: string, query?: Query): Promise<WorkWatcher[]>;
+  /**
+   * Watch an issue.
+   * Browse permission to watch it yourself (empty userId); manage watchers to add someone who may browse the project. Audited.
+   * `POST /api/work/issues/{issue}/watchers` · requires any role.
+   */
+  watchIssue(issue: string, body: WorkWatcherInput): Promise<WorkWatcher[]>;
+  /**
+   * Stop watching an issue.
+   * Yourself, or userId= with manage watchers. Audited.
+   * `DELETE /api/work/issues/{issue}/watchers` · requires any role.
+   */
+  stopWatchingIssue(issue: string): Promise<WorkWatcher[]>;
+  /**
+   * Vote for an issue.
+   * Browse permission.
+   * `POST /api/work/issues/{issue}/vote` · requires any role.
+   */
+  voteForIssue(issue: string): Promise<WorkIssue>;
+  /**
+   * Take back your vote.
+   * Browse permission.
+   * `DELETE /api/work/issues/{issue}/vote` · requires any role.
+   */
+  takeBackYourVote(issue: string): Promise<WorkIssue>;
+  /**
+   * List an issue's references.
+   * Browse permission. Assets, alerts, Runbooks and development items (branches, commits, merge requests, pipelines, deployments).
+   * `GET /api/work/issues/{issue}/refs` · requires any role.
+   */
+  listIssueSReferences(issue: string, query?: Query): Promise<WorkRef[]>;
+  /**
+   * Add a reference.
+   * Edit permission. Assets, alerts and Runbooks are checked as the caller (404 for anything they may not read) and named from their source; development items take a title and an http or https url. Audited.
+   * `POST /api/work/issues/{issue}/refs` · requires any role.
+   */
+  addReference(issue: string, body: WorkRefInput): Promise<WorkRef[]>;
+  /**
+   * Remove a reference.
+   * Edit permission. kind= and ref= name it. Audited.
+   * `DELETE /api/work/issues/{issue}/refs` · requires any role.
+   */
+  removeReference(issue: string): Promise<unknown>;
+  /**
+   * Read an issue's Infrastructure panel.
+   * Browse permission. The live state of linked assets, linked alerts and open alerts on those assets, Runbooks, deployments and development items, all read as the caller: what they may not read shows as unavailable.
+   * `GET /api/work/issues/{issue}/infrastructure` · requires any role.
+   */
+  readIssueSInfrastructurePanel(issue: string, query?: Query): Promise<WorkInfrastructure>;
+  /**
    * List Runbook runs.
    * runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook.
    * `GET /api/runbook-runs` · requires any role.
@@ -15215,7 +15728,7 @@ export interface Operations {
   listRemoteConnections(query?: Query): Promise<RemoteCatalogue>;
   /**
    * Save a remote connection.
-   * environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
+   * environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh opens a terminal, rdp and vnc a desktop, sftp a files session (an SSH Credential) and tcp a port forward (a host and port, no Credential, always an approved access request); telnet is catalogued only. RDP only: rdpSecurity nla (default) or tls; certificate verify (default), pin (fingerprints: SHA-256 in hex, up to 5), tofu (Core reads and pins the first certificate it sees, audited as remote.connection.certificate.pin) or ignore (audited as remote.connection.certificate.ignore, and each session as remote.session.certificate.ignored).
    * `POST /api/remote/connections` · requires administrator.
    */
   saveRemoteConnection(body: RemoteConnectionInput): Promise<RemoteConnection>;
@@ -15295,6 +15808,48 @@ export interface Operations {
    */
   endRemoteSession(id: string, body: RemoteTerminateInput): Promise<OK>;
   /**
+   * Let a person type in your session.
+   * Shared typing. Only the session's owner, for a live terminal session opened from a connection, when every access policy that covers it allows shared typing for the owner and for the person. The person needs Watch access to the connection and must be able to open it now; up to 3 people. Everyone in the session sees who may type, the recording marks who typed, and the person types through the watch socket. Audited as remote.session.typist.add.
+   * `POST /api/remote/sessions/{id}/typists` · requires any role.
+   */
+  letPersonTypeInYourSession(id: string, body: RemoteTypistInput): Promise<OK>;
+  /**
+   * Take typing back.
+   * The session's owner or an administrator. Takes effect at once. Audited as remote.session.typist.remove.
+   * `DELETE /api/remote/sessions/{id}/typists/{user}` · requires any role.
+   */
+  takeTypingBack(id: string, user: string): Promise<OK>;
+  /**
+   * List Teleport sessions.
+   * Administrators of the platform organisation only (404 to anyone else): the sessions of connected Teleport clusters, from their audit logs, newest first. state live, before and limit as for remote sessions. They run under Teleport's own controls and replay in Teleport; Core does not import their recordings.
+   * `GET /api/remote/teleport-sessions` · requires administrator.
+   */
+  listTeleportSessions(query?: Query): Promise<RemoteTeleportSession[]>;
+  /**
+   * List Change Calendar windows for access policies.
+   * The enabled freeze windows an access policy may name as its hours.
+   * `GET /api/remote/change-windows` · requires administrator.
+   */
+  listChangeCalendarWindowsForAccessPolicies(query?: Query): Promise<RemoteChangeWindow[]>;
+  /**
+   * List a folder in a files session.
+   * The caller's own running SFTP files session only (404 otherwise). path defaults to the login's home folder; up to 1000 entries, folders first. Each listing goes into the session's activity log, which is its recording. The response also says whether files may move, the size limit, the blocked extensions and whether downloads are scanned.
+   * `GET /api/remote/files/{terminal}` · requires any role.
+   */
+  listFolderInFilesSession(terminal: string, query?: Query): Promise<RemoteFileListing>;
+  /**
+   * Upload a file in a files session.
+   * The raw file as the body; path names the file to write. Refuses an existing file unless overwrite=true. Same rights, limits and blocked extensions as downloads; a file over the limit or cut short is removed. Audited as remote.session.file with path, size and SHA-256.
+   * `PUT /api/remote/files/{terminal}/upload` · requires any role.
+   */
+  uploadFileInFilesSession(terminal: string, body: FlowFile): Promise<RemoteFileUpload>;
+  /**
+   * Make a folder in a files session.
+   * Needs the File Transfer right. Audited as remote.session.folder.
+   * `POST /api/remote/files/{terminal}/folders` · requires any role.
+   */
+  makeFolderInFilesSession(terminal: string, body: RemoteNewFolderInput): Promise<OK>;
+  /**
    * List session recordings.
    * The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
    * `GET /api/remote/recordings` · requires any role.
@@ -15350,7 +15905,7 @@ export interface Operations {
   listAccessPolicies(query?: Query): Promise<RemotePolicy[]>;
   /**
    * Create an access policy.
-   * principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default.
+   * principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create. vncWithoutCredential lets a VNC connection without a Credential open; every policy that applies must allow it, off by default. sharedTyping lets session owners let others type (every policy must allow it). commands are up to 50 rules {pattern (RE2, up to 300 characters), action allow, deny or alert} checked against typed terminal lines: a guard rail, not a security boundary. blockedExtensions (up to 50, without dots) and scanFiles apply to SFTP transfers. changeWindows names Change Calendar freeze windows during which the policy's hours are open (with days, if set); changeFreezes closes the connections while a block, approval or defer freeze covers their Server (break-glass goes through).
    * `POST /api/remote/policies` · requires administrator.
    */
   createAccessPolicy(body: RemotePolicy): Promise<ID>;
@@ -15711,9 +16266,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCloudPool: ["POST","/api/cloud/pools",[],true],
   addCloudflareConnection: ["POST","/api/firewall/cloudflare/connections",[],true],
+  addComponent: ["POST","/api/work/projects/{project}/components",["project"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addCrowdSecBouncer: ["POST","/api/environments/{id}/crowdsec/bouncers",["id"],true],
   addCrowdSecConnection: ["POST","/api/crowdsec/connections",[],true],
+  addCustomField: ["POST","/api/work/fields",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
@@ -15726,7 +16283,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addImageOrFileToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
   addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
+  addIssueType: ["POST","/api/work/issue-types",[],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
+  addLinkType: ["POST","/api/work/link-types",[],true],
   addLocalModelServer: ["POST","/api/ai/model-servers",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
@@ -15740,13 +16299,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProfileTarget: ["POST","/api/observe/profiles/targets",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProviderConnection: ["POST","/api/cloud/providers",[],true],
+  addProxmoxBackupServer: ["POST","/api/proxmox-pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
+  addReference: ["POST","/api/work/issues/{issue}/refs",["issue"],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteConnectionToYourFavourites: ["PUT","/api/remote/connections/{id}/favourite",["id"],false],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   addResponder: ["POST","/api/incidents/{id}/responders",["id"],true],
   addRunnerImage: ["POST","/api/iac/runner-images",[],true],
   addSSHServer: ["POST","/api/ssh-servers",[],true],
+  addStatus: ["POST","/api/work/statuses",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
   addThreatIntelFeed: ["POST","/api/firewall/threat-intel/feeds",[],true],
@@ -15754,6 +16316,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
+  addVersion: ["POST","/api/work/projects/{project}/versions",["project"],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
   allowNetworkForPlans: ["POST","/api/iac/networks",[],true],
@@ -15804,6 +16367,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   archiveTenant: ["POST","/api/tenants/{id}/archive",["id"],true],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
+  archiveWorkProject: ["POST","/api/work/projects/{project}/archive",["project"],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForAccessToConnection: ["POST","/api/remote/requests",[],true],
   askForApplyOfPlan: ["POST","/api/iac/runs/{id}/apply",["id"],true],
@@ -15819,6 +16383,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachAlert: ["POST","/api/incidents/{id}/signals",["id"],true],
+  attachFile: ["POST","/api/work/issues/{issue}/attachments",["issue"],true],
   attachVolumeClaimToWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims",["id","ns","kind","name"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
   autosaveYourDraftOfPage: ["PUT","/api/docs/pages/{id}/draft",["id"],true],
@@ -15858,6 +16423,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  carryProxmoxBackupServersOver: ["POST","/api/proxmox-pbs-migration",[],false],
   changeAIAccessSettings: ["PUT","/api/ai/access/settings",[],true],
   changeAIPermissionRules: ["PUT","/api/ai/permissions/rules",[],true],
   changeAIPolicy: ["PUT","/api/ai/policy",[],true],
@@ -15873,9 +16439,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
+  changeComponent: ["PUT","/api/work/components/{id}",["id"],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
   changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
+  changeCustomField: ["PUT","/api/work/fields/{id}",["id"],true],
   changeDashboardPlaylist: ["PUT","/api/dashboard-playlists/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
@@ -15905,9 +16473,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeIncident: ["PATCH","/api/incidents/{id}",["id"],true],
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
   changeIntrusionDetectionRuleSet: ["PUT","/api/firewall/ids/rulesets/{id}",["id"],true],
+  changeIssue: ["PUT","/api/work/issues/{issue}",["issue"],true],
+  changeIssueSStatus: ["POST","/api/work/issues/{issue}/transition",["issue"],true],
+  changeIssueType: ["PUT","/api/work/issue-types/{id}",["id"],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
+  changeLinkType: ["PUT","/api/work/link-types/{id}",["id"],true],
   changeLocalModelServer: ["PUT","/api/ai/model-servers/{id}",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
   changeMemberSRole: ["PUT","/api/tenants/{id}/members/{user}",["id","user"],true],
@@ -15940,6 +16512,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSeveralAssets: ["PUT","/api/inventory/bulk",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeShareUser: ["PUT","/api/share-users/{id}",["id"],true],
+  changeStatus: ["PUT","/api/work/statuses/{id}",["id"],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
   changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
@@ -15948,9 +16521,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeThreatIntelFeed: ["PUT","/api/firewall/threat-intel/feeds/{id}",["id"],true],
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
+  changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
+  changeWorkProject: ["PUT","/api/work/projects/{project}",["project"],true],
+  changeWorkSettings: ["PUT","/api/work/settings",[],true],
   changeYourAssistantPreferences: ["PUT","/api/ai/assistant/prefs",[],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
@@ -15994,6 +16570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
+  commentOnIssue: ["POST","/api/work/issues/{issue}/comments",["issue"],true],
   commentOnPage: ["POST","/api/docs/pages/{id}/comments",["id"],true],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
@@ -16083,6 +16660,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createIngestToken: ["POST","/api/observe/ingest-tokens",[],true],
   createIngress: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",["id","ns"],true],
   createIntrusionDetectionRuleSet: ["POST","/api/firewall/ids/rulesets",[],true],
+  createIssue: ["POST","/api/work/issues",[],true],
   createKubernetesApplication: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
   createLibraryPanel: ["POST","/api/dashboard-library-panels",[],true],
@@ -16135,6 +16713,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWebViewBoard: ["POST","/api/web-views/boards",[],true],
   createWebhookSource: ["POST","/api/notify/sources",[],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
+  createWorkProject: ["POST","/api/work/projects",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
@@ -16277,6 +16856,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadGeoIPDatabasesNow: ["POST","/api/firewall/geoip/update",[],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/download",["id"],false],
+  downloadIssueSFile: ["GET","/api/work/attachments/{id}",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
   downloadPinnedFile: ["GET","/api/flows/{id}/pinned-files/{file}",["id","file"],false],
@@ -16292,6 +16872,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   editComment: ["PUT","/api/docs/comments/{id}",["id"],true],
+  editComment2: ["PUT","/api/work/comments/{id}",["id"],true],
   editNote: ["PATCH","/api/incidents/{id}/notes/{event}",["id","event"],true],
   editTenant: ["PUT","/api/tenants/{id}",["id"],true],
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
@@ -16397,9 +16978,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
   keepStandingAccessAfterReview: ["POST","/api/remote/access/{id}/review",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
+  letPersonTypeInYourSession: ["POST","/api/remote/sessions/{id}/typists",["id"],true],
   linkDocsPageToAsset: ["POST","/api/docs/pages/{id}/services",["id"],true],
   linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
+  linkTwoIssues: ["POST","/api/work/issues/{issue}/links",["issue"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listAIHelpers: ["GET","/api/ai/helpers",[],false],
   listAIModelPrices: ["GET","/api/flows/ai/prices",[],false],
@@ -16428,6 +17011,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAlerters: ["GET","/api/alerters",[],false],
   listAlertersForOpsDigests: ["GET","/api/ai/digests/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
+  listAndSearchIssues: ["GET","/api/work/issues",[],false],
   listAnnotations: ["GET","/api/observe/annotations",[],false],
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
@@ -16454,6 +17038,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCITests: ["GET","/api/ci-tests",[],false],
   listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
+  listChangeCalendarWindowsForAccessPolicies: ["GET","/api/remote/change-windows",[],false],
   listChangeRequests: ["GET","/api/changes/requests",[],false],
   listChanges: ["GET","/api/changes/events",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
@@ -16485,6 +17070,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCrowdSecAlerts: ["GET","/api/crowdsec/alerts",[],false],
   listCrowdSecConnections: ["GET","/api/crowdsec/connections",[],false],
   listCrowdSecRequests: ["GET","/api/crowdsec/requests",[],false],
+  listCustomFields: ["GET","/api/work/fields",[],false],
   listDNSAndRouteProviders: ["GET","/api/recovery/cutover-providers",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
   listDashboardPlaylists: ["GET","/api/dashboard-playlists",[],false],
@@ -16561,6 +17147,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFlowTemplates: ["GET","/api/flow-templates",[],false],
   listFlows: ["GET","/api/flows",[],false],
   listFolderAndItemPermissions: ["GET","/api/workspaces/{id}/permissions",["id"],false],
+  listFolderInFilesSession: ["GET","/api/remote/files/{terminal}",["terminal"],false],
   listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
   listFrameworks: ["GET","/api/compliance/frameworks",[],false],
   listFreezeOverrides: ["GET","/api/changes/overrides",[],false],
@@ -16606,6 +17193,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listInventoryAssets: ["GET","/api/inventory/assets",[],false],
   listInventorySources: ["GET","/api/inventory/sources",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
+  listIssueSComments: ["GET","/api/work/issues/{issue}/comments",["issue"],false],
+  listIssueSFiles: ["GET","/api/work/issues/{issue}/attachments",["issue"],false],
+  listIssueSLinks: ["GET","/api/work/issues/{issue}/links",["issue"],false],
+  listIssueSReferences: ["GET","/api/work/issues/{issue}/refs",["issue"],false],
+  listIssueSWatchers: ["GET","/api/work/issues/{issue}/watchers",["issue"],false],
+  listIssueSWorkLogs: ["GET","/api/work/issues/{issue}/worklogs",["issue"],false],
+  listIssueTypes: ["GET","/api/work/issue-types",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listKubernetesApplications: ["GET","/api/environments/{id}/kubernetes/applications",["id"],false],
@@ -16618,6 +17212,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
+  listLinkTypes: ["GET","/api/work/link-types",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listLocalModelServers: ["GET","/api/ai/model-servers",[],false],
   listLoginsTeleportAllowsYouOnServer: ["GET","/api/servers/{id}/teleport/logins",["id"],false],
@@ -16646,6 +17241,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPageSVersions: ["GET","/api/docs/pages/{id}/versions",["id"],false],
   listPagesThatLinkToPage: ["GET","/api/docs/pages/{id}/backlinks",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
+  listPeopleAndGroupsForWorkPickers: ["GET","/api/work/principals",[],false],
   listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listPipelines: ["GET","/api/pipelines",[],false],
@@ -16669,6 +17265,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProfileLabelValues: ["GET","/api/observe/profiles/labels/{name}/values",["name"],false],
   listProfileTargets: ["GET","/api/observe/profiles/targets",[],false],
   listProfileTypes: ["GET","/api/observe/profiles/types",[],false],
+  listProjectSComponents: ["GET","/api/work/projects/{project}/components",["project"],false],
+  listProjectSVersions: ["GET","/api/work/projects/{project}/versions",["project"],false],
   listProjects: ["GET","/api/inventory/projects",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProposals: ["GET","/api/incidents/{id}/proposals",["id"],false],
@@ -16676,6 +17274,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProviderConnections: ["GET","/api/cloud/providers",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
   listProviderSRecords: ["GET","/api/recovery/cutover-providers/{id}/records",["id"],false],
+  listProxmoxBackupServerOperations: ["GET","/api/proxmox-pbs-handlers",[],false],
+  listProxmoxBackupServerSEvents: ["GET","/api/proxmox-pbs/{id}/events",["id"],false],
+  listProxmoxBackupServers: ["GET","/api/proxmox-pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
@@ -16759,6 +17360,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
   listStatusPages: ["GET","/api/uptime/pages",[],false],
+  listStatuses: ["GET","/api/work/statuses",[],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
   listStoredFiles: ["GET","/api/workspaces/{id}/storage/objects",["id"],false],
   listSubscriberSDeliveries: ["GET","/api/notify/subscribers/{id}/deliveries",["id"],false],
@@ -16774,6 +17376,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
+  listTeleportSessions: ["GET","/api/remote/teleport-sessions",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTenantSDomains: ["GET","/api/tenants/{id}/domains",["id"],false],
   listTenantSInvitations: ["GET","/api/tenants/{id}/invitations",["id"],false],
@@ -16806,6 +17409,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhoRightsCanApplyTo: ["GET","/api/docs/principals",[],false],
+  listWorkProjects: ["GET","/api/work/projects",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
@@ -16821,9 +17425,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourRecentDocsSearches: ["GET","/api/docs/recent-searches",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
+  listYourWork: ["GET","/api/work/my-work",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   listenForWebhookOrFormNodeSTestEvent: ["POST","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],
   loadPluginNodeParameterSChoices: ["POST","/api/flows/node-options",[],true],
+  logWork: ["POST","/api/work/issues/{issue}/worklogs",["issue"],true],
   lokiCompatibleInstantQuery: ["GET","/api/loki/loki/api/v1/query",[],false],
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
   lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
@@ -16834,8 +17440,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makeAIKey: ["POST","/api/me/ai/keys",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
+  makeFolderInFilesSession: ["POST","/api/remote/files/{terminal}/folders",["terminal"],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
+  makeProxmoxBackupServerWebhookSecret: ["POST","/api/proxmox-pbs/{id}/webhook-secret",["id"],false],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
@@ -16866,6 +17474,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveDocsSpaceToTrash: ["DELETE","/api/docs/spaces/{space}",["space"],true],
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
   moveExternalSubscriberToTrash: ["DELETE","/api/notify/subscribers/{id}",["id"],false],
+  moveIssueToTrash: ["DELETE","/api/work/issues/{issue}",["issue"],false],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveNotificationAudienceToTrash: ["DELETE","/api/notify/audiences/{id}",["id"],false],
   moveNotificationRouteToTrash: ["DELETE","/api/notify/routes/{id}",["id"],false],
@@ -17164,6 +17773,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIntrusionProtection: ["GET","/api/intrusion",[],false],
   readInventoryAsset: ["GET","/api/inventory/assets/{id}",["id"],false],
   readInventorySettings: ["GET","/api/inventory/settings",[],false],
+  readIssue: ["GET","/api/work/issues/{issue}",["issue"],false],
+  readIssueSHistory: ["GET","/api/work/issues/{issue}/history",["issue"],false],
+  readIssueSInfrastructurePanel: ["GET","/api/work/issues/{issue}/infrastructure",["issue"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
   readKeptReport: ["GET","/api/firewall/reports/runs/{id}",["id"],false],
@@ -17225,10 +17837,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readProfileTotalsOverTime: ["POST","/api/observe/profiles/series",[],true],
   readProfilingStatus: ["GET","/api/observe/profiles/status",[],false],
+  readProjectSRights: ["GET","/api/work/projects/{project}/rules",["project"],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProviderAccountNow: ["POST","/api/cloud/providers/{id}/refresh",["id"],false],
   readProviderSCatalog: ["GET","/api/cloud/providers/{id}/catalog",["id"],false],
+  readProxmoxBackupServerCarryOver: ["GET","/api/proxmox-pbs-migration",[],false],
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],
@@ -17266,6 +17880,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
   readScrapeTargets: ["GET","/api/observe/scrape-jobs/{id}/targets",["id"],false],
+  readScreen: ["GET","/api/work/screens",[],false],
   readScriptIsolation: ["GET","/api/actions/isolation",[],false],
   readSearchSettings: ["GET","/api/search/settings",[],false],
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
@@ -17377,7 +17992,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
   readWhetherPersonCanBePaged: ["GET","/api/users/{id}/contact-summary",["id"],false],
   readWhetherUpdatesFixFinding: ["GET","/api/vulnerabilities/findings/{id}/fixes",["id"],false],
+  readWhichGuestsBackupServerProtects: ["GET","/api/proxmox/{id}/pbs-protection",["id"],false],
   readWindmillScriptsForImporting: ["POST","/api/actions/import/windmill",[],true],
+  readWorkProject: ["GET","/api/work/projects/{project}",["project"],false],
+  readWorkSettings: ["GET","/api/work/settings",[],false],
   readWorkerGroupSEvents: ["GET","/api/worker-groups/{name}/events",["name"],false],
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
@@ -17425,6 +18043,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeCloudflareConnection: ["DELETE","/api/firewall/cloudflare/connections/{id}",["id"],false],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeComment: ["DELETE","/api/work/comments/{id}",["id"],false],
   removeCrowdSecConnection: ["DELETE","/api/crowdsec/connections/{id}",["id"],false],
   removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
@@ -17434,6 +18053,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeEnvironment: ["DELETE","/api/iac/environments/{id}",["id"],false],
   removeEvaluation: ["DELETE","/api/ai/evals/{id}",["id"],false],
   removeExternalSubscriberSContactMethod: ["DELETE","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],false],
+  removeFile: ["DELETE","/api/work/attachments/{id}",["id"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
   removeGatekeeper: ["DELETE","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
@@ -17445,6 +18065,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
+  removeLink: ["DELETE","/api/work/links/{id}",["id"],false],
   removeLocalModelServer: ["DELETE","/api/ai/model-servers/{id}",["id"],false],
   removeManualAsset: ["DELETE","/api/inventory/assets/{id}",["id"],false],
   removeMember: ["DELETE","/api/tenants/{id}/members/{user}",["id","user"],false],
@@ -17455,8 +18076,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
   removeProfileTarget: ["DELETE","/api/observe/profiles/targets/{id}",["id"],false],
+  removeProxmoxBackupServer: ["DELETE","/api/proxmox-pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeQuickAccessEntry: ["DELETE","/api/me/quick-access/items/{id}",["id"],false],
+  removeReference: ["DELETE","/api/work/issues/{issue}/refs",["issue"],false],
   removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
   removeRemoteConnection: ["DELETE","/api/remote/connections/{id}",["id"],false],
   removeRemoteConnectionFolder: ["DELETE","/api/remote/folders/{id}",["id"],false],
@@ -17482,6 +18105,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
+  removeWorkLog: ["DELETE","/api/work/worklogs/{id}",["id"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   renameQuickAccessEntry: ["PUT","/api/me/quick-access/items/{id}",["id"],true],
   renderCollectorConfiguration: ["POST","/api/observe/collectors/render",[],true],
@@ -17521,6 +18145,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],
   restoreArchivedRecoveryPlan: ["POST","/api/recovery/plans/{id}/restore",["id"],true],
   restoreArchivedRemediationPlans: ["POST","/api/vulnerabilities/plans/restore",[],true],
+  restoreArchivedWorkProject: ["POST","/api/work/projects/{project}/restore",["project"],false],
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreDocsPageFromTrash: ["POST","/api/docs/pages/{id}/restore",["id"],true],
@@ -17531,6 +18156,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreFlowVersion: ["POST","/api/flows/{id}/versions/{version}/restore",["id","version"],true],
   restoreFreezeWindow: ["POST","/api/changes/freezes/{id}/restore",["id"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
+  restoreIssueFromTrash: ["POST","/api/work/issues/{issue}/restore",["issue"],false],
   restoreNotificationAudienceFromTrash: ["POST","/api/notify/audiences/{id}/restore",["id"],false],
   restoreNotificationRouteFromTrash: ["POST","/api/notify/routes/{id}/restore",["id"],false],
   restoreNotificationTemplateFromTrash: ["POST","/api/notify/templates/{id}/restore",["id"],false],
@@ -17623,6 +18249,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runObservabilityQueries: ["POST","/api/observe/query",[],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
+  runProxmoxBackupServerOperation: ["POST","/api/proxmox-pbs/{id}/call/{handler}",["id","handler"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runReportNow: ["POST","/api/observe/reports/{id}/run",["id"],false],
   runReportScheduleNow: ["POST","/api/firewall/reports/schedules/{id}/run",["id"],false],
@@ -17752,9 +18379,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setPluginCatalogSReadToken: ["PUT","/api/marketplace/catalogs/{id}/token",["id"],true],
   setPodSecurityLevels: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",["id","ns"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
+  setProjectSRights: ["PUT","/api/work/projects/{project}/rules",["project"],true],
   setRemediationPlanSSubstitutionsAndOverride: ["PUT","/api/vulnerabilities/plans/{id}/amendment",["id"],true],
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setRunWithoutApproval: ["PUT","/api/actions/{id}/host-waiver",["id"],true],
+  setScreen: ["PUT","/api/work/screens",[],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSectionsForInstanceGroupOrPerson: ["PUT","/api/sections/policies",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
@@ -17801,6 +18430,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
+  stopWatchingIssue: ["DELETE","/api/work/issues/{issue}/watchers",["issue"],false],
   stopWatchingPage: ["DELETE","/api/docs/pages/{id}/watch",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   streamLivePanels: ["POST","/api/observe/stream",[],true],
@@ -17821,9 +18451,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   syncThreatIntelFeedNow: ["POST","/api/firewall/threat-intel/feeds/{id}/sync",["id"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
+  takeBackYourVote: ["DELETE","/api/work/issues/{issue}/vote",["issue"],false],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   takePageOffItsSpaceSPublicSite: ["POST","/api/docs/pages/{id}/unpublish",["id"],false],
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
+  takeTypingBack: ["DELETE","/api/remote/sessions/{id}/typists/{user}",["id","user"],false],
   testAIProviderSKey: ["POST","/api/ai/providers/{provider}/test",["provider"],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testBaoReference: ["POST","/api/secret-references/test",[],true],
@@ -17845,12 +18477,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
   testPolicy: ["POST","/api/compliance/policies/test",[],true],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
+  testProxmoxBackupServer: ["POST","/api/proxmox-pbs/{id}/test",["id"],false],
   testRedactionRules: ["POST","/api/ai/redaction/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
   testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
+  toggleReaction: ["POST","/api/work/comments/{id}/reactions",["id"],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnAIKillSwitchOnOrOff: ["POST","/api/ai/kill-switch",[],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
@@ -17936,6 +18570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProfileTarget: ["PUT","/api/observe/profiles/targets/{id}",["id"],true],
   updateProject: ["PUT","/api/inventory/projects/{id}",["id"],true],
+  updateProxmoxBackupServer: ["PUT","/api/proxmox-pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateRemoteConnection: ["PUT","/api/remote/connections/{id}",["id"],true],
   updateRemoteConnectionFolder: ["PUT","/api/remote/folders/{id}",["id"],true],
@@ -17980,6 +18615,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadFileInFilesSession: ["PUT","/api/remote/files/{terminal}/upload",["terminal"],true],
   uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
@@ -17992,8 +18628,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   verifyFileShareHostname: ["POST","/api/file-page/domain/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],
   verifyPublicSiteSHostName: ["POST","/api/docs/spaces/{space}/site/verify",["space"],false],
+  voteForIssue: ["POST","/api/work/issues/{issue}/vote",["issue"],false],
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
+  watchIssue: ["POST","/api/work/issues/{issue}/watchers",["issue"],true],
   watchPage: ["PUT","/api/docs/pages/{id}/watch",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
