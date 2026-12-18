@@ -21126,7 +21126,7 @@ impl Client {
 
     /// Create an infrastructure-as-code project.
     ///
-    /// repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create.
+    /// repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image; with an Ansible image, playbook names the playbook file in path. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create.
     ///
     /// `POST /api/iac/projects` · requires administrator.
     ///
@@ -21186,7 +21186,7 @@ impl Client {
 
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.
+    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -21217,7 +21217,7 @@ impl Client {
 
     /// Add a variable to a project.
     ///
-    /// kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
+    /// kind terraform (TF_VAR_<name>), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
     ///
     /// `POST /api/iac/projects/{id}/variables` · requires administrator.
     ///
@@ -21246,7 +21246,7 @@ impl Client {
 
     /// Start a plan.
     ///
-    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.
+    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check and diff mode) on the environment's Servers; limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.
     ///
     /// `POST /api/iac/environments/{id}/plan` · requires administrator.
     ///
@@ -21405,7 +21405,7 @@ impl Client {
 
     /// Add a runner image.
     ///
-    /// image must name its digest (…@sha256:<64 hex>). tool tofu or terraform.
+    /// image must name its digest (…@sha256:<64 hex>). tool tofu, terraform or ansible.
     ///
     /// `POST /api/iac/runner-images` · requires administrator.
     ///

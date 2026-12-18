@@ -12,7 +12,13 @@ import { message } from "../../lib/api";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import { confirmAction } from "../../components/ConfirmDialog";
-import { Badge, ErrorBox, Modal, SectionTitle } from "../../components/ui";
+import {
+  Badge,
+  ErrorBox,
+  Modal,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
 import {
   applicable,
   approvalText,
@@ -25,10 +31,11 @@ import {
   linkedRun,
   loadRuns,
   planFileUrl,
+  playbook,
   reviewRun,
+  runSummary,
   showValue,
   stateLabel,
-  summaryText,
   triggerLabel,
   type Project,
   type Run,
@@ -159,6 +166,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const isApply = run?.kind === "apply";
+  const isPlaybook = !!run && playbook(run);
   async function stop() {
     if (
       !(await confirmAction(
@@ -192,7 +200,15 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     <section className="iac-page">
       <SectionTitle
         helpDoc="iac"
-        eyebrow={isApply ? "IAC APPLY" : "IAC RUN"}
+        eyebrow={
+          isPlaybook
+            ? isApply
+              ? "PLAYBOOK RUN"
+              : "PLAYBOOK CHECK"
+            : isApply
+              ? "IAC APPLY"
+              : "IAC RUN"
+        }
         title={run ? run.project + " · " + run.environment : "Run"}
         description={run ? triggerLabel(run) : ""}
         action={
@@ -210,7 +226,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
             {run && applicable(run) && (
               <button className="primary" onClick={() => setApplying(true)}>
                 <Play size={16} />
-                Ask for Apply
+                {isPlaybook ? "Ask to Run Playbook" : "Ask for Apply"}
               </button>
             )}
             {run?.trigger === "merge_request" && run.untrusted && (
@@ -272,13 +288,29 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                 <dd>{run.finishedAt ? formatDateTime(run.finishedAt) : "—"}</dd>
               </div>
               <div>
-                <dt>Plan</dt>
+                <dt>{isPlaybook ? "Check" : "Plan"}</dt>
                 <dd>
                   {run.state === "failed" || run.state === "cancelled"
                     ? "—"
-                    : summaryText(run.summary)}
+                    : runSummary(run)}
                 </dd>
               </div>
+              {run.limit && (
+                <div>
+                  <dt>Hosts</dt>
+                  <dd>
+                    <code>{run.limit}</code>
+                  </dd>
+                </div>
+              )}
+              {run.tags && (
+                <div>
+                  <dt>Tags</dt>
+                  <dd>
+                    <code>{run.tags}</code>
+                  </dd>
+                </div>
+              )}
               {run.stateSerial >= 0 && (
                 <div>
                   <dt>State Serial</dt>
@@ -336,6 +368,79 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                   );
                 })}
               </ul>
+            </div>
+          )}
+          {(run.tasks?.length ?? 0) > 0 && (
+            <div className="iac-section">
+              <header>
+                <h3>Failures and Changes by Task</h3>
+              </header>
+              <ul className="iac-changes">
+                {run.tasks!.map((g, i) => (
+                  <li key={i}>
+                    <Badge tone={g.status === "changed" ? "warn" : "bad"}>
+                      {g.status === "changed"
+                        ? "Changed"
+                        : g.status === "unreachable"
+                          ? "Unreachable"
+                          : "Failed"}
+                    </Badge>{" "}
+                    <strong>{g.task || "Connecting"}</strong>{" "}
+                    <span>
+                      on {g.hosts.join(", ")}
+                      {g.more > 0 ? ` and ${g.more} more` : ""}
+                    </span>
+                    {g.message && <pre className="iac-output">{g.message}</pre>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(run.hosts?.length ?? 0) > 0 && (
+            <div className="iac-section">
+              <header>
+                <h3>Hosts</h3>
+              </header>
+              <TableWrap label="Hosts">
+                <table className="iac-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Host</th>
+                      <th scope="col">OK</th>
+                      <th scope="col">Changed</th>
+                      <th scope="col">Failed</th>
+                      <th scope="col">Unreachable</th>
+                      <th scope="col">Skipped</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {run.hosts!.map((h) => (
+                      <tr key={h.host}>
+                        <td>
+                          <code>{h.host}</code>
+                        </td>
+                        <td>{h.ok}</td>
+                        <td>{h.changed}</td>
+                        <td>
+                          {h.failed > 0 ? (
+                            <Badge tone="bad">{h.failed}</Badge>
+                          ) : (
+                            0
+                          )}
+                        </td>
+                        <td>
+                          {h.unreachable > 0 ? (
+                            <Badge tone="bad">{h.unreachable}</Badge>
+                          ) : (
+                            0
+                          )}
+                        </td>
+                        <td>{h.skipped}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableWrap>
             </div>
           )}
           {(run.changes?.length ?? 0) > 0 && (
@@ -542,6 +647,7 @@ function ApplyDialog({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const destroys = run.summary.destroy > 0;
+  const isPlaybook = playbook(run);
   async function ask() {
     setBusy(true);
     try {
@@ -554,19 +660,41 @@ function ApplyDialog({
     }
   }
   return (
-    <Modal title="Ask for Apply" onClose={onClose} medium>
+    <Modal
+      title={isPlaybook ? "Ask to Run Playbook" : "Ask for Apply"}
+      onClose={onClose}
+      medium
+    >
       <div className="iac-review">
         <ErrorBox error={error} />
-        <p>
-          Apply the plan of {run.project} in {run.environment}:{" "}
-          {summaryText(run.summary)}.
-        </p>
-        <p>
-          The apply waits for the environment&apos;s Approvals, then runs
-          exactly this plan file inside the Change Calendar. If the commit, a
-          variable, the Credential, the runner image or the state changes first,
-          nothing is applied and a new plan is needed.
-        </p>
+        {isPlaybook ? (
+          <>
+            <p>
+              Run the playbook of {run.project} in {run.environment} on the
+              hosts this check ran on{run.limit ? ` (${run.limit})` : ""}:{" "}
+              {runSummary(run)}.
+            </p>
+            <p>
+              The run waits for the environment&apos;s Approvals, then runs the
+              checked commit inside the Change Calendar. If the commit, a
+              variable, the hosts or the runner image changes first, nothing
+              runs and a new check is needed.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              Apply the plan of {run.project} in {run.environment}:{" "}
+              {runSummary(run)}.
+            </p>
+            <p>
+              The apply waits for the environment&apos;s Approvals, then runs
+              exactly this plan file inside the Change Calendar. If the commit,
+              a variable, the Credential, the runner image or the state changes
+              first, nothing is applied and a new plan is needed.
+            </p>
+          </>
+        )}
         {destroys && (
           <div className="field">
             <label htmlFor="iac-apply-confirm">
@@ -592,7 +720,7 @@ function ApplyDialog({
             onClick={() => void ask()}
           >
             <Play size={16} />
-            Ask for Apply
+            {isPlaybook ? "Ask to Run Playbook" : "Ask for Apply"}
           </button>
         </div>
       </div>

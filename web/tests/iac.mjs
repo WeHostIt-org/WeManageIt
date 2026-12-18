@@ -2,7 +2,8 @@
 // build), with Core's API mocked: the area's pages in the sidebar, a
 // project with its environments and variables, starting a plan, a run's
 // masked output and resource changes, runner images and limits, the
-// webhook secret shown once, and 390px and 320px screens. Screenshots at
+// webhook secret shown once, an Ansible project with its hosts, schedule,
+// check dialog and host results, and 390px and 320px screens. Screenshots at
 // 1440px and 390px go to WMI_SHOTS (or none).
 //
 //   node tests/iac.mjs [dist]
@@ -192,6 +193,132 @@ const detail = {
   truncated: false,
 };
 
+// An Ansible project: Servers by tag, a login, a schedule, and a check
+// with host results and changes grouped by task.
+const ansibleImage = {
+  ...image,
+  id: "img2",
+  name: "Ansible 2.17",
+  tool: "ansible",
+  version: "2.17",
+  image: "registry.example.com/ansible:2.17" + digest,
+  licence: "GPL-3.0",
+};
+const production = {
+  ...environment,
+  id: "env2",
+  projectId: "p2",
+  name: "production",
+  backend: "none",
+  credentialId: "",
+  approvals: 1,
+  approverGroups: [],
+  serverTags: ["web"],
+  servers: ["e3"],
+  sshLogin: "deploy",
+  scheduleHours: 6,
+  scheduleOwner: "pat",
+  scheduleNext: "2026-12-01T16:00:00Z",
+  scheduleNote: "",
+};
+const opsProject = {
+  ...project,
+  id: "p2",
+  name: "ops",
+  repository: "ops",
+  path: "ansible",
+  playbook: "site.yml",
+  imageId: "img2",
+  image: ansibleImage.image,
+  tool: "ansible",
+  environments: [production],
+  variables: [
+    {
+      id: "v3",
+      projectId: "p2",
+      environmentId: "",
+      name: "nginx_port",
+      kind: "ansible",
+      source: "value",
+      sensitive: false,
+      value: "8080",
+      hasValue: true,
+      reference: "",
+    },
+    {
+      id: "v4",
+      projectId: "p2",
+      environmentId: "",
+      name: "default",
+      kind: "vault",
+      source: "reference",
+      sensitive: true,
+      value: "",
+      hasValue: true,
+      reference: "bao://kv/ops/vault",
+    },
+  ],
+  lastRun: undefined,
+};
+const check = run("run6", "planned", {
+  projectId: "p2",
+  project: "ops",
+  environmentId: "env2",
+  environment: "production",
+  tool: "ansible",
+  limit: "tag_web,db-1",
+  tags: "nginx",
+  stateSerial: -1,
+  summary: { add: 0, change: 3, destroy: 0, import: 0 },
+});
+const checkDetail = {
+  ...check,
+  output:
+    "WMI_STEP check\nLeft out: web-3: SSH certificates are not set up on it\nPLAY RECAP\n",
+  changes: [],
+  outputs: [],
+  truncated: false,
+  applies: [],
+  hosts: [
+    {
+      host: "db-1",
+      ok: 4,
+      changed: 1,
+      failed: 0,
+      skipped: 1,
+      unreachable: 0,
+      ignored: 0,
+    },
+    {
+      host: "web-1",
+      ok: 3,
+      changed: 1,
+      failed: 0,
+      skipped: 0,
+      unreachable: 0,
+      ignored: 0,
+    },
+    {
+      host: "web_2",
+      ok: 3,
+      changed: 1,
+      failed: 0,
+      skipped: 0,
+      unreachable: 0,
+      ignored: 0,
+    },
+  ],
+  tasks: [
+    {
+      task: "Install nginx",
+      status: "changed",
+      message: "",
+      hosts: ["db-1", "web-1", "web_2"],
+      more: 0,
+    },
+  ],
+};
+
 const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.WMI_BROWSER || undefined,
@@ -246,6 +373,22 @@ await context.route("http://wmi.test/**", async (route) => {
         tags: [],
         status: "online",
       },
+      {
+        id: "e3",
+        name: "web-1",
+        kind: "docker",
+        endpoint: "agent://e3",
+        tags: ["web"],
+        status: "online",
+      },
+      {
+        id: "e4",
+        name: "db-1",
+        kind: "docker",
+        endpoint: "agent://e4",
+        tags: ["db"],
+        status: "online",
+      },
     ]);
   if (p === "/iac/overview")
     return json({
@@ -257,8 +400,20 @@ await context.route("http://wmi.test/**", async (route) => {
       images: 1,
       recent: [run("run1", "planned")],
     });
-  if (p === "/iac/projects") return json([project]);
+  if (p === "/iac/projects") return json([project, opsProject]);
   if (p === "/iac/projects/p1") return json(project);
+  if (p === "/iac/projects/p2") return json(opsProject);
+  if (p === "/iac/environments/env2/plan" && req.method() === "POST")
+    return json({ ...check, id: "run7", state: "queued" }, 202);
+  if (p === "/iac/runs/run6") return json(checkDetail);
+  if (p === "/iac/runs/run7")
+    return json({
+      ...checkDetail,
+      id: "run7",
+      state: "running",
+      hosts: [],
+      tasks: [],
+    });
   if (p === "/iac/runs")
     return json([
       run("run1", "planned"),
@@ -372,7 +527,7 @@ await context.route("http://wmi.test/**", async (route) => {
     });
   if (p === "/iac/projects/p1/webhook")
     return json({ secret: "whsec-example-0123456789", path: "/hooks/iac/p1" });
-  if (p === "/iac/runner-images") return json([image]);
+  if (p === "/iac/runner-images") return json([image, ansibleImage]);
   if (p === "/iac/settings")
     return json({
       planFileHours: 24,
@@ -455,7 +610,7 @@ async function shot(name, dialog = false) {
 
 // Overview: counts and the newest run.
 await open("#IaC%20overview", "IaC Overview");
-assert.ok(await page.getByText("Changes Planned").first().isVisible());
+await page.getByText("Changes Planned").first().waitFor();
 await shot("iac-overview");
 
 // Projects: the list, then a project with its environments and variables.
@@ -604,14 +759,99 @@ await page.waitForURL(/run=run2/);
 const approval = calls.find((c) => c.path === "/iac/runs/run3/approve");
 assert.equal(JSON.parse(approval.body).commit, mrRun.commit);
 
+// Ansible: a project with hosts by tag and a schedule, a check limited
+// to hosts and tags, and a check's results per host and task.
+await open("#IaC%20projects", "IaC Projects");
+await page.getByRole("button", { name: "ops" }).click();
+await page.getByRole("heading", { name: "Environments" }).waitFor();
+assert.ok(await page.getByText("Every 6 h as pat").isVisible());
+assert.ok(await page.getByText("Vault password").isVisible());
+assert.equal(
+  await page
+    .getByRole("button", { name: "State and Outputs of production" })
+    .count(),
+  0,
+);
+await page.getByRole("button", { name: "Edit production" }).click();
+const ansibleEnv = page.getByRole("dialog", { name: "Edit Environment" });
+await ansibleEnv.waitFor();
+for (const label of ["Server Tags", "SSH Login", "Check Every (Hours)"])
+  assert.ok(await ansibleEnv.getByLabel(label).first().isVisible(), label);
+assert.equal(await ansibleEnv.getByLabel("State", { exact: true }).count(), 0);
+assert.equal(
+  await ansibleEnv.getByRole("checkbox", { name: "web-1" }).isChecked(),
+  true,
+);
+assert.ok(await ansibleEnv.getByText("Runs as pat").isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-ansible-environment", true);
+if (await ansibleEnv.isVisible())
+  await ansibleEnv.getByRole("button", { name: "Cancel" }).click();
+await page.getByRole("button", { name: "Add Variable" }).click();
+const ansibleVar = page.getByRole("dialog", { name: "Add Variable" });
+await ansibleVar.waitFor();
+const kinds = await ansibleVar
+  .getByLabel("Kind")
+  .locator("option")
+  .allTextContents();
+assert.deepEqual(kinds, [
+  "Ansible Variable",
+  "Vault Password",
+  "Environment Variable",
+]);
+await ansibleVar.getByRole("button", { name: "Cancel" }).click();
+await page.getByRole("button", { name: "Start Check in production" }).click();
+const checkDialog = page.getByRole("dialog", {
+  name: "Start Check in production",
+});
+await checkDialog.waitFor();
+await checkDialog.getByRole("textbox", { name: "Hosts" }).fill("tag_web, db-1");
+await checkDialog.getByRole("textbox", { name: "Tags" }).fill("nginx");
+await fits(390);
+await fits(320);
+await shot("iac-ansible-check", true);
+if (!(await checkDialog.isVisible())) {
+  await page.getByRole("button", { name: "Start Check in production" }).click();
+  await checkDialog
+    .getByRole("textbox", { name: "Hosts" })
+    .fill("tag_web, db-1");
+  await checkDialog.getByRole("textbox", { name: "Tags" }).fill("nginx");
+}
+await checkDialog.getByRole("button", { name: "Start Check" }).click();
+await page.waitForURL(/run=run7/);
+const started = JSON.parse(
+  calls.find((c) => c.path === "/iac/environments/env2/plan").body,
+);
+assert.equal(started.limit, "tag_web, db-1");
+assert.equal(started.tags, "nginx");
+await open("#IaC%20runs?run=run6", "ops");
+await page.getByRole("heading", { name: "Hosts", exact: true }).waitFor();
+assert.ok(await page.getByText("tag_web,db-1").isVisible());
+assert.ok(await page.getByText("3 changes expected").isVisible());
+assert.ok(await page.getByRole("cell", { name: "web_2" }).isVisible());
+assert.ok(
+  await page
+    .getByRole("heading", { name: "Failures and Changes by Task" })
+    .isVisible(),
+);
+assert.ok(
+  await page.getByRole("button", { name: "Ask to Run Playbook" }).isVisible(),
+);
+await fits(390);
+await fits(320);
+await shot("iac-ansible-run");
+
 // Runners: images with their licence, and the limits.
 await open("#IaC%20runners", "IaC Runners");
 assert.ok(await page.locator(".iac-table").getByText("MPL-2.0").isVisible());
+assert.ok(await page.locator(".iac-table").getByText("GPL-3.0").isVisible());
 assert.ok(await page.getByRole("button", { name: "Save Limits" }).isVisible());
 assert.ok(
   await page
     .locator(".iac-table")
     .getByText("Approved", { exact: true })
+    .first()
     .isVisible(),
 );
 assert.ok(await page.getByLabel("Git Fetch Time Limit (Minutes)").isVisible());
@@ -629,6 +869,8 @@ await imageForm.waitFor();
 assert.ok(
   await imageForm.getByRole("button", { name: "Look Up Digest" }).isVisible(),
 );
+await imageForm.getByRole("combobox", { name: "Tool" }).selectOption("ansible");
+assert.ok(await imageForm.getByText("ansible-playbook on its").isVisible());
 await imageForm.getByRole("button", { name: "Cancel" }).click();
 await fits(320);
 await shot("iac-runners");

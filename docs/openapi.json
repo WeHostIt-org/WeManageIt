@@ -74305,6 +74305,55 @@
           "safe": {
             "type": "boolean"
           },
+          "scheduleHours": {
+            "type": "integer"
+          },
+          "scheduleNext": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduleNote": {
+            "type": "string"
+          },
+          "scheduleOwner": {
+            "type": "string"
+          },
+          "serverTags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sshLogin": {
+            "type": "string"
+          },
           "timeoutMinutes": {
             "type": "integer"
           },
@@ -74386,6 +74435,38 @@
           },
           "safe": {
             "type": "boolean"
+          },
+          "scheduleHours": {
+            "type": "integer"
+          },
+          "serverTags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sshLogin": {
+            "type": "string"
           },
           "timeoutMinutes": {
             "type": "integer"
@@ -74582,6 +74663,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "limit": {
+                      "type": "string"
+                    },
                     "mergeRequest": {
                       "type": "string"
                     },
@@ -74646,6 +74730,12 @@
                       },
                       "type": "object"
                     },
+                    "tags": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
                     "trigger": {
                       "type": "string"
                     },
@@ -74672,6 +74762,12 @@
         "additionalProperties": false,
         "properties": {
           "commit": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          },
+          "tags": {
             "type": "string"
           }
         },
@@ -74776,6 +74872,55 @@
                     "safe": {
                       "type": "boolean"
                     },
+                    "scheduleHours": {
+                      "type": "integer"
+                    },
+                    "scheduleNext": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleNote": {
+                      "type": "string"
+                    },
+                    "scheduleOwner": {
+                      "type": "string"
+                    },
+                    "serverTags": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "servers": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sshLogin": {
+                      "type": "string"
+                    },
                     "timeoutMinutes": {
                       "type": "integer"
                     },
@@ -74876,6 +75021,9 @@
                   "kind": {
                     "type": "string"
                   },
+                  "limit": {
+                    "type": "string"
+                  },
                   "mergeRequest": {
                     "type": "string"
                   },
@@ -74940,6 +75088,12 @@
                     },
                     "type": "object"
                   },
+                  "tags": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  },
                   "trigger": {
                     "type": "string"
                   },
@@ -74961,6 +75115,9 @@
             "type": "string"
           },
           "path": {
+            "type": "string"
+          },
+          "playbook": {
             "type": "string"
           },
           "pushPlans": {
@@ -75078,6 +75235,9 @@
             "type": "string"
           },
           "path": {
+            "type": "string"
+          },
+          "playbook": {
             "type": "string"
           },
           "pushPlans": {
@@ -75228,6 +75388,9 @@
           "kind": {
             "type": "string"
           },
+          "limit": {
+            "type": "string"
+          },
           "mergeRequest": {
             "type": "string"
           },
@@ -75291,6 +75454,12 @@
               }
             },
             "type": "object"
+          },
+          "tags": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
           },
           "trigger": {
             "type": "string"
@@ -75374,6 +75543,9 @@
                     "kind": {
                       "type": "string"
                     },
+                    "limit": {
+                      "type": "string"
+                    },
                     "mergeRequest": {
                       "type": "string"
                     },
@@ -75437,6 +75609,12 @@
                         }
                       },
                       "type": "object"
+                    },
+                    "tags": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
                     },
                     "trigger": {
                       "type": "string"
@@ -75564,6 +75742,43 @@
               }
             ]
           },
+          "hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "ignored": {
+                      "type": "integer"
+                    },
+                    "ok": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "unreachable": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -75571,6 +75786,9 @@
             "type": "string"
           },
           "kind": {
+            "type": "string"
+          },
+          "limit": {
             "type": "string"
           },
           "mergeRequest": {
@@ -75666,6 +75884,53 @@
             },
             "type": "object"
           },
+          "tags": {
+            "type": "string"
+          },
+          "tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hosts": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "more": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "task": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": "string"
+          },
           "trigger": {
             "type": "string"
           },
@@ -75727,7 +75992,8 @@
           "tool": {
             "enum": [
               "tofu",
-              "terraform"
+              "terraform",
+              "ansible"
             ],
             "type": "string"
           },
@@ -75974,7 +76240,9 @@
           "kind": {
             "enum": [
               "terraform",
-              "env"
+              "env",
+              "ansible",
+              "vault"
             ],
             "type": "string"
           },
@@ -323038,7 +323306,7 @@
     },
     "/api/iac/environments/{id}/plan": {
       "post": {
-        "description": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
+        "description": "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. For an Ansible project the plan is a check (check and diff mode) on the environment's Servers; limit (host or group names) and tags (playbook tags), comma-separated, narrow it, and running the playbook later keeps them; an untrusted commit only has its syntax checked, without hosts, SSH or vault passwords. Needs execute rights on the runner. 429 when ten runs of the project already wait.",
         "operationId": "post_api_iac_environments_id_plan",
         "parameters": [
           {
@@ -324711,7 +324979,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
+        "description": "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image; with an Ansible image, playbook names the playbook file in path. access lists user:\u003cid\u003e or group:\u003cid\u003e; empty shows it to everyone with an iac right. Audited as iac.project.create.",
         "operationId": "post_api_iac_projects",
         "parameters": [
           {
@@ -325276,7 +325544,7 @@
     },
     "/api/iac/projects/{id}/environments": {
       "post": {
-        "description": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.",
+        "description": "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right. A change pauses the project's webhook.",
         "operationId": "post_api_iac_projects_id_environments",
         "parameters": [
           {
@@ -325428,7 +325696,7 @@
     },
     "/api/iac/projects/{id}/variables": {
       "post": {
-        "description": "kind terraform (TF_VAR_\u003cname\u003e) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
+        "description": "kind terraform (TF_VAR_\u003cname\u003e), env, or for Ansible projects ansible (an extra variable; ansible_* refused) or vault (a vault password by vault ID, always sensitive); source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.",
         "operationId": "post_api_iac_projects_id_variables",
         "parameters": [
           {
@@ -325997,7 +326265,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu or terraform.",
+        "description": "image must name its digest (…@sha256:\u003c64 hex\u003e). tool tofu, terraform or ansible.",
         "operationId": "post_api_iac_runner_images",
         "parameters": [
           {

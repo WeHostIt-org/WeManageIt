@@ -30,7 +30,7 @@ export type Run = {
   environmentId: string;
   environment: string;
   jobId: string;
-  trigger: "manual" | "push" | "merge_request" | "merge";
+  trigger: "manual" | "push" | "merge_request" | "merge" | "schedule";
   commit: string;
   mergeRequest: string;
   untrusted: boolean;
@@ -53,6 +53,31 @@ export type Run = {
   approvalsNeeded?: number;
   approvers?: string[] | null;
   approvalId?: string;
+  /** The runner image's tool: tofu, terraform or ansible. */
+  tool: string;
+  /** An Ansible run's host limit and tags, comma-separated. */
+  limit?: string;
+  tags?: string;
+};
+
+/** One host's task counts in an Ansible run. */
+export type HostResult = {
+  host: string;
+  ok: number;
+  changed: number;
+  failed: number;
+  skipped: number;
+  unreachable: number;
+  ignored: number;
+};
+
+/** One task's result with one status and message, across hosts. */
+export type TaskGroup = {
+  task: string;
+  status: "failed" | "unreachable" | "changed";
+  message: string;
+  hosts: string[];
+  more: number;
 };
 
 export type ResourceChange = {
@@ -82,6 +107,8 @@ export type RunDetail = Run & {
   outputs: OutputChange[] | null;
   truncated: boolean;
   applies: Run[] | null;
+  hosts?: HostResult[] | null;
+  tasks?: TaskGroup[] | null;
 };
 
 export type Environment = {
@@ -108,11 +135,26 @@ export type Environment = {
   approverGroups: string[] | null;
   safe: boolean;
   applyOnMerge: boolean;
+  /** Ansible: Servers by tag and by ID, and the login SSH certificates
+   * are made for. */
+  serverTags: string[] | null;
+  servers: string[] | null;
+  sshLogin: string;
+  /** Plans or checks every so many hours (0: off), as scheduleOwner. */
+  scheduleHours: number;
+  scheduleOwner?: string;
+  scheduleNext?: string;
+  scheduleNote?: string;
   version: number;
 };
 export type EnvironmentInput = Omit<
   Environment,
-  "id" | "projectId" | "runnerName"
+  | "id"
+  | "projectId"
+  | "runnerName"
+  | "scheduleOwner"
+  | "scheduleNext"
+  | "scheduleNote"
 >;
 
 export type Variable = {
@@ -120,7 +162,7 @@ export type Variable = {
   projectId: string;
   environmentId: string;
   name: string;
-  kind: "terraform" | "env";
+  kind: "terraform" | "env" | "ansible" | "vault";
   source: "value" | "reference";
   sensitive: boolean;
   value: string;
@@ -140,6 +182,8 @@ export type Project = {
   imageId: string;
   image: string;
   tool: string;
+  /** An Ansible project's playbook, in its folder. */
+  playbook: string;
   workspaceId: string;
   access: string[] | null;
   webhook: boolean;
@@ -161,6 +205,7 @@ export type ProjectInput = {
   repositoryId: string;
   branch: string;
   path: string;
+  playbook: string;
   imageId: string;
   workspaceId: string;
   access: string[];
@@ -174,7 +219,7 @@ export type ProjectInput = {
 export type RunnerImage = {
   id: string;
   name: string;
-  tool: "tofu" | "terraform";
+  tool: "tofu" | "terraform" | "ansible";
   version: string;
   image: string;
   licence: string;
@@ -228,7 +273,7 @@ export type StateVersion = {
   serial: number;
   lineage: string;
   bytes: number;
-  source: "apply" | "upload" | "client" | "rollback";
+  source: "apply" | "upload" | "client" | "rollback" | "interrupted";
   runId?: string;
   createdBy: string;
   createdAt: string;
@@ -310,8 +355,14 @@ export const updateVariable = (variable: string, input: VariableInput) =>
 export const removeVariable = (variable: string) =>
   api("/iac/variables/" + id(variable), "DELETE");
 
-export const startPlan = (env: string, commit = "") =>
-  api<Run>("/iac/environments/" + id(env) + "/plan", "POST", { commit });
+/** Starts a plan, or for Ansible a check, optionally on some hosts and
+ * tags only. */
+export const startPlan = (env: string, commit = "", limit = "", tags = "") =>
+  api<Run>("/iac/environments/" + id(env) + "/plan", "POST", {
+    commit,
+    limit,
+    tags,
+  });
 export const loadRuns = (project = "", limit = 50) =>
   api<Run[]>(
     "/iac/runs?limit=" + limit + (project ? "&projectId=" + id(project) : ""),
@@ -456,6 +507,25 @@ export function summaryText(s: Summary): string {
   return parts.join(", ");
 }
 
+/** Whether a run, project or image runs an Ansible playbook: its plans
+ * are checks, and its applies run the playbook. */
+export const playbook = (x: { tool: string }) => x.tool === "ansible";
+
+/** A run's counts in words: a plan's resources, or a check's changes. */
+export function runSummary(r: Pick<Run, "tool" | "summary">): string {
+  if (!playbook(r)) return summaryText(r.summary);
+  return r.summary.change === 1
+    ? "1 change expected"
+    : r.summary.change + " changes expected";
+}
+
+/** A list typed with commas or one per line. */
+export const splitList = (s: string) =>
+  s
+    .split(/[\n,]/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
 /** What started a run, in words. */
 export function triggerLabel(r: Run): string {
   switch (r.trigger) {
@@ -465,6 +535,8 @@ export function triggerLabel(r: Run): string {
       return "Merge Request " + r.mergeRequest;
     case "merge":
       return "Apply on Merge";
+    case "schedule":
+      return "Schedule";
     default:
       return "Started by " + (r.startedBy || "someone");
   }

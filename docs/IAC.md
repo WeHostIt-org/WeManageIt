@@ -1,6 +1,6 @@
 # Infrastructure as Code
 
-The **Infrastructure as code** area plans the OpenTofu or Terraform configuration kept in your Git repositories. A plan runs in a disposable, isolated container on a runner you choose, shows what would change and keeps a sealed plan file. A plan never changes infrastructure; an **apply** runs exactly one approved plan file, after its Approvals and inside the Change Calendar.
+The **Infrastructure as code** area plans the OpenTofu or Terraform configuration kept in your Git repositories, and checks and runs Ansible playbooks on your Servers ([Ansible](#ansible)). A plan runs in a disposable, isolated container on a runner you choose, shows what would change and keeps a sealed plan file. A plan never changes infrastructure; an **apply** runs exactly one approved plan file, after its Approvals and inside the Change Calendar.
 
 The area is part of the full WeManageIt only. The standalone apps (Status, Observe, Vulnerabilities and Backup) do not include it.
 
@@ -10,7 +10,7 @@ The area is part of the full WeManageIt only. The standalone apps (Status, Obser
 |---|---|
 | IaC Overview | Counts of projects, environments, running and failed plans, and the newest runs |
 | IaC Projects | Projects, each with its environments, variables, webhook, state and outputs |
-| IaC Runs | Every plan and apply, newest first, with its output, resource changes, plan file and Approvals |
+| IaC Runs | Every plan, check and apply, newest first, with its output, resource changes or host results, plan file and Approvals |
 | IaC Runners | The tool images plans run from, and the area's limits |
 
 ## Getting Started
@@ -43,6 +43,8 @@ Containers carry the run's label. Core removes labelled containers of runs that 
 With no network, the providers and modules a plan needs must already be in the image or the commit; `init` fails otherwise.
 
 ## Tools and Licences
+
+Ansible (`ansible-core`) is licensed under GPL-3.0. WeManageIt does not ship or download an Ansible image: add one you build or obtain yourself, pinned by digest, with `ansible-playbook` on its path. WeManageIt only runs it in a separate container.
 
 OpenTofu is licensed under MPL-2.0, which fits WeManageIt's AGPL-3.0 licence, and is the default tool. Terraform 1.6 and later is under the Business Source License 1.1 (BUSL-1.1): WeManageIt does not ship, download or recommend a Terraform image. You may add a Terraform image you obtain yourself, pinned by digest, where its licence allows how you use it. WeManageIt runs it the same way and shows its licence next to it.
 
@@ -136,6 +138,38 @@ terraform {
 
 Give the token as `TF_HTTP_PASSWORD`. Writing needs the lock held by the same token with the same ID, the same lineage and a higher serial (the same serial only with the same content). A client never frees or writes under a lock another client or an apply holds; when the state is locked, the backend names who holds it, never the lock's ID. Lock IDs starting with `run:` are WeManageIt's own and refused. Deleting state over the backend is refused. Every state write, from clients, imports, rollbacks and applies, is checked and stored in one step.
 
+## Ansible
+
+A project whose runner image is an Ansible image runs a playbook instead of planning. Give the project the folder with the playbook, its roles and group variables, and the playbook's file name (**Playbook**, such as `site.yml`). Playbook projects need no lock file and keep no state.
+
+**Hosts.** On each environment, choose the Servers the playbook runs on: by **Server Tags** (any of them), by name, or both, and the **SSH Login** it logs in as. Saving names Servers only when you may run commands on each. When a run starts, Core builds its inventory as the person the run acts as:
+
+- Servers they may not run commands on are left out, and so are Servers without [SSH certificates](ADDONS.md#step-ca) set up, or where no rule lets them log in as the login without a recent sign-in. The run's output lists who was left out and why; when no Server is left, the run fails.
+- Each host is named after its Server and grouped by tag (`tag_<tag>`), kind (`kind_<kind>`) and the Stacks it runs (`stack_<name>`). An inventory holds at most 500 Servers.
+- The run gets one new SSH key with a short-lived certificate for the login, signed by step-ca for that run only, and checks each host's key against the SSH host CA. The key reaches the run's container only, read-only, and is masked in its output.
+
+**Check, then run.** **Start Check** runs the playbook in check and diff mode (`--check --diff`): nothing on the hosts changes. Optionally limit it to **Hosts** (host or group names) and **Tags**, separated by commas. A check shows each host's counts (OK, changed, failed, unreachable, skipped) and groups failures and changes by task and message, failures first. Only a task's name, status and a short message are kept, never its data, and nothing from tasks marked `no_log`. A check with failures cannot be run.
+
+On a check with changes, **Ask to Run Playbook** runs the playbook for real, on the same hosts with the same limit and tags, as an apply: through its [Approvals](#applies) and the Change Calendar, once. If the commit, a variable, the runner image or the inventory (the hosts, their addresses and groups) changed since the check, nothing runs and a new check is needed. A run that ends with failed or unreachable hosts is Failed, with its results; one that is interrupted is Outcome Unknown and never run again by itself.
+
+**Variables.** **Ansible Variable** reaches the playbook as an extra variable; names starting `ansible_` (connection settings) or `wmi_` are refused. **Vault Password** opens files encrypted with Ansible Vault, by vault ID (`default` for files encrypted without one); it is always sensitive. **Environment Variable** reaches the run as for other tools; names starting `ANSIBLE_` and `PYTHON` are refused too. Core writes its own `ansible.cfg` and results callback: the repository's `ansible.cfg` is never read.
+
+**Untrusted commits** (merge requests, and commits not on the branch) are only checked for syntax (`--syntax-check`), with no hosts, no SSH key, no vault passwords and no Credentials.
+
+## Schedules
+
+**Plan Every (Hours)** (for Ansible, **Check Every (Hours)**) on an environment plans or checks the branch's newest commit every 1 to 168 hours; 0 turns it off. A scheduled run:
+
+- acts as the person who saved the schedule, with their rights checked again at each run. When they may no longer start plans of the project or run on its runner, the schedule pauses with the reason, shown on the environment, until someone who may saves the environment again;
+- never applies or runs a playbook for real: applies are always asked for by a person;
+- waits when the project already has a run; each pass starts at most one scheduled run per project, five per tenant and 50 in all.
+
+A scheduled run shows **Schedule** as what started it. Schedules are part of the environment: changing one pauses the project's webhook like any other change.
+
+## Flows
+
+Two [Flow](FLOWS.md) nodes start runs as the Flow's owner, with their rights: **Run Plan** plans an environment, and **Run Playbook** checks an Ansible environment, optionally limited to hosts and tags. Neither applies: they return the run and a link to it. See [Run Plan](flow-nodes/run-plan.md) and [Run Playbook](flow-nodes/run-playbook.md).
+
 ## Webhooks
 
 Choose **Set Webhook** on a project to get its address (`/hooks/iac/<project>`) and a secret, shown once. Add it to the repository's webhooks: GitLab sends the secret as its token; GitHub, Gitea and Forgejo sign deliveries with it. Deliveries that are not authenticated are refused, and a delivery whose ID was already received is ignored. Plans a webhook starts act as the person who set or last confirmed it, checked at each delivery and again when the run starts: while they are active, may start plans, see the project and run on its runners.
@@ -181,8 +215,8 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Command Line
 
-`wmi iac` lists projects, runs (plans and applies), runner images and allowed networks, starts plans, shows runs, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
+`wmi iac` lists projects, runs (plans and applies), runner images and allowed networks, starts plans and Ansible checks (`wmi iac plan --limit --tags`), shows runs with their host results, shows what a merge request's commit changes (`wmi iac review`), shows an environment's state versions and lock (`wmi iac state`) and its outputs (`wmi iac outputs`): see [CLI](CLI.md). Asking for and approving applies happens in the web app, after signing in again.
 
 ## Not Included Yet
 
-Policy checks, cost estimates and drift detection schedules are not part of this phase: the apply review shows the plan's changes only. Applies cannot be asked for from the command line.
+Policy checks, cost estimates and drift detection are not part of this phase: the apply review shows the plan's changes only, and scheduled plans only plan. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line.

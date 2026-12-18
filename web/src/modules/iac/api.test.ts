@@ -4,8 +4,11 @@ import {
   approvalText,
   finished,
   linkedRun,
+  playbook,
   refusedNames,
+  runSummary,
   showValue,
+  splitList,
   stateLabel,
   summaryText,
   triggerLabel,
@@ -34,6 +37,7 @@ const run = (patch: Partial<Run>): Run => ({
   finishedAt: null,
   planFile: false,
   stateSerial: -1,
+  tool: "tofu",
   ...patch,
 });
 
@@ -102,4 +106,20 @@ test("applies: only trusted plans with changes and a kept plan file", () => {
     "1 of 2 approvals",
   );
   assert.equal(triggerLabel(run({ trigger: "merge" })), "Apply on Merge");
+});
+
+test("Ansible runs: checks count changes, schedules are named", () => {
+  const check = run({
+    tool: "ansible",
+    summary: { add: 0, change: 3, destroy: 0, import: 0 },
+  });
+  assert.equal(playbook(check), true);
+  assert.equal(runSummary(check), "3 changes expected");
+  assert.equal(
+    runSummary({ ...check, summary: { ...check.summary, change: 1 } }),
+    "1 change expected",
+  );
+  assert.equal(runSummary(run({})), "0 to add, 0 to change, 0 to destroy");
+  assert.equal(triggerLabel(run({ trigger: "schedule" })), "Schedule");
+  assert.deepEqual(splitList("web, db\n tag_x ,,"), ["web", "db", "tag_x"]);
 });

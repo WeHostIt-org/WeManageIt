@@ -37373,6 +37373,20 @@ pub struct IacEnvironment {
     pub runner_name: ::std::string::String,
     #[serde(rename = "safe")]
     pub safe: bool,
+    #[serde(rename = "scheduleHours")]
+    pub schedule_hours: i64,
+    #[serde(rename = "scheduleNext", skip_serializing_if = "::std::option::Option::is_none")]
+    pub schedule_next: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scheduleNote")]
+    pub schedule_note: ::std::string::String,
+    #[serde(rename = "scheduleOwner")]
+    pub schedule_owner: ::std::string::String,
+    #[serde(rename = "serverTags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sshLogin")]
+    pub ssh_login: ::std::string::String,
     #[serde(rename = "timeoutMinutes")]
     pub timeout_minutes: i64,
     #[serde(rename = "version")]
@@ -37417,6 +37431,14 @@ pub struct IacEnvironmentInput {
     pub runner_kind: ::std::string::String,
     #[serde(rename = "safe", skip_serializing_if = "::std::option::Option::is_none")]
     pub safe: ::std::option::Option<bool>,
+    #[serde(rename = "scheduleHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub schedule_hours: ::std::option::Option<i64>,
+    #[serde(rename = "serverTags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sshLogin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ssh_login: ::std::option::Option<::std::string::String>,
     #[serde(rename = "timeoutMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_minutes: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37533,6 +37555,8 @@ pub struct IacOverviewRecentItem {
     pub job_id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "limit")]
+    pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37555,6 +37579,10 @@ pub struct IacOverviewRecentItem {
     pub state_serial: i64,
     #[serde(rename = "summary")]
     pub summary: IacOverviewRecentItemSummary,
+    #[serde(rename = "tags")]
+    pub tags: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
     #[serde(rename = "trigger")]
     pub trigger: ::std::string::String,
     #[serde(rename = "untrusted")]
@@ -37580,6 +37608,10 @@ pub struct IacOverviewRecentItemSummary {
 pub struct IacPlanInput {
     #[serde(rename = "commit", skip_serializing_if = "::std::option::Option::is_none")]
     pub commit: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::string::String>,
 }
 
 /// `IacProject` in the OpenAPI contract.
@@ -37612,6 +37644,8 @@ pub struct IacProject {
     pub name: ::std::string::String,
     #[serde(rename = "path")]
     pub path: ::std::string::String,
+    #[serde(rename = "playbook")]
+    pub playbook: ::std::string::String,
     #[serde(rename = "pushPlans")]
     pub push_plans: bool,
     #[serde(rename = "repository")]
@@ -37677,6 +37711,20 @@ pub struct IacProjectEnvironmentsItem {
     pub runner_name: ::std::string::String,
     #[serde(rename = "safe")]
     pub safe: bool,
+    #[serde(rename = "scheduleHours")]
+    pub schedule_hours: i64,
+    #[serde(rename = "scheduleNext", skip_serializing_if = "::std::option::Option::is_none")]
+    pub schedule_next: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scheduleNote")]
+    pub schedule_note: ::std::string::String,
+    #[serde(rename = "scheduleOwner")]
+    pub schedule_owner: ::std::string::String,
+    #[serde(rename = "serverTags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sshLogin")]
+    pub ssh_login: ::std::string::String,
     #[serde(rename = "timeoutMinutes")]
     pub timeout_minutes: i64,
     #[serde(rename = "version")]
@@ -37705,6 +37753,8 @@ pub struct IacProjectInput {
     pub name: ::std::string::String,
     #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "playbook", skip_serializing_if = "::std::option::Option::is_none")]
+    pub playbook: ::std::option::Option<::std::string::String>,
     #[serde(rename = "pushPlans", skip_serializing_if = "::std::option::Option::is_none")]
     pub push_plans: ::std::option::Option<bool>,
     #[serde(rename = "repositoryId")]
@@ -37750,6 +37800,8 @@ pub struct IacProjectLastRun {
     pub job_id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "limit")]
+    pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37772,6 +37824,10 @@ pub struct IacProjectLastRun {
     pub state_serial: i64,
     #[serde(rename = "summary")]
     pub summary: IacProjectLastRunSummary,
+    #[serde(rename = "tags")]
+    pub tags: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
     #[serde(rename = "trigger")]
     pub trigger: ::std::string::String,
     #[serde(rename = "untrusted")]
@@ -37887,6 +37943,8 @@ pub struct IacRun {
     pub job_id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "limit")]
+    pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
@@ -37909,6 +37967,10 @@ pub struct IacRun {
     pub state_serial: i64,
     #[serde(rename = "summary")]
     pub summary: IacRunSummary,
+    #[serde(rename = "tags")]
+    pub tags: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
     #[serde(rename = "trigger")]
     pub trigger: ::std::string::String,
     #[serde(rename = "untrusted")]
@@ -37947,12 +38009,16 @@ pub struct IacRunDetail {
     pub error: ::std::string::String,
     #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hosts: ::std::option::Option<::std::vec::Vec<IacRunDetailHostsItem>>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
     pub job_id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "limit")]
+    pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
     #[serde(rename = "output")]
@@ -37979,6 +38045,12 @@ pub struct IacRunDetail {
     pub state_serial: i64,
     #[serde(rename = "summary")]
     pub summary: IacRunDetailSummary,
+    #[serde(rename = "tags")]
+    pub tags: ::std::string::String,
+    #[serde(rename = "tasks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tasks: ::std::option::Option<::std::vec::Vec<IacRunDetailTasksItem>>,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
     #[serde(rename = "trigger")]
     pub trigger: ::std::string::String,
     #[serde(rename = "truncated")]
@@ -38020,6 +38092,8 @@ pub struct IacRunDetailAppliesItem {
     pub job_id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "limit")]
+    pub limit: ::std::string::String,
     #[serde(rename = "mergeRequest")]
     pub merge_request: ::std::string::String,
     #[serde(rename = "planExpires", skip_serializing_if = "::std::option::Option::is_none")]
@@ -38042,6 +38116,10 @@ pub struct IacRunDetailAppliesItem {
     pub state_serial: i64,
     #[serde(rename = "summary")]
     pub summary: IacRunDetailAppliesItemSummary,
+    #[serde(rename = "tags")]
+    pub tags: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
     #[serde(rename = "trigger")]
     pub trigger: ::std::string::String,
     #[serde(rename = "untrusted")]
@@ -38090,6 +38168,25 @@ pub struct IacRunDetailChangesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct IacRunDetailHostsItem {
+    #[serde(rename = "changed")]
+    pub changed: i64,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "ignored")]
+    pub ignored: i64,
+    #[serde(rename = "ok")]
+    pub ok: i64,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "unreachable")]
+    pub unreachable: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct IacRunDetailOutputsItem {
     #[serde(rename = "action")]
     pub action: ::std::string::String,
@@ -38112,6 +38209,21 @@ pub struct IacRunDetailSummary {
     pub destroy: i64,
     #[serde(rename = "import")]
     pub import: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct IacRunDetailTasksItem {
+    #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "more")]
+    pub more: i64,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "task")]
+    pub task: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

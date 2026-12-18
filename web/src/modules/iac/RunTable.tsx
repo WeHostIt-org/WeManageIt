@@ -1,6 +1,6 @@
 import { Badge, Empty, TableWrap } from "../../components/ui";
 import { formatDateTime } from "../../lib/datetime";
-import { stateLabel, summaryText, triggerLabel, type Run } from "./api";
+import { runSummary, stateLabel, triggerLabel, type Run } from "./api";
 
 /** The link that opens a run on IaC Runs. */
 export const runLink = (id: string) =>
@@ -60,7 +60,7 @@ export function RunTable({
                 </td>
                 <td>
                   {r.state === "planned" || r.state === "no_changes"
-                    ? summaryText(r.summary)
+                    ? runSummary(r)
                     : r.error || "—"}
                 </td>
                 <td>
