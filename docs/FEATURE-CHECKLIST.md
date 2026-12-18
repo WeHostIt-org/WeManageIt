@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 391 | 22 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
-| Backup & recovery | 125 | 8 |
+| Backup & recovery | 133 | 8 |
 | Security & access | 207 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 103 | 122 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1412** | **383** |
+| **Total** | **1420** | **383** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1376,7 +1376,15 @@ Lives in the plugins repository.
 - [x] WMI-1194 — Recovery points per destination copy, with freshness, integrity check and restore test kept distinct, and the full-page policy editor with review.
 - [x] WMI-1195 — Snapshot holds with reason and expiry, retention that dry-runs on the agent and skips rather than guesses, and a retention preview.
 - [x] WMI-1196 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
-- [x] WMI-1197 — Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Moved out of Core into the official Proxmox Backup Server plugin (`wemanageit.pbs`, see PBS.md), which carries saved servers over on install and adds changes, tasks, file downloads, sync, tape, access, notifications, certificates, alerts and Flow steps. Live check: `PBS-LIVE`.
+- [x] WMI-1197 — Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Moved into the official Proxmox Backup Server plugin (`wemanageit.pbs`) and back into Core with everything the plugin added (see PBS.md). Live check: `PBS-LIVE`.
+- [x] WMI-2600 — Proxmox Backup Server built into the Proxmox area again, on Backup & Recovery → Proxmox Backup Server: every operation of the retired plugin under its name (datastores, snapshots, file downloads, jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, subscription, the server and an API console), read-only until Allow changes, typed confirmation for what removes something, a recent sign-in for access, remotes, power and the console, the Change Calendar, and Activity as `proxmox.pbs.<operation>`.
+- [x] WMI-2601 — The retired plugin's connections and the servers saved before it carried over under the same IDs when Core starts, with their token, fingerprint, Allow changes, agent, webhook secret and the events already seen; nothing of the plugin is deleted, and a page notice and `/api/proxmox-pbs-migration` say what waits.
+- [x] WMI-2602 — The retired plugin's Flow steps, events, Plugin event triggers, alert names and webhook address keep working once the plugin is removed, answered by Core.
+- [x] WMI-2603 — Proxmox Backup Server health every five minutes (failed jobs and backups, full or unavailable datastores, expiring certificate) and its notifications webhook, each condition alerting once and resolving when it clears.
+- [x] WMI-2604 — Which guests a cluster's linked Proxmox Backup Servers protect, with their snapshot count and latest backup, on the cluster's Backups tab.
+- [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
+- [x] WMI-2606 — Every connection to Proxmox VE and Proxmox Backup Server passes the outbound address guard: private addresses an administrator typed are allowed, cloud metadata never.
+- [x] WMI-2607 — Proxmox Backup Server safety: typed confirmations name the datastore and namespace, API Console changes are confirmed as method and path and never touch WeManageIt's own token, downloads are recorded without their contents, moving a server or cluster needs its secret again, and a removed server is never carried over again.
 
 #### Recovery orchestration
 

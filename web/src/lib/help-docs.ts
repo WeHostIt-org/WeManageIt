@@ -80,6 +80,7 @@ export const helpTopics = {
   observe: { file: "OBSERVABILITY.md" },
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
+  pbs: { file: "PBS.md" },
   registries: { file: "REGISTRIES.md" },
   "remote-access": { file: "REMOTE-ACCESS.md" },
   routes: { file: "HTTP-ROUTES.md" },

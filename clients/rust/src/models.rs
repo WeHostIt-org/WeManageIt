@@ -67081,6 +67081,240 @@ pub struct ProxmoxOverviewStatusNodesItem {
     pub version: ::std::string::String,
 }
 
+/// `ProxmoxPBSCall` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSCall {
+    #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
+    pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+}
+
+/// `ProxmoxPBSCallResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSCallResult {
+    #[serde(rename = "result")]
+    pub result: ::serde_json::Value,
+}
+
+/// `ProxmoxPBSCarried` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSCarried {
+    #[serde(rename = "carried")]
+    pub carried: i64,
+    #[serde(rename = "lines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ProxmoxPBSEvent` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSEvent {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "data")]
+    pub data: ::serde_json::Value,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "resolve")]
+    pub resolve: bool,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+/// `ProxmoxPBSHandler` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSHandler {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "dryRun")]
+    pub dry_run: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "recent")]
+    pub recent: bool,
+    #[serde(rename = "write")]
+    pub write: bool,
+}
+
+/// `ProxmoxPBSInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSInput {
+    #[serde(rename = "allowChanges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_changes: ::std::option::Option<bool>,
+    #[serde(rename = "clusterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clusterNs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster_ns: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clusterStore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster_store: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fingerprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprint: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tokenId")]
+    pub token_id: ::std::string::String,
+    #[serde(rename = "tokenSecret", skip_serializing_if = "::std::option::Option::is_none")]
+    pub token_secret: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "viaServer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub via_server: ::std::option::Option<::std::string::String>,
+}
+
+/// `ProxmoxPBSMigration` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSMigration {
+    #[serde(rename = "fromCore")]
+    pub from_core: i64,
+    #[serde(rename = "fromPlugin")]
+    pub from_plugin: i64,
+    #[serde(rename = "legacyServers")]
+    pub legacy_servers: i64,
+    #[serde(rename = "pluginConnections")]
+    pub plugin_connections: i64,
+    #[serde(rename = "pluginInstalled")]
+    pub plugin_installed: bool,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "waiting")]
+    pub waiting: i64,
+}
+
+/// `ProxmoxPBSProtection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSProtection {
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<ProxmoxPBSProtectionGroupsItem>>,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<ProxmoxPBSProtectionLinksItem>>,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSProtectionGroupsItem {
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ns")]
+    pub ns: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "snapshots")]
+    pub snapshots: f64,
+    #[serde(rename = "store")]
+    pub store: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSProtectionLinksItem {
+    #[serde(rename = "covers")]
+    pub covers: ::std::string::String,
+    #[serde(rename = "ns")]
+    pub ns: ::std::string::String,
+    #[serde(rename = "readAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "store")]
+    pub store: ::std::string::String,
+}
+
+/// `ProxmoxPBSServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSServer {
+    #[serde(rename = "allowChanges")]
+    pub allow_changes: bool,
+    #[serde(rename = "carriedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub carried_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "carriedFrom")]
+    pub carried_from: ::std::string::String,
+    #[serde(rename = "checkError")]
+    pub check_error: ::std::string::String,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clusterId")]
+    pub cluster_id: ::std::string::String,
+    #[serde(rename = "clusterNs")]
+    pub cluster_ns: ::std::string::String,
+    #[serde(rename = "clusterStore")]
+    pub cluster_store: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "hasSecret")]
+    pub has_secret: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "pollError")]
+    pub poll_error: ::std::string::String,
+    #[serde(rename = "polledAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub polled_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tokenId")]
+    pub token_id: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "viaServer")]
+    pub via_server: ::std::string::String,
+    #[serde(rename = "webhook")]
+    pub webhook: bool,
+    #[serde(rename = "webhookAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub webhook_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "webhookEvents")]
+    pub webhook_events: i64,
+    #[serde(rename = "webhookRejected")]
+    pub webhook_rejected: i64,
+}
+
+/// `ProxmoxPBSWebhookSecret` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ProxmoxPBSWebhookSecret {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
+}
+
 /// `ProxmoxPowerInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

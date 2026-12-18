@@ -36,9 +36,14 @@ var kinds = map[string]string{
 	"proxmox.update": Updates,
 	// Proxmox operations: start, stop, reboot, migrate, snapshot rollback
 	"proxmox.operation": Other,
-	"image.pull":        Updates,
-	"image.prune":       Updates,
-	"plugin.install":    Updates,
+	// Proxmox Backup Server changes, built in and under the retired
+	// plugin's kinds, are one class, so freezes and overrides written for
+	// either hold both.
+	"proxmox.pbs.":           Other,
+	"plugin.wemanageit.pbs.": Other,
+	"image.pull":             Updates,
+	"image.prune":            Updates,
+	"plugin.install":         Updates,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,

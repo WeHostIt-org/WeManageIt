@@ -24,6 +24,10 @@ In **Infrastructure → Proxmox**, **Add Cluster**:
 
 The desktop app has the same **Add Cluster** form, on the Proxmox page.
 
+Every connection to the cluster passes WeManageIt's outbound address guard: the address you typed may be on a private network, a cloud metadata address never. Each cluster keeps one set of connections, closed when its address or fingerprint changes or it is removed.
+
+Changing a cluster's address or fingerprint drops its saved token secret, so enter the secret again; the change needs a recent sign-in and an administrator (permissions and rights never raise someone to it), and Activity records the old and new values.
+
 ## Polling and health
 
 Core polls every cluster **every 30 seconds** (only the active Core, with [high availability](HIGH-AVAILABILITY.md)). Each poll reads the cluster's resources and health; each Guest's configuration is read again every 10 minutes, when a Guest appears or moves, and on **Refresh**, which polls now. The page follows each poll as it lands.
@@ -100,6 +104,12 @@ The **Backups** tab of the Proxmox page uses Proxmox's own **vzdump**, to any st
 Each backup, restore and verification is an execution with Proxmox's task log, and is listed below the backups. To schedule backups, use Proxmox's backup jobs (Datacenter → Backup); WeManageIt lists what they write.
 
 For backups, restores and verification, the token also needs **VM.Backup** and **Datastore.AllocateSpace** on the backup storage, **VM.Allocate** and **VM.Config.*** (for restores), **Datastore.AllocateSpace** on the storage restored to, and **VM.PowerMgmt** for stop mode and starting restored guests.
+
+### Backup servers
+
+**Backup Servers** on the Proxmox page opens [Proxmox Backup Server](PBS.md), built into WeManageIt. A backup server linked to the cluster (its **Proxmox Cluster** setting) adds a **Proxmox Backup Server** list to the cluster's **Backups** tab: each guest's backup group on the server's datastores, with its snapshot count and latest backup.
+
+The Backups tab, and Proxmox Backup Server, are also in the WeRecoverIt edition, which has no other part of the Proxmox page.
 
 ## Guest updates
 

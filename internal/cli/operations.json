@@ -5137,7 +5137,7 @@
     "Method": "PUT",
     "Path": "/api/proxmox/{id}",
     "Title": "Update a Proxmox cluster",
-    "Note": "Current version required. An empty tokenSecret keeps the saved one.",
+    "Note": "Current version required. An empty tokenSecret keeps the saved one, unless url or fingerprint changes: then the secret must be entered again (400) and a recent sign-in is needed. Audited with old and new values; never raised by permissions or rights.",
     "Access": "admin",
     "Input": "ProxmoxInput",
     "Output": "IDVersion",
@@ -5457,6 +5457,165 @@
     "Input": "ProxmoxUpdateSettings",
     "Output": "ProxmoxUpdateSettings",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxBackupServers",
+    "Method": "GET",
+    "Path": "/api/proxmox-pbs",
+    "Title": "List Proxmox Backup Servers",
+    "Note": "Backup servers read with API tokens; the token's secret and the webhook's secret are never returned. clusterId links one to a Proxmox VE cluster; carriedFrom says whether it came from the retired PBS plugin (plugin) or the earlier built-in page (core).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSServer[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/proxmox-pbs",
+    "Title": "Add a Proxmox Backup Server",
+    "Note": "url is the server's HTTPS address with its port and no path; tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate (SHA-256). allowChanges off (the default) makes it read-only. viaServer reaches it through a Server's agent the caller may run things on (not with fingerprint). allowChanges or viaServer need a recent sign-in.",
+    "Access": "admin",
+    "Input": "ProxmoxPBSInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProxmoxBackupServer",
+    "Method": "PUT",
+    "Path": "/api/proxmox-pbs/{id}",
+    "Title": "Update a Proxmox Backup Server",
+    "Note": "Current version required. An empty tokenSecret keeps the saved one, unless url, viaServer or fingerprint changes: then the secret must be entered again (400). Those changes and turning allowChanges on need a recent sign-in and are audited with old and new values. viaServer must be a Server the caller may run things on, and cannot be combined with fingerprint. clusterStore and clusterNs name the datastore and namespace the linked cluster backs up to. Never raised by permissions or rights.",
+    "Access": "admin",
+    "Input": "ProxmoxPBSInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxBackupServer",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-pbs/{id}",
+    "Title": "Remove a Proxmox Backup Server",
+    "Note": "Removes it and its recorded events from WeManageIt; nothing changes on the server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testProxmoxBackupServer",
+    "Method": "POST",
+    "Path": "/api/proxmox-pbs/{id}/test",
+    "Title": "Test a Proxmox Backup Server",
+    "Note": "Reads the version and the datastores the token may see. 502 with why when it cannot be read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Message",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runProxmoxBackupServerOperation",
+    "Method": "POST",
+    "Path": "/api/proxmox-pbs/{id}/call/{handler}",
+    "Title": "Run a Proxmox Backup Server operation",
+    "Note": "handler is one of /api/proxmox-pbs-handlers, by the retired plugin's names (datastores, snapshots, startGc, forgetSnapshot …). Changes need the server's Allow changes (403 otherwise), pass the Change Calendar (409) and are audited as proxmox.pbs.\u003chandler\u003e; destructive ones need confirm: the value of the handler's confirm input, followed by ' in \u003cstore\u003e' or ' in \u003cstore\u003e/\u003cns\u003e' when it is inside a datastore (pruneDatastore: \u003cstore\u003e or \u003cstore\u003e/\u003cns\u003e; deleteNamespace: \u003cstore\u003e/\u003cns\u003e), and for apiConsole changes METHOD path; the API console never changes the token WeManageIt uses or its user (403). Prune dry runs are reads. Downloads (downloadFile, downloadPath, taskLogFile, report) are audited with store, snapshot, path and size, never contents. Access, remote, subscription, power and API console changes need a recent sign-in. 502 with Proxmox Backup Server's answer.",
+    "Access": "admin",
+    "Input": "ProxmoxPBSCall",
+    "Output": "ProxmoxPBSCallResult",
+    "Params": [
+      "id",
+      "handler"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxBackupServerSEvents",
+    "Method": "GET",
+    "Path": "/api/proxmox-pbs/{id}/events",
+    "Title": "List a Proxmox Backup Server's events",
+    "Note": "The 200 latest events from the health poll (every 5 minutes) and the notifications webhook, newest first, with what each did: alert raised or resolved, triggers started.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeProxmoxBackupServerWebhookSecret",
+    "Method": "POST",
+    "Path": "/api/proxmox-pbs/{id}/webhook-secret",
+    "Title": "Make a Proxmox Backup Server webhook secret",
+    "Note": "Needs a recent sign-in. Shown once: give it to the server's webhook target as Authorization: Bearer \u003csecret\u003e, with the body template returned. Replaces the earlier secret.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSWebhookSecret",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxBackupServerOperations",
+    "Method": "GET",
+    "Path": "/api/proxmox-pbs-handlers",
+    "Title": "List Proxmox Backup Server operations",
+    "Note": "Each operation's name and label, whether it changes something, the input its confirmation repeats and whether it needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSHandler[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxBackupServerCarryOver",
+    "Method": "GET",
+    "Path": "/api/proxmox-pbs-migration",
+    "Title": "Read the Proxmox Backup Server carry-over",
+    "Note": "Whether the retired PBS plugin is still installed, its connections and the earlier built-in servers, and how many wait to be carried over.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSMigration",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "carryProxmoxBackupServersOver",
+    "Method": "POST",
+    "Path": "/api/proxmox-pbs-migration",
+    "Title": "Carry Proxmox Backup Servers over",
+    "Note": "Recreates the plugin's connections and the earlier built-in servers as built-in servers under the same IDs; nothing of the plugin is deleted, and servers already carried over stay as they are, and a server carried over once is never carried over again, even after it is removed. Core also does this once, the first time it starts with the built-in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSCarried",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhichGuestsBackupServerProtects",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/pbs-protection",
+    "Title": "Read which guests a backup server protects",
+    "Note": "The cluster's own guests' backup groups (vm/\u003cvmid\u003e for virtual machines, ct/\u003cvmid\u003e for containers) on the backup servers linked to it, in the datastore and namespace each link names (links), as the last health poll read them, with their snapshot count and latest backup; problems lists servers that could not be read.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxPBSProtection",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
