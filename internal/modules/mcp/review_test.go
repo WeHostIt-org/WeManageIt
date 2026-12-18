@@ -447,7 +447,7 @@ func TestAIClientsOpenNoSessions(t *testing.T) {
 	})}
 	req := aiRequest(reviewKey, nil)
 	for _, path := range []string{"/api/environments/e1/containers/c1/exec", "/api/environments/e1/kubernetes/namespaces/n/pods/p/exec",
-		"/api/environments/e1/kubernetes/kubectl", "/api/plugins/p1/consoles/c/tickets", "/api/terminals",
+		"/api/environments/e1/kubernetes/kubectl", "/api/plugins/p1/consoles/c/tickets", "/api/terminals", "/api/proxmox/c1/guests/100/console",
 		"/api/remote/sessions/s1/watch", "/api/remote/sessions/s1/typists", "/api/remote/sessions/s1/terminate", "/api/remote/files/t1?path=/",
 		"/api/remote/forwards/t1/connect", "/api/remote/recordings/r1/cast", "/api/remote/recordings/r1/export", "/api/remote/recordings/r1/shares"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot open") {
@@ -488,7 +488,8 @@ func TestAIPersonOnlyRoutes(t *testing.T) {
 		"/api/docs/spaces/s1/site", "/api/docs/spaces/s1/site/verify", "/api/docs/pages/p1/publish", "/api/docs/pages/p1/unpublish",
 		"/api/ai/digests", "/api/ai/digests/d1/run", "/api/ai/knowledge/reindex", "/api/ai/help/preview",
 		"/api/recovery/runs/r1/steps/s1/revert", "/api/recovery/plans/p1/failback", "/api/recovery/settings",
-		"/api/proxmox-pbs", "/api/proxmox-pbs/b1/webhook-secret", "/api/proxmox-pbs-migration"} {
+		"/api/proxmox-pbs", "/api/proxmox-pbs/b1/webhook-secret", "/api/proxmox-pbs-migration",
+		"/api/proxmox/c1/guests/100/break-glass", "/api/proxmox-provisioning/bootstrap"} {
 		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot start") {
 			t.Errorf("%s: %v", path, err)
 		}

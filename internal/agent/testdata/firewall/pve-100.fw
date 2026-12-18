@@ -1,0 +1,9 @@
+[OPTIONS]
+
+enable: 1
+policy_in: REJECT
+
+[RULES]
+
+GROUP webservers -i net0
+OUT DROP -dest 198.51.100.0/24 # block

@@ -199,6 +199,12 @@ export const busyLabels: Record<string, string> = {
   snapshot: "Taking a snapshot",
   rollback: "Rolling back",
   delsnapshot: "Deleting a snapshot",
+  config: "Changing its configuration",
+  resize: "Growing a disk",
+  "move-disk": "Moving a disk",
+  clone: "Cloning",
+  template: "Converting to a template",
+  destroy: "Being deleted",
 };
 
 export const destructive = new Set([
@@ -286,7 +292,9 @@ export function snapshotNameError(name: string) {
 }
 
 // operationLabel describes an operation in a list.
-export function operationLabel(o: Pick<Operation, "action" | "target">) {
+export function operationLabel(
+  o: Pick<Operation, "action" | "target"> & { node?: string },
+) {
   switch (o.action) {
     case "migrate":
       return `Migrate to ${o.target}`;
@@ -296,6 +304,22 @@ export function operationLabel(o: Pick<Operation, "action" | "target">) {
       return `Roll back to ${o.target}`;
     case "delsnapshot":
       return `Delete snapshot ${o.target}`;
+    case "config":
+      return "Change configuration";
+    case "resize":
+      return `Grow disk ${o.target}`;
+    case "move-disk":
+      return `Move disk ${o.target}`;
+    case "clone":
+      return `Clone as ${o.target}`;
+    case "template":
+      return "Convert to template";
+    case "destroy":
+      return "Delete";
+    case "create":
+      return "Create";
+    case "node-reboot":
+      return `Planned reboot of ${o.node}`;
     default:
       return actionLabels[o.action as GuestAction] ?? o.action;
   }
@@ -310,3 +334,370 @@ export const storageTone = (used: number, total: number) => {
       ? ("warn" as const)
       : ("good" as const);
 };
+
+// Guest management: configuration, tasks, snapshots across the cluster,
+// start order and decommissioning.
+
+export type ConfigEntry = {
+  key: string;
+  value: string;
+  pending?: string;
+  delete?: boolean;
+  editable: boolean;
+  secret?: boolean;
+};
+export type GuestDisk = {
+  key: string;
+  volume: string;
+  storage: string;
+  size: string;
+  media?: string;
+  unused?: boolean;
+};
+export type GuestConfig = {
+  digest: string;
+  entries: ConfigEntry[];
+  protected: boolean;
+  pending: string[];
+  disks: GuestDisk[];
+};
+
+// configChange turns edited values into what the configuration endpoint
+// takes: changed values are set, emptied ones deleted, and secrets that
+// were left alone are not sent.
+export function configChange(
+  entries: ConfigEntry[],
+  edits: Record<string, string>,
+) {
+  const set: Record<string, string> = {},
+    del: string[] = [];
+  for (const [key, raw] of Object.entries(edits)) {
+    const value = raw.trim();
+    const e = entries.find((x) => x.key === key);
+    if (e && !e.editable) continue;
+    const current = e ? (e.pending ?? e.value) : "";
+    if (e?.secret && value === "") continue;
+    if (value === "") {
+      if (e && current !== "") del.push(key);
+    } else if (value !== current || e?.secret) set[key] = value;
+  }
+  return { set, delete: del };
+}
+
+// Settings Proxmox applies to a running Guest at once; others wait for a
+// restart.
+const hotKeys = new Set([
+  "name",
+  "hostname",
+  "description",
+  "tags",
+  "onboot",
+  "startup",
+  "protection",
+  "balloon",
+]);
+export const needsRestart = (key: string, running: boolean) =>
+  running && !hotKeys.has(key);
+
+export type Task = {
+  upid: string;
+  node: string;
+  type: string;
+  id: string;
+  user: string;
+  status: string;
+  started: string | null;
+  ended: string | null;
+  running: boolean;
+};
+export const taskTone = (t: Pick<Task, "status" | "running">) =>
+  t.running
+    ? ("warn" as const)
+    : t.status === "OK"
+      ? ("good" as const)
+      : t.status.startsWith("WARNINGS")
+        ? ("warn" as const)
+        : ("bad" as const);
+
+export type ClusterSnapshot = {
+  vmid: number;
+  guest: string;
+  node: string;
+  type: string;
+  name: string;
+  description: string;
+  takenAt: string | null;
+  ageDays: number;
+  kind: string;
+  owner: string;
+  chain: number;
+  ram: boolean;
+  rolledBack: boolean;
+  reviewed: boolean;
+  keep: string;
+  removeAt: string | null;
+  due: boolean;
+};
+export type SnapshotRun = {
+  trigger: string;
+  removed: number;
+  kept: number;
+  failed: number;
+  evidence: string;
+  requestedBy: string;
+  at: string;
+};
+export type SnapshotList = {
+  snapshots: ClusterSnapshot[];
+  errors: string[];
+  lastRun: SnapshotRun | null;
+};
+export const snapshotKinds: Record<string, string> = {
+  update: "Before an update",
+  manual: "Taken by a person",
+  other: "Other tools",
+};
+
+export type GuestSettings = {
+  deleteApprover: boolean;
+  keepUpdateDays: number;
+  keepManualDays: number;
+  keepOtherDays: number;
+  keepNames: string[];
+  cleanup: boolean;
+  cleanupHour: number;
+  oldAlert: boolean;
+  oldDays: number;
+  chainAlert: number;
+  consoleFallback: boolean;
+  proxmoxConsole: boolean;
+  orphanAlert: boolean;
+  // A pending request to turn the second administrator off.
+  approverOffBy: string;
+  approverOffAt: string | null;
+  version: number;
+};
+
+export type Dependency = {
+  vmid: number;
+  dependsOn: number;
+  waitSeconds: number;
+};
+export type StartEntry = {
+  vmid: number;
+  name: string;
+  node: string;
+  type: string;
+  status: string;
+  onBoot: boolean;
+  order: number;
+  up: number;
+  down: number;
+  dependsOn: Dependency[];
+  plannedDown: boolean;
+};
+export type Maintenance = {
+  node: string;
+  operation: string;
+  reason: string;
+  startedAt: string;
+  until: string;
+};
+export type StartOrder = { guests: StartEntry[]; maintenance: Maintenance[] };
+export type RebootPlan = {
+  node: string;
+  shutdown: StartEntry[];
+  start: StartEntry[];
+  ha: StartEntry[];
+  checks: string[];
+  problems: string[];
+  blockers: string[];
+  updates: boolean;
+};
+
+// startLayers places Guests in columns for the dependency graph: a Guest
+// sits one column right of the last Guest it waits for. Dependencies on
+// Guests outside the list, and cycles, leave a Guest in the first column.
+export function startLayers(guests: Pick<StartEntry, "vmid" | "dependsOn">[]) {
+  const by = new Map(guests.map((g) => [g.vmid, g]));
+  const depth = new Map<number, number>();
+  const visit = (vmid: number, seen: Set<number>): number => {
+    const known = depth.get(vmid);
+    if (known !== undefined) return known;
+    const g = by.get(vmid);
+    if (!g || seen.has(vmid)) return 0;
+    seen.add(vmid);
+    let d = 0;
+    for (const dep of g.dependsOn)
+      if (by.has(dep.dependsOn))
+        d = Math.max(d, visit(dep.dependsOn, seen) + 1);
+    seen.delete(vmid);
+    depth.set(vmid, d);
+    return d;
+  };
+  const layers: number[][] = [];
+  for (const g of guests) {
+    const d = visit(g.vmid, new Set());
+    (layers[d] ??= []).push(g.vmid);
+  }
+  return layers.map((l) => l ?? []);
+}
+
+export type DecomItem = {
+  key: string;
+  source: string;
+  kind: string;
+  id: string;
+  label: string;
+  detail?: string;
+  vmid?: number;
+  removable: boolean;
+};
+export type Checklist = { items: DecomItem[]; skipped: string[] };
+export type CleanupResultView = { removed: number; results: string[] };
+
+// Storage, network and firewall (Phase 4).
+export type NodeStorage = {
+  storage: string;
+  type: string;
+  content: string[];
+  active: boolean;
+  enabled: boolean;
+  shared: boolean;
+  used: number;
+  avail: number;
+  total: number;
+};
+
+export type ContentItem = {
+  volid: string;
+  content: string;
+  format: string;
+  size: number;
+  created: string | null;
+  vmid?: number;
+  notes?: string;
+  protected?: boolean;
+  removable: boolean;
+};
+
+export type StorageDefinition = {
+  storage: string;
+  type: string;
+  content: string[];
+  nodes: string[];
+  shared: boolean;
+  disabled: boolean;
+  path?: string;
+  server?: string;
+  export?: string;
+  share?: string;
+  datastore?: string;
+  guests: number[];
+};
+
+export type NetInterface = {
+  iface: string;
+  type: string;
+  method: string;
+  cidr?: string;
+  gateway?: string;
+  ports: string[];
+  bondMode?: string;
+  vlanId?: number;
+  vlanDevice?: string;
+  vlanAware?: boolean;
+  autostart: boolean;
+  active: boolean;
+  comments?: string;
+  management: boolean;
+  mtu?: number;
+  pending?: string;
+};
+
+export type NodeNetwork = {
+  interfaces: NetInterface[];
+  pending: boolean;
+  changes?: string;
+  managementIp: string;
+  managementUnknown: boolean;
+};
+
+export type NATStatus = {
+  forwarding: boolean;
+  masquerade: boolean;
+  source: string;
+  unavailable?: string;
+};
+
+export type SDN = {
+  zones: Record<string, unknown>[];
+  vnets: Record<string, unknown>[];
+  subnets: Record<string, unknown>[];
+  pending: boolean;
+};
+
+export type FirewallRule = {
+  pos: number;
+  type: string;
+  action: string;
+  macro?: string;
+  proto?: string;
+  source?: string;
+  dest?: string;
+  sport?: string;
+  dport?: string;
+  iface?: string;
+  log?: string;
+  comment?: string;
+  enable: boolean;
+};
+
+export type FirewallLevel = {
+  scope: string;
+  options: Record<string, string>;
+  rules: FirewallRule[];
+  groups: string[];
+  ipsets: { name: string; comment?: string; entries: string[] }[];
+  aliases: { name: string; cidr: string; comment?: string }[];
+  digest: string;
+  guard: string;
+  pending?: { id: string; until: string };
+};
+
+// scopeLabel names a firewall scope for people.
+export function scopeLabel(scope: string) {
+  const [kind, name] = scope.split(":");
+  if (kind === "datacenter") return "Datacenter";
+  if (kind === "node") return `Node ${name}`;
+  if (kind === "guest") return `Guest ${name}`;
+  return `Security Group ${name}`;
+}
+
+// scopeConfirm is what a destructive firewall change asks to type.
+export const scopeConfirm = (scope: string, cluster: string) =>
+  scope === "datacenter" ? cluster : (scope.split(":")[1] ?? "");
+
+// ruleSummary reads a rule in one line.
+export function ruleSummary(r: FirewallRule) {
+  const what = r.macro
+    ? r.macro
+    : [r.proto, r.dport && `port ${r.dport}`].filter(Boolean).join(" ") ||
+      "any";
+  const from = r.source ? ` from ${r.source}` : "";
+  const to = r.dest ? ` to ${r.dest}` : "";
+  return `${r.type.toUpperCase()} ${r.action} ${what}${from}${to}`;
+}
+
+// defaultAllows are the allow rules the lockout guard offers.
+export const defaultAllows = [
+  { name: "SSH", proto: "tcp", port: 22, source: "" },
+  { name: "Web Interface", proto: "tcp", port: 8006, source: "" },
+];
+
+export const bytes = (n: number) =>
+  n >= 1 << 30
+    ? `${(n / (1 << 30)).toFixed(1)} GiB`
+    : n >= 1 << 20
+      ? `${(n / (1 << 20)).toFixed(1)} MiB`
+      : `${Math.round(n / 1024)} KiB`;

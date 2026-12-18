@@ -47,10 +47,13 @@ type Relayer interface {
 // relay (which every token reaches anyway), and what would let a plugin
 // take Core itself or its secrets: upgrades, settings, registry
 // credentials, Actions isolation and placement, backup downloads (any
-// path ending in /download, below), and Proxmox Backup Server's servers and
-// operations, which carry its tokens and every change it can make.
+// path ending in /download, below), Proxmox Backup Server's servers and
+// operations, which carry its tokens and every change it can make, and
+// Proxmox provisioning, whose profiles hold secrets and whose routes create
+// guests, run steps as root and reveal break-glass passwords.
 var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime", "/api/versions", "/api/settings", "/api/registries",
-	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads", "/api/proxmox-pbs-migration"}
+	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads", "/api/proxmox-pbs-migration",
+	"/api/proxmox-provisioning"}
 
 const relayPath = "/api/plugin-runtime/relay"
 
@@ -105,6 +108,13 @@ func grantsReserved(path string) bool {
 	// events and webhook secrets.
 	if strings.HasPrefix(path, "/api/proxmox-pbs/") {
 		return true
+	}
+	if strings.HasPrefix(path, "/api/proxmox/") {
+		for _, s := range []string{"/provision", "/provisions", "/templates", "/adopt", "/break-glass", "/onboarding", "/unmanaged"} {
+			if strings.HasSuffix(path, s) {
+				return true
+			}
+		}
 	}
 	for _, p := range reserved {
 		if path == p || strings.HasPrefix(path, p+"/") {

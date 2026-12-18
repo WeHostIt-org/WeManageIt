@@ -60,6 +60,64 @@ func TestServerSettingsNeedARealAdministrator(t *testing.T) {
 	p.call(t, "POST", "/api/environments", nil, ops, 200)
 }
 
+// Infrastructure administration reaches Proxmox, but no right raises
+// anyone on provisioning (it runs steps as root and holds secrets) or on a
+// Proxmox Backup Server, reads included, whatever the path's case.
+func TestProxmoxProvisioningIsNeverRaised(t *testing.T) {
+	p := newPermFixture(t)
+	opsID, _ := p.addUser(t, "pia", "operator")
+	infra := decode[RoleTemplate](t, p.call(t, "POST", "/api/iam/roles", map[string]any{"name": "Infra", "rights": []string{"infrastructure.admin"}}, p.admin, 200))
+	p.call(t, "POST", "/api/iam/roles/"+infra.ID+"/assignments", map[string]string{"principal": "user:" + opsID}, p.admin, 200)
+	ops := findCookie(t, p.login(t, "pia", 200), "wmi_session")
+	p.call(t, "GET", "/api/proxmox", nil, ops, 200)
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/proxmox-provisioning/profiles/p1/dry-run"},
+		{"DELETE", "/api/proxmox-provisioning/profiles/p1"},
+		{"GET", "/api/proxmox-provisioning/steps"},
+		{"GET", "/api/proxmox/c1/guests/101/onboarding"},
+		{"POST", "/api/proxmox/c1/guests/101/adopt"},
+		{"GET", "/api/proxmox-pbs"},
+	} {
+		p.call(t, c.method, c.path, map[string]string{}, ops, 403)
+		p.call(t, c.method, c.path, map[string]string{}, p.admin, 200)
+	}
+	// Nor does a permission on every server.
+	vID, viewer := p.addUser(t, "vic", "viewer")
+	p.grant(t, "user:"+vID, "server", "*", "write")
+	p.call(t, "POST", "/api/proxmox-provisioning/profiles/p1/dry-run", map[string]string{}, viewer, 403)
+	// Consoles, deletions, approvals and reboots are never raised either.
+	for _, p := range []string{"/api/proxmox/c1/guests/1/console", "/api/proxmox/c1/guests/1/decommission", "/api/proxmox/c1/operations/o1/decision",
+		"/api/proxmox/c1/nodes/pve1/reboot", "/api/proxmox/c1/orphans/cleanup", "/api/proxmox-guests/settings",
+		"/api/proxmox/c1/snapshots/cleanup", "/api/proxmox/c1/snapshots/review", "/api/proxmox/c1/guests/1/convert", "/api/proxmox/c1/guests/1/disks/move",
+		"/api/proxmox/c1/guests/1/clone", "/api/proxmox/c1/tasks/log",
+		"/api/proxmox/c1/nodes/pve1/network/apply", "/api/proxmox/c1/sdn/apply", "/api/proxmox/c1/firewall/change", "/api/proxmox/c1/firewall",
+		"/api/proxmox/c1/storage-definitions/nfs1", "/api/proxmox/c1/nodes/pve1/storage/local/upload"} {
+		if !neverRaised(p) {
+			t.Errorf("%s can be raised", p)
+		}
+	}
+	if !raisedNeverCreate.MatchString("/api/proxmox/c1/guests") || raisedNeverCreate.MatchString("/api/proxmox/c1/guests/100") {
+		t.Error("creating a guest can be raised")
+	}
+	// Node network changes and storage content deletion are never raised
+	// (PX4 review); reading the storage list stays raisable.
+	for _, p := range []string{"/api/proxmox/c1/nodes/pve1/network", "/api/proxmox/c1/nodes/pve1/network/vmbr0", "/api/proxmox/c1/nodes/pve1/network/revert",
+		"/api/proxmox/c1/nodes/pve1/storage/local/content", "/api/proxmox/c1/nodes/{node}/storage/{storage}/content"} {
+		if !raisedNeverChange.MatchString(p) {
+			t.Errorf("changing %s can be raised", p)
+		}
+	}
+	if raisedNeverChange.MatchString("/api/proxmox/c1/nodes/pve1/storage") {
+		t.Error("the storage list is never raised")
+	}
+	if !raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100") || raisedNeverDelete.MatchString("/api/proxmox/c1/guests/100/config") {
+		t.Error("guest deletion pattern")
+	}
+	if !neverRaised("/API/Proxmox-Provisioning/steps") || !neverRaised("/api/proxmox/c1/guests/1/adopt/") || neverRaised("/api/proxmox/c1/guests/1") {
+		t.Fatal("neverRaised")
+	}
+}
+
 // A right raises a request only for servers the person may run things on,
 // and backup command hooks need Terminal on the policy's server.
 func TestRightsCheckTheServersTheyName(t *testing.T) {

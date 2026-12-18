@@ -251,7 +251,71 @@ var noDelegation = map[string]bool{
 	"PUT /api/environments/{id}":          true,
 	"PUT /api/environments/{id}/security": true,
 	"PUT /api/proxmox/{id}":               true,
-	"PUT /api/proxmox-pbs/{id}":           true,
+	// Proxmox provisioning runs steps as root on new guests and holds
+	// their secrets.
+	"POST /api/proxmox/{id}/provision":                 true,
+	"POST /api/proxmox/{id}/templates":                 true,
+	"POST /api/proxmox/{id}/guests/{vmid}/adopt":       true,
+	"POST /api/proxmox/{id}/guests/{vmid}/break-glass": true,
+	"PUT /api/proxmox-provisioning/settings":           true,
+	"POST /api/proxmox-provisioning/steps":             true,
+	"PUT /api/proxmox-provisioning/steps/{step}":       true,
+	"POST /api/proxmox-provisioning/profiles":          true,
+	"PUT /api/proxmox-provisioning/profiles/{profile}": true,
+	"POST /api/proxmox-provisioning/import":            true,
+	"POST /api/proxmox-provisioning/bootstrap":         true,
+	"PUT /api/proxmox-pbs/{id}":                        true,
+}
+
+// raisedNever are the path prefixes and Proxmox guest suffixes no right,
+// permission or delegation raises anyone on, reads included: provisioning
+// runs steps as root on guests and holds their secrets, and a backup server
+// holds every guest's backups.
+var (
+	raisedNeverPrefixes = []string{"/api/proxmox-provisioning", "/api/proxmox-pbs", "/api/proxmox-guests"}
+	// Consoles are root shells; deleting, decommissioning, approving,
+	// rebooting a node and cleaning up orphans destroy what they reach.
+	raisedNeverSuffixes = []string{"/provision", "/provisions", "/templates", "/adopt", "/break-glass", "/onboarding", "/unmanaged", "/pbs-protection",
+		"/console", "/decommission", "/decision", "/reboot", "/orphans/cleanup",
+		// Snapshot clean-up and reviews remove snapshots; converting, moving
+		// disks and cloning rewrite storage; task logs can hold secrets.
+		"/snapshots/cleanup", "/snapshots/review", "/convert", "/disks/move", "/clone", "/tasks/log",
+		// Network apply, SDN and the firewall can cut every path to the
+		// cluster; storage definitions and uploads reach every node.
+		"/network/apply", "/sdn/apply", "/sdn/simple", "/firewall", "/firewall/change", "/storage-definitions", "/upload", "/download"}
+	// raisedNeverWithin are path parts never raised wherever they sit.
+	raisedNeverWithin = []string{"/storage-definitions/", "/firewall/"}
+	// raisedNeverDelete is deleting a Proxmox guest.
+	raisedNeverDelete = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/[^/]+/?$`)
+	// raisedNeverCreate is creating a Proxmox guest.
+	raisedNeverCreate = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/?$`)
+	// raisedNeverChange are changes (any method but GET) to a node's
+	// network (create, change, delete, revert) and deleting storage content.
+	raisedNeverChange = regexp.MustCompile(`^/api/proxmox/[^/]+/nodes/[^/]+/(network(/[^/]+)?|storage/[^/]+/content(/.*)?)/?$`)
+)
+
+// neverRaised reports a path under raisedNever. It reads the raw path and
+// the catalog's pattern, so an encoded or odd path cannot slip past.
+func neverRaised(p string) bool {
+	p = strings.TrimRight(strings.ToLower(p), "/")
+	for _, prefix := range raisedNeverPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	if strings.HasPrefix(p, "/api/proxmox/") {
+		for _, s := range raisedNeverSuffixes {
+			if strings.HasSuffix(p, s) {
+				return true
+			}
+		}
+		for _, s := range raisedNeverWithin {
+			if strings.Contains(p, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // serveAs runs the request as someone with role, recording why.
@@ -260,6 +324,11 @@ func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handl
 	if roleRank(role) > roleRank(u.Role) && ctx.Value(keyCapped{}) == nil {
 		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok && noDelegation[op.Method+" "+op.Path] {
 			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
+			return
+		} else if neverRaised(r.URL.Path) || ok && neverRaised(op.Path) || r.Method == "DELETE" && (raisedNeverDelete.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverDelete.MatchString(op.Path)) ||
+			r.Method == "POST" && (raisedNeverCreate.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverCreate.MatchString(op.Path)) ||
+			r.Method != "GET" && r.Method != "HEAD" && (raisedNeverChange.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverChange.MatchString(op.Path)) {
+			platform.Error(w, 403, "This Proxmox action needs an administrator")
 			return
 		}
 		ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grant, Role: u.Role})

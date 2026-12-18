@@ -7,7 +7,7 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 
 | Tier | Engines | In this version |
 | --- | --- | --- |
-| 1 | nftables, UFW, iptables, ip6tables, firewalld, Docker's chains, Fail2ban, CrowdSec | Read |
+| 1 | nftables, UFW, iptables, ip6tables, firewalld, Docker's chains, Proxmox VE firewall, Fail2ban, CrowdSec | Read |
 | 1 | CSF/LFD, APF/BFD, sshguard | Not yet |
 | 2 | Traefik and Pangolin access logs, Cloudflare | Read (requests and security events, not rules) |
 | 2 | OPNsense, pfSense, MikroTik RouterOS, OpenWrt, pf, Windows Defender Firewall, cloud firewalls | Not yet |
@@ -22,7 +22,11 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | `read_logs` | Reads its log lines as events |
 | `read_bans` | Its blocked addresses come from another module (Fail2ban) or integration (CrowdSec) |
 
-No engine adapter has a write capability in this version. The one thing written on a host is WeManageIt's own nftables
+| Engine | ID | Capabilities |
+| --- | --- | --- |
+| Proxmox VE firewall | `proxmox-firewall` | `detect` (`pve-firewall`, or the nftables-based `proxmox-firewall` service, with its version), `read_state` (datacenter, node and Guest levels as scopes, security groups expanded, IP sets and aliases), `read_logs` (`/var/log/pve-firewall.log`, with a cursor) |
+
+No engine adapter has a write capability in this version. The Proxmox VE firewall is changed from the Proxmox page. The one thing written on a host is WeManageIt's own nftables
 table, through [Rule Sets and Changes](FIREWALL.md#rule-sets-and-changes), beside whatever engine is in control.
 
 ## Freshness

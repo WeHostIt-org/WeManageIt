@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
@@ -231,7 +233,16 @@ func (m *Module) registerOperate(mux *http.ServeMux) {
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.operation", m.runOperation)
 	}
+	m.registerGuests(mux)
+	m.registerStart(mux)
+	m.registerDecommission(mux)
+	m.registerStorage(mux)
+	m.registerNetwork(mux)
+	m.registerFirewall(mux)
 }
+
+// guestChanges are the operations guests.go runs.
+var guestChanges = map[string]bool{"config": true, "resize": true, "move-disk": true, "clone": true, "template": true, "destroy": true, "create": true}
 
 // alertState remembers, per process, the level of each Proxmox alert it
 // raised ("" resolved), so a poll raises and resolves only on change.
@@ -254,6 +265,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer t.Stop()
 		for {
 			m.PollDue(ctx)
+			m.SweepSnapshots(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -356,6 +368,9 @@ func (m *Module) PollCluster(ctx context.Context, id string, full bool) (Invento
 	}
 	_ = live.Publish(ctx, m.DB, "/proxmox/"+id)
 	m.evaluate(ctx, id, name, inv, st)
+	if full {
+		m.firewallAlerts(ctx, c, id, name, inv)
+	}
 	return inv, nil
 }
 
@@ -374,7 +389,7 @@ func (c *Client) discover(ctx context.Context, prev *Inventory) (Inventory, erro
 		if !ok || !p.ConfigOK {
 			return false
 		}
-		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs = true, p.Volumes, p.SMBIOSUUID, p.MACs
+		g.ConfigOK, g.Volumes, g.SMBIOSUUID, g.MACs, g.OnBoot, g.Startup = true, p.Volumes, p.SMBIOSUUID, p.MACs, p.OnBoot, p.Startup
 		return true
 	})
 }
@@ -512,9 +527,11 @@ func (m *Module) evaluate(ctx context.Context, id, name string, inv Inventory, s
 	if m.alerts.offline == nil {
 		m.alerts.offline = map[string]int{}
 	}
+	held := m.inMaintenance(ctx, id)
 	for _, n := range inv.Nodes {
 		key := id + "/" + n.Name
-		if n.Status == "online" {
+		// A node in a planned reboot is expected to go down.
+		if n.Status == "online" || held[n.Name] {
 			delete(m.alerts.offline, key)
 			continue
 		}
@@ -557,6 +574,7 @@ func (m *Module) evaluate(ctx context.Context, id, name string, inv Inventory, s
 		}
 	}
 	m.apply(ctx, id, name, conds, false)
+	m.unmanagedAlert(ctx, id, name)
 }
 
 // apply raises each condition whose level changed and, unless only is
@@ -653,7 +671,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 // servers maps guest IDs to the Servers the inventory merged them with.
 func (m *Module) servers(ctx context.Context, id string) map[string]ServerLink {
 	out := map[string]ServerLink{}
-	rows, err := m.DB.Query(ctx, `SELECT g.ref,s.ref,s.name FROM inventory_assets g JOIN inventory_assets s ON s.kind='server' AND s.state<>'removed' AND s.id<>g.id
+	rows, err := m.DB.Query(ctx, `SELECT g.source_ref,s.source_ref,s.name FROM inventory_assets g JOIN inventory_assets s ON s.kind='server' AND s.state<>'removed' AND s.id<>g.id
  AND (s.id=g.merged_into OR s.merged_into=g.id OR (g.merged_into IS NOT NULL AND s.merged_into=g.merged_into))
  WHERE g.kind='proxmox-guest' AND g.state<>'removed' AND g.key LIKE $1`, "proxmox-guest:"+id+"/%")
 	if err != nil {
@@ -865,7 +883,10 @@ func (m *Module) guestDetail(w http.ResponseWriter, r *http.Request) {
 
 // queueOperation records an operation and enqueues its execution in one
 // transaction; another execution on the guest makes it 409.
-func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest, action, target string, options map[string]any, label string) {
+// queueOperation records an operation and queues its execution in one
+// transaction; before, if given, writes more in that transaction, so it is
+// saved only with the queued operation.
+func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest, action, target string, options map[string]any, label string, before ...func(pgx.Tx) error) {
 	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	o := Operation{ID: platform.ID(), VMID: g.VMID, Node: g.Node, Type: g.Type, Guest: g.Name, Action: action, Target: target, Status: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
@@ -878,6 +899,12 @@ func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest,
 		return
 	}
 	defer tx.Rollback(ctx)
+	for _, b := range before {
+		if err := b(tx); err != nil {
+			platform.Error(w, 500, "Could not record the operation")
+			return
+		}
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,target,options,status,requested_by,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, o.ID, r.PathValue("id"), o.Node, o.VMID, o.Type, o.Guest, o.Action, o.Target, options, o.Status, o.RequestedBy, o.CreatedAt); err != nil {
 		platform.Error(w, 500, "Could not record the operation")
@@ -892,6 +919,17 @@ func (m *Module) queueOperation(w http.ResponseWriter, r *http.Request, g Guest,
 	}
 	platform.Audit(m.DB, r, "proxmox.guest."+action, fmt.Sprintf("%s/%d", r.PathValue("id"), g.VMID), map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
+}
+
+// confirmedLive checks a destructive operation names the guest as its
+// live configuration does, not as the last inventory saw it.
+func confirmedLive(w http.ResponseWriter, g Guest, cfg GuestConfig, confirm string) bool {
+	name := firstNonEmpty(cfg.Name, guestName(g))
+	if strings.TrimSpace(confirm) != name {
+		platform.Error(w, 400, "Type the Guest's name, "+name+", to confirm")
+		return false
+	}
+	return true
 }
 
 // confirmed checks a destructive operation names the guest.
@@ -1159,8 +1197,37 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 	if poll == 0 {
 		poll = 2 * time.Second
 	}
+	limit := 15 * time.Minute
 	g := Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest}
 	name := guestName(g)
+	if o.Action == "node-reboot" {
+		return m.runReboot(ctx, c, integration, j.Operation, o.Node, options, poll, note, out)
+	}
+	if guestChanges[o.Action] {
+		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
+		if err != nil || done {
+			return err
+		}
+		if err = m.follow(ctx, c, o.Node, upid, 12*time.Hour, poll, note, out); err != nil {
+			return err
+		}
+		if o.Action == "destroy" {
+			// A decommission's chosen items go, then what WeManageIt kept
+			// for the guest.
+			if items, ok := options["decommission"]; ok {
+				m.removeItems(ctx, integration, items, note)
+			}
+			m.forgetGuests(ctx, integration, o.VMID)
+		}
+		if start, _ := options["start"].(bool); start && o.Action == "create" {
+			var up string
+			if err = c.Post(ctx, guestPath(g)+"/status/start", url.Values{}, &up); err != nil {
+				return errors.New("Created, but Proxmox refused to start it: " + err.Error())
+			}
+			return m.follow(ctx, c, o.Node, up, limit, poll, note, out)
+		}
+		return nil
+	}
 	s, err := c.liveStatus(ctx, g)
 	if err != nil {
 		return errors.New("Could not read " + name + " on " + o.Node + ": " + err.Error())
@@ -1169,7 +1236,6 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 	base := guestPath(g)
 	form := url.Values{}
 	var path string
-	limit := 15 * time.Minute
 	switch o.Action {
 	case "start":
 		if running {
@@ -1218,6 +1284,14 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 			form.Set("start", "1")
 		}
 	case "delsnapshot":
+		// A clean-up never removes a protected guest's snapshots: checked
+		// again now, as the removal may have waited.
+		if cleanup, _ := options["cleanup"].(bool); cleanup {
+			cfg, cerr := c.readConfig(ctx, Guest{VMID: o.VMID, Node: o.Node, Type: o.Type, Name: o.Guest})
+			if cerr != nil || cfg.Protected {
+				return errors.New("Kept: the guest is protected, or its protection could not be read")
+			}
+		}
 		var upid string
 		if err = c.Delete(ctx, base+"/snapshot/"+url.PathEscape(o.Target), &upid); err != nil {
 			return errors.New("Proxmox refused: " + err.Error())

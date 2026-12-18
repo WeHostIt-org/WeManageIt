@@ -119,6 +119,7 @@ import (
 	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/tenancy"
+	"wemanageit/internal/terminal"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -386,10 +387,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(route("proxmox", private))
+	proxmoxModule.RegisterProvisioning(route("proxmox", private), route("proxmox", public))
 	// Proxmox Backup Server is part of the Proxmox area and, with the
 	// vzdump backups, of the WeRecoverIt edition.
 	if has("proxmox") || has("recovery") {
 		proxmoxModule.RegisterPBS(private, public)
+
 		if !has("proxmox") {
 			proxmoxModule.RegisterBackups(private)
 		}
@@ -1202,6 +1205,68 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return agentModule.OSUpdate(ctx, agent, family, packages, out)
 	}
+	// Provisioning runs scripts on nodes and guests through their Servers'
+	// agents (Host Scripts) and makes agent install commands for new guests.
+	proxmoxModule.HostAgent = func(ctx context.Context, id string) bool {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return false
+		}
+		s := agentModule.HostScriptState(ctx, agent)
+		return s.Agent && s.Online && s.Enabled
+	}
+	proxmoxModule.HostRun = func(ctx context.Context, id, script string, timeout int) (int, string, error) {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return -1, "", err
+		}
+		var out []byte
+		exit := -1
+		err = agentModule.HostScript(ctx, agent, agentprotocol.HostScript{Interpreter: "sh", Script: script, SHA256: agentprotocol.HostScriptSHA256(script),
+			RunAs: "root", TimeoutSeconds: timeout, MaxOutput: 256 << 10}, func(e agentprotocol.HostScriptEvent) {
+			switch e.Event {
+			case "output":
+				if len(out) < 256<<10 {
+					out = append(out, e.Output...)
+				}
+			case "exit":
+				exit = e.ExitCode
+				if len(e.Tail) > 0 {
+					out = e.Tail
+				}
+			}
+		})
+		return exit, string(out), err
+	}
+	// Guest consoles open as terminal sessions; the fallback runs pct enter
+	// or qm terminal through the node's Server agent.
+	proxmoxModule.ServerTerminalAllowed = terminalModule.ServerAllowed
+	proxmoxModule.OpenTerminal = func(r *http.Request, name, via, serverID string, backend terminal.Session, check func(context.Context) error) (any, error) {
+		info, err := terminalModule.Adopt(r, terminals.External{Name: name, Target: "proxmox-guest", Via: via, Backend: backend, Check: check, ServerID: serverID})
+		var refused *terminals.RefusedError
+		if errors.As(err, &refused) {
+			return nil, &proxmox.TerminalRefused{Message: refused.Message}
+		}
+		return info, err
+	}
+	proxmoxModule.HostTerminal = func(ctx context.Context, id string, command []string, cols, rows int) (terminal.Session, error) {
+		agent, err := agentOf(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return agentModule.Terminal(ctx, agent, terminal.Spec{Mode: "shell", Command: command, Cols: cols, Rows: rows})
+	}
+	if proxmoxModule.Hooks == nil {
+		proxmoxModule.Hooks = map[string]proxmox.StepHook{}
+	}
+	proxmoxModule.Hooks["wemanageit.agent"] = proxmox.StepHook{Label: "WeManageIt agent", Module: "agents",
+		Run: func(ctx context.Context, actor platform.User, g proxmox.GuestVars) (map[string]string, error) {
+			command, err := agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: g.Name, Method: "systemd", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]string{"agent.install": command}, nil
+		}}
 	proxmoxModule.Reachable = func(ctx context.Context, id string) bool {
 		agent, err := agentOf(ctx, id)
 		return err == nil && agentModule.Online(ctx, agent)

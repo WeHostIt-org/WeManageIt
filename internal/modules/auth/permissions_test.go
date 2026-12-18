@@ -49,6 +49,13 @@ func newPermFixture(t *testing.T) permFixture {
 			{"POST", "/api/authentication/identities/move", "Move a sign-in", "session-admin"},
 			{"PUT", "/api/users/{id}/email", "Set an email", "session-admin"},
 			{"PUT", "/api/authentication/mail", "Change mail", "session-admin"},
+			{"GET", "/api/proxmox", "List Proxmox clusters", "admin"},
+			{"GET", "/api/proxmox-provisioning/steps", "List steps", "admin"},
+			{"POST", "/api/proxmox-provisioning/profiles/{profile}/dry-run", "Dry-run a profile", "admin"},
+			{"DELETE", "/api/proxmox-provisioning/profiles/{profile}", "Delete a profile", "admin"},
+			{"GET", "/api/proxmox/{id}/guests/{vmid}/onboarding", "Guest onboarding", "admin"},
+			{"POST", "/api/proxmox/{id}/guests/{vmid}/adopt", "Adopt a guest", "admin"},
+			{"GET", "/api/proxmox-pbs", "List backup servers", "admin"},
 		}
 	}
 	ctx := context.Background()
@@ -99,6 +106,10 @@ func newPermFixture(t *testing.T) permFixture {
 	private.HandleFunc("PUT /api/environments/{id}", role("admin"))
 	private.HandleFunc("PUT /api/environments/{id}/security", role("admin"))
 	private.HandleFunc("POST /api/backup-policies", role("admin"))
+	for _, p := range []string{"GET /api/proxmox", "GET /api/proxmox-provisioning/steps", "POST /api/proxmox-provisioning/profiles/{profile}/dry-run",
+		"DELETE /api/proxmox-provisioning/profiles/{profile}", "GET /api/proxmox/{id}/guests/{vmid}/onboarding", "POST /api/proxmox/{id}/guests/{vmid}/adopt", "GET /api/proxmox-pbs"} {
+		private.HandleFunc(p, role("admin"))
+	}
 	private.HandleFunc("GET /api/environments/{id}/health", whoami)
 	private.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := settings.Require(w, r, f.m.DB, func(g settings.General) string { return g.LogsRole }, "Logs"); ok {

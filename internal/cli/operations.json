@@ -5324,6 +5324,363 @@
     "Status": 202
   },
   {
+    "Name": "readProxmoxGuestManagementSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox-guests/settings",
+    "Title": "Read Proxmox guest-management settings",
+    "Note": "A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuestSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveProxmoxGuestManagementSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox-guests/settings",
+    "Title": "Save Proxmox guest-management settings",
+    "Note": "version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxGuestSettings",
+    "Output": "Version",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "decideRequestToTurnSecondAdministratorOff",
+    "Method": "POST",
+    "Path": "/api/proxmox-guests/settings/approver-off",
+    "Title": "Decide a request to turn the second administrator off",
+    "Note": "Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxApproverDecision",
+    "Output": "ProxmoxApproverState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxGuestFromScratch",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests",
+    "Title": "Create a Proxmox guest from scratch",
+    "Note": "A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.",
+    "Access": "admin",
+    "Input": "ProxmoxCreateGuestInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readProxmoxGuestSConfiguration",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/config",
+    "Title": "Read a Proxmox guest's configuration",
+    "Note": "Settings with pending changes, which need a restart, disks, protection and the digest to edit against. Secret values (cloud-init password) are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuestConfig",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxGuestSConfiguration",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/config",
+    "Title": "Change a Proxmox guest's configuration",
+    "Note": "set and delete a listed setting each (CPU, memory, ballooning, disks, NICs, boot, CD/ISO, cloud-init, tags, description, start on boot, agent, protection; containers: resources, mount points, features, DNS). Refused when Proxmox's digest changed. Detaching or deleting a disk needs confirm, a recent sign-in and the Change Calendar. One operation at a time per guest.",
+    "Access": "admin",
+    "Input": "ProxmoxConfigInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "growProxmoxGuestDisk",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/disks/resize",
+    "Title": "Grow a Proxmox guest disk",
+    "Note": "size is the new size or +increment in G; disks only grow.",
+    "Access": "admin",
+    "Input": "ProxmoxDiskInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "moveProxmoxGuestDiskToOtherStorage",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/disks/move",
+    "Title": "Move a Proxmox guest disk to other storage",
+    "Note": "storage is the target storage, on the guest's node.",
+    "Access": "admin",
+    "Input": "ProxmoxDiskInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "cloneProxmoxGuestOrTemplate",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/clone",
+    "Title": "Clone a Proxmox guest or template",
+    "Note": "Full or linked clone to a node and storage; the next free ID when none is given. Needs the Change Calendar.",
+    "Access": "admin",
+    "Input": "ProxmoxCloneInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "convertProxmoxGuestToTemplate",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/convert",
+    "Title": "Convert a Proxmox guest to a template",
+    "Note": "The guest must be stopped; confirm is its name. A template becomes a guest again only by cloning it.",
+    "Access": "admin",
+    "Input": "ProxmoxConvertInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deleteProxmoxGuest",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/guests/{vmid}",
+    "Title": "Delete a Proxmox guest",
+    "Note": "confirm is the guest's name; it must be stopped and not protected. Needs a recent sign-in and the Change Calendar. With a second administrator on, answers 202 with status approval until another administrator decides. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxDeleteInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "approveOrRejectWaitingProxmoxOperation",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/operations/{operation}/decision",
+    "Title": "Approve or reject a waiting Proxmox operation",
+    "Note": "Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxDecision",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "operation"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listProxmoxTasks",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/tasks",
+    "Title": "List Proxmox tasks",
+    "Note": "Every node's recent tasks, newest first; node, vmid and errors=1 filter.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTask[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxTaskSLog",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/tasks/log",
+    "Title": "Read a Proxmox task's log",
+    "Note": "node and upid name the task.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTaskLog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxClusterSSnapshots",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/snapshots",
+    "Title": "List a Proxmox cluster's snapshots",
+    "Note": "Every guest's snapshots with age, kind (update, manual or other), chain length, whether retention removes it and why it is kept, and recent clean-ups.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxSnapshotList",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cleanUpProxmoxSnapshots",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/snapshots/cleanup",
+    "Title": "Clean up Proxmox snapshots",
+    "Note": "dryRun previews what retention removes. Otherwise confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Protected snapshots, named ones and those after a rollback not yet reviewed are kept; each deletion is recorded.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotCleanup",
+    "Output": "ProxmoxSnapshotList",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "markSnapshotKeptAfterRollbackAsReviewed",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/snapshots/review",
+    "Title": "Mark a snapshot kept after a rollback as reviewed",
+    "Note": "After this, retention may remove it.",
+    "Access": "admin",
+    "Input": "ProxmoxSnapshotReview",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "openProxmoxGuestConsole",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/console",
+    "Title": "Open a Proxmox guest console",
+    "Note": "Opens Proxmox's terminal through Core (the token never reaches the browser), or the host agent's pct enter or qm terminal when path is agent or Proxmox refuses and the fallback is on. The answer is a terminal session to attach to and says which path is in use. Needs a recent sign-in; audited as proxmox.console.open. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxConsoleInput",
+    "Output": "ProxmoxConsole",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readProxmoxClusterSStartOrder",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/start-order",
+    "Title": "Read a Proxmox cluster's start order",
+    "Note": "Guests in start order with start on boot, order, delays and dependencies, and nodes in maintenance.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStartOrder",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setProxmoxGuestSStartOrderAndDependencies",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/start-order",
+    "Title": "Set a Proxmox guest's start order and dependencies",
+    "Note": "Writes start on boot and startup to Proxmox; dependencies (another guest, waiting 10 to 3600 seconds) stay in WeManageIt. A cycle is refused.",
+    "Access": "admin",
+    "Input": "ProxmoxStartInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "planProxmoxNodeReboot",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/reboot",
+    "Title": "Plan a Proxmox node reboot",
+    "Note": "dryRun answers the plan: checks, guests to shut down and start in order. Otherwise confirm is the node's name; needs a recent sign-in, the Change Calendar (or a reason of 10 characters or more) and a second administrator; problems found need a reason. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxRebootInput",
+    "Output": "ProxmoxRebootPlan",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listWhatRefersToProxmoxGuest",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/decommission",
+    "Title": "List what refers to a Proxmox guest",
+    "Note": "Each connected source's items, and the sources not connected.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxChecklist",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "decommissionProxmoxGuest",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/decommission",
+    "Title": "Decommission a Proxmox guest",
+    "Note": "Deletes the guest with every check of DELETE, then removes the items listed in remove and records each result. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxDecommissionInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listRecordsWhoseProxmoxGuestIsGone",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/orphans",
+    "Title": "List records whose Proxmox guest is gone",
+    "Note": "From each source with an orphan scan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOrphans",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cleanUpReviewedOrphans",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/orphans/cleanup",
+    "Title": "Clean up reviewed orphans",
+    "Note": "confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Only what the scan still finds is removed. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxOrphanCleanup",
+    "Output": "ProxmoxCleanupResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProxmoxBackups",
     "Method": "GET",
     "Path": "/api/proxmox/{id}/backups",
@@ -5615,6 +5972,735 @@
     "Output": "ProxmoxPBSProtection",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxProvisioningSettings",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/settings",
+    "Title": "Read Proxmox provisioning settings",
+    "Note": "The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProvisionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProxmoxProvisioningSettings",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/settings",
+    "Title": "Update Proxmox provisioning settings",
+    "Note": "Current version required. Audited as proxmox.provisioning.settings.",
+    "Access": "admin",
+    "Input": "ProxmoxProvisionSettings",
+    "Output": "Version",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningStepLibrary",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/steps",
+    "Title": "List the provisioning Step Library",
+    "Note": "Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStep[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProvisioningStep",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/steps",
+    "Title": "Add a provisioning step",
+    "Note": "Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.",
+    "Access": "admin",
+    "Input": "ProxmoxStep",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProvisioningStep",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/steps/{step}",
+    "Title": "Update a provisioning step",
+    "Note": "Current version required and a recent sign-in. An empty secret keeps the saved one.",
+    "Access": "admin",
+    "Input": "ProxmoxStep",
+    "Output": "ID",
+    "Params": [
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProvisioningStep",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/steps/{step}",
+    "Title": "Remove a provisioning step",
+    "Note": "409 while a profile uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listBlankProvisioningStepTemplates",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/step-templates",
+    "Title": "List blank provisioning step templates",
+    "Note": "Starting points for custom steps, with placeholders and nothing filled in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStep[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningProfiles",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/profiles",
+    "Title": "List provisioning profiles",
+    "Note": "Each profile, its steps in order, its variables (secret values left out) and its version.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProfile[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles",
+    "Title": "Add a provisioning profile",
+    "Note": "Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateProvisioningProfile",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}",
+    "Title": "Update a provisioning profile",
+    "Note": "Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ID",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProvisioningProfile",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}",
+    "Title": "Remove a provisioning profile",
+    "Note": "Its versions are kept for the record.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProvisioningProfileSVersions",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/versions",
+    "Title": "List a provisioning profile's versions",
+    "Note": "Newest first, with who saved each and when.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProfileVersion[]",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareProvisioningProfileWithChange",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/diff",
+    "Title": "Compare a provisioning profile with a change",
+    "Note": "Line by line, as YAML, secrets masked; nothing is saved.",
+    "Access": "admin",
+    "Input": "ProxmoxProfile",
+    "Output": "ProxmoxProfileDiff",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dryRunProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/profiles/{profile}/dry-run",
+    "Title": "Dry-run a provisioning profile",
+    "Note": "Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.",
+    "Access": "admin",
+    "Input": "ProxmoxDryRunInput",
+    "Output": "ProxmoxDryRun",
+    "Params": [
+      "profile"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importProvisioningProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/import",
+    "Title": "Import a provisioning profile",
+    "Note": "Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.",
+    "Access": "admin",
+    "Input": "ProxmoxProfileImport",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeBootstrapScriptForServer",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/bootstrap",
+    "Title": "Make a bootstrap script for a server",
+    "Note": "A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.",
+    "Access": "admin",
+    "Input": "ProxmoxBootstrapInput",
+    "Output": "ProxmoxBootstrap",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readBootstrapSProgress",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/bootstrap/{token}",
+    "Title": "Read a bootstrap's progress",
+    "Note": "Whether the script was fetched and each step it reported.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxBootstrapState",
+    "Params": [
+      "token"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGuestNetworks",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/networks",
+    "Title": "List guest networks",
+    "Note": "The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxGuestNetwork[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addGuestNetwork",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/networks",
+    "Title": "Add a guest network",
+    "Note": "Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.",
+    "Access": "admin",
+    "Input": "ProxmoxGuestNetwork",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateGuestNetwork",
+    "Method": "PUT",
+    "Path": "/api/proxmox-provisioning/networks/{network}",
+    "Title": "Update a guest network",
+    "Note": "Current version required; refused when a recorded address would fall outside it.",
+    "Access": "admin",
+    "Input": "ProxmoxGuestNetwork",
+    "Output": "ID",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGuestNetwork",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/networks/{network}",
+    "Title": "Remove a guest network",
+    "Note": "409 while addresses are recorded in it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGuestNetworkSAddresses",
+    "Method": "GET",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses",
+    "Title": "List a guest network's addresses",
+    "Note": "Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxAddressList",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordGuestAddress",
+    "Method": "POST",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses",
+    "Title": "Record a guest address",
+    "Note": "A given address, or the next free one from a pool; 409 when it is taken or reserved.",
+    "Access": "admin",
+    "Input": "ProxmoxAddressInput",
+    "Output": "ProxmoxAddressRecord",
+    "Params": [
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseGuestAddress",
+    "Method": "DELETE",
+    "Path": "/api/proxmox-provisioning/networks/{network}/addresses/{address}",
+    "Title": "Release a guest address",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "network",
+      "address"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxGuestFromProfile",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/provision",
+    "Title": "Create a Proxmox guest from a profile",
+    "Note": "dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.",
+    "Access": "admin",
+    "Input": "ProxmoxCreateInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listProxmoxGuestCreations",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/provisions",
+    "Title": "List Proxmox guest creations",
+    "Note": "The 50 latest, newest first, with each step's result.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxProvision[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxTemplates",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/templates",
+    "Title": "List Proxmox templates",
+    "Note": "Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxTemplate[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "buildProxmoxTemplate",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/templates",
+    "Title": "Build a Proxmox template",
+    "Note": "Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.",
+    "Access": "admin",
+    "Input": "ProxmoxTemplateInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readProxmoxGuestSOnboardingChecklist",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/onboarding",
+    "Title": "Read a Proxmox guest's onboarding checklist",
+    "Note": "Its profile, each step's check as last reported, and drift.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxOnboarding",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "adoptProxmoxGuest",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/adopt",
+    "Title": "Adopt a Proxmox guest",
+    "Note": "dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.",
+    "Access": "admin",
+    "Input": "ProxmoxAdoptInput",
+    "Output": "ProxmoxAdoptResult",
+    "Params": [
+      "id",
+      "vmid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxNodeSStorage",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage",
+    "Title": "List a Proxmox node's storage",
+    "Note": "Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeStorage[]",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxStorageSContent",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",
+    "Title": "List a Proxmox storage's content",
+    "Note": "ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxContentItem[]",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFileToProxmoxStorageFromURL",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/download",
+    "Title": "Download a file to Proxmox storage from a URL",
+    "Note": "Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.",
+    "Access": "admin",
+    "Input": "ProxmoxDownloadInput",
+    "Output": "Job",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "uploadFileToProxmoxStorage",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload",
+    "Title": "Upload a file to Proxmox storage",
+    "Note": "The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxUploadResult",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteFileFromProxmoxStorage",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/storage/{storage}/content",
+    "Title": "Delete a file from Proxmox storage",
+    "Note": "Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.",
+    "Access": "admin",
+    "Input": "ProxmoxContentDelete",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProxmoxStorageDefinitions",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/storage-definitions",
+    "Title": "List Proxmox storage definitions",
+    "Note": "The cluster's storage definitions with type, content, nodes and target; secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxStorageDefinition[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxStorageDefinition",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/storage-definitions",
+    "Title": "Add a Proxmox storage definition",
+    "Note": "Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.",
+    "Access": "admin",
+    "Input": "ProxmoxStorageInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxStorageDefinition",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/storage-definitions/{storage}",
+    "Title": "Remove a Proxmox storage definition",
+    "Note": "Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.",
+    "Access": "admin",
+    "Input": "ProxmoxRemoveStorage",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "storage"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxNodeSNetwork",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network",
+    "Title": "Read a Proxmox node's network",
+    "Note": "Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNodeNetwork",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addProxmoxNodeInterface",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network",
+    "Title": "Add a Proxmox node interface",
+    "Note": "A bridge, bond or VLAN, staged as a pending change until applied.",
+    "Access": "admin",
+    "Input": "ProxmoxInterfaceInput",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxNodeInterface",
+    "Method": "PUT",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/{iface}",
+    "Title": "Change a Proxmox node interface",
+    "Note": "Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.",
+    "Access": "admin",
+    "Input": "ProxmoxInterfaceInput",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node",
+      "iface"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeProxmoxNodeInterface",
+    "Method": "DELETE",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/{iface}",
+    "Title": "Remove a Proxmox node interface",
+    "Note": "Typed confirmation; staged until applied. Refused for the management path's interface.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id",
+      "node",
+      "iface"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyProxmoxNodeSPendingNetworkChanges",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/apply",
+    "Title": "Apply a Proxmox node's pending network changes",
+    "Note": "Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revertProxmoxNodeSPendingNetworkChanges",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/nodes/{node}/network/revert",
+    "Title": "Revert a Proxmox node's pending network changes",
+    "Note": "Drops every pending change on the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkProxmoxNodeSOutboundNAT",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/nodes/{node}/nat",
+    "Title": "Check a Proxmox node's outbound NAT",
+    "Note": "IP forwarding and masquerade rules, read through the agent of the Server set for the node.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxNATStatus",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxSDN",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/sdn",
+    "Title": "Read Proxmox SDN",
+    "Note": "Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxSDN",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createProxmoxSimpleZoneForInternalGuests",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/sdn/simple",
+    "Title": "Create a Proxmox Simple zone for internal guests",
+    "Note": "A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.",
+    "Access": "admin",
+    "Input": "ProxmoxSimpleNetwork",
+    "Output": "ProxmoxPending",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyProxmoxSDN",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/sdn/apply",
+    "Title": "Apply Proxmox SDN",
+    "Note": "Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxNetworkConfirm",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProxmoxFirewallLevel",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/firewall",
+    "Title": "Read a Proxmox firewall level",
+    "Note": "?scope=datacenter, node:\u003cnode\u003e, guest:\u003cvmid\u003e or group:\u003cname\u003e: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxFirewallLevel",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProxmoxFirewall",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/firewall/change",
+    "Title": "Change the Proxmox firewall",
+    "Note": "Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.",
+    "Access": "admin",
+    "Input": "ProxmoxFirewallChangeInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listUnmanagedProxmoxGuests",
+    "Method": "GET",
+    "Path": "/api/proxmox/{id}/unmanaged",
+    "Title": "List unmanaged Proxmox guests",
+    "Note": "Guests (not templates) that no profile created or adopted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProxmoxUnmanagedGuest[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revealProxmoxGuestSBreakGlassPassword",
+    "Method": "POST",
+    "Path": "/api/proxmox/{id}/guests/{vmid}/break-glass",
+    "Title": "Reveal a Proxmox guest's break-glass password",
+    "Note": "Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.",
+    "Access": "admin",
+    "Input": "ProxmoxBreakGlassInput",
+    "Output": "ProxmoxBreakGlass",
+    "Params": [
+      "id",
+      "vmid"
     ],
     "Status": 200
   },

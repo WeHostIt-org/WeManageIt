@@ -466,6 +466,7 @@ export const engineLabels: Record<string, string> = {
   docker: "Docker",
   fail2ban: "Fail2ban",
   crowdsec: "CrowdSec",
+  "proxmox-firewall": "Proxmox VE Firewall",
 };
 export const engineLabel = (id: string) => engineLabels[id] ?? id;
 

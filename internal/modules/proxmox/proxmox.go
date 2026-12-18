@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -56,18 +57,40 @@ type Module struct {
 	// the Change Calendar; EventAlert raises or resolves an event's alert
 	// and FireEvent starts the triggers and Flows listening for it, both
 	// under the retired plugin's names so they keep working.
-	Relay      func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
-	Recent     func(w http.ResponseWriter, r *http.Request) bool
-	ChangeGate func(ctx context.Context, u platform.User, kind, label string) error
-	EventAlert func(ctx context.Context, key, kind, level, title, message string, raise bool) error
-	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
+	Relay  func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
+	Recent func(w http.ResponseWriter, r *http.Request) bool
+	// ServerTerminalAllowed applies a Server's terminal restrictions to a
+	// console its agent opens.
+	ServerTerminalAllowed func(ctx context.Context, serverID string) error
+	ChangeGate            func(ctx context.Context, u platform.User, kind, label string) error
+	EventAlert            func(ctx context.Context, key, kind, level, title, message string, raise bool) error
+	FireEvent             func(ctx context.Context, e PBSFired) (int, error)
 	// PBSPollEvery is how often each backup server's health is read.
 	PBSPollEvery time.Duration
+	// Provisioning (provision.go, bootstrap.go, create.go). Hooks are the
+	// Core-side steps other modules offer, by key. HostRun runs a shell
+	// script as root through a Server's agent (Host Scripts) and HostAgent
+	// says whether a Server's agent can run them.
+	Hooks   map[string]StepHook
+	HostRun func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
+	// OpenTerminal makes a console a WeManageIt terminal session (the
+	// terminals module's Adopt); HostTerminal opens a command in a terminal
+	// through a Server's agent, as root on the host.
+	// DecommissionSources are what other Core modules register for the
+	// decommission checklist and the orphan scan. Plugins cannot register
+	// one yet: no plugin API reaches this list.
+	DecommissionSources []DecomSource
+	OpenTerminal        func(r *http.Request, name, via, serverID string, backend terminal.Session, check func(ctx context.Context) error) (any, error)
+	HostTerminal        func(ctx context.Context, serverID string, command []string, cols, rows int) (terminal.Session, error)
+	HostAgent           func(ctx context.Context, serverID string) bool
 	// CanExecute says whether a person may run things on a Server, for a
 	// backup server reached through its agent. ScopeOf and ExplicitScopes
 	// check an API key's scopes against a route the request did not come
 	// in on (the retired plugin's call route).
-	CanExecute     func(ctx context.Context, userID, kind, id string) bool
+	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// ProbeTimeout bounds each new connection the firewall's dead-man
+	// switch opens to a node (5 seconds when 0).
+	ProbeTimeout   time.Duration
 	ScopeOf        func(method, path string) string
 	ExplicitScopes []string
 }
@@ -137,6 +160,10 @@ type Guest struct {
 	Tags     []string `json:"tags"`
 	Volumes  []Volume `json:"volumes"`
 	ConfigOK bool     `json:"configOk"`
+	// OnBoot and Startup are Proxmox's start-on-boot flag and its
+	// startup setting (order=,up=,down=), read with the configuration.
+	OnBoot  bool   `json:"onBoot,omitempty"`
+	Startup string `json:"startup,omitempty"`
 	// SMBIOSUUID (virtual machines) and MACs come from the guest's
 	// configuration, for the inventory's correlation.
 	SMBIOSUUID string   `json:"smbiosUuid,omitempty"`
@@ -216,7 +243,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -387,6 +414,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forgetTransport("pve:" + r.PathValue("id"))
+	m.forgetGuests(r.Context(), r.PathValue("id"), 0)
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -433,13 +461,24 @@ func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) e
 }
 
 func (c *Client) do(ctx context.Context, method, p string, form url.Values, out any) error {
+	_, err := c.doFull(ctx, method, p, form, out)
+	return err
+}
+
+// GetChanges reads an API path like Get, and also the answer's changes
+// attribute: the diff Proxmox gives next to a node's pending network.
+func (c *Client) GetChanges(ctx context.Context, p string, out any) (string, error) {
+	return c.doFull(ctx, "GET", p, nil, out)
+}
+
+func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, out any) (string, error) {
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api2/json"+p, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -447,28 +486,32 @@ func (c *Client) do(ctx context.Context, method, p string, form url.Values, out 
 	req.Header.Set("Authorization", c.token)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	switch {
 	case res.StatusCode == 401:
-		return errors.New("Proxmox refused the token; check its ID and secret")
+		return "", errors.New("Proxmox refused the token; check its ID and secret")
 	case res.StatusCode == 403 && method != "GET":
-		return fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
+		return "", fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
 	case res.StatusCode == 403:
-		return fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
+		return "", fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
 	case res.StatusCode != 200:
-		return fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
+		return "", fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
 	}
-	var envelope struct{ Data json.RawMessage }
+	var envelope struct {
+		Data    json.RawMessage
+		Changes any `json:"changes"`
+	}
 	if json.Unmarshal(raw, &envelope) != nil {
-		return errors.New("Proxmox answered in a form WeManageIt does not read")
+		return "", errors.New("Proxmox answered in a form WeManageIt does not read")
 	}
+	changes, _ := envelope.Changes.(string)
 	if out == nil {
-		return nil
+		return changes, nil
 	}
-	return json.Unmarshal(envelope.Data, out)
+	return changes, json.Unmarshal(envelope.Data, out)
 }
 
 // number reads Proxmox's numbers, which are sometimes strings.
@@ -560,6 +603,10 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		// The SMBIOS UUID and NIC addresses identify the guest to the
 		// inventory, which merges it with the server its agent reports.
 		g.SMBIOSUUID, g.MACs = guestIdentity(config)
+		g.OnBoot = fmt.Sprint(config["onboot"]) == "1"
+		if s, ok := config["startup"].(string); ok && len(s) <= 200 {
+			g.Startup = s
+		}
 	}
 	for i := range inv.Storage {
 		s := &inv.Storage[i]

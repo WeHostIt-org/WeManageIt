@@ -58,7 +58,11 @@ The page warns when:
 - UFW and firewalld are both active;
 - Docker publishes ports while UFW or firewalld controls the host (Docker's rules come first, so those ports are open
   whatever UFW or firewalld say);
-- legacy iptables rules sit beside nftables rules (both apply, in an order that is hard to see).
+- legacy iptables rules sit beside nftables rules (both apply, in an order that is hard to see);
+- UFW is installed on a Proxmox VE host (both write the same tables; remove UFW from Proxmox hosts).
+
+On a Proxmox VE host the Proxmox VE firewall is named the controlling engine; the nftables or iptables rules it writes,
+and WeManageIt's own table, are not counted as a second manager.
 
 ## Off by Default
 
@@ -126,14 +130,19 @@ The agent reads, on the host:
 | iptables and ip6tables | `iptables-save -c`, `ip6tables-save -c` | Chains, default policies, rules and their counters, and the backend (nf_tables or legacy) |
 | firewalld | `firewall-cmd --state`, `--list-all-zones` | Active and default zones with their target, services, ports, sources and rich rules |
 | Docker | Docker's chains in the rules above, and the containers' published ports | Ports Docker publishes past the host firewall |
+| Proxmox VE firewall | `/etc/pve/firewall/cluster.fw`, the node's `/etc/pve/nodes/<node>/host.fw`, each Guest's `/etc/pve/firewall/<vmid>.fw`, and whether `pve-firewall` or the nftables-based `proxmox-firewall` runs | Enable state, default policies and log levels per level (datacenter, node, Guest, shown as scopes), rules with security groups expanded, IP sets and aliases |
 | Fail2ban, CrowdSec | Detected only | Their bans come from the Fail2ban module and the [CrowdSec](CROWDSEC.md) module |
 
 Every command is fixed and read-only, run without a shell. Rules the common form cannot fully express (a negated
 match, an unusual statement) are shown in their own words and marked **Not fully expressed**.
 
-The agent also reads new lines of the firewall log (`/var/log/ufw.log`, else `kern.log`, `messages` or `syslog`) from
+The agent also reads new lines of the firewall log (`/var/log/pve-firewall.log` on Proxmox VE hosts, `/var/log/ufw.log`, else `kern.log`, `messages` or `syslog`) from
 where it stopped last time, at most 1 MiB and 500 lines per read; when there are more, it keeps an even sample and
 each kept line counts for the ones left out.
+
+The Proxmox VE firewall is changed from the cluster's **Firewall** tab on the Proxmox page, with its lockout guard and
+the agent's automatic rollback (see [Proxmox VE](PROXMOX.md#firewall)); this page only reads it. When no inbound log
+level is set, the Proxmox VE engine says logging is off and no events come from it.
 
 See [Firewall Engines](FIREWALL-ENGINES.md) for engine support and for adding sources.
 
