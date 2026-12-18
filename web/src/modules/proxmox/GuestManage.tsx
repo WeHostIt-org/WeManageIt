@@ -204,7 +204,7 @@ export function GuestConfigTab({
           </div>
         </Panel>
         {restart.length > 0 && (
-          <p className="help-text">
+          <p>
             {restart.join(", ")} take effect when {guestName(guest)} restarts.
           </p>
         )}
@@ -673,7 +673,7 @@ export function DeleteDialog({
           </div>
         )}
         {list && list.skipped.length > 0 && (
-          <p className="help-text">Not checked: {list.skipped.join("; ")}.</p>
+          <p>Not checked: {list.skipped.join("; ")}.</p>
         )}
         <label className="check">
           <input

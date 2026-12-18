@@ -556,13 +556,13 @@ function RebootDialog({
                   ))}
                 </ul>
                 <h3>Shut Down, In This Order</h3>
-                <p className="help-text">
+                <p>
                   {plan.shutdown.length
                     ? plan.shutdown.map((g) => `${g.vmid} ${g.name}`).join(", ")
                     : "No running Guests."}
                 </p>
                 <h3>Then Start, In This Order</h3>
-                <p className="help-text">
+                <p>
                   {plan.start.length
                     ? plan.start.map((g) => `${g.vmid} ${g.name}`).join(", ")
                     : "Nothing to start."}
@@ -721,7 +721,7 @@ export function OrphansPanel({
         </div>
       </Panel>
       {list && list.skipped.length > 0 && (
-        <p className="help-text">Not scanned: {list.skipped.join("; ")}.</p>
+        <p>Not scanned: {list.skipped.join("; ")}.</p>
       )}
       {chosen.size > 0 && (
         <>
