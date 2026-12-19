@@ -62,7 +62,7 @@ Turn on the **Network Paths** layer of the [Service Map](INVENTORY.md) to see ho
 
 ## Expose through the proxy
 
-Publishing a Proxmox guest's app through the proxy records its intent here; see [Proxmox](PROXMOX.md#expose-through-the-proxy).
+Publishing a Proxmox guest's app through the proxy records its intent here; see [Proxmox](PROXMOX.md#expose-through-the-proxy). Removing the exposure, or deleting the guest, withdraws that intent again, unless someone changed it since.
 
 ## Settings
 

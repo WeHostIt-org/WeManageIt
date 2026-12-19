@@ -1279,6 +1279,9 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 			if items, ok := options["decommission"]; ok {
 				m.removeItems(ctx, integration, items, note)
 			}
+			// Its exposures are marked now, not by the next orphan scan;
+			// its Server is read before its links are forgotten.
+			m.OrphanGuestExposures(context.WithoutCancel(ctx), integration, o.VMID, m.servers(ctx, integration)[strconv.Itoa(o.VMID)].ID, "The guest was deleted through WeManageIt")
 			m.forgetGuests(ctx, integration, o.VMID)
 		}
 		if start, _ := options["start"].(bool); start && o.Action == "create" {

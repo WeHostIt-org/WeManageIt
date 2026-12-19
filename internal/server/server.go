@@ -3028,6 +3028,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	proxmoxModule.PublishCall = pluginModule.Publish
 	proxmoxModule.HoldsRight = a.UserHoldsRight
 	proxmoxModule.ActiveUser, proxmoxModule.PublicURL = a.ActiveUser, actionModule.PublicURL
+	proxmoxModule.WithdrawIntent = firewallModule.WithdrawIntent
 	proxmoxModule.MayDeclare, proxmoxModule.DeclareIntent = firewallModule.MayDeclare, firewallModule.DeclareIntent
 	firewallModule.Mesh = func(ctx context.Context) ([]firewall.MeshReport, error) {
 		list, err := pluginModule.Mesh(ctx)

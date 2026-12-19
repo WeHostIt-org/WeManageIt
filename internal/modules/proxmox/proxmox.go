@@ -129,8 +129,11 @@ type Module struct {
 	// a name to publish. exposeScan is when exposures were last checked
 	// against their guests (Unix seconds).
 	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
-	PublicURL  func(ctx context.Context) string
-	exposeScan atomic.Int64
+	// WithdrawIntent removes an intent an exposure declared, when it still
+	// says what it declared (Network Paths).
+	WithdrawIntent func(ctx context.Context, by, byID, env, proto string, port int, intent string) (bool, error)
+	PublicURL      func(ctx context.Context) string
+	exposeScan     atomic.Int64
 	// recheck spaces out Check Now on the node checks, per cluster.
 	recheck monitorState
 	monitor monitorState
