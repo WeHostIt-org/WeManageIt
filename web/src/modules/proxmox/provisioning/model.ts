@@ -151,6 +151,8 @@ export type CreateInput = {
   dryRun?: boolean;
   confirm?: string;
   expose?: ExposeInput;
+  /** A Proxmox backup job the new guest is added to; empty for none. */
+  backupJob?: string;
 };
 export type CreatePlan = {
   name: string;

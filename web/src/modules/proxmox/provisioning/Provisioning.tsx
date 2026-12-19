@@ -230,7 +230,22 @@ function CreateWizard({
     [confirm, setConfirm] = useState(""),
     [job, setJob] = useState(""),
     [history, setHistory] = useState<Provision[]>([]),
+    [backupJobs, setBackupJobs] = useState<
+      {
+        id: string;
+        schedule: string;
+        storage: string;
+        all: boolean;
+        pool: string;
+      }[]
+    >([]),
     { busy, act, setError, status } = useAct();
+  useEffect(() => {
+    // Backup jobs are read for administrators; anyone else sees no field.
+    api<typeof backupJobs>(`/proxmox/${cluster}/backup-jobs`)
+      .then(setBackupJobs)
+      .catch(() => setBackupJobs([]));
+  }, [cluster]);
   const storages = inventory.storage.filter(
     (s) =>
       s.node === input.node &&
@@ -434,6 +449,26 @@ function CreateWizard({
           <Field label="Tags" hint="Separated by commas.">
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </Field>
+          {backupJobs.length > 0 && (
+            <Field
+              label="Backup Job"
+              hint="The guest is added to it once it exists. A job for every guest covers it already; for a pool, add the guest to the pool in Proxmox."
+            >
+              <select
+                value={input.backupJob ?? ""}
+                onChange={(e) => set({ backupJob: e.target.value })}
+              >
+                <option value="">None</option>
+                {backupJobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.id} ({j.schedule} to {j.storage}
+                    {j.all ? ", every guest" : j.pool ? `, pool ${j.pool}` : ""}
+                    )
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Address">
             <select
               value={input.ipMode}

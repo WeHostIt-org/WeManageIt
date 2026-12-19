@@ -139440,6 +139440,9 @@
           "address": {
             "type": "string"
           },
+          "backupJob": {
+            "type": "string"
+          },
           "bridge": {
             "type": "string"
           },
@@ -141170,6 +141173,9 @@
           },
           "proxmoxConsole": {
             "type": "boolean"
+          },
+          "snapshotShare": {
+            "type": "integer"
           },
           "version": {
             "type": "integer"
@@ -467208,7 +467214,7 @@
     },
     "/api/proxmox/{id}/firewall/change": {
       "post": {
-        "description": "Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.",
+        "description": "Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in; so does update-alias, since rules naming the alias follow its new address. update-rule writes every field, removing those left empty. Change Calendar checked; never raised by rights or delegation.",
         "operationId": "post_api_proxmox_id_firewall_change",
         "parameters": [
           {
@@ -478941,6 +478947,158 @@
           }
         ],
         "summary": "Create a Proxmox guest from a profile",
+        "tags": [
+          "proxmox"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/proxmox/{id}/provision/plan": {
+      "post": {
+        "description": "The create wizard's plan (name, node, address, actions, rendered steps with secrets masked, missing values), creating nothing and needing no recent sign-in; an Expose request is checked as when made. MCP's read tool wmi_proxmox_plan_guest calls it.",
+        "operationId": "post_api_proxmox_id_provision_plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxmoxCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxmoxCreatePlan"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Plan a Proxmox guest",
         "tags": [
           "proxmox"
         ],

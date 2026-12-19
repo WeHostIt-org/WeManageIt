@@ -24,3 +24,21 @@ func FlowRun(ctx context.Context) (string, bool) {
 	id, _ := ctx.Value(flowRunKey{}).(string)
 	return id, id != ""
 }
+
+type approvedStepKey struct{}
+
+// WithApprovedStep marks ctx as a Flow node's call that an Approval of
+// exactly this call allowed, approved by by. Only a Flows node that asked
+// for that Approval sets it, in process. A route that otherwise needs the
+// person's recent sign-in, which a run cannot give, may take it instead.
+func WithApprovedStep(ctx context.Context, by string) context.Context {
+	return context.WithValue(ctx, approvedStepKey{}, by)
+}
+
+// ApprovedStep is who approved the Flow node's call under ctx, if anyone.
+// It is only there together with WithFlowRun.
+func ApprovedStep(ctx context.Context) (string, bool) {
+	by, _ := ctx.Value(approvedStepKey{}).(string)
+	_, flow := FlowRun(ctx)
+	return by, by != "" && flow
+}

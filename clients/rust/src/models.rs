@@ -69864,6 +69864,8 @@ pub struct ProxmoxCreateGuestInput {
 pub struct ProxmoxCreateInput {
     #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
     pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "backupJob", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_job: ::std::option::Option<::std::string::String>,
     #[serde(rename = "bridge", skip_serializing_if = "::std::option::Option::is_none")]
     pub bridge: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cidr", skip_serializing_if = "::std::option::Option::is_none")]
@@ -70755,6 +70757,8 @@ pub struct ProxmoxGuestSettings {
     pub orphan_alert: ::std::option::Option<bool>,
     #[serde(rename = "proxmoxConsole", skip_serializing_if = "::std::option::Option::is_none")]
     pub proxmox_console: ::std::option::Option<bool>,
+    #[serde(rename = "snapshotShare", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshot_share: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
 }

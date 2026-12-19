@@ -4282,6 +4282,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/proxmox/{id}/provision", {"id": id}), None, body)
 
+    def plan_proxmox_guest(self, id: str, body: Any) -> Any:
+        """Plan a Proxmox guest.
+
+        The create wizard's plan (name, node, address, actions, rendered steps with secrets masked, missing values), creating nothing and needing no recent sign-in; an Expose request is checked as when made. MCP's read tool wmi_proxmox_plan_guest calls it.
+
+        ``POST /api/proxmox/{id}/provision/plan`` · requires administrator.
+        Body schema: ``ProxmoxCreateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/provision/plan", {"id": id}), None, body)
+
     def list_proxmox_guest_creations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox guest creations.
 
@@ -4580,7 +4590,7 @@ class Operations:
     def change_proxmox_firewall(self, id: str, body: Any) -> Any:
         """Change the Proxmox firewall.
 
-        Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+        Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in; so does update-alias, since rules naming the alias follow its new address. update-rule writes every field, removing those left empty. Change Calendar checked; never raised by rights or delegation.
 
         ``POST /api/proxmox/{id}/firewall/change`` · requires administrator.
         Body schema: ``ProxmoxFirewallChangeInput`` in the OpenAPI contract.

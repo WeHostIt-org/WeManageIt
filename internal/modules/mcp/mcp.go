@@ -478,7 +478,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// A read tool's calls only read: GET, and the POST routes that only
 	// read.
 	if ro, _ := r.Context().Value(readOnlyKey{}).(bool); ro && method != "GET" {
-		if p, _, _ := strings.Cut(path, "?"); !readOnlyPosts[p] || method != "POST" {
+		if p, _, _ := strings.Cut(path, "?"); !readOnlyPost(p) || method != "POST" {
 			return errors.New("a read tool cannot change anything")
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,7 +77,7 @@ var Domains = []struct {
 	{"backups", "Backups"}, {"recovery", "Recovery"}, {"audit", "Audit Trail"}, {"changes", "Change Calendar"}, {"vulnerabilities", "Vulnerabilities"},
 	{"cost", "Cost"}, {"notifications", "Notifications"}, {"databases", "Databases"}, {"cloud", "Cloud"}, {"firewall", "Firewall"},
 	{"security", "Security Analytics"}, {"docs", "Docs"}, {"docs-spaces", "Docs Spaces"}, {"work", "Work"}, {"remote", "Remote Access"}, {"plans", "Plans"},
-	{"iac", "Infrastructure as Code"},
+	{"iac", "Infrastructure as Code"}, {"proxmox", "Proxmox"},
 }
 
 // ValidDomain says a name is a domain.
@@ -313,11 +314,55 @@ func sourcePlaces(kind, language string, metrics, logs, traces, tables bool) []p
 // may still call.
 var readOnlyPosts = map[string]bool{"/api/observe/query": true}
 
+// proxmoxPlanPath is the Proxmox create wizard's plan, a POST that only
+// reads (wmi_proxmox_plan_guest).
+var proxmoxPlanPath = regexp.MustCompile(`^/api/proxmox/[A-Za-z0-9-]{1,64}/provision/plan$`)
+
+// readOnlyPost says whether a POST route only reads.
+func readOnlyPost(p string) bool { return readOnlyPosts[p] || proxmoxPlanPath.MatchString(p) }
+
+// proxmoxPlanKeys are the create wizard fields wmi_proxmox_plan_guest
+// passes on; anything else is dropped, so it can never ask to create.
+var proxmoxPlanKeys = []string{"kind", "profile", "template", "osTemplate", "node", "storage", "bridge", "vlan", "cores", "memoryMiB", "diskGiB",
+	"tags", "name", "ipMode", "network", "address", "cidr", "gateway"}
+
+// proxmoxPlan answers what the Proxmox create wizard would do, creating
+// nothing: names, node, address, actions, the rendered steps with secrets
+// masked, and what the profile still needs.
+func proxmoxPlan(m *Module, r *http.Request, a map[string]any) (any, error) {
+	cluster, err := id(a, "cluster")
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{}
+	for _, k := range proxmoxPlanKeys {
+		if v, ok := a[k]; ok {
+			body[k] = v
+		}
+	}
+	var out any
+	err = m.api(r, "POST", "/api/proxmox/"+cluster+"/provision/plan", body, &out)
+	return out, err
+}
+
 // catalog is every wmi_ tool.
 func (m *Module) catalog() []spec {
 	server := str("Server (environment) ID")
 	container := str("Container name or ID")
 	list := []spec{
+		// Proxmox provisioning: read and plan only; creating a guest is a
+		// person's, or a Flow's after an Approval.
+		{Tool: Tool{Name: "wmi_proxmox_list_provisions", Title: "List Proxmox Guest Creations", Description: "The 50 latest guest creations on a Proxmox cluster, newest first, with each step's result.",
+			InputSchema: obj(map[string]any{"cluster": str("Proxmox cluster ID")}, "cluster"), Annotations: readOnly()},
+			Domain: "proxmox", Tier: "read", Node: "infrastructure/proxmox", Cap: "read.state", Probe: "GET /api/proxmox", read: reader("/api/proxmox/{cluster}/provisions")},
+		{Tool: Tool{Name: "wmi_proxmox_plan_guest", Title: "Plan a Proxmox Guest", Description: "What creating a Proxmox guest would do, without creating it: its name from the profile's pattern, node, address, the actions and the rendered bootstrap steps with secrets masked, and the values the profile still needs. A person creates it from the Proxmox page, or a Flow after an Approval.",
+			InputSchema: obj(map[string]any{"cluster": str("Proxmox cluster ID"), "kind": str("qemu or lxc"), "profile": str("Provisioning profile ID"),
+				"template": num("Virtual machine template ID", 100, 999999999), "osTemplate": str("Container template volume"), "node": str("Node"),
+				"storage": str("Storage"), "bridge": str("Bridge"), "vlan": num("VLAN tag", 0, 4094), "cores": num("Cores", 1, 512),
+				"memoryMiB": num("Memory in MiB", 16, 4194304), "diskGiB": num("Disk in GiB", 0, 131072), "name": str("Name; empty takes the profile's pattern"),
+				"ipMode": str("dhcp, pool or static"), "network": str("Address registry network ID"), "address": str("Static address")}, "cluster", "kind", "node", "storage", "bridge"),
+			Annotations: readOnly()},
+			Domain: "proxmox", Tier: "read", Node: "infrastructure/proxmox", Cap: "read.state", Probe: "GET /api/proxmox", read: proxmoxPlan},
 		// Inventory and service map.
 		{Tool: Tool{Name: "wmi_inventory_list_assets", Title: "List Inventory Assets", Description: "Inventory assets you may read: servers, stacks, services, sites and more, with health and owners. Filter by kind or words.",
 			InputSchema: obj(withPaging(map[string]any{"kind": str("Asset kind"), "q": str("Words in the name, key, identifiers, tags or description")})), Annotations: readOnly()},
