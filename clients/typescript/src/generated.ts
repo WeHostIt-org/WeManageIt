@@ -1845,7 +1845,7 @@ export type TenantBrandInput = { accentDark?: string; accentLight?: string; sign
 export type TenantContainer = { created: number; id: string; image: string; name: string; ports: ({ private: number; proto: string; public: number; })[] | null; project: string; service: string; state: string; status: string; };
 export type TenantContainerInput = { command?: string[] | null; cpus?: number; engine?: unknown; env?: string[] | null; image?: string; memoryMb?: number; name: string; network?: string; pids?: number; ports?: ({ container?: number; host?: number; proto?: string; })[] | null; restart?: string; volumes?: ({ name?: string; readOnly?: boolean; target?: string; })[] | null; };
 export type TenantCreated = { invitation: { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; } | null; tenant: { archivedAt: string | null; createdAt: string; createdBy: string; externalRef: string; id: number; name: string; ownerContact: string; retainUntil: string | null; slug: string; status: string; statusChangedAt: string | null; statusChangedBy: string; statusReason: string; updatedAt: string; usage: { activeSessions: number; members: number; openSupport: number; pendingInvitations: number; }; version: number; }; };
-export type TenantDomain = { checkError: string; checkedAt: string | null; createdAt: string; createdBy: string; domain: string; id: string; recordName: string; recordValue: string; removedAt: string | null; removedBy: string; status: string; verifiedAt: string | null; };
+export type TenantDomain = { approvedAt: string | null; approvedBy: string; checkError: string; checkedAt: string | null; createdAt: string; createdBy: string; domain: string; failingSince: string | null; id: string; needsApproval: string; recordName: string; recordValue: string; removedAt: string | null; removedBy: string; status: string; verifiedAt: string | null; };
 export type TenantDomainBrand = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; name: string; slug: string; };
 export type TenantDomainInput = { domain: string; };
 export type TenantEvent = { action: string; actor: string; at: string; details: unknown; id: number; outcome: string; resource: string; };
@@ -2587,10 +2587,16 @@ export interface Operations {
   withholdSectionsFromTenant(id: string, body: PlatformTenantSectionsInput): Promise<PlatformTenantSections>;
   /**
    * List a tenant's domains.
-   * Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+   * Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
    * `GET /api/tenants/{id}/domains` · requires administrator.
    */
   listTenantSDomains(id: string, query?: Query): Promise<TenantDomain[]>;
+  /**
+   * Approve a tenant's domain.
+   * Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.
+   * `POST /api/tenants/{id}/domains/{domain}/approve` · requires administrator.
+   */
+  approveTenantSDomain(id: string, domain: string): Promise<TenantDomain>;
   /**
    * Disconnect a tenant's domain.
    * Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
@@ -18624,6 +18630,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveRunnerImage: ["POST","/api/iac/runner-images/{id}/approve",["id"],false],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
+  approveTenantSDomain: ["POST","/api/tenants/{id}/domains/{domain}/approve",["id","domain"],false],
   archiveActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/archive",["id"],false],
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
   archiveCloudPool: ["POST","/api/cloud/pools/{id}/archive",["id"],false],

@@ -85,9 +85,19 @@ Tenant Owners and Tenant Admins can give their members their own address for WeM
 
 Once verified, everything at that domain is your tenant: people sign in there as your members only, and every page and API request there acts in your tenant, whatever else it names. Only the pages, sign-in and the API work there. **Remove** disconnects a domain at once; adding it again needs a new record. A domain that another tenant, or your provider, already uses cannot be connected, nor can a name under or above your provider's own address, or a shared suffix such as `co.uk` or `github.io`.
 
-A sign-in on your domain works on that domain only: the same browser session does not open the usual address or another domain, and it ends when the domain is removed or disconnected. People who also belong to other tenants, or work for your provider, sign in at the usual address for those.
+A sign-in on your domain works on that domain only: the same browser session does not open the usual address or another domain, and it ends when the domain is removed or disconnected.
 
-Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; do not route other names to WeManageIt (no catch-all route or on-demand certificates), since any other name is served as the usual address. WeManageIt reads the Host header only, never `X-Forwarded-Host`, and issues no certificates for tenant domains.
+Only your members use your domain:
+
+- People who work for your provider (platform staff) cannot use it at all, even when they are also your members, and your provider's support access works at the usual address only.
+- People who also belong to other tenants need a second factor (an authenticator app or a passkey) to use your domain. Without one they see a message asking them to set one up at the usual address.
+- Nobody changes their password, second factors, passkeys or recovery codes on your domain: do that at the usual address. Whoever controls a domain's DNS could point it at a copy of these pages.
+
+**Keep the TXT record.** WeManageIt checks it again every day. If it is missing or wrong, your Owners and Admins and your provider are told, and the Domains tab shows since when it has failed. If it is still missing 7 days after the first failure, the domain is disconnected: it goes back to waiting for verification, and nothing else is removed. Put the record back and select **Verify** to connect it again.
+
+**Names that need approval.** An internationalised name (one with letters outside a to z, which can look like another name) or a name that looks like your provider's own address waits for your provider's approval as well as its TXT record; the tab says so. Your provider approves it on your tenant's **Domains** tab.
+
+Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. A domain that waits for approval shows why, with **Approve** (a recent sign-in is needed): check that the name is not meant to pass for your own address or another organisation's before approving it. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; do not route other names to WeManageIt (no catch-all route or on-demand certificates), since any other name is served as the usual address. WeManageIt reads the Host header only, never `X-Forwarded-Host`, and issues no certificates for tenant domains.
 
 ## Notifications
 

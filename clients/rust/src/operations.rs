@@ -638,11 +638,20 @@ impl Client {
 
     /// List a tenant's domains.
     ///
-    /// Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+    /// Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
     ///
     /// `GET /api/tenants/{id}/domains` · requires administrator.
     pub async fn list_tenant_s_domains(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/tenants/{id}/domains", &[("id", id)]), query, None).await
+    }
+
+    /// Approve a tenant's domain.
+    ///
+    /// Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.
+    ///
+    /// `POST /api/tenants/{id}/domains/{domain}/approve` · requires administrator.
+    pub async fn approve_tenant_s_domain(&self, id: &str, domain: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/domains/{domain}/approve", &[("id", id), ("domain", domain)]), &[], None).await
     }
 
     /// Disconnect a tenant's domain.

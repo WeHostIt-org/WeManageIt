@@ -155,6 +155,12 @@ export type TenantDomain = {
   verifiedAt?: string;
   removedAt?: string;
   removedBy?: string;
+  /** Why the domain maps only once the platform approves it (stage 8). */
+  needsApproval?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  /** When the daily check of a verified domain's record started failing. */
+  failingSince?: string;
 };
 
 /** DomainBrand is what a tenant domain's sign-in page shows. */

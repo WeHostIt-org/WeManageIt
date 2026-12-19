@@ -108,6 +108,7 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// Platform staff: a tenant's domains, and taking one down.
 	private.HandleFunc("GET /api/tenants/{id}/domains", m.PlatformDomains)
 	private.HandleFunc("DELETE /api/tenants/{id}/domains/{domain}", m.PlatformRemoveDomain)
+	private.HandleFunc("POST /api/tenants/{id}/domains/{domain}/approve", m.PlatformApproveDomain)
 	// Invitation pages: rate limited per address, small bodies only.
 	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
 	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)

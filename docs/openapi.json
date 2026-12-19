@@ -173316,6 +173316,20 @@
       "TenantDomain": {
         "additionalProperties": false,
         "properties": {
+          "approvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedBy": {
+            "type": "string"
+          },
           "checkError": {
             "type": "string"
           },
@@ -173340,7 +173354,21 @@
           "domain": {
             "type": "string"
           },
+          "failingSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
+            "type": "string"
+          },
+          "needsApproval": {
             "type": "string"
           },
           "recordName": {
@@ -534026,7 +534054,7 @@
         "x-access": "session"
       },
       "post": {
-        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. A DNS name such as panel.example.com (no wildcard, address or local name); at most 5 that are not removed. It stays pending until verified. 409 for a domain the installation itself uses. Audited in both trails.",
+        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. A DNS name such as panel.example.com (no wildcard, address or local name); at most 5 that are not removed. It stays pending until verified; an internationalised name, or one that looks like Core's own address, also waits for the platform's approval (needsApproval) before it maps. 409 for a domain the installation itself uses. Audited in both trails.",
         "operationId": "post_api_tenant_domains",
         "parameters": [
           {
@@ -539386,7 +539414,7 @@
     },
     "/api/tenants/{id}/domains": {
       "get": {
-        "description": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
+        "description": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
         "operationId": "get_api_tenants_id_domains",
         "parameters": [
           {
@@ -539664,6 +539692,157 @@
           }
         ],
         "summary": "Disconnect a tenant's domain",
+        "tags": [
+          "tenants"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenants/{id}/domains/{domain}/approve": {
+      "post": {
+        "description": "Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.",
+        "operationId": "post_api_tenants_id_domains_domain_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDomain"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Approve a tenant's domain",
         "tags": [
           "tenants"
         ],

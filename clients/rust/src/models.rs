@@ -87404,6 +87404,10 @@ pub struct TenantCreatedTenantUsage {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantDomain {
+    #[serde(rename = "approvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "approvedBy")]
+    pub approved_by: ::std::string::String,
     #[serde(rename = "checkError")]
     pub check_error: ::std::string::String,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -87414,8 +87418,12 @@ pub struct TenantDomain {
     pub created_by: ::std::string::String,
     #[serde(rename = "domain")]
     pub domain: ::std::string::String,
+    #[serde(rename = "failingSince", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failing_since: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "needsApproval")]
+    pub needs_approval: ::std::string::String,
     #[serde(rename = "recordName")]
     pub record_name: ::std::string::String,
     #[serde(rename = "recordValue")]

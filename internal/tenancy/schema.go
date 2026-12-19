@@ -135,6 +135,10 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, domainSessionsTable); err != nil {
 		return err
 	}
+	// Re-checks and approvals of tenant domains (stage 8, domaincheck.go).
+	if _, err := tx.Exec(ctx, domainCheckColumns); err != nil {
+		return err
+	}
 	// The quota limit lookup the triggers and the gate call (quota.go),
 	// replaced on every start so it follows the code.
 	var schema string

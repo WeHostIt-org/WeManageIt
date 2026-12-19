@@ -854,12 +854,27 @@
     "Method": "GET",
     "Path": "/api/tenants/{id}/domains",
     "Title": "List a tenant's domains",
-    "Note": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
+    "Note": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
     "Access": "admin",
     "Input": "",
     "Output": "TenantDomain[]",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "approveTenantSDomain",
+    "Method": "POST",
+    "Path": "/api/tenants/{id}/domains/{domain}/approve",
+    "Title": "Approve a tenant's domain",
+    "Note": "Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantDomain",
+    "Params": [
+      "id",
+      "domain"
     ],
     "Status": 200
   },
