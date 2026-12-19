@@ -51563,8 +51563,19 @@ pub struct MarketplaceInstalledItemManifestConnectionAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<MarketplaceInstalledItemManifestConnectionAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestConnectionAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -52463,8 +52474,19 @@ pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<MarketplaceInstalledItemManifestCredentialsItemAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53429,8 +53451,19 @@ pub struct MarketplaceOffersItemManifestConnectionAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<MarketplaceOffersItemManifestConnectionAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestConnectionAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -54329,8 +54362,19 @@ pub struct MarketplaceOffersItemManifestCredentialsItemAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<MarketplaceOffersItemManifestCredentialsItemAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestCredentialsItemAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -63895,8 +63939,19 @@ pub struct PluginManifestConnectionAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<PluginManifestConnectionAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestConnectionAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -64795,8 +64850,19 @@ pub struct PluginManifestCredentialsItemAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<PluginManifestCredentialsItemAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestCredentialsItemAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66045,8 +66111,19 @@ pub struct PluginUploadManifestConnectionAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<PluginUploadManifestConnectionAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestConnectionAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66945,8 +67022,19 @@ pub struct PluginUploadManifestCredentialsItemAuthItemForm {
     pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "method")]
     pub method: ::std::string::String,
+    #[serde(rename = "success", skip_serializing_if = "::std::option::Option::is_none")]
+    pub success: ::std::option::Option<PluginUploadManifestCredentialsItemAuthItemFormSuccess>,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestCredentialsItemAuthItemFormSuccess {
+    #[serde(rename = "cookie")]
+    pub cookie: ::std::string::String,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::vec::Vec<i64>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

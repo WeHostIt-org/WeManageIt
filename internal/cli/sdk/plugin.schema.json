@@ -114,7 +114,29 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session", "form-login"] },
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "body", "cookies"],
+          "description": "form-login (API 17): the login form WeManageIt posts, and the cookies it keeps.",
+          "properties": {
+            "url": { "type": "string", "description": "The entry's host followed by a path, such as {url}/admin." },
+            "method": { "enum": ["POST", "PUT"] },
+            "bodyType": { "enum": ["form", "json"] },
+            "body": { "type": "object", "additionalProperties": { "type": "string" } },
+            "cookies": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string" } },
+            "success": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What counts as signed in. Without it only a 2xx answer counts.",
+              "properties": {
+                "status": { "type": "array", "maxItems": 10, "items": { "type": "integer", "minimum": 200, "maximum": 399 } },
+                "cookie": { "type": "string", "description": "One of cookies, which the answer must set to a new value." }
+              }
+            }
+          }
+        },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },

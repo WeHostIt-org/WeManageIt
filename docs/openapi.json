@@ -101767,6 +101767,35 @@
                                               "method": {
                                                 "type": "string"
                                               },
+                                              "success": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "cookie": {
+                                                        "type": "string"
+                                                      },
+                                                      "status": {
+                                                        "anyOf": [
+                                                          {
+                                                            "items": {
+                                                              "type": "integer"
+                                                            },
+                                                            "type": "array"
+                                                          },
+                                                          {
+                                                            "type": "null"
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "url": {
                                                 "type": "string"
                                               }
@@ -103689,6 +103718,35 @@
                                                     },
                                                     "method": {
                                                       "type": "string"
+                                                    },
+                                                    "success": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "cookie": {
+                                                              "type": "string"
+                                                            },
+                                                            "status": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "integer"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "url": {
                                                       "type": "string"
@@ -105881,6 +105939,35 @@
                                               "method": {
                                                 "type": "string"
                                               },
+                                              "success": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "cookie": {
+                                                        "type": "string"
+                                                      },
+                                                      "status": {
+                                                        "anyOf": [
+                                                          {
+                                                            "items": {
+                                                              "type": "integer"
+                                                            },
+                                                            "type": "array"
+                                                          },
+                                                          {
+                                                            "type": "null"
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "url": {
                                                 "type": "string"
                                               }
@@ -107803,6 +107890,35 @@
                                                     },
                                                     "method": {
                                                       "type": "string"
+                                                    },
+                                                    "success": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "cookie": {
+                                                              "type": "string"
+                                                            },
+                                                            "status": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "items": {
+                                                                    "type": "integer"
+                                                                  },
+                                                                  "type": "array"
+                                                                },
+                                                                {
+                                                                  "type": "null"
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "url": {
                                                       "type": "string"
@@ -126163,6 +126279,35 @@
                                     "method": {
                                       "type": "string"
                                     },
+                                    "success": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "cookie": {
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "anyOf": [
+                                                {
+                                                  "items": {
+                                                    "type": "integer"
+                                                  },
+                                                  "type": "array"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "url": {
                                       "type": "string"
                                     }
@@ -128085,6 +128230,35 @@
                                           },
                                           "method": {
                                             "type": "string"
+                                          },
+                                          "success": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "cookie": {
+                                                    "type": "string"
+                                                  },
+                                                  "status": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "integer"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           },
                                           "url": {
                                             "type": "string"
@@ -131524,6 +131698,35 @@
                                     "method": {
                                       "type": "string"
                                     },
+                                    "success": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "cookie": {
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "anyOf": [
+                                                {
+                                                  "items": {
+                                                    "type": "integer"
+                                                  },
+                                                  "type": "array"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "url": {
                                       "type": "string"
                                     }
@@ -133446,6 +133649,35 @@
                                           },
                                           "method": {
                                             "type": "string"
+                                          },
+                                          "success": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "cookie": {
+                                                    "type": "string"
+                                                  },
+                                                  "status": {
+                                                    "anyOf": [
+                                                      {
+                                                        "items": {
+                                                          "type": "integer"
+                                                        },
+                                                        "type": "array"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           },
                                           "url": {
                                             "type": "string"

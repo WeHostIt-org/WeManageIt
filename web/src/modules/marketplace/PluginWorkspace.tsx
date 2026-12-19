@@ -744,8 +744,10 @@ function useSource(
     setError(null);
     try {
       if (all) {
+        // At most maxWideConnections are read; the table says so.
+        const read = wideTargets(all);
         const answers = await Promise.allSettled(
-          all.map((c) => call(plugin.id, source, input, c.id)),
+          read.map((c) => call(plugin.id, source, input, c.id)),
         );
         const rows: Row[] = [],
           missed: string[] = [];
@@ -765,7 +767,7 @@ function useSource(
             });
         });
         const first = answers.find((a) => a.status === "rejected");
-        if (all.length > 0 && missed.length === all.length && first)
+        if (read.length > 0 && missed.length === read.length && first)
           throw (first as PromiseRejectedResult).reason;
         setFailed(missed);
         setData(rows);
@@ -781,6 +783,15 @@ function useSource(
     void load();
   }, [plugin.id, source, key, enabled, connection, refresh]);
   return { data, error, failed, loading, at, reload: load };
+}
+
+// maxWideConnections is the most connections a table across connections
+// reads at once (API 17 review), as live search does.
+export const maxWideConnections = 10;
+
+// wideTargets are the connections a table across connections reads.
+export function wideTargets<T>(all: T[]): T[] {
+  return all.slice(0, maxWideConnections);
 }
 
 // rowConnection and rowConnectionName mark a row of a table with rows from
@@ -1192,7 +1203,8 @@ function TableView({
     size = view.pageSize ?? 50,
     api5 = plugin.manifest.api >= 5,
     everyConnection = useContext(ConnectionsContext),
-    wide = view.connections === "all" && !!plugin.manifest.connection.multiple;
+    wide = view.connections === "all" && !!plugin.manifest.connection.multiple,
+    instanceCount = everyConnection.length;
   const [filterValues, setFilterValues] = useState<Values>(() =>
       initial(filters),
     ),
@@ -1494,6 +1506,13 @@ function TableView({
       {notice && (
         <div className="plugin-notice" role="status">
           <Status tone={notice.tone}>{notice.text}</Status>
+        </div>
+      )}
+      {wide && instanceCount > maxWideConnections && (
+        <div className="plugin-notice" role="status">
+          <Status tone="neutral">
+            {`Rows from the first ${maxWideConnections} of ${instanceCount} connections are shown. Choose a connection at the top to see the others.`}
+          </Status>
         </div>
       )}
       {wide && s.failed.length > 0 && !s.error && (

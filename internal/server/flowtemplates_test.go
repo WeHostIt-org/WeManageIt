@@ -335,4 +335,31 @@ func TestFlowTemplates(t *testing.T) {
 	if got := plugin(); !got["restart"].Archived || len(got) != 2 {
 		t.Fatalf("after uninstall %+v", got)
 	}
+
+	// Review fixes: the category is the plugin's name cut to 40
+	// characters; a template someone edited in the library keeps the edit
+	// when the plugin ships a new version; a template skipped for its size
+	// has its earlier copy archived.
+	long := strings.Repeat("Long Plugin Name ", 5)
+	sync(ctx, "dev.example.long", long, "root", map[string][]byte{"restart": clip("Long Restart", "https://c.example")})
+	var category string
+	db.QueryRow(ctx, `SELECT category FROM flow_templates WHERE plugin='dev.example.long'`).Scan(&category)
+	if n := len([]rune(category)); n == 0 || n > 40 {
+		t.Fatalf("category %q is longer than 40", category)
+	}
+	if _, err := db.Exec(ctx, `UPDATE flow_templates SET name='Edited In The Library' WHERE plugin_template='restart'`); err != nil {
+		t.Fatal(err)
+	}
+	p := sync(ctx, "dev.example.panel", "Panel", "root", map[string][]byte{"restart": clip("Panel Restart", "https://d.example"), "backup": clip("Panel Backup", "https://b.example")})
+	if got := plugin(); got["restart"].Name != "Edited In The Library" || len(p) != 1 || !strings.Contains(p[0], "edit is kept") {
+		t.Fatalf("an edited template: %+v %v", got, p)
+	}
+	var backupID string
+	db.QueryRow(ctx, `SELECT id::text FROM flow_templates WHERE plugin_template='backup'`).Scan(&backupID)
+	call(admin, "POST", "/api/flow-templates/"+backupID+"/restore", nil, 200)
+	huge := clip("Panel Backup", "https://b.example/"+strings.Repeat("x", 5<<20))
+	p = sync(ctx, "dev.example.panel", "Panel", "root", map[string][]byte{"restart": clip("Panel Restart", "https://d.example"), "backup": huge})
+	if got := plugin(); !got["backup"].Archived || len(p) == 0 {
+		t.Fatalf("an oversized template's copy is archived: %+v %v", got, p)
+	}
 }

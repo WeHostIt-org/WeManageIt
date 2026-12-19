@@ -85,6 +85,10 @@ type invocation struct {
 	Scope                           *Scope
 	// Purpose names why Core itself runs a handler (item 35).
 	Purpose string
+	// Background names the background work Core runs a handler for with
+	// nobody calling: "schedule", "poll" or "job" (API 17: backupState.read
+	// is for those and administrators only).
+	Background string
 	// Login runs a session's login handler, which alone sees the fields
 	// Core holds (credentials.go).
 	Login bool

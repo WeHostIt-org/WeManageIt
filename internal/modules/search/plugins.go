@@ -298,7 +298,8 @@ const maxLiveConnections = 10
 
 // liveHits asks live plugin types for palette hits, 300 ms at most, for
 // administrators (live results cannot be checked against the index). A
-// type that keeps timing out rests for five minutes.
+// type that keeps timing out rests for five minutes; a type searched per
+// connection rests on that connection only (restKey).
 func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	// Plugins' live types answer from the plugin, which knows no tenant.
 	if s.InTenant() {
@@ -310,7 +311,7 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	m.plugins.mu.Lock()
 	var list []pluginType
 	for _, pt := range m.plugins.live {
-		if until, ok := m.resting[pluginTypeName(pt.plugin, pt.def.Type)]; !ok || time.Now().After(until) {
+		if pt.def.PerConnection || m.awake(restKey(pt, "")) {
 			list = append(list, pt)
 		}
 	}
@@ -335,11 +336,18 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 		if m.PluginConnections == nil || m.RunPluginOn == nil {
 			continue
 		}
-		for i, c := range m.PluginConnections(ctx, pt.plugin) {
-			if i >= maxLiveConnections {
+		n := 0
+		for _, c := range m.PluginConnections(ctx, pt.plugin) {
+			if n >= maxLiveConnections {
 				break
 			}
-			targets = append(targets, target{pt, c})
+			m.plugins.mu.Lock()
+			ok := m.awake(restKey(pt, c.ID))
+			m.plugins.mu.Unlock()
+			if ok {
+				targets = append(targets, target{pt, c})
+				n++
+			}
 		}
 	}
 	var mu sync.Mutex
@@ -360,7 +368,7 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 			if err != nil {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					m.plugins.mu.Lock()
-					m.resting[full] = time.Now().Add(5 * time.Minute)
+					m.resting[restKey(pt, tg.conn.ID)] = time.Now().Add(5 * time.Minute)
 					m.plugins.mu.Unlock()
 				}
 				return
@@ -394,4 +402,19 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	}
 	wg.Wait()
 	return out
+}
+
+// restKey names what rests after timing out: a live type, or a live type
+// on one connection.
+func restKey(pt pluginType, connection string) string {
+	if connection == "" {
+		return pluginTypeName(pt.plugin, pt.def.Type)
+	}
+	return pluginTypeName(pt.plugin, pt.def.Type) + "\x00" + connection
+}
+
+// awake reports whether key is not resting; m.plugins.mu is held.
+func (m *Module) awake(key string) bool {
+	until, ok := m.resting[key]
+	return !ok || time.Now().After(until)
 }

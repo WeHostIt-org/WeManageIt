@@ -125,6 +125,12 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 // against staleHours and verifyDays; the backup coverage report and
 // Recovery read it.
 func (m *Module) Coverage(ctx context.Context, staleHours, verifyDays int) (Coverage, error) {
+	return m.coverageOnly(ctx, staleHours, verifyDays, nil)
+}
+
+// coverageOnly is Coverage of only the servers named (every server when
+// only is nil), so no other server's inventory is read.
+func (m *Module) coverageOnly(ctx context.Context, staleHours, verifyDays int, only []string) (Coverage, error) {
 	c := Coverage{Servers: []ServerCoverage{}, Totals: map[string]int{}, StaleHours: staleHours, VerifyDays: verifyDays}
 	// Latest copies and passed restore tests, by policy source and volume.
 	copies, verified := map[coverageKey]*time.Time{}, map[coverageKey]*time.Time{}
@@ -190,7 +196,7 @@ func (m *Module) Coverage(ctx context.Context, staleHours, verifyDays int) (Cove
 	servers := []server{}
 	for rows.Next() {
 		var s server
-		if rows.Scan(&s.id, &s.name) == nil {
+		if rows.Scan(&s.id, &s.name) == nil && (only == nil || slices.Contains(only, s.id)) {
 			servers = append(servers, s)
 		}
 	}

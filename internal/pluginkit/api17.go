@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -110,6 +111,19 @@ type FormLogin struct {
 	// keeps only those, and signing in failed unless the service set at
 	// least one of them.
 	Cookies []string `json:"cookies"`
+	// Success says when the answer to the form is a successful sign-in;
+	// without it only a 2xx answer that sets a session cookie is.
+	Success *FormSuccess `json:"success,omitempty"`
+}
+
+// FormSuccess is a form login's success check: the answer's status is one
+// of Status (such as a 302 to the dashboard), and, when Cookie is set,
+// that cookie (one of the form's cookies) is set by the answer with a
+// value other than any it had before signing in (Core reads the form's
+// address first for that).
+type FormSuccess struct {
+	Status []int  `json:"status,omitempty"`
+	Cookie string `json:"cookie,omitempty"`
 }
 
 var cookieName = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]{1,64}$`)
@@ -167,6 +181,22 @@ func (m *Manifest) formLoginProblems(w string, a Auth, conn map[string]Field, fi
 	}
 	if d, err := time.ParseDuration(a.TTL); a.TTL != "" && (err != nil || d < time.Minute || d > 24*time.Hour) {
 		bad("%s: ttl is a duration from 1m to 24h", w)
+	}
+	if s := f.Success; s != nil {
+		if len(s.Status) == 0 && s.Cookie == "" {
+			bad("%s: form success names a status or a cookie", w)
+		}
+		if len(s.Status) > 10 {
+			bad("%s: form success has up to 10 statuses", w)
+		}
+		for _, st := range s.Status {
+			if st < 200 || st > 399 {
+				bad("%s: form success status %d is not a 2xx or 3xx status", w, st)
+			}
+		}
+		if s.Cookie != "" && !slices.Contains(f.Cookies, s.Cookie) {
+			bad("%s: form success cookie %q is not one of the form's cookies", w, s.Cookie)
+		}
 	}
 }
 

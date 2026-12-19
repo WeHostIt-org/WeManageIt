@@ -53,7 +53,7 @@ type Hook struct {
 
 // HookHost are the host function groups a hook must ask for, with the
 // manifest host entry each needs ("" for none).
-var HookHost = map[string]string{"secrets": "", "identity": "identity.read", "containers": "containers", "backups": "backups.restore", "backupState": "backups.read"}
+var HookHost = map[string]string{"secrets": "", "identity": "identity.read", "containers": "containers", "backups": "backups.restore"}
 
 // Contributes are the places outside its page a plugin adds to.
 type Contributes struct {

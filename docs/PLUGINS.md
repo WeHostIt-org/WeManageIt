@@ -1387,12 +1387,16 @@ API 17 adds what game panels and similar services needed from Core. Everything e
 
 Installing or updating the plugin adds them to the default workspace's template library **archived**, marked **From Plugin** ([Flows Builder](FLOWS-BUILDER.md#start-from-a-template-or-an-import)): none is offered until a developer of that workspace restores it. An update that changes a template's name, description or graph replaces it and archives it again; a template the new version no longer ships is archived. Uninstalling archives them all. Nothing is deleted, the library keeps no credentials from a template file, and nothing runs until someone makes a Flow of a template, saves it and turns it on. A file that is not a valid template is skipped and named in the install log. Each template is listed for consent (`flow-template:<id>`).
 
+### A node's error output
+
+A node handler's input also has `onError`, the node's **On Error** setting. When it is `errorOutput`, the handler should throw for a failed item, as it does with **Stop**: WeManageIt then sends the items down the node's error output, so a Flow can roll back (`continueOnFail` is still true for older handlers).
+
 ### Backup state a plugin reads
 
-Host `backups.read` lets a plugin read backup coverage with `ctx.backups.state(servers?)`: for each server (every server when none is named, at most 200), its host, Docker volumes and containers, each with its status (`protected`, `unverified`, `stale`, `unprotected` or `stateless`), the reason, the policies that cover it and when it was last copied and last passed a restore test, judged as the [backup coverage report](BACKUP-POLICIES.md#coverage) does by default (copied within 48 hours, restore-tested within 30 days). It never gives what a copy holds, a repository's address or credentials, or keys.
+Host `backups.read` lets a plugin read backup coverage with `ctx.backups.state(servers?)`: for each server (every server when none is named, at most 200), its host, Docker volumes and containers, each with its status (`protected`, `unverified`, `stale`, `unprotected` or `stateless`), a reason code, the policies that cover it and when it was last copied and last passed a restore test, judged as the [backup coverage report](BACKUP-POLICIES.md#coverage) does by default (copied within 48 hours, restore-tested within 30 days). It never gives what a copy holds, a repository's address or credentials, or keys.
 
-- It runs for an administrator calling the plugin, or for background work (polls, schedules, jobs) of an instance connection. A workspace's connection, and a person who is not an administrator, are refused.
-- A hook (which acts for nobody) must ask for the `backupState` group, and its manifest for host `backups.read`.
+- It runs for an administrator calling the plugin, or for background work Core runs with nobody calling (a poll, a schedule, a queued job) on an instance connection. A workspace's connection, a person who is not an administrator, a hook, a Work request form, an event webhook, a login, and a console or contribution run are refused.
+- Plugins get a trimmed answer: per resource its kind, name, status, policies, last copy, last passed restore test and a reason code (`no-policy`, `never-copied`, `copy-stale`, `not-restore-tested`, `no-data` or `mount-not-covered`; empty when protected). Mount points, images, uncovered paths and agent errors are left out; a server whose containers could not be listed has `error: "inventory-unavailable"`. Only the servers named are read, and an answer is kept for five minutes.
 - A game panel plugin can show, beside each game server, whether the server's data is backed up, without its own copy of the backup schedule.
 
 ### Form login
@@ -1405,7 +1409,10 @@ A Core-held credential (`connection.auth`) of type `form-login` signs in with a 
 ```
 
 - `form.url` is the entry's host followed by a path. `method` is `POST` (the default) or `PUT`; `bodyType` is `form` (the default) or `json`. `body` has 1 to 10 fields, templates over the connection's fields, and names at least one secret field. Fields it names are held by Core, as other Core-held credentials are: handlers never see them.
-- `cookies` names the 1 to 10 cookies that make up the session. Core keeps only those, and signing in failed unless the service set at least one. Core never follows the login's redirect.
+- `cookies` names the 1 to 10 cookies that make up the session. Core keeps only those, and signing in failed unless the service set at least one that has not already expired. Core never follows the login's redirect.
+- By default only a 2xx answer counts as signed in. A service that answers a good sign-in with a redirect needs `success`: `"status": [302]` lists the statuses that count, and `"cookie": "VW_ADMIN"` (one of `cookies`) must be set by the answer with a value other than the one it had before; for that, Core reads the form's address first and sends the cookies it got back with the form.
+- Core signs in once at a time per connection and entry. When the service refuses a session Core has only just made, Core does not sign in again for 5 minutes, then 10, doubling to 6 hours, and requests fail with "Signing in failed" meanwhile, so a wrong setting does not send the password over and over. A request that works again ends the pause. Each Core keeps its own pause.
+- The login form goes to its host with that host's certificate pin, when the plugin's egress pins it.
 - Core keeps the session sealed until the shorter of `ttl` (1m to 24h, 1h by default) and the cookie's own lifetime, adds the cookies to every request to that host (over the scheme and port typed, as every Core-held credential), and signs in again after a 401. A failed sign-in names the HTTP status only, never the service's answer.
 - Like `session`, it covers the whole host and takes no `path`.
 
@@ -1413,8 +1420,8 @@ A Core-held credential (`connection.auth`) of type `form-login` signs in with a 
 
 For a plugin with several connections (`connection.multiple`):
 
-- A table section with `"connections": "all"` shows rows from every instance connection that is set up, with a **Connection** column after the first. Row actions and the row's detail run on the row's own connection; toolbar actions on the connection chosen at the top. A connection that cannot be read is named above the table and its rows are missing. Such a table is not paged by its source.
-- A live search type with `"perConnection": true` runs its handler on each instance connection (up to 10) for administrators' searches. Each connection's hits show as their own group, named `Plugin (Connection): Type (live)`, and open the plugin's page on that connection (`#plugin/<id>/<tab>?connection=<connection>`).
+- A table section with `"connections": "all"` shows rows from every instance connection that is set up (the first 10; the table says when there are more), with a **Connection** column after the first. Row actions and the row's detail run on the row's own connection; toolbar actions on the connection chosen at the top. A connection that cannot be read is named above the table and its rows are missing. Such a table is not paged by its source.
+- A live search type with `"perConnection": true` runs its handler on each instance connection (up to 10) for administrators' searches. A connection whose search keeps timing out rests for five minutes on its own; the others are still searched. Each connection's hits show as their own group, named `Plugin (Connection): Type (live)`, and open the plugin's page on that connection (`#plugin/<id>/<tab>?connection=<connection>`).
 
 ## API
 | Route | Does |

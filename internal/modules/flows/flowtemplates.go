@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS flow_templates (
 CREATE UNIQUE INDEX IF NOT EXISTS flow_templates_name ON flow_templates(workspace_id, lower(name)) WHERE archived_at IS NULL;
 ALTER TABLE flow_templates ADD COLUMN IF NOT EXISTS plugin text NOT NULL DEFAULT '';
 ALTER TABLE flow_templates ADD COLUMN IF NOT EXISTS plugin_template text NOT NULL DEFAULT '';
+ALTER TABLE flow_templates ADD COLUMN IF NOT EXISTS plugin_digest text NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS flow_templates_plugin ON flow_templates(workspace_id, plugin, plugin_template) WHERE plugin <> '';
 `
 

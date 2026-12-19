@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -57,5 +58,14 @@ func TestLiveSearchPerConnection(t *testing.T) {
 	m.liveHits(context.Background(), &Scope{All: true}, "mc")
 	if len(ran) != 1+maxLiveConnections {
 		t.Fatalf("ran %d handlers, want %d: %v", len(ran), 1+maxLiveConnections, ran)
+	}
+	// A connection that timed out rests alone: the type still runs on the
+	// others, and the next connection takes its place within the ten.
+	m.resting[restKey(m.plugins.live[pluginTypeName("dev.example.panel", "server")], "c01")] = time.Now().Add(time.Minute)
+	ran = nil
+	m.liveHits(context.Background(), &Scope{All: true}, "mc")
+	sort.Strings(ran)
+	if len(ran) != 1+maxLiveConnections || slices.Contains(ran, "dev.example.panel@c01") || !slices.Contains(ran, "dev.example.panel@c11") {
+		t.Fatalf("with c01 resting ran %v", ran)
 	}
 }

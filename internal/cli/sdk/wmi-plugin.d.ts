@@ -100,18 +100,20 @@ export interface Context<Connection = Record<string, unknown>> {
   backups: { state(servers?: string[]): Promise<BackupCoverage> };
 }
 
-/** Backup coverage (API 17, host backups.read). */
+/** Backup coverage (API 17, host backups.read), trimmed for plugins: no
+ * mount points, images, uncovered paths or agent errors. Kept five minutes. */
 export interface BackupCoverage {
   servers: {
     id: string;
     name: string;
-    error?: string;
+    /** "inventory-unavailable" when its containers could not be listed. */
+    error?: "inventory-unavailable";
     resources: {
       kind: "host" | "volume" | "container";
       name: string;
-      detail: string;
       status: "protected" | "unverified" | "stale" | "unprotected" | "stateless";
-      reason: string;
+      /** "" when protected. */
+      reason: "" | "no-policy" | "never-copied" | "copy-stale" | "not-restore-tested" | "no-data" | "mount-not-covered";
       policies: string[];
       lastCopy: string | null;
       lastVerified: string | null;
@@ -163,6 +165,9 @@ export interface NodeInput<P = Record<string, unknown>> {
   /** The node's Credential's or connection's values that are not secret, such as a URL or region. */
   credential: Record<string, unknown>;
   continueOnFail: boolean;
+  /** The node's On Error setting (API 17): with "errorOutput" throw, and
+   * WeManageIt sends the items down the node's error output. */
+  onError?: "" | "stop" | "continue" | "errorOutput";
 }
 
 /** NodeContext is ctx for node handlers: API 6's Context. Requests to the Credential's hosts go through Core, which adds the secret. */
