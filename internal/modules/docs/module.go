@@ -431,12 +431,12 @@ INSERT INTO module_migrations VALUES('docs',8) ON CONFLICT DO NOTHING;`
 const schemaV11 = `ALTER TABLE docs_import_items ADD COLUMN IF NOT EXISTS history jsonb;
 ALTER TABLE docs_import_items ADD COLUMN IF NOT EXISTS history_bytes integer NOT NULL DEFAULT 0;
 UPDATE docs_import_items SET history=meta->'history', history_bytes=octet_length((meta->'history')::text), meta=meta-'history' WHERE meta ? 'history';
-INSERT INTO module_migrations VALUES('docs',11);`
+INSERT INTO module_migrations VALUES('docs',11) ON CONFLICT DO NOTHING;`
 
 // schemaV10 adds the sign-in gate of public sites (WMI-2307).
 const schemaV10 = `ALTER TABLE docs_public_sites DROP CONSTRAINT IF EXISTS docs_public_sites_gate_check;
 ALTER TABLE docs_public_sites ADD CONSTRAINT docs_public_sites_gate_check CHECK(gate IN ('none','password','signin'));
-INSERT INTO module_migrations VALUES('docs',10);`
+INSERT INTO module_migrations VALUES('docs',10) ON CONFLICT DO NOTHING;`
 
 const schemaV9 = `
 CREATE TABLE IF NOT EXISTS docs_comments(

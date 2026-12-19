@@ -571,12 +571,18 @@ if [ "${WMI_MODE:-plan}" = "scan" ]; then
   # own configuration takes the place of any in the repository, so it
   # cannot load plugins or checks, or ignore findings. The scanner's exit
   # status only says it found something: its findings file is the result.
+  # The copy Core gave it holds no scanner configuration or ignore files
+  # and no inline suppressions; the scanner runs from an empty folder of
+  # Core's, with no plugins, and is given the project folder.
   echo "WMI_STEP scan $WMI_SCANNER"
   rm -f /work/.wmi-out/scan.json
+  dir="/work/$WMI_PATH"
+  mkdir -p /tmp/wmi-scan/plugins && cd /tmp/wmi-scan || exit 3
+  export HOME=/tmp/wmi-scan TFLINT_PLUGIN_DIR=/tmp/wmi-scan/plugins
   case "$WMI_SCANNER" in
-  tflint) tflint --config=/wmi/tflint.hcl --format=json --no-color > /work/.wmi-out/scan.json ;;
-  checkov) checkov --config-file /wmi/checkov.yaml --directory . --output json --skip-download > /work/.wmi-out/scan.json ;;
-  trivy) trivy config --config /wmi/trivy.yaml --ignorefile /wmi/trivyignore --format json --quiet --skip-check-update --output /work/.wmi-out/scan.json . ;;
+  tflint) tflint --chdir="$dir" --config=/wmi/tflint.hcl --format=json --no-color > /work/.wmi-out/scan.json ;;
+  checkov) checkov --config-file /wmi/checkov.yaml --directory "$dir" --output json --skip-download > /work/.wmi-out/scan.json ;;
+  trivy) trivy config --config /wmi/trivy.yaml --ignorefile /wmi/trivyignore --format json --quiet --skip-check-update --show-suppressed --output /work/.wmi-out/scan.json "$dir" ;;
   *) echo "Unknown scanner."; exit 3 ;;
   esac
   [ -s /work/.wmi-out/scan.json ] || { echo "The scanner wrote no findings."; exit 15; }
@@ -636,7 +642,18 @@ if [ "$WMI_TOOL" = "pulumi" ]; then
   # name. A preview saves its plan (an update plan, so the apply does
   # exactly what was previewed) and writes its JSON; an apply runs that
   # plan only.
-  export PULUMI_SKIP_UPDATE_CHECK=true PULUMI_EXPERIMENTAL=true PULUMI_SKIP_CONFIRMATIONS=true PULUMI_HOME="$HOME/.pulumi"
+  # Plugins run from Pulumi's home, so it is on the run's disk (which
+  # allows programs and is bounded), not the noexec /tmp; plugins the
+  # image ships are kept.
+  shipped=""
+  for d in "${PULUMI_HOME:-}" /root/.pulumi /home/pulumi/.pulumi; do
+    if [ -n "$d" ] && [ -d "$d/plugins" ]; then shipped="$d/plugins"; break; fi
+  done
+  export PULUMI_SKIP_UPDATE_CHECK=true PULUMI_EXPERIMENTAL=true PULUMI_SKIP_CONFIRMATIONS=true PULUMI_HOME=/work/.wmi-pulumi
+  mkdir -p "$PULUMI_HOME/plugins"
+  if [ -n "$shipped" ]; then
+    for p in "$shipped"/*; do [ -e "$p" ] && ln -s "$p" "$PULUMI_HOME/plugins/"; done
+  fi
   set -- --non-interactive --color never --stack "$WMI_WORKSPACE"
   if [ "${WMI_MODE:-plan}" = "apply" ]; then
     echo "WMI_STEP apply"
@@ -649,7 +666,7 @@ if [ "$WMI_TOOL" = "pulumi" ]; then
   fi
   echo "WMI_STEP preview"
   rm -f /work/.wmi-out/plan.json /work/.wmi-out/plan.bin
-  pulumi preview "$@" --json --save-plan /work/.wmi-out/plan.bin > /work/.wmi-out/plan.json || exit 12
+  pulumi preview "$@" --save-plan /work/.wmi-out/plan.bin || exit 12
   [ -s /work/.wmi-out/plan.bin ] || { echo "Pulumi saved no plan."; exit 12; }
   echo "WMI_PLAN_EXIT 0"
   exit 0

@@ -339,6 +339,10 @@ var (
 	versionPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$`)
 	networkPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	workspacePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,90}$`)
+	// stackPattern is a Pulumi stack: stack, project/stack or
+	// organization/project/stack, each part starting with a letter, digit
+	// or _ (so never . or ..).
+	stackPattern     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}){0,2}$`)
 	variablePattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 	principalPattern = regexp.MustCompile(`^(user|group):[A-Za-z0-9-]{1,64}$`)
 	playbookPattern  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.ya?ml$`)
@@ -514,8 +518,8 @@ func (in *EnvironmentInput) check() error {
 		return errors.New("Choose the repository's backend, built-in state or none")
 	}
 	in.WorkspaceName = strings.TrimSpace(in.WorkspaceName)
-	if in.WorkspaceName != "" && !workspacePattern.MatchString(in.WorkspaceName) {
-		return errors.New("A workspace name is letters, digits, - and _")
+	if in.WorkspaceName != "" && !workspacePattern.MatchString(in.WorkspaceName) && !stackPattern.MatchString(in.WorkspaceName) {
+		return errors.New("A workspace name is letters, digits, - and _ (a Pulumi stack may also be organization/project/stack)")
 	}
 	if in.Backend == "builtin" && in.WorkspaceName != "" {
 		return errors.New("Built-in state keeps one state per environment: leave the workspace empty")

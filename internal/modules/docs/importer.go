@@ -359,7 +359,7 @@ func clearImportData(ctx context.Context, q interface {
 	if _, err := q.Exec(ctx, `DELETE FROM docs_import_chunks WHERE tenant_id=$1 AND job_id=$2`, t, id); err != nil {
 		return err
 	}
-	_, err := q.Exec(ctx, `UPDATE docs_import_items SET body='',data=NULL WHERE tenant_id=$1 AND job_id=$2 AND (body<>'' OR data IS NOT NULL)`, t, id)
+	_, err := q.Exec(ctx, `UPDATE docs_import_items SET body='',data=NULL,history=NULL WHERE tenant_id=$1 AND job_id=$2 AND (body<>'' OR data IS NOT NULL OR history IS NOT NULL)`, t, id)
 	return err
 }
 
@@ -1464,7 +1464,8 @@ func (m *Module) runStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET result=$3,result_note=$4 WHERE tenant_id=$1 AND job_id=$2 AND seq=$5`, j.t, j.id, result, cutBytes(note, 500), it.seq); err != nil {
+		// Done with this item, whatever its result: its earlier versions go.
+		if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET result=$3,result_note=$4,history=NULL WHERE tenant_id=$1 AND job_id=$2 AND seq=$5`, j.t, j.id, result, cutBytes(note, 500), it.seq); err != nil {
 			return err
 		}
 	}

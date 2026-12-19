@@ -481,6 +481,8 @@ func (m *Module) updateCase(w http.ResponseWriter, r *http.Request) {
 	}
 	if ev := statusEvent(c.Status, next.Status); ev != "" {
 		m.caseChanged(ctx, c.ID, ev)
+	} else if c.Severity != next.Severity {
+		m.caseChanged(ctx, c.ID, "severity")
 	}
 	m.respondCase(w, r, v, c.ID, 200)
 }

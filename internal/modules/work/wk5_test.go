@@ -194,6 +194,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	}
 	h.m.Intake(ctxP, caseSig(seen, "open", "new"))
 	h.m.Intake(ctxP, caseSig(seen, "status", "investigating"))
+	h.m.Intake(ctxP, caseSig(seen, "severity", "investigating"))
 	h.m.Intake(ctxP, caseSig(seen, "resolve", "closed"))
 	var caseIssue string
 	var caseResolved bool
@@ -208,7 +209,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 		said = append(said, b)
 	}
 	crows.Close()
-	if len(said) != 2 || !strings.Contains(said[0], "now Investigating") || !strings.Contains(said[1], "security case was closed") {
+	if len(said) != 3 || !strings.Contains(said[0], "now Investigating") || !strings.Contains(said[1], "severity changed (critical)") || !strings.Contains(said[2], "security case was closed") {
 		t.Fatalf("case comments %q", said)
 	}
 

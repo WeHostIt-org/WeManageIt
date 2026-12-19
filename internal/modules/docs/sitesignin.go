@@ -32,7 +32,8 @@ const (
 	// ticketSeconds is how long a ticket may wait to be used.
 	ticketSeconds = 60
 	// signinPerMinute bounds the tickets one person asks for a minute, and
-	// siteSigninsPerMinute those of one site.
+	// siteSigninsPerMinute the people signing in to one site a minute
+	// (each person counts once a minute).
 	signinPerMinute      = 10
 	siteSigninsPerMinute = 300
 	// signinPath is Core's page that asks for the ticket: a page on Core's
@@ -141,10 +142,19 @@ func (m *Module) siteSignIn(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 429, "Too many sign-ins to sites this minute; try again shortly")
 		return
 	}
-	if ok, err := m.hit(ctx, m.DB, "signin-site:"+s.space, siteSigninsPerMinute, time.Minute); err != nil || !ok {
-		w.Header().Set("Retry-After", "60")
-		platform.Error(w, 429, "This site had too many sign-ins this minute; try again shortly")
+	// A person counts once a minute toward the site's limit, so a few
+	// accounts cannot use up a site's sign-ins.
+	first, err := m.hit(ctx, m.DB, "signin-site-person:"+s.space+":"+v.UserID, 1, time.Minute)
+	if err != nil {
+		platform.Error(w, 500, "Could not sign in to the site")
 		return
+	}
+	if first {
+		if ok, err := m.hit(ctx, m.DB, "signin-site:"+s.space, siteSigninsPerMinute, time.Minute); err != nil || !ok {
+			w.Header().Set("Retry-After", "60")
+			platform.Error(w, 429, "This site had too many sign-ins this minute; try again shortly")
+			return
+		}
 	}
 	next := siteNext(r.URL.Query().Get("next"))
 	b := make([]byte, 16)

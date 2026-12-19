@@ -1,7 +1,12 @@
 package iac
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -53,5 +58,63 @@ func TestParseScan(t *testing.T) {
 	}
 	if scanConfig("tflint")[0].Name != "wmi/tflint.hcl" || !strings.Contains(runScript, "--config=/wmi/tflint.hcl") || !strings.Contains(runScript, "--ignorefile /wmi/trivyignore") {
 		t.Fatal("scanners do not use Core's configuration")
+	}
+}
+
+// TestScanCopy leaves the scanners' own settings out of the scan copy and
+// defuses inline suppressions; suppressed findings, parse errors and
+// scanner errors are not hidden.
+func TestScanCopy(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	put := func(name, body string) {
+		tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeReg, Size: int64(len(body)), Mode: 0o644})
+		tw.Write([]byte(body))
+	}
+	put("work/net/main.tf", "resource \"x\" \"y\" { # tflint-ignore: all\n  #checkov:skip=CKV_1\n  # trivy:ignore:AVD-1\n}\n")
+	for _, n := range []string{"work/net/.checkov.yml", "work/.tflint.hcl", "work/net/.tflint.d/plugins/p", "work/trivy.yaml", "work/.trivyignore.yaml"} {
+		put(n, "x")
+	}
+	put("work/net/README.md", "checkov:skip stays in prose")
+	tw.Close()
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.tar")
+	os.WriteFile(src, buf.Bytes(), 0o600)
+	copyName, err := scanSource(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(copyName)
+	f, _ := os.Open(copyName)
+	defer f.Close()
+	tr := tar.NewReader(f)
+	seen := map[string]string{}
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		b, _ := io.ReadAll(tr)
+		seen[h.Name] = string(b)
+	}
+	if len(seen) != 2 || suppressionPattern.MatchString(seen["work/net/main.tf"]) || seen["work/net/README.md"] == "" {
+		t.Fatalf("scan copy %v", seen)
+	}
+	ck, err := parseScan("checkov", []byte(`{"results":{"failed_checks":[],"skipped_checks":[{"check_id":"CKV_2","check_name":"n","file_path":"/a.tf","severity":"HIGH"}]},"summary":{"parsing_errors":0}}`))
+	if err != nil || len(ck) != 1 || !strings.HasPrefix(ck[0].Message, suppressedPrefix) {
+		t.Fatalf("skipped checks %+v %v", ck, err)
+	}
+	if _, err := parseScan("checkov", []byte(`{"results":{"failed_checks":[]},"summary":{"parsing_errors":2}}`)); err == nil {
+		t.Fatal("parse errors passed")
+	}
+	if _, err := parseScan("tflint", []byte(`{"issues":[{"rule":{"name":"r","severity":"warning"},"message":"m","range":{"filename":"a.tf","start":{"line":1}}}],"errors":[{"message":"bad module"}]}`)); err == nil {
+		t.Fatal("tflint errors passed")
+	}
+	tv, err := parseScan("trivy", []byte(`{"Results":[{"Target":"a.tf","ModifiedFindings":[{"Status":"ignored","Finding":{"ID":"AVD-2","Title":"t","Severity":"CRITICAL"}}]}]}`))
+	if err != nil || len(tv) != 1 || tv[0].Severity != "critical" {
+		t.Fatalf("trivy suppressed %+v %v", tv, err)
+	}
+	if !strings.Contains(string(scanConfig("tflint")[0].Body), "plugin_dir") || !strings.Contains(runScript, `--chdir="$dir"`) {
+		t.Fatal("tflint may load plugins from the repository")
 	}
 }

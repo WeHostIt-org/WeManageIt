@@ -20,6 +20,7 @@ func TestCaseChangeHook(t *testing.T) {
 	cs := c.open(c.admin, CaseInput{Title: "Odd sign-ins", Severity: "high"})
 	steps := []CaseUpdate{
 		{Title: ptr("Odd sign-ins on web-1")},
+		{Severity: ptr("critical")},
 		{Status: ptr("investigating")},
 		{Status: ptr("closed"), Closure: ptr("resolved")},
 	}
@@ -32,12 +33,12 @@ func TestCaseChangeHook(t *testing.T) {
 		}
 		version++
 	}
-	want := []string{"open:new", "status:investigating", "resolve:closed"}
+	want := []string{"open:new", "severity:new", "status:investigating", "resolve:closed"}
 	if len(got) != len(want) {
 		t.Fatalf("events %+v", got)
 	}
 	for i, w := range want {
-		if got[i].Event+":"+got[i].Status != w || got[i].ID != cs.ID || got[i].Number != cs.Number || got[i].Severity != "high" {
+		if got[i].Event+":"+got[i].Status != w || got[i].ID != cs.ID || got[i].Number != cs.Number || got[i].Severity != map[bool]string{true: "high", false: "critical"}[i == 0] {
 			t.Fatalf("event %d: %+v, want %s", i, got[i], w)
 		}
 	}

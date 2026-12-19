@@ -346,6 +346,9 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	case linkID != 0 && s.Event == "status":
 		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
 		return call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The security case is now " + caseStatusName(s.Status) + ": " + title, "visibility": "internal"}, nil)
+	case linkID != 0 && s.Event == "severity":
+		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
+		return call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The security case's severity changed (" + s.Level + "): " + title, "visibility": "internal"}, nil)
 	case s.Event == "status":
 		return nil
 	case linkID != 0:

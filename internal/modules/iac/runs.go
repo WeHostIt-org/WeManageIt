@@ -865,13 +865,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 	} else if pulumi {
-		// One container: Pulumi saves its plan and writes the preview while
-		// it runs the program, so the preview is the program's own account.
-		spec.ReadPlan = func(r io.Reader) error {
-			var err error
-			diff, err = parsePulumiPreview(r, secrets)
-			return err
-		}
+		// Only the saved update plan comes out: Core reads the diff from it,
+		// as `pulumi up --plan` holds the update to it, never from what the
+		// program printed.
+		spec.Step = "plan"
 	} else {
 		// The plan's container gives the plan file only; showPlan makes its
 		// JSON and the estimate in a fresh one.
@@ -901,6 +898,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}
 	if err != nil {
 		return err
+	}
+	if pulumi {
+		if diff, err = parsePulumiPlan(res.Plan, secrets); err != nil {
+			return err
+		}
 	}
 	if !ansible && !pulumi {
 		// A fresh container, from the sealed plan file: nothing the

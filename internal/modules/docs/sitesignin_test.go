@@ -91,5 +91,10 @@ func TestPublicSiteSignInGate(t *testing.T) {
 	if limited == 0 {
 		t.Fatal("no per-person limit on sign-ins")
 	}
+	// One person counts once a minute toward the site's limit.
+	var siteHits int
+	if err := h.m.DB.QueryRow(h.ctx, `SELECT hits FROM docs_limits WHERE key=$1`, "signin-site:"+s.ID).Scan(&siteHits); err != nil || siteHits > 2 {
+		t.Fatalf("one person used %d of the site's sign-ins: %v", siteHits, err)
+	}
 	_ = http.StatusOK
 }

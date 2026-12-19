@@ -9,12 +9,15 @@ package iac
 // "scanner"); an environment chooses from which severity they fail.
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,6 +54,10 @@ const (
 	maxScanMessages = 200
 )
 
+// suppressedPrefix marks a finding the repository suppressed: it counts
+// all the same.
+const suppressedPrefix = "Suppressed in the Repository: "
+
 // finding is one scanner finding.
 type finding struct {
 	Severity, Rule, Message, File string
@@ -64,9 +71,9 @@ type finding struct {
 func scanConfig(tool string) []extraFile {
 	switch tool {
 	case "tflint":
-		return []extraFile{{Name: "wmi/tflint.hcl", Mode: 0o444, Body: []byte("plugin \"terraform\" {\n  enabled = true\n  preset  = \"recommended\"\n}\n")}}
+		return []extraFile{{Name: "wmi/tflint.hcl", Mode: 0o444, Body: []byte("config {\n  plugin_dir = \"/tmp/wmi-scan/plugins\"\n}\nplugin \"terraform\" {\n  enabled = true\n  preset  = \"recommended\"\n}\n")}}
 	case "checkov":
-		return []extraFile{{Name: "wmi/checkov.yaml", Mode: 0o444, Body: []byte("framework:\n  - terraform\ncompact: true\nquiet: true\n")}}
+		return []extraFile{{Name: "wmi/checkov.yaml", Mode: 0o444, Body: []byte("framework:\n  - terraform\ncompact: true\nquiet: true\nskip-check: []\nskip-path: []\n")}}
 	case "trivy":
 		return []extraFile{{Name: "wmi/trivy.yaml", Mode: 0o444, Body: []byte("format: json\n")}, {Name: "wmi/trivyignore", Mode: 0o444, Body: nil}}
 	}
@@ -102,7 +109,7 @@ func parseScan(tool string, b []byte) ([]finding, error) {
 		if err := json.Unmarshal(b, &r); err != nil {
 			return nil, errors.New("The scanner's findings are not tflint's JSON")
 		}
-		if len(r.Errors) > 0 && len(r.Issues) == 0 {
+		if len(r.Errors) > 0 {
 			return nil, fmt.Errorf("tflint could not check the configuration: %s", clip(r.Errors[0].Message, 200))
 		}
 		for _, i := range r.Issues {
@@ -113,16 +120,21 @@ func parseScan(tool string, b []byte) ([]finding, error) {
 			out = append(out, finding{Severity: sev, Rule: i.Rule.Name, Message: i.Message, File: i.Range.Filename, Line: i.Range.Start.Line})
 		}
 	case "checkov":
+		type check struct {
+			ID       string  `json:"check_id"`
+			Name     string  `json:"check_name"`
+			File     string  `json:"file_path"`
+			Lines    []int   `json:"file_line_range"`
+			Severity *string `json:"severity"`
+		}
 		type report struct {
 			Results struct {
-				Failed []struct {
-					ID       string  `json:"check_id"`
-					Name     string  `json:"check_name"`
-					File     string  `json:"file_path"`
-					Lines    []int   `json:"file_line_range"`
-					Severity *string `json:"severity"`
-				} `json:"failed_checks"`
+				Failed  []check `json:"failed_checks"`
+				Skipped []check `json:"skipped_checks"`
 			} `json:"results"`
+			Summary struct {
+				ParsingErrors int `json:"parsing_errors"`
+			} `json:"summary"`
 		}
 		// One framework gives an object, several a list; no files gives
 		// a summary only.
@@ -138,17 +150,28 @@ func parseScan(tool string, b []byte) ([]finding, error) {
 			}
 			reports = []report{one}
 		}
+		add := func(f check, prefix string) {
+			sev := "medium"
+			if f.Severity != nil && severityRank(strings.ToLower(*f.Severity)) >= 0 {
+				sev = strings.ToLower(*f.Severity)
+			}
+			line := 0
+			if len(f.Lines) > 0 {
+				line = f.Lines[0]
+			}
+			out = append(out, finding{Severity: sev, Rule: f.ID, Message: prefix + f.Name, File: f.File, Line: line})
+		}
 		for _, r := range reports {
+			// A file Checkov could not parse was not checked.
+			if r.Summary.ParsingErrors > 0 {
+				return nil, fmt.Errorf("Checkov could not parse %d files, so they were not checked", r.Summary.ParsingErrors)
+			}
 			for _, f := range r.Results.Failed {
-				sev := "medium"
-				if f.Severity != nil && severityRank(strings.ToLower(*f.Severity)) >= 0 {
-					sev = strings.ToLower(*f.Severity)
-				}
-				line := 0
-				if len(f.Lines) > 0 {
-					line = f.Lines[0]
-				}
-				out = append(out, finding{Severity: sev, Rule: f.ID, Message: f.Name, File: f.File, Line: line})
+				add(f, "")
+			}
+			// Checks skipped by the repository count as findings.
+			for _, f := range r.Results.Skipped {
+				add(f, suppressedPrefix)
 			}
 		}
 	case "trivy":
@@ -165,6 +188,15 @@ func parseScan(tool string, b []byte) ([]finding, error) {
 						StartLine int `json:"StartLine"`
 					} `json:"CauseMetadata"`
 				} `json:"Misconfigurations"`
+				// Suppressed are findings the repository set aside
+				// (--show-suppressed): they count as findings.
+				Suppressed []struct {
+					Finding struct {
+						ID       string `json:"ID"`
+						Title    string `json:"Title"`
+						Severity string `json:"Severity"`
+					} `json:"Finding"`
+				} `json:"ModifiedFindings"`
 			} `json:"Results"`
 		}
 		if err := json.Unmarshal(b, &r); err != nil {
@@ -184,6 +216,13 @@ func parseScan(tool string, b []byte) ([]finding, error) {
 					msg += ": " + m.Message
 				}
 				out = append(out, finding{Severity: sev, Rule: m.ID, Message: msg, File: res.Target, Line: m.Cause.StartLine})
+			}
+			for _, s := range res.Suppressed {
+				sev := strings.ToLower(s.Finding.Severity)
+				if severityRank(sev) < 0 {
+					sev = "medium"
+				}
+				out = append(out, finding{Severity: sev, Rule: s.Finding.ID, Message: suppressedPrefix + s.Finding.Title, File: res.Target})
 			}
 		}
 	default:
@@ -261,6 +300,13 @@ func (m *Module) checkScans(ctx context.Context, p Project, in EnvironmentInput)
 // digest, or a scan that cannot run, gives an error result.
 func (m *Module) runScans(ctx context.Context, l loaded, sourceName string, base containerSpec, run func(containerSpec) (containerResult, error), secrets []string, out io.Writer) []PolicyResult {
 	var results []PolicyResult
+	if len(l.Environment.ScanImages) == 0 {
+		return nil
+	}
+	scanCopy, copyErr := scanSource(sourceName)
+	if copyErr == nil {
+		defer os.Remove(scanCopy)
+	}
 	for _, id := range l.Environment.ScanImages {
 		var name, image, tool string
 		var approved bool
@@ -278,8 +324,11 @@ func (m *Module) runScans(ctx context.Context, l loaded, sourceName string, base
 			"WMI_TIMEOUT": strconv.Itoa(int(base.Timeout.Seconds()))}, scanConfig(tool)...)
 		var findings []finding
 		if err == nil {
+			err = copyErr
+		}
+		if err == nil {
 			var src *os.File
-			if src, err = os.Open(sourceName); err == nil {
+			if src, err = os.Open(scanCopy); err == nil {
 				spec := base
 				spec.Image, spec.Step, spec.Scanner, spec.Network, spec.ProxyURL = image, "scan", tool, "none", ""
 				spec.Source, spec.Files, spec.ReadPlan, spec.Cost, spec.Apply, spec.ReadBack = src, files, nil, false, false, nil
@@ -295,4 +344,98 @@ func (m *Module) runScans(ctx context.Context, l loaded, sourceName string, base
 		results = append(results, r)
 	}
 	return results
+}
+
+// scannerConfigFile says whether a path in the source is a scanner's own
+// configuration or ignore file, which the scan copy leaves out.
+func scannerConfigFile(name string) bool {
+	for _, part := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
+		if part == ".tflint.d" {
+			return true
+		}
+	}
+	base := path.Base(strings.TrimSuffix(name, "/"))
+	switch {
+	case base == ".checkov.yaml", base == ".checkov.yml", base == ".tflint.hcl", base == "trivy.yaml", base == "trivy.yml",
+		strings.HasPrefix(base, ".trivyignore"):
+		return true
+	}
+	return false
+}
+
+// suppressionPattern finds the inline markers the scanners honour to set
+// a finding aside; the scan copy defuses them so every finding counts.
+var suppressionPattern = regexp.MustCompile(`(?i)(tflint-ignore|checkov:skip|trivy:ignore|tfsec:ignore)`)
+
+// scanSource writes the copy of the source a scan sees: without the
+// scanners' own configuration and ignore files, and with inline
+// suppressions defused in configuration files. The caller removes it.
+func scanSource(sourceName string) (string, error) {
+	in, err := os.Open(sourceName)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	out, err := os.CreateTemp("", "wmi-scan-*.tar")
+	if err != nil {
+		return "", err
+	}
+	fail := func(err error) (string, error) {
+		out.Close()
+		os.Remove(out.Name())
+		return "", err
+	}
+	tr, tw := tar.NewReader(in), tar.NewWriter(out)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fail(err)
+		}
+		name := strings.TrimPrefix(h.Name, "work/")
+		if scannerConfigFile(name) {
+			continue
+		}
+		if h.Typeflag != tar.TypeReg || h.Size > maxConfigFile || !scannedText(name) {
+			if err := tw.WriteHeader(h); err != nil {
+				return fail(err)
+			}
+			if _, err := io.Copy(tw, tr); err != nil {
+				return fail(err)
+			}
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(tr, h.Size))
+		if err != nil {
+			return fail(err)
+		}
+		body = suppressionPattern.ReplaceAll(body, []byte("wmi-suppression-removed"))
+		h.Size = int64(len(body))
+		if err := tw.WriteHeader(h); err != nil {
+			return fail(err)
+		}
+		if _, err := tw.Write(body); err != nil {
+			return fail(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return fail(err)
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(out.Name())
+		return "", err
+	}
+	return out.Name(), nil
+}
+
+// scannedText are the files whose inline comments the scanners read.
+func scannedText(name string) bool {
+	for _, ext := range []string{".tf", ".tf.json", ".tfvars", ".hcl", ".json", ".yaml", ".yml"} {
+		if strings.HasSuffix(strings.ToLower(name), ext) {
+			return true
+		}
+	}
+	return false
 }

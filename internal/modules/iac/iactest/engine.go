@@ -588,6 +588,14 @@ func FakeScan(files map[string][]byte, env map[string]string) Outcome {
 			return Outcome{Logs: "WMI_STEP scan\nThe scan was given " + k + "\n", Exit: 99}
 		}
 	}
+	// The repository's own scanner settings and inline suppressions never
+	// reach a scan.
+	for name, body := range files {
+		base := name[strings.LastIndex(name, "/")+1:]
+		if base == ".checkov.yaml" || base == ".tflint.hcl" || strings.HasPrefix(base, ".trivyignore") || strings.Contains(string(body), "checkov:skip") {
+			return Outcome{Logs: "WMI_STEP scan\nThe repository's scanner settings reached the scan: " + name + "\n", Exit: 99}
+		}
+	}
 	conf := map[string]string{"tflint": "wmi/tflint.hcl", "checkov": "wmi/checkov.yaml", "trivy": "wmi/trivy.yaml"}[env["WMI_SCANNER"]]
 	if _, ok := files[conf]; !ok || conf == "" {
 		return Outcome{Logs: "WMI_STEP scan\nNo configuration from Core\n", Exit: 15}
@@ -597,7 +605,7 @@ func FakeScan(files map[string][]byte, env map[string]string) Outcome {
 	case "tflint":
 		out = `{"issues":[{"rule":{"name":"terraform_unused_declarations","severity":"warning"},"message":"variable \"x\" is declared but not used","range":{"filename":"main.tf","start":{"line":3}}}],"errors":[]}`
 	case "checkov":
-		out = `{"check_type":"terraform","results":{"failed_checks":[{"check_id":"CKV_FAKE_1","check_name":"Ensure the bucket is encrypted","file_path":"/main.tf","file_line_range":[5,9],"severity":"HIGH"}]}}`
+		out = `{"check_type":"terraform","results":{"failed_checks":[{"check_id":"CKV_FAKE_1","check_name":"Ensure the bucket is encrypted","file_path":"/main.tf","file_line_range":[5,9],"severity":"HIGH"}],"skipped_checks":[{"check_id":"CKV_FAKE_2","check_name":"Ensure logging","file_path":"/main.tf","file_line_range":[5,9],"severity":"LOW"}]},"summary":{"parsing_errors":0}}`
 	case "trivy":
 		out = `{"Results":[{"Target":"main.tf","Misconfigurations":[{"ID":"AVD-FAKE-1","Title":"Open to the world","Message":"Security group allows 0.0.0.0/0","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"StartLine":12}}]}]}`
 	}
@@ -605,10 +613,10 @@ func FakeScan(files map[string][]byte, env map[string]string) Outcome {
 }
 
 // FakePulumi plays the Pulumi CLI: it needs the stack, and Terraform
-// variables never reach it. A preview saves a plan and writes a preview
-// with a created bucket whose secret input shows as "[secret]", a
-// replaced queue, an unchanged resource and the stack itself; an apply
-// needs that plan and writes the stack's outputs, one of them secret.
+// variables never reach it. A preview saves an update plan with a created
+// bucket with a secret input, a replaced queue, an unchanged resource and
+// the stack itself (and leaves a decoy preview Core must not read); an
+// apply needs that plan and writes the stack's outputs, one secret.
 func FakePulumi(files map[string][]byte, env map[string]string) Outcome {
 	if env["WMI_WORKSPACE"] == "" {
 		return Outcome{Logs: "error: no stack selected\n", Exit: 12}
@@ -619,7 +627,7 @@ func FakePulumi(files map[string][]byte, env map[string]string) Outcome {
 		}
 	}
 	if env["WMI_MODE"] == "apply" {
-		if !strings.HasPrefix(string(files["work/.wmi-in/plan.bin"]), "PULUMIPLAN:") {
+		if !strings.Contains(string(files["work/.wmi-in/plan.bin"]), `"resourcePlans"`) {
 			return Outcome{Logs: "WMI_STEP apply\nerror: no update plan\n", Exit: 14}
 		}
 		outputs := `{"url":"https://bucket.example.com","token":"[secret]"}`
@@ -627,19 +635,20 @@ func FakePulumi(files map[string][]byte, env map[string]string) Outcome {
 			Files: map[string][]byte{"/work/.wmi-out/outputs.json": []byte(outputs)}}
 	}
 	urn := "urn:pulumi:" + env["WMI_WORKSPACE"] + "::site::"
-	preview, _ := json.Marshal(map[string]any{"steps": []any{
-		map[string]any{"op": "same", "urn": urn + "pulumi:pulumi:Stack::site-" + env["WMI_WORKSPACE"], "newState": map[string]any{"type": "pulumi:pulumi:Stack"}},
-		map[string]any{"op": "create", "urn": urn + "aws:s3/bucket:Bucket::assets", "provider": urn + "pulumi:providers:aws::default::1",
-			"newState": map[string]any{"type": "aws:s3/bucket:Bucket", "inputs": map[string]any{"bucket": "assets", "secretKey": "[secret]", "note": "key " + env["PULUMI_CONFIG_PASSPHRASE"]}}},
-		map[string]any{"op": "create-replacement", "urn": urn + "aws:sqs/queue:Queue::jobs"},
-		map[string]any{"op": "replace", "urn": urn + "aws:sqs/queue:Queue::jobs",
-			"oldState": map[string]any{"type": "aws:sqs/queue:Queue", "inputs": map[string]any{"fifo": false}},
-			"newState": map[string]any{"type": "aws:sqs/queue:Queue", "inputs": map[string]any{"fifo": true}}},
-		map[string]any{"op": "delete-replaced", "urn": urn + "aws:sqs/queue:Queue::jobs"},
-		map[string]any{"op": "same", "urn": urn + "aws:iam/role:Role::app", "newState": map[string]any{"type": "aws:iam/role:Role"}},
-	}, "changeSummary": map[string]int{"create": 1, "replace": 1, "same": 2}})
+	secret := map[string]any{"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "ciphertext": "c2VjcmV0"}
+	plan, _ := json.Marshal(map[string]any{"manifest": map[string]any{}, "resourcePlans": map[string]any{
+		urn + "pulumi:pulumi:Stack::site-" + env["WMI_WORKSPACE"]: map[string]any{"steps": []string{"same"}},
+		urn + "aws:s3/bucket:Bucket::assets": map[string]any{"steps": []string{"create"}, "goal": map[string]any{"type": "aws:s3/bucket:Bucket", "name": "assets",
+			"provider":  urn + "pulumi:providers:aws::default::1",
+			"inputDiff": map[string]any{"adds": map[string]any{"bucket": "assets", "secretKey": secret, "note": "key " + env["PULUMI_CONFIG_PASSPHRASE"]}}}},
+		urn + "aws:sqs/queue:Queue::jobs": map[string]any{"steps": []string{"create-replacement", "replace", "delete-replaced"},
+			"goal": map[string]any{"type": "aws:sqs/queue:Queue", "name": "jobs", "inputDiff": map[string]any{"updates": map[string]any{"fifo": true}}}},
+		urn + "aws:iam/role:Role::app": map[string]any{"steps": []string{"same"}},
+	}})
+	// What the program could print beside the plan: Core never reads it.
+	decoy := []byte(`{"steps":[],"changeSummary":{}}`)
 	return Outcome{Logs: "WMI_STEP preview\nPreviewing update (" + env["WMI_WORKSPACE"] + ")\nWMI_PLAN_EXIT 0\n", Files: map[string][]byte{
-		"/work/.wmi-out/plan.bin":  []byte("PULUMIPLAN:" + env["WMI_WORKSPACE"]),
-		"/work/.wmi-out/plan.json": preview,
+		"/work/.wmi-out/plan.bin":  plan,
+		"/work/.wmi-out/plan.json": decoy,
 	}}
 }

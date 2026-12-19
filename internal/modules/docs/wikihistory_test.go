@@ -95,4 +95,19 @@ func TestImportWikiHistory(t *testing.T) {
 	if wiki.historyAsked != asked {
 		t.Fatal("history read without being asked for")
 	}
+	// A preview that is cancelled keeps no earlier versions.
+	s3 := decode[Space](t, h.call(root, "POST", "/api/docs/spaces", map[string]any{"name": "Cancelled", "visibility": "internal"}, 201))
+	in["spaceId"], in["history"] = s3.ID, true
+	job = decode[ImportJob](t, h.call(root, "POST", "/api/docs/imports", in, 202))
+	h.drain()
+	var held int
+	_ = h.m.DB.QueryRow(h.ctx, `SELECT count(*) FROM docs_import_items WHERE job_id::text=$1 AND history IS NOT NULL`, job.ID).Scan(&held)
+	if held == 0 {
+		t.Fatal("the preview holds no history to clear")
+	}
+	h.call(root, "POST", "/api/docs/imports/"+job.ID+"/cancel", nil, 200)
+	_ = h.m.DB.QueryRow(h.ctx, `SELECT count(*) FROM docs_import_items WHERE job_id::text=$1 AND history IS NOT NULL`, job.ID).Scan(&held)
+	if held != 0 {
+		t.Fatalf("a cancelled import keeps %d histories", held)
+	}
 }

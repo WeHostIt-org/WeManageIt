@@ -45,7 +45,10 @@ func TestInfrastructureScans(t *testing.T) {
 	gitCmd(source, "init", "-b", "main")
 	gitCmd(source, "config", "user.name", "Test")
 	gitCmd(source, "config", "user.email", "test@example.com")
-	os.WriteFile(filepath.Join(source, "network", "main.tf"), []byte("variable \"db_password\" {}\n"), 0o600)
+	os.WriteFile(filepath.Join(source, "network", "main.tf"), []byte("variable \"db_password\" {}\n#checkov:skip=CKV_FAKE_1: not here\n"), 0o600)
+	// The repository's own scanner settings, left out of the scan copy.
+	os.WriteFile(filepath.Join(source, "network", ".checkov.yaml"), []byte("skip-check:\n  - CKV_FAKE_1\n"), 0o600)
+	os.WriteFile(filepath.Join(source, ".trivyignore"), []byte("AVD-FAKE-1\n"), 0o600)
 	os.WriteFile(filepath.Join(source, "network", ".terraform.lock.hcl"), []byte("# lock\n"), 0o600)
 	gitCmd(source, "add", ".")
 	gitCmd(source, "commit", "-m", "network")
@@ -139,7 +142,7 @@ func TestInfrastructureScans(t *testing.T) {
 	if r := got["scanner:tflint"]; r.Outcome != "warn" || !r.Enforced || len(r.Messages) != 1 || !strings.Contains(r.Messages[0], "MEDIUM terraform_unused_declarations main.tf:3") {
 		t.Fatalf("tflint %+v", r)
 	}
-	if r := got["scanner:checkov"]; r.Outcome != "fail" || !strings.Contains(r.Messages[0], "HIGH CKV_FAKE_1") {
+	if r := got["scanner:checkov"]; r.Outcome != "fail" || !strings.Contains(r.Messages[0], "HIGH CKV_FAKE_1") || len(r.Messages) != 2 || !strings.Contains(r.Messages[1], "Suppressed in the Repository") {
 		t.Fatalf("checkov %+v", r)
 	}
 	if r := got["scanner:trivy"]; r.Outcome != "error" || !strings.Contains(r.Messages[0], "not approved") {
