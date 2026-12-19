@@ -17,6 +17,7 @@ The workspace has these pages:
 | Permissions | Everyone | What AI may do on each workspace and page, and the rules for you, your groups or everyone |
 | Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier, retention, and Error Help and logs for AI |
 | Usage | Workspace members and managers | A workspace's AI use, limits and prices; each person's use and personal limits |
+| Knowledge | Administrators | The Knowledge store's status, embedder and passages per source, with **Index Again**; its switch is on Policy. See [Knowledge Store](AI-ASSISTANT.md#knowledge-store) |
 | Local Models | Administrators | Model servers on your own network (Ollama, vLLM, LM Studio, llama.cpp): health, models, GPU memory, speed; pulling models and deploying Ollama; see [AI Local Models](AI-LOCAL-MODELS.md) |
 | Evaluations | Workspace members | Every Evaluation of a workspace's Flows with its last run; for Manage AI holders, evaluations of the assistant and the helpers ([Assistant and Helper Evaluations](AI-EVALUATIONS.md)) |
 

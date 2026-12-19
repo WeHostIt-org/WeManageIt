@@ -2909,7 +2909,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI1**
 
-- [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
 **Artificial Intelligence: AI4**
 
@@ -2940,6 +2939,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI5**
 
+- [x] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace; Knowledge shows the store's status and Index Again for administrators.
 - [x] WMI-1815 — Local models page for Ollama, vLLM, LM Studio and llama.cpp endpoints: health, latency, loaded models and tokens per second, with pull and remove.
 - [x] WMI-1816 — One-click template that deploys Ollama on a managed server with GPU detection, resource limits and private-network exposure, and registers it as a local provider.
 - [x] WMI-1817 — Local model server health and usage in Observe, with model server down and GPU memory alerts.

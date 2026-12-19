@@ -17,7 +17,6 @@ import {
 import { FlowsNotice } from "./shared";
 import { aiStatusChanged } from "./KillSwitchBanner";
 import { helpersList, type Helper } from "./assistant/AIHelp";
-import { KnowledgeStatus } from "./KnowledgeStatus";
 
 const redactionLabels: [keyof Omit<Redaction, "patterns">, string][] = [
   ["secrets", "Secrets and passwords"],
@@ -481,7 +480,6 @@ export default function AIPolicy() {
               </Panel>
             </form>
           )}
-          {p && <KnowledgeStatus canEdit={p.canEdit} />}
         </>
       )}
     </section>

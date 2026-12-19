@@ -186,7 +186,7 @@ Each run reads as you, so only sections you may read (and nothing once your acco
 
 ## Knowledge Store
 
-The Knowledge store indexes Docs pages, published Runbooks and incidents into passages that helpers (and semantic Docs search, `GET /api/ai/knowledge/search?sources=docs`) can find by meaning. It is off until an administrator turns on **Index Docs, Runbooks and incidents in the Knowledge store** in **AI Policy**, then chooses **Index Again** under **Knowledge Store** to build it; the panel shows the status, the embedder and how many passages each source holds.
+The Knowledge store indexes Docs pages, published Runbooks and incidents into passages that helpers (and semantic Docs search, `GET /api/ai/knowledge/search?sources=docs`) can find by meaning. It is off until an administrator turns on **Index Docs, Runbooks and incidents in the Knowledge store** in **AI Policy**, then chooses **Index Again** on **Artificial Intelligence → Knowledge** (administrators) to build it; that page shows the status, the embedder and how many passages each source holds.
 
 - Embeddings are local by default: the built-in embedder hashes words into vectors inside Core, so nothing leaves it. An administrator may choose an Ollama or OpenAI-compatible provider on their own network instead; providers outside it are not offered.
 - Retrieval is permission-aware: each passage found is opened again as you, and left out if you may not open its Docs page, Runbook or incident.
