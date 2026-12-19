@@ -764,3 +764,133 @@ export function ReleaseNotesButton({ version }: { version: Version }) {
     </>
   );
 }
+
+const chatEvents: Record<string, string> = {
+  created: "Created",
+  transitioned: "Status Changed",
+  resolved: "Resolved",
+  commented: "Commented",
+  updated: "Updated",
+  sla_breached: "Past Due",
+};
+
+type ChatSettings = { alerterId: string; events: string[]; alerter?: string };
+
+/** ChatPanel posts the project's issue events to a chat Alerter (instance
+ * administrators). Posts carry the key, summary, status and who acted,
+ * never descriptions or comments. */
+export function ChatPanel({ project }: { project: Project }) {
+  const admin = useInstanceAdmin();
+  const [chat, setChat] = useState<ChatSettings | null>(null);
+  const [alerters, setAlerters] = useState<
+    { id: string; name: string; kind: string; enabled: boolean }[]
+  >([]);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+  const path = "/work/projects/" + encodeURIComponent(project.key) + "/chat";
+  useEffect(() => {
+    if (!admin) return;
+    api<ChatSettings>(path)
+      .then(setChat)
+      .catch((e) => setError(message(e)));
+    // Only enabled chat Alerters can carry a project's posts.
+    Promise.all([
+      api<{ id: string; name: string; kind: string; enabled: boolean }[]>(
+        "/alerters",
+      ),
+      api<{ name: string; group: string }[]>("/alerters/kinds"),
+    ])
+      .then(([l, kinds]) => {
+        const chat = new Set(
+          (Array.isArray(kinds) ? kinds : [])
+            .filter((k) => k.group === "chat")
+            .map((k) => k.name),
+        );
+        setAlerters(
+          Array.isArray(l)
+            ? l.filter((a) => a.enabled && chat.has(a.kind))
+            : [],
+        );
+      })
+      .catch(() => setAlerters([]));
+  }, [admin, project.key]);
+  async function save() {
+    if (!chat) return;
+    setError("");
+    setSaid("");
+    try {
+      setChat(
+        await api<ChatSettings>(path, "PUT", {
+          alerterId: chat.alerterId,
+          events: chat.events,
+        }),
+      );
+      setSaid("Saved the chat connector.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Panel title="Chat">
+      <p className="help-text">
+        Posts this project&apos;s issue events to a chat channel through a chat
+        Alerter (set up under Alerts). A post names the issue, its summary and
+        status and who acted, with a link; never descriptions or comments.
+      </p>
+      {!admin ? (
+        <p className="work-note">
+          Only instance administrators set up the chat connector.
+        </p>
+      ) : !chat ? (
+        error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading the chat connector" />
+        )
+      ) : (
+        <>
+          <Field label="Alerter">
+            <select
+              value={chat.alerterId}
+              onChange={(e) => setChat({ ...chat, alerterId: e.target.value })}
+            >
+              <option value="">None</option>
+              {alerters.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <fieldset className="work-checks">
+            <legend>Events</legend>
+            {Object.entries(chatEvents).map(([k, l]) => (
+              <label key={k} className="check">
+                <input
+                  type="checkbox"
+                  checked={chat.events.includes(k)}
+                  onChange={(e) =>
+                    setChat({
+                      ...chat,
+                      events: e.target.checked
+                        ? [...chat.events, k]
+                        : chat.events.filter((x) => x !== k),
+                    })
+                  }
+                />
+                {l}
+              </label>
+            ))}
+          </fieldset>
+          <div>
+            <Button className="primary" onClick={save}>
+              Save Chat Connector
+            </Button>
+          </div>
+          {said && <p role="status">{said}</p>}
+          <ErrorBox error={error} />
+        </>
+      )}
+    </Panel>
+  );
+}

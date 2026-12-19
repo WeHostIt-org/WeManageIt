@@ -27,6 +27,7 @@ func (m *Module) emitIssue(ctx context.Context, issueID, event, actor string) {
 	if event != "sla_breached" {
 		m.postHooks(ctx, projectID, event, data)
 	}
+	m.postChat(ctx, projectID, event, data)
 }
 
 func (m *Module) issueEvent(ctx context.Context, issueID, actor string) (map[string]any, string, bool) {

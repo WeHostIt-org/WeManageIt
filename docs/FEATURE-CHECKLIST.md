@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 185 | 61 |
+| Platform | 192 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1600** | **319** |
+| **Total** | **1607** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2131,6 +2131,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1895 — AI helpers to draft a reply, find likely duplicates by text search, turn a thread into an issue and explain an alert from a ticket.
 - [x] WMI-1896 — Internal comments kept from cloud models unless policy allows.
 - [x] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
+- [x] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
+- [x] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
+- [x] WMI-2707 — Plugin custom field types, board card badges, dashboard gadgets and request-type forms (plugin API 16), each granted per plugin by an administrator and shown only in projects whose plugin switch is on.
+- [x] WMI-2708 — Jira imports bring work logs, watchers who may browse the project, and links between imported issues.
+- [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
+- [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
+- [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
 
 #### Performance
 
@@ -2891,11 +2898,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK8**
 
-- [ ] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
 
 **Work management: WK9**
 
-- [ ] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
 - [ ] WMI-1899 — Work management in the desktop client.
 
 ### Artificial intelligence

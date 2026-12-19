@@ -38,6 +38,7 @@ import {
   AlertIntakePanel,
   EmailInPanel,
   HooksPanel,
+  ChatPanel,
   ProjectNotificationsPanel,
   ReleaseNotesButton,
 } from "./ProjectIntegrations";
@@ -342,6 +343,7 @@ function ProjectDetail({
         {tab === "integrations" && (
           <>
             <HooksPanel project={project} />
+            <ChatPanel project={project} />
             <EmailInPanel project={project} types={types} />
             <PluginPanelsSwitch project={project} />
           </>

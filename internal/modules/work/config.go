@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,10 +30,13 @@ type Settings struct {
 	// 365 days; 14 by default).
 	ImportKeepDays int `json:"importKeepDays"`
 	// PanelPlugins are the plugins granted a panel on Work issues.
-	PanelPlugins []string  `json:"panelPlugins"`
-	Version      int       `json:"version"`
-	UpdatedBy    string    `json:"updatedBy"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	PanelPlugins []string `json:"panelPlugins"`
+	// PluginGrants are the plugins granted each other Work extension
+	// (plugin API 16).
+	PluginGrants PluginGrants `json:"pluginGrants"`
+	Version      int          `json:"version"`
+	UpdatedBy    string       `json:"updatedBy"`
+	UpdatedAt    time.Time    `json:"updatedAt"`
 	// What the caller may do.
 	CanCreateProjects bool `json:"canCreateProjects"`
 	CanAdminister     bool `json:"canAdminister"`
@@ -50,9 +54,12 @@ type SettingsInput struct {
 	AIInternalComments bool `json:"aiInternalComments"`
 	// ImportKeepDays is 1 to 365; 0 keeps 14.
 	ImportKeepDays int `json:"importKeepDays"`
-	// PanelPlugins are plugin IDs granted a Work issue panel.
-	PanelPlugins []string `json:"panelPlugins"`
-	Version      int      `json:"version"`
+	// PanelPlugins are plugin IDs granted a Work issue panel, and
+	// PluginGrants those granted each other Work extension; left out, the
+	// stored lists stay as they are.
+	PanelPlugins []string      `json:"panelPlugins"`
+	PluginGrants *PluginGrants `json:"pluginGrants"`
+	Version      int           `json:"version"`
 }
 
 // IssueType is a kind of issue at a level of the hierarchy: -1 for
@@ -211,8 +218,11 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	var grants []byte
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,plugin_grants,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &grants, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	_ = json.Unmarshal(grants, &s.PluginGrants)
+	s.PluginGrants, _ = s.PluginGrants.clean()
 	return s, err
 }
 
@@ -278,7 +288,19 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "At most 50 plugins have issue panels")
 		return
 	}
-	in.PanelPlugins = plugins
+	var panels []string // nil keeps the stored list
+	if in.PanelPlugins != nil {
+		panels = plugins
+	}
+	var grantsJSON []byte // nil keeps the stored grants
+	if in.PluginGrants != nil {
+		grants, err := in.PluginGrants.clean()
+		if err != nil {
+			fail(w, err, "Settings")
+			return
+		}
+		grantsJSON, _ = json.Marshal(grants)
+	}
 	types := []string{}
 	for _, t := range in.AttachmentTypes {
 		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "."))
@@ -310,8 +332,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=$11,version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, in.PanelPlugins)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=COALESCE($11,panel_plugins),plugin_grants=COALESCE($12::jsonb,plugin_grants),version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, panels, grantsJSON)
 		if err != nil {
 			return err
 		}

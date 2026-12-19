@@ -53,6 +53,9 @@ type PortalDesk struct {
 	Key          string              `json:"key"`
 	Name         string              `json:"name"`
 	Intro        string              `json:"intro"`
+	Accent       string              `json:"accent"`
+	Footer       string              `json:"footer"`
+	Logo         bool                `json:"logo"`
 	Knowledge    bool                `json:"knowledge"`
 	CSAT         bool                `json:"csat"`
 	RequestTypes []PortalRequestType `json:"requestTypes"`
@@ -67,6 +70,8 @@ type PortalRequestType struct {
 	Group       string        `json:"group"`
 	Icon        string        `json:"icon"`
 	Fields      []PortalField `json:"fields"`
+	// PluginForm is a plugin's form the request type adds, if any.
+	PluginForm *PortalPluginForm `json:"pluginForm,omitempty"`
 }
 
 // PortalField is one field of a request form.
@@ -89,6 +94,8 @@ type PortalRequestInput struct {
 	Fields        map[string]json.RawMessage `json:"fields"`
 	// OrgID shares the request with one of the caller's organisations.
 	OrgID string `json:"orgId"`
+	// PluginValues answer the request type's plugin form, by field name.
+	PluginValues map[string]any `json:"pluginValues,omitempty"`
 }
 
 // PortalBrief is a request in a list.
@@ -147,6 +154,7 @@ type CSATInput struct {
 func (m *Module) RegisterPortal(mux *http.ServeMux) {
 	mux.HandleFunc("GET /portal-api/me", m.portalHome)
 	mux.HandleFunc("GET /portal-api/desks/{desk}", m.portalDesk)
+	mux.HandleFunc("GET /portal-api/desks/{desk}/logo", m.portalLogo)
 	mux.HandleFunc("GET /portal-api/desks/{desk}/articles", m.portalArticles)
 	mux.HandleFunc("GET /portal-api/desks/{desk}/articles/{id}", m.portalArticle)
 	mux.HandleFunc("POST /portal-api/desks/{desk}/articles/{id}/feedback", m.portalFeedback)
@@ -281,7 +289,7 @@ func (m *Module) portalHome(w http.ResponseWriter, r *http.Request) {
 		ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 		for _, id := range ids {
 			if p, d, err := m.deskFor(ctx, v, id); err == nil {
-				out.Desks = append(out.Desks, PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}})
+				out.Desks = append(out.Desks, PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}})
 			}
 		}
 	}
@@ -323,7 +331,7 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 	for _, f := range fields {
 		byID[f.ID] = f
 	}
-	out := PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}}
+	out := PortalDesk{Key: p.Key, Name: deskName(p, d), Intro: d.Intro, Accent: d.Accent, Footer: d.Footer, Logo: d.Logo, Knowledge: d.KnowledgeSpace != "", CSAT: d.CSAT, RequestTypes: []PortalRequestType{}}
 	for _, t := range types {
 		pt := PortalRequestType{ID: t.ID, Name: t.Name, Description: t.Description, Group: t.Group, Icon: t.Icon, Fields: []PortalField{}}
 		for _, x := range t.Fields {
@@ -342,6 +350,14 @@ func (m *Module) portalDesk(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			pt.Fields = append(pt.Fields, PortalField{FieldID: f.ID, Label: label, Help: x.Help, Type: f.Type, Required: x.Required, Options: opts, Default: x.Default, ShowWhen: x.ShowWhen})
+		}
+		if t.PluginForm != "" {
+			form, err := m.requestForm(ctx, p, t.PluginForm)
+			if err != nil {
+				// A form no longer allowed: the request type is not offered.
+				continue
+			}
+			pt.PluginForm = form
 		}
 		out.RequestTypes = append(out.RequestTypes, pt)
 	}
@@ -443,6 +459,39 @@ func (m *Module) portalCreate(w http.ResponseWriter, r *http.Request) {
 		given[x.FieldID] = raw
 		if s != nil {
 			values[f.ID] = s
+		}
+	}
+	if rt.PluginForm != "" {
+		if len(in.PluginValues) > 40 {
+			platform.Error(w, 400, "Too many form values")
+			return
+		}
+		// A budget for the desk and a smaller one for each customer.
+		if err := m.allow(ctx, "desk:"+p.ID, "portal-plugin-form", pluginCallsPerMinute); err != nil {
+			fail(w, err, "Request")
+			return
+		}
+		if err := m.allow(ctx, v.UserID, "portal-plugin-form", portalFormsPerMinute); err != nil {
+			fail(w, err, "Request")
+			return
+		}
+		text, err := m.pluginFormText(ctx, p, rt, in.PluginValues)
+		if err != nil {
+			fail(w, err, "Request")
+			return
+		}
+		if text != "" {
+			c.description = Cut(strings.TrimSpace(c.description+"\n\n"+text), 32768)
+		}
+	}
+	// The desk's on-call person takes new requests, when they may be
+	// assigned here; otherwise the request is unassigned.
+	if desk.OnCallSchedule != "" && m.OnCall != nil {
+		if people, err := m.OnCall(ctx, desk.OnCallSchedule); err == nil && len(people) > 0 {
+			// The desk's project row carries no rules: check them afresh.
+			if name, ok := m.person(ctx, people[0]); ok && m.CanBrowseProject(ctx, people[0], p.ID) {
+				c.assigneeID, c.assigneeName = people[0], name
+			}
 		}
 	}
 	var org *string

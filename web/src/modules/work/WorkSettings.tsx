@@ -25,6 +25,9 @@ import {
   type Screen,
   type Status,
   type WorkSettings as Settings,
+  grantKinds,
+  grantsFrom,
+  grantsText,
 } from "./model";
 import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
 import { AbsencesPanel, TeamsPanel } from "./Teams";
@@ -118,6 +121,7 @@ function General({
     types: settings.attachmentTypes.join(" "),
     panels: (settings.panelPlugins ?? []).join(" "),
   });
+  const [grants, setGrants] = useState(grantsText(settings.pluginGrants));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   async function save() {
@@ -139,8 +143,10 @@ function General({
           .toLowerCase()
           .split(/[\s,]+/)
           .filter(Boolean),
+        pluginGrants: grantsFrom(grants),
         version: settings.version,
       });
+      setGrants(grantsText(s.pluginGrants));
       onSaved(s);
       setForm({
         ...s,
@@ -240,6 +246,25 @@ function General({
             onChange={(e) => setForm({ ...form, panels: e.target.value })}
           />
         </Field>
+        {grantKinds.map((k) => (
+          <Field
+            key={k.key}
+            label={k.label}
+            hint={
+              k.hint +
+              " Plugin IDs separated by spaces; used only in projects whose plugin switch is on."
+            }
+          >
+            <input
+              value={grants[k.key]}
+              maxLength={2000}
+              spellCheck={false}
+              onChange={(e) =>
+                setGrants({ ...grants, [k.key]: e.target.value })
+              }
+            />
+          </Field>
+        ))}
         <label className="check">
           <input
             type="checkbox"
@@ -741,6 +766,7 @@ function Fields({ admin }: { admin: boolean }) {
         position: edit.position ?? 0,
         archived: !!edit.archived,
         version: edit.version ?? 0,
+        pluginType: edit.type === "plugin" ? (edit.pluginType ?? "") : "",
       };
       await api(
         edit.id ? "/work/fields/" + edit.id : "/work/fields",
@@ -871,6 +897,22 @@ function Fields({ admin }: { admin: boolean }) {
                 ))}
               </select>
             </Field>
+            {edit.type === "plugin" && (
+              <Field
+                label="Plugin Field Type"
+                hint="The plugin and its field type, such as example-plugin/serial. Values are checked by the plugin where an administrator granted it field types and the project shows plugin extensions."
+              >
+                <input
+                  value={edit.pluginType ?? ""}
+                  maxLength={140}
+                  spellCheck={false}
+                  disabled={!!edit.id}
+                  onChange={(e) =>
+                    setEdit({ ...edit, pluginType: e.target.value.trim() })
+                  }
+                />
+              </Field>
+            )}
             <Field label="Who May See It">
               <select
                 value={edit.viewAccess ?? "browse"}

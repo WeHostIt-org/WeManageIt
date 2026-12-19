@@ -34,11 +34,29 @@ type RequestType = {
   group: string;
   icon: string;
   fields: FormField[];
+  pluginForm?: PluginForm;
+};
+/** A plugin's questions a request type adds; answers are checked by the
+ * plugin and kept as text in the request's description. */
+type PluginForm = {
+  label: string;
+  fields: {
+    id: string;
+    label: string;
+    type: string;
+    required?: boolean;
+    hint?: string;
+    placeholder?: string;
+    options?: { value: string; label: string }[];
+  }[];
 };
 type Desk = {
   key: string;
   name: string;
   intro: string;
+  accent?: "default" | "calm" | "warm" | "plain";
+  footer?: string;
+  logo?: boolean;
   knowledge: boolean;
   csat: boolean;
   requestTypes: RequestType[];
@@ -243,7 +261,14 @@ function DeskPage({ deskKey }: { deskKey: string }) {
     groups.set(g, [...(groups.get(g) || []), t]);
   }
   return (
-    <>
+    <div className={"sd-brand sd-accent-" + (desk.accent || "default")}>
+      {desk.logo && (
+        <img
+          className="sd-desk-logo"
+          src={"/portal-api/desks/" + encodeURIComponent(desk.key) + "/logo"}
+          alt=""
+        />
+      )}
       <h1>{desk.name}</h1>
       {desk.intro && <p className="muted sd-text">{desk.intro}</p>}
       {desk.knowledge && (
@@ -287,7 +312,8 @@ function DeskPage({ deskKey }: { deskKey: string }) {
       {desk.requestTypes.length === 0 && (
         <p className="panel-note">This help desk takes no requests yet.</p>
       )}
-    </>
+      {desk.footer && <p className="muted sd-text sd-footer">{desk.footer}</p>}
+    </div>
   );
 }
 
@@ -418,6 +444,7 @@ function NewRequest({
   const [description, setDescription] = useState("");
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [orgId, setOrgId] = useState("");
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const seeded = useRef("");
@@ -453,7 +480,14 @@ function NewRequest({
       const r = await api<Request>(
         "/desks/" + encodeURIComponent(deskKey) + "/requests",
         "POST",
-        { requestTypeId: type!.id, summary, description, fields, orgId },
+        {
+          requestTypeId: type!.id,
+          summary,
+          description,
+          fields,
+          orgId,
+          pluginValues: type!.pluginForm ? answers : undefined,
+        },
       );
       go("requests", r.key);
     } catch (err) {
@@ -500,6 +534,81 @@ function NewRequest({
             onChange={(v) => setValues({ ...values, [f.fieldId]: v })}
           />
         ))}
+      {type.pluginForm && (
+        <fieldset className="sd-form">
+          <legend>{type.pluginForm.label}</legend>
+          {type.pluginForm.fields.map((f) => {
+            const label = f.label + (f.required ? "" : " (Optional)");
+            const v = answers[f.id];
+            const put = (x: unknown) => setAnswers({ ...answers, [f.id]: x });
+            if (f.type === "boolean")
+              return (
+                <label key={f.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={v === true}
+                    onChange={(e) => put(e.target.checked)}
+                  />
+                  {f.label}
+                </label>
+              );
+            return (
+              <Field key={f.id} label={label} hint={f.hint || undefined}>
+                {f.type === "select" ? (
+                  <select
+                    value={typeof v === "string" ? v : ""}
+                    required={f.required}
+                    onChange={(e) => put(e.target.value)}
+                  >
+                    <option value="">Choose</option>
+                    {(f.options ?? []).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : f.type === "textarea" ? (
+                  <textarea
+                    rows={4}
+                    value={typeof v === "string" ? v : ""}
+                    required={f.required}
+                    maxLength={2000}
+                    placeholder={f.placeholder}
+                    onChange={(e) => put(e.target.value)}
+                  />
+                ) : (
+                  <input
+                    type={
+                      f.type === "number"
+                        ? "number"
+                        : f.type === "email"
+                          ? "email"
+                          : f.type === "url"
+                            ? "url"
+                            : "text"
+                    }
+                    value={
+                      typeof v === "string" || typeof v === "number"
+                        ? String(v)
+                        : ""
+                    }
+                    required={f.required}
+                    maxLength={2000}
+                    placeholder={f.placeholder}
+                    onChange={(e) =>
+                      put(
+                        f.type === "number" && e.target.value !== ""
+                          ? Number(e.target.value)
+                          : e.target.value,
+                      )
+                    }
+                  />
+                )}
+              </Field>
+            );
+          })}
+        </fieldset>
+      )}
       {orgs.length > 0 && (
         <Field label="Share With">
           <select value={orgId} onChange={(e) => setOrgId(e.target.value)}>

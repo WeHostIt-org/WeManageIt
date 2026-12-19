@@ -18,7 +18,7 @@ import (
 
 // FieldTypes are the custom field types.
 var FieldTypes = []string{"text", "longtext", "number", "date", "datetime", "select", "multiselect", "cascading", "user", "group",
-	"label", "checkbox", "url", "version", "asset", "alert", "runbook", "money", "duration"}
+	"label", "checkbox", "url", "version", "asset", "alert", "runbook", "money", "duration", "plugin"}
 
 // Option is a choice of a select, multi-select, checkbox or cascading
 // field; a cascading field's options hold their second-level choices.
@@ -58,6 +58,8 @@ type Field struct {
 	Position    int             `json:"position"`
 	Archived    bool            `json:"archived"`
 	Version     int             `json:"version"`
+	// PluginType names a plugin field type (plugin/type) for type plugin.
+	PluginType string `json:"pluginType,omitempty"`
 }
 
 // FieldInput creates or changes a custom field (administrators). A field's
@@ -77,6 +79,9 @@ type FieldInput struct {
 	Position    int             `json:"position"`
 	Archived    bool            `json:"archived"`
 	Version     int             `json:"version"`
+	// PluginType names a plugin's field type (plugin/type) for type
+	// plugin; it does not change once created.
+	PluginType string `json:"pluginType,omitempty"`
 }
 
 func (f Field) appliesTo(projectID, typeID string) bool {
@@ -99,7 +104,7 @@ func (f Field) settable(can Can, create bool) bool {
 
 func (m *Module) fields(ctx context.Context) ([]Field, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,description,type,options,COALESCE((SELECT array_agg(x::text) FROM unnest(project_ids) x),'{}'),
- COALESCE((SELECT array_agg(x::text) FROM unnest(type_ids) x),'{}'),default_value,required,validation,view_access,edit_access,position,archived,version
+ COALESCE((SELECT array_agg(x::text) FROM unnest(type_ids) x),'{}'),default_value,required,validation,view_access,edit_access,position,archived,version,plugin_type
  FROM work_field_defs WHERE tenant_id=$1 ORDER BY position,name`, tenantOf(ctx))
 	if err != nil {
 		return nil, err
@@ -110,7 +115,7 @@ func (m *Module) fields(ctx context.Context) ([]Field, error) {
 		var f Field
 		var opts, val []byte
 		var def []byte
-		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.Type, &opts, &f.ProjectIDs, &f.TypeIDs, &def, &f.Required, &val, &f.ViewAccess, &f.EditAccess, &f.Position, &f.Archived, &f.Version); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Description, &f.Type, &opts, &f.ProjectIDs, &f.TypeIDs, &def, &f.Required, &val, &f.ViewAccess, &f.EditAccess, &f.Position, &f.Archived, &f.Version, &f.PluginType); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(opts, &f.Options)
@@ -197,7 +202,16 @@ func (m *Module) fieldInput(ctx context.Context, in FieldInput, existing *Field)
 		return in, err
 	}
 	if existing != nil {
-		in.Type = existing.Type
+		in.Type, in.PluginType = existing.Type, existing.PluginType
+	}
+	if in.Type == "plugin" {
+		// The plugin is checked when values are set, where it must be
+		// granted field types in the project.
+		if !pluginRef.MatchString(in.PluginType) {
+			return in, refuse(400, "pluginType names a plugin's field type, such as example-plugin/serial")
+		}
+	} else {
+		in.PluginType = ""
 	}
 	if !slices.Contains(FieldTypes, in.Type) {
 		return in, refuse(400, "type must be one of "+strings.Join(FieldTypes, ", "))
@@ -302,7 +316,7 @@ func (m *Module) fieldInput(ctx context.Context, in FieldInput, existing *Field)
 		f := Field{Type: in.Type, Options: in.Options, Validation: in.Validation}
 		// Defaults that name other rows (people, versions, assets) would be
 		// checked against one project only; they are not offered.
-		if slices.Contains([]string{"user", "group", "version", "asset", "alert", "runbook"}, in.Type) {
+		if slices.Contains([]string{"user", "group", "version", "asset", "alert", "runbook", "plugin"}, in.Type) {
 			return in, refuse(400, "Fields of this type have no default")
 		}
 		if _, err := f.normalize(in.Default); err != nil {
@@ -326,9 +340,9 @@ func (m *Module) createField(w http.ResponseWriter, r *http.Request) {
 		}
 		opts, _ := json.Marshal(in.Options)
 		val, _ := json.Marshal(in.Validation)
-		_, err = tx.Exec(ctx, `INSERT INTO work_field_defs(tenant_id,id,name,description,type,options,project_ids,type_ids,default_value,required,validation,view_access,edit_access,position,archived,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, tenantOf(ctx), id, in.Name, in.Description, in.Type, opts, in.ProjectIDs, in.TypeIDs,
-			nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, platform.ContextUser(ctx).Username)
+		_, err = tx.Exec(ctx, `INSERT INTO work_field_defs(tenant_id,id,name,description,type,options,project_ids,type_ids,default_value,required,validation,view_access,edit_access,position,archived,created_by,plugin_type)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, tenantOf(ctx), id, in.Name, in.Description, in.Type, opts, in.ProjectIDs, in.TypeIDs,
+			nullJSON(in.Default), in.Required, val, in.ViewAccess, in.EditAccess, in.Position, in.Archived, platform.ContextUser(ctx).Username, in.PluginType)
 		return in, err
 	}, "work.field.create")
 }
@@ -404,6 +418,24 @@ func (f Field) normalize(raw json.RawMessage) (*stored, error) {
 	}
 	var out any
 	switch f.Type {
+	case "plugin":
+		// Text checked by its plugin when set on an issue (checkRefs):
+		// the ref marks it, so paths that set values without a person
+		// (automation, imports) leave it alone.
+		var v string
+		if json.Unmarshal(raw, &v) != nil {
+			return nil, refuse(400, "expects text")
+		}
+		v, err := line(v, 255, f.Name)
+		if err != nil {
+			return nil, err
+		}
+		if v == "" {
+			return nil, nil
+		}
+		out = v
+		text(v)
+		s.refs = []string{"plugin"}
 	case "text", "longtext", "url":
 		var v string
 		if json.Unmarshal(raw, &v) != nil {

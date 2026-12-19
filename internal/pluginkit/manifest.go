@@ -40,7 +40,9 @@ import (
 // API 15 adds 32 rights, console ports set per connection and connection
 // fields guarded like the actions they steer, the caller's email for a
 // guarded action that asks, and inputs an approval hides (see api15.go).
-const API = 15
+// API 16 adds Work field types, card badges, gadgets and request forms (see
+// api16.go).
+const API = 16
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -634,6 +636,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	if m.Contributes != nil && m.Contributes.WorkIssuePanel != nil && m.API < 13 {
 		bad("contributes.workIssuePanel needs api 13")
 	}
+	m.api16Problems(handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

@@ -319,6 +319,8 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		// nobody, so ctx.wmi is empty and relayed hosts use an egress-only
 		// token (access.go).
 		ctx = platform.WithUser(ctx, platform.User{})
+	} else if inv.Nobody {
+		ctx = platform.WithUser(ctx, platform.User{})
 	} else if inv.Hook != nil && inv.Hook.ActAs != "installer" {
 		// A hook acts for nobody unless its manifest asks to act for the
 		// administrator who installed the plugin.
@@ -622,6 +624,12 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	h, ok := p.Manifest.Handlers[handler]
 	if !ok {
 		platform.Error(w, 404, fmt.Sprintf("%s has no handler %q", p.Manifest.Name, handler))
+		return
+	}
+	if p.Manifest.ContributionHandlers()[handler] {
+		// Core runs these itself, after its own checks (pluginkit
+		// ContributionHandlers).
+		platform.Error(w, 403, fmt.Sprintf("%q runs only where WeManageIt shows it", handler))
 		return
 	}
 	g, err := m.authorize(r.Context(), &p, in.Connection, in.Scope, neededRole(h))

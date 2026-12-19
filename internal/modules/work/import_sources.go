@@ -168,6 +168,22 @@ func (d *ImportData) addIssue(x ImportIssue) bool {
 	if len(x.Fields) > 100 {
 		x.Fields = nil
 	}
+	if len(x.Worklogs) > importMaxWorklogs {
+		x.Worklogs = x.Worklogs[:importMaxWorklogs]
+	}
+	for i := range x.Worklogs {
+		x.Worklogs[i].Comment = bounded(x.Worklogs[i].Comment, 2000)
+	}
+	if len(x.Watchers) > 100 {
+		x.Watchers = x.Watchers[:100]
+	}
+	if len(x.Relations) > 100 {
+		x.Relations = x.Relations[:100]
+	}
+	for i := range x.Relations {
+		x.Relations[i].Kind = bounded(strings.TrimSpace(x.Relations[i].Kind), 60)
+		x.Relations[i].Target = bounded(strings.TrimSpace(x.Relations[i].Target), 300)
+	}
 	for k, v := range x.Fields {
 		x.Fields[k] = bounded(v, 4000)
 	}
@@ -259,7 +275,7 @@ var jiraColumns = map[string]string{
 	"priority": "priority", "assignee": "assignee", "reporter": "reporter", "created": "created", "updated": "updated", "resolved": "resolved",
 	"due date": "due", "description": "description", "labels": "labels", "comment": "comment", "fix version/s": "milestone", "sprint": "sprint",
 	"parent": "parent", "parent id": "parentid", "parent key": "parent", "attachment": "attachment", "assignee id": "assigneeid", "reporter id": "reporterid",
-	"project key": "", "project name": "", "project type": "", "project lead": "", "project description": "", "project url": "", "resolution": "", "watchers": "",
+	"project key": "", "project name": "", "project type": "", "project lead": "", "project description": "", "project url": "", "resolution": "", "watchers": "watcher", "log work": "worklog",
 	"last viewed": "", "votes": "", "creator": "", "creator id": "", "environment": "environment", "component/s": "component", "affects version/s": "",
 }
 
@@ -272,6 +288,15 @@ func readJiraCSV(d *ImportData, body []byte) error {
 	for i, h := range head {
 		h = strings.TrimSpace(h)
 		role, known := jiraColumns[strings.ToLower(h)]
+		// Issue links: "Outward issue link (Blocks)" and "Inward issue
+		// link (Blocks)".
+		if l := strings.ToLower(h); !known && strings.HasSuffix(l, ")") {
+			if rest, ok := strings.CutPrefix(l, "outward issue link ("); ok {
+				role, known = "out:"+strings.TrimSuffix(h[len(h)-len(rest):], ")"), true
+			} else if rest, ok := strings.CutPrefix(l, "inward issue link ("); ok {
+				role, known = "in:"+strings.TrimSuffix(h[len(h)-len(rest):], ")"), true
+			}
+		}
 		if !known {
 			role = "field:" + strings.TrimSuffix(strings.TrimPrefix(h, "Custom field ("), ")")
 		}
@@ -365,8 +390,24 @@ func readJiraCSV(d *ImportData, body []byte) error {
 				x.Attachments = append(x.Attachments, a)
 			case "environment":
 				x.Fields["Environment"] = v
+			case "watcher":
+				x.Watchers = append(x.Watchers, ImportUser{Ref: v, Name: v})
+			case "worklog":
+				// Jira writes "comment;started;author;seconds".
+				if w, ok := jiraWorklog(v); ok {
+					x.Worklogs = append(x.Worklogs, w)
+				}
 			case "":
 			default:
+				if kind, ok := strings.CutPrefix(role, "out:"); ok {
+					x.Relations = append(x.Relations, ImportRelation{Kind: kind, Target: v})
+					continue
+				}
+				if kind, ok := strings.CutPrefix(role, "in:"); ok {
+					// The other item links to this one: recorded from its side.
+					x.Relations = append(x.Relations, ImportRelation{Kind: "<" + kind, Target: v})
+					continue
+				}
 				name := strings.TrimPrefix(role, "field:")
 				multi[name] = append(multi[name], v)
 			}
@@ -382,6 +423,23 @@ func readJiraCSV(d *ImportData, body []byte) error {
 		}
 	}
 	return nil
+}
+
+// jiraWorklog reads a Jira CSV "Log Work" cell: comment;started;author;
+// seconds (the comment may hold semicolons).
+func jiraWorklog(v string) (ImportWorklog, bool) {
+	parts := strings.Split(v, ";")
+	if len(parts) < 4 {
+		return ImportWorklog{}, false
+	}
+	n := len(parts)
+	secs, err := strconv.Atoi(strings.TrimSpace(parts[n-1]))
+	started, ok := parseImportTime(strings.TrimSpace(parts[n-3]))
+	if err != nil || secs < 60 || !ok {
+		return ImportWorklog{}, false
+	}
+	author := strings.TrimSpace(parts[n-2])
+	return ImportWorklog{Author: ImportUser{Ref: author, Name: author}, Minutes: secs / 60, Started: started, Comment: strings.Join(parts[:n-3], ";")}, true
 }
 
 var keyNumberPattern = regexp.MustCompile(`(\d+)$`)
@@ -544,6 +602,45 @@ func readJiraJSON(d *ImportData, body []byte) error {
 		for _, a := range files {
 			x.Attachments = append(x.Attachments, ImportAttachment{Name: a.Filename, URL: a.Content, Size: a.Size})
 		}
+		var worklog struct {
+			Worklogs []struct {
+				Author           *jiraUser       `json:"author"`
+				Comment          json.RawMessage `json:"comment"`
+				Started          string          `json:"started"`
+				TimeSpentSeconds int             `json:"timeSpentSeconds"`
+			} `json:"worklogs"`
+		}
+		get("worklog", &worklog)
+		for _, w := range worklog.Worklogs {
+			if t, ok := parseImportTime(w.Started); ok && w.TimeSpentSeconds >= 60 {
+				x.Worklogs = append(x.Worklogs, ImportWorklog{Author: w.Author.user(), Minutes: w.TimeSpentSeconds / 60, Started: t, Comment: adfText(w.Comment)})
+			}
+		}
+		var watches struct {
+			Watchers []*jiraUser `json:"watchers"`
+		}
+		get("watches", &watches)
+		for _, u := range watches.Watchers {
+			if w := u.user(); w.Ref != "" {
+				x.Watchers = append(x.Watchers, w)
+			}
+		}
+		var issueLinks []struct {
+			Type struct {
+				Name string `json:"name"`
+			} `json:"type"`
+			Outward *struct {
+				Key string `json:"key"`
+			} `json:"outwardIssue"`
+		}
+		get("issuelinks", &issueLinks)
+		for _, l := range issueLinks {
+			// Each link is read from the side it goes out from; the other
+			// item lists it inward.
+			if l.Outward != nil && l.Outward.Key != "" {
+				x.Relations = append(x.Relations, ImportRelation{Kind: l.Type.Name, Target: l.Outward.Key})
+			}
+		}
 		for k, raw := range f {
 			if !strings.HasPrefix(k, "customfield_") || len(raw) == 0 || string(raw) == "null" {
 				continue
@@ -643,6 +740,10 @@ func readJiraXML(d *ImportData, body []byte) error {
 				Name   string   `xml:"customfieldname"`
 				Values []string `xml:"customfieldvalues>customfieldvalue"`
 			} `xml:"customfields>customfield"`
+			Links []struct {
+				Name string   `xml:"name"`
+				Out  []string `xml:"outwardlinks>issuelink>issuekey"`
+			} `xml:"issuelinks>issuelinktype"`
 		} `xml:"channel>item"`
 	}
 	dec := xml.NewDecoder(bytes.NewReader(body))
@@ -684,6 +785,11 @@ func readJiraXML(d *ImportData, body []byte) error {
 		for _, c := range it.Custom {
 			if c.Name != "" && len(c.Values) > 0 {
 				x.Fields[c.Name] = htmlText(strings.Join(c.Values, ", "))
+			}
+		}
+		for _, l := range it.Links {
+			for _, k := range l.Out {
+				x.Relations = append(x.Relations, ImportRelation{Kind: l.Name, Target: strings.TrimSpace(k)})
 			}
 		}
 		if !d.addIssue(x) {

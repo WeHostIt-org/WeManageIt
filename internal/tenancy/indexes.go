@@ -17,13 +17,18 @@ type tenantIndex struct {
 
 // TenantIndexes are created online (CREATE INDEX CONCURRENTLY) at each
 // start when missing, so no table is locked against writes while they are
-// built. The Flow run index is partial: only Flow runs are counted.
+// built. The Flow run index is partial: only Flow runs are counted. Other
+// large tables' indexes that must not block writes are built here too.
 var TenantIndexes = []tenantIndex{
 	{"environments_tenant", "environments", "(tenant_id)"},
 	{"stacks_tenant", "stacks", "(tenant_id)"},
 	{"flows_tenant", "flows", "(tenant_id)"},
 	{"auth_api_keys_tenant", "auth_api_keys", "(tenant_id,expires_at)"},
 	{"jobs_tenant_flow_runs", "jobs", "(tenant_id,created_at) WHERE kind='flow.run'"},
+	// The Work issue list newest first and by creation (WMI-1898): built
+	// online, since work_issues can be large when they are added.
+	{"work_issues_recent", "work_issues", "(tenant_id,updated_at DESC) WHERE deleted_at IS NULL"},
+	{"work_issues_created", "work_issues", "(tenant_id,project_id,created_at DESC) WHERE deleted_at IS NULL"},
 }
 
 // ensureIndexes creates the tenant indexes that are missing, and rebuilds

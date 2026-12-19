@@ -2496,6 +2496,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.FeedTokens = workFeedTokens{changeModule}
 	workModule.Base = actionModule.PublicURL
 	workModule.IssuePanel = pluginModule.WorkIssuePanel
+	// Plugin API 16: Work field types, card badges, gadgets and request
+	// forms, used only where Work allows them.
+	workModule.PluginCall, workModule.PluginView = pluginModule.WorkCall, pluginModule.WorkView
+	workModule.PluginForm = func(ctx context.Context, plugin, id string) (string, json.RawMessage, error) {
+		label, fields, err := pluginModule.WorkForm(ctx, plugin, id)
+		if err != nil {
+			return "", nil, err
+		}
+		raw, err := json.Marshal(fields)
+		return label, raw, err
+	}
 	// Work's AI helpers ask the AI area, at the Work Issues page.
 	workModule.AI = func(ctx context.Context, u platform.User, q work.AIRequest) (work.AIAnswer, error) {
 		res, err := aiModule.Help(ctx, ai.HelperCall{User: u, Feature: q.Feature, Node: "work/issues", Capability: q.Capability, ItemKind: q.ItemKind, ItemID: q.ItemID,
@@ -3209,6 +3220,32 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Work projects may open issues for alerts and recovery runs.
 	workModule.OnCall = incidentModule.OnCallNow
+	workModule.OnCallExists = incidentModule.ScheduleExists
+	// The Work chat connector posts through Alerters, as incident channel
+	// posts do: no chat provider of its own.
+	// Only chat Alerters: other kinds (email, webhooks, paging) are not a
+	// channel's conversation.
+	chatAlerter := func(ctx context.Context, id string) (alerts.Alerter, bool) {
+		a, ok := alertModule.AlerterByID(ctx, id)
+		return a, ok && a.Enabled && alerts.KindGroup(a.Kind) == "chat"
+	}
+	workModule.ChatName = func(ctx context.Context, id string) string {
+		if a, ok := chatAlerter(ctx, id); ok {
+			return a.Name
+		}
+		return ""
+	}
+	workModule.Chat = func(ctx context.Context, id string, p work.ChatPost) error {
+		a, ok := chatAlerter(ctx, id)
+		if !ok {
+			return errors.New("the Alerter was removed, disabled or is not a chat Alerter")
+		}
+		n := alerts.Notification{Event: "open", Key: p.Key, Alert: alerts.Alert{Type: "work", Level: p.Level, Title: p.Title, Message: p.Text, StartedAt: time.Now(), Details: map[string]string{}}}
+		if p.Link != "" {
+			n.Links = []alerts.Link{{Kind: "open", Label: "Open", URL: p.Link}}
+		}
+		return alertModule.SendThrough(ctx, a, n)
+	}
 	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {

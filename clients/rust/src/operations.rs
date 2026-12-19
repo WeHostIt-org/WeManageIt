@@ -16634,7 +16634,7 @@ impl Client {
 
     /// Change the Work settings.
     ///
-    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
+    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.
     ///
     /// `PUT /api/work/settings` · requires any role.
     ///
@@ -16905,7 +16905,7 @@ impl Client {
 
     /// Add a custom field.
     ///
-    /// Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+    /// Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
     ///
     /// `POST /api/work/fields` · requires any role.
     ///
@@ -17464,6 +17464,66 @@ impl Client {
         self.call("GET", &crate::path("/api/work/issues/{issue}/plugin-panels", &[("issue", issue)]), query, None).await
     }
 
+    /// Read plugin badges for board cards.
+    ///
+    /// Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 16) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Plugins are asked at once, within 10 seconds in all. Limited per person and plugin; problems names plugins that failed or ran out of time.
+    ///
+    /// `POST /api/work/projects/{project}/card-badges` · requires any role.
+    ///
+    /// Body schema: `WorkCardBadgesInput` in the OpenAPI contract.
+    pub async fn read_plugin_badges_for_board_cards<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/card-badges", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Draw a plugin gadget.
+    ///
+    /// Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 16) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
+    ///
+    /// `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` · requires any role.
+    pub async fn draw_plugin_gadget(&self, id: &str, gadget: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/dashboards/{id}/gadgets/{gadget}/plugin", &[("id", id), ("gadget", gadget)]), &[], None).await
+    }
+
+    /// Upload a desk's portal logo.
+    ///
+    /// Project administrators. data is a base64 PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side; it is stored re-encoded as PNG. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/desk/logo` · requires any role.
+    ///
+    /// Body schema: `WorkDeskLogo` in the OpenAPI contract.
+    pub async fn upload_desk_s_portal_logo<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/desk/logo", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a desk's portal logo.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/desk/logo/clear` · requires any role.
+    pub async fn remove_desk_s_portal_logo(&self, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/desk/logo/clear", &[("project", project)]), &[], None).await
+    }
+
+    /// Read a project's chat connector.
+    ///
+    /// Administrators. The chat Alerter the project's issue events post to, and which events.
+    ///
+    /// `GET /api/work/projects/{project}/chat` · requires any role.
+    pub async fn read_project_s_chat_connector(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/chat", &[("project", project)]), query, None).await
+    }
+
+    /// Set a project's chat connector.
+    ///
+    /// Administrators. alerterId is an enabled chat Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; text people wrote is posted as plain text, addresses removed; at most 60 a minute a project. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/chat` · requires any role.
+    ///
+    /// Body schema: `WorkChat` in the OpenAPI contract.
+    pub async fn set_project_s_chat_connector<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/chat", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a project's plugin panel switch.
     ///
     /// Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.
@@ -17866,7 +17926,7 @@ impl Client {
 
     /// Change a project's service desk.
     ///
-    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
+    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); a new one must exist and the caller must be staff; onCallNow is shown to project administrators only; accent is default, calm, warm or plain; footer is plain text up to 300 characters.
     ///
     /// `PUT /api/work/projects/{project}/desk` · requires any role.
     ///
@@ -17906,7 +17966,7 @@ impl Client {
 
     /// Add a request type.
     ///
-    /// Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+    /// Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited. pluginForm names a plugin request form (plugin/form) granted request forms in a project that shows plugin extensions; the portal adds its fields and the plugin checks the answers, which are added to the description as text.
     ///
     /// `POST /api/work/projects/{project}/request-types` · requires any role.
     ///
