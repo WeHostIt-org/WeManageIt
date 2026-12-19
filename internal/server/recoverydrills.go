@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/backuppolicies"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/platform"
 )
@@ -48,6 +50,52 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 	if s.policies != nil && s.has("backuppolicies") || s.proxmox != nil && s.has("proxmox") {
 		m.DrillExecutors[recovery.StepVerify] = verifyExecutor{s: s}
 	}
+	// Cloud drill targets create an ephemeral server per drill through
+	// Cloud; Docker ones a sandbox through the host's agent (WMI-1483).
+	if s.cloud != nil && s.has("cloud") {
+		m.Ephemeral = ephemeralServers{s.cloud}
+	}
+	if s.agents != nil && s.has("containers") {
+		m.Sandbox = func(ctx context.Context, server, op, run, image string) (recovery.SandboxState, error) {
+			res, err := s.agents.DrillSandbox(ctx, server, agentprotocol.DrillSandboxRequest{Op: op, Run: run, Image: image})
+			if err != nil {
+				return recovery.SandboxState{}, err
+			}
+			if res.State != "ok" {
+				return recovery.SandboxState{Message: res.Message}, errors.New(res.Message)
+			}
+			return recovery.SandboxState{Isolated: res.Isolated(), Gone: res.Gone, Message: res.Message}, nil
+		}
+	}
+}
+
+// ephemeralServers is Cloud for Recovery's cloud drill targets.
+type ephemeralServers struct{ c *cloud.Module }
+
+func (e ephemeralServers) Request(ctx context.Context, u platform.User, spec recovery.EphemeralSpec) (string, error) {
+	return e.c.RequestDrillServer(ctx, u, cloud.DrillServerSpec{Connection: spec.Connection, Type: spec.Type, Location: spec.Location, Image: spec.Image, Name: spec.Name, RunID: spec.RunID})
+}
+
+func (e ephemeralServers) State(ctx context.Context, id string) (recovery.EphemeralState, bool) {
+	d, ok := e.c.DrillServerState(ctx, id)
+	return recovery.EphemeralState{State: d.State, ServerID: d.ServerID, Message: d.Message, Monthly: d.Monthly, Currency: d.Currency}, ok
+}
+
+func (e ephemeralServers) Remove(ctx context.Context, u platform.User, id, runID string) (bool, error) {
+	return e.c.RemoveDrillServer(ctx, u, id, runID)
+}
+
+func (e ephemeralServers) Connection(ctx context.Context, id string) (string, string, bool) {
+	return e.c.DrillConnection(ctx, id)
+}
+
+func (e ephemeralServers) Connections(ctx context.Context) []recovery.CatalogEntry {
+	ids, names := e.c.DrillConnections(ctx)
+	out := make([]recovery.CatalogEntry, 0, len(ids))
+	for i := range ids {
+		out = append(out, recovery.CatalogEntry{ID: ids[i], Name: names[i]})
+	}
+	return out
 }
 
 // drillRestoreExecutor restores the backup chosen when the drill started

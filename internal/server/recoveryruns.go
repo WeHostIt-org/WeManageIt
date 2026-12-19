@@ -19,6 +19,7 @@ import (
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/proxmox"
@@ -43,6 +44,7 @@ type recoveryRunSources struct {
 	changes   *changes.Module
 	runbooks  *runbooks.Module
 	proxmox   *proxmox.Module
+	cloud     *cloud.Module
 	has       func(string) bool
 }
 

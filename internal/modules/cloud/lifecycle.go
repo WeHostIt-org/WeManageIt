@@ -244,71 +244,80 @@ func (m *Module) createServer(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	o, code, msg := m.requestCreate(ctx, u, in, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(serverID string, details map[string]any) platform.AuditEntry {
+		return platform.Entry(r, "cloud.server.create", serverID, "success", details)
+	})
+	switch {
+	case code < 0:
+		// The step-up answered the request.
+	case code > 0:
+		platform.Error(w, code, msg)
+	default:
+		platform.JSON(w, 202, o)
+	}
+}
+
+// requestCreate asks for a new server as u: through the API, or for a
+// recovery drill's ephemeral target (RequestDrillServer). Every rail, the
+// Change Calendar and the create Approval apply to both; stepUp asks for
+// the recent sign-in once the request is known to be valid (a drill asked
+// for it when it started). code is 0 on success, -1 when stepUp answered,
+// or the HTTP status, with why.
+func (m *Module) requestCreate(ctx context.Context, u platform.User, in CreateInput, stepUp func() bool, audit func(serverID string, details map[string]any) platform.AuditEntry) (Operation, int, string) {
 	in.Name = strings.TrimSpace(in.Name)
 	if !hostname.MatchString(in.Name) {
-		platform.Error(w, 400, "The name is a host name: lower-case letters, digits and hyphens, up to 63")
-		return
+		return Operation{}, 400, "The name is a host name: lower-case letters, digits and hyphens, up to 63"
 	}
 	s, _, err := m.settings(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not read the Cloud settings")
-		return
+		return Operation{}, 500, "Could not read the Cloud settings"
 	}
 	if s.Paused {
-		platform.Error(w, 409, errPaused.Error())
-		return
+		return Operation{}, 409, errPaused.Error()
 	}
 	c, err := m.connection(ctx, in.Connection)
 	if err != nil {
-		platform.Error(w, 404, "There is no such provider connection")
-		return
+		return Operation{}, 404, "There is no such provider connection"
 	}
 	if !c.Actions {
-		platform.Error(w, 409, "This connection does not allow changes; an administrator turns them on")
-		return
+		return Operation{}, 409, "This connection does not allow changes; an administrator turns them on"
 	}
 	for kind, item := range map[string]string{"location": in.Location, "image": in.Image} {
 		var ok bool
 		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind=$2 AND item=$3)`, c.ID, kind, item).Scan(&ok)
 		if !ok {
-			platform.Error(w, 400, "Choose a "+kind+" from the connection's catalog")
-			return
+			return Operation{}, 400, "Choose a " + kind + " from the connection's catalog"
 		}
 	}
 	var taken bool
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE lower(name)=$1) OR EXISTS(SELECT 1 FROM cloud_servers WHERE lower(name)=$1 AND state = ANY($2))`, in.Name, liveStates).Scan(&taken)
 	if taken {
 		// A new server is linked to the Server its agent enrols as, by name.
-		platform.Error(w, 409, "A Server or cloud server already has this name")
-		return
+		return Operation{}, 409, "A Server or cloud server already has this name"
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
-		return
+	if !stepUp() {
+		return Operation{}, -1, ""
 	}
 	label := "Create cloud server " + in.Name + " (" + in.Type + ", " + in.Location + ") on " + c.Name
 	if err := m.gate(ctx, u, "cloud.server.create", label, nil, false); err != nil {
-		platform.Error(w, 409, err.Error())
-		return
+		return Operation{}, 409, err.Error()
 	}
+	const failed = "Could not ask for the server"
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	defer tx.Rollback(ctx)
 	if err = m.lockProvider(ctx, tx, c.ID); err != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	monthly, vcpus, memoryMB, err := m.checkRails(ctx, tx, c, in.Type, in.Location, "")
 	if err != nil {
 		var re railError
 		if errors.As(err, &re) {
-			platform.Error(w, 409, re.msg)
-			return
+			return Operation{}, 409, re.msg
 		}
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	serverID, opID := platform.ID(), platform.ID()
 	state := "queued"
@@ -318,34 +327,29 @@ func (m *Module) createServer(w http.ResponseWriter, r *http.Request) {
 	req, _ := json.Marshal(map[string]string{"name": in.Name, "type": in.Type, "location": in.Location, "image": in.Image})
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_servers(id,provider_id,name,origin,ownership,state,status,type,location,image,vcpus,memory_mb,monthly,created_by)
  VALUES($1::uuid,$2::uuid,$3,'created','this','requested','unknown',$4,$5,$6,$7,$8,$9,$10)`, serverID, c.ID, in.Name, in.Type, in.Location, in.Image, vcpus, memoryMB, monthly, u.Username); err != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,monthly,requested_by,requested_by_id,created_at)
  VALUES($1::uuid,$2::uuid,$3::uuid,'create',$4,$5,$6,$7,$8,$9)`, opID, c.ID, serverID, state, req, monthly, u.Username, u.ID, m.now().UTC()); err != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	details := map[string]any{"operation": opID, "connection": c.Name, "name": in.Name, "type": in.Type, "location": in.Location, "image": in.Image,
 		"monthly": formatMicros(monthly) + " " + c.Currency, "approval": state == "approval"}
 	if state == "approval" {
 		if err := m.openApproval(ctx, tx, s, u, opID, "Create cloud server "+in.Name,
 			fmt.Sprintf("%s asks to create %s (%s, %s, %s) on %s, about %s %s a month.", u.Username, in.Name, in.Type, in.Location, in.Image, c.Name, formatMicros(monthly), c.Currency)); err != nil {
-			platform.Error(w, 409, err.Error())
-			return
+			return Operation{}, 409, err.Error()
 		}
 	}
-	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "cloud.server.create", serverID, "success", details)); err != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+	if err = platform.WriteAudit(ctx, tx, audit(serverID, details)); err != nil {
+		return Operation{}, 500, failed
 	}
 	if err = live.Publish(ctx, tx, "/cloud"); err != nil || tx.Commit(ctx) != nil {
-		platform.Error(w, 500, "Could not ask for the server")
-		return
+		return Operation{}, 500, failed
 	}
 	m.syncSoon("")
 	o, _ := m.operation(ctx, opID)
-	platform.JSON(w, 202, o)
+	return o, 0, ""
 }
 
 func (m *Module) openApproval(ctx context.Context, tx pgx.Tx, s Settings, u platform.User, opID, title, description string) error {
@@ -481,68 +485,73 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	o, code, msg := m.requestDestroy(ctx, u, sv, in.Confirm, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(details map[string]any) platform.AuditEntry {
+		return platform.Entry(r, "cloud.server.destroy", sv.ID, "success", details)
+	})
+	switch {
+	case code < 0:
+	case code > 0:
+		platform.Error(w, code, msg)
+	default:
+		platform.JSON(w, 202, o)
+	}
+}
+
+// requestDestroy asks to destroy a server WeManageIt created, as u: through
+// the API or when a recovery drill's ephemeral target is removed
+// (RemoveDrillServer). Every check, the hourly cap, the Change Calendar and
+// the destroy Approval apply to both; code is as for requestCreate.
+func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server, confirm string, stepUp func() bool, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
 	st, _, err := m.settings(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not read the Cloud settings")
-		return
+		return Operation{}, 500, "Could not read the Cloud settings"
 	}
 	if st.Paused {
-		platform.Error(w, 409, errPaused.Error())
-		return
+		return Operation{}, 409, errPaused.Error()
 	}
 	c, err := m.connection(ctx, sv.ProviderID)
 	if err != nil {
-		platform.Error(w, 404, "There is no such provider connection")
-		return
+		return Operation{}, 404, "There is no such provider connection"
 	}
 	if why := destroyable(sv, c); why != "" {
-		platform.Error(w, 409, why)
-		return
+		return Operation{}, 409, why
 	}
-	if strings.TrimSpace(in.Confirm) != sv.Name {
-		platform.Error(w, 400, "Type the server's name, "+sv.Name+", to confirm")
-		return
+	if strings.TrimSpace(confirm) != sv.Name {
+		return Operation{}, 400, "Type the server's name, " + sv.Name + ", to confirm"
 	}
 	if m.recentDestroys(ctx, m.DB, c.ID) >= destroyCap {
-		platform.Error(w, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap))
-		return
+		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
 	}
 	p, _, err := m.provider(ctx, c.ID)
 	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
+		return Operation{}, 502, err.Error()
 	}
 	if _, found, err := m.owned(ctx, p, sv); err != nil || !found {
 		if err == nil {
 			err = errors.New("The provider no longer has this server")
 		}
-		platform.Error(w, 409, clip(err.Error(), 300))
-		return
+		return Operation{}, 409, clip(err.Error(), 300)
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
-		return
+	if !stepUp() {
+		return Operation{}, -1, ""
 	}
 	servers := []string{}
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
 	}
 	if err := m.gate(ctx, u, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, false); err != nil {
-		platform.Error(w, 409, err.Error())
-		return
+		return Operation{}, 409, err.Error()
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not ask for the destroy")
-		return
+		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	defer tx.Rollback(ctx)
 	if err = m.lockProvider(ctx, tx, c.ID); err != nil {
-		platform.Error(w, 500, "Could not ask for the destroy")
-		return
+		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	if m.recentDestroys(ctx, tx, c.ID) >= destroyCap {
-		platform.Error(w, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap))
-		return
+		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
 	}
 	opID, state := platform.ID(), "queued"
 	if st.ApproveDestroy {
@@ -552,31 +561,26 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,requested_by,requested_by_id,created_at)
  VALUES($1::uuid,$2::uuid,$3::uuid,'destroy',$4,$5,$6,$7,$8)`, opID, c.ID, sv.ID, state, req, u.Username, u.ID, m.now().UTC()); err != nil {
 		if strings.Contains(err.Error(), "cloud_operations_one_open") {
-			platform.Error(w, 409, "This server already has a change waiting")
-			return
+			return Operation{}, 409, "This server already has a change waiting"
 		}
-		platform.Error(w, 500, "Could not ask for the destroy")
-		return
+		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	if state == "approval" {
 		if err := m.openApproval(ctx, tx, st, u, opID, "Destroy cloud server "+sv.Name,
 			fmt.Sprintf("%s asks to destroy %s (%s, %s) on %s. It cannot be undone.", u.Username, sv.Name, sv.Type, sv.Location, c.Name)); err != nil {
-			platform.Error(w, 409, err.Error())
-			return
+			return Operation{}, 409, err.Error()
 		}
 	}
-	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "cloud.server.destroy", sv.ID, "success",
+	if err = platform.WriteAudit(ctx, tx, audit(
 		map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval"})); err != nil {
-		platform.Error(w, 500, "Could not ask for the destroy")
-		return
+		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	if err = live.Publish(ctx, tx, "/cloud"); err != nil || tx.Commit(ctx) != nil {
-		platform.Error(w, 500, "Could not ask for the destroy")
-		return
+		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	m.syncSoon("")
 	o, _ := m.operation(ctx, opID)
-	platform.JSON(w, 202, o)
+	return o, 0, ""
 }
 
 // ProtectInput sets WeManageIt's own protection on a server.

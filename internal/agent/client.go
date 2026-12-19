@@ -1527,6 +1527,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.DrillSandboxTask:
+		// A recovery drill's internal network and sandbox container
+		// (internal/agent/drillsandbox.go).
+		var body []byte
+		if body, err = json.Marshal(c.drillSandbox(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "facts", "compliance-tool":
 		var result any
 		if task.Kind == "facts" {

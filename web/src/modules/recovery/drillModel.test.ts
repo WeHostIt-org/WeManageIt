@@ -5,7 +5,10 @@ import {
   resultTone,
   scheduleProblems,
   scheduleStatus,
+  targetProblems,
+  targetWhere,
   type DrillResult,
+  type DrillTarget,
   type DrillSchedule,
 } from "./drillModel";
 
@@ -85,5 +88,56 @@ test("a schedule form keeps Core's limits", () => {
   assert.equal(
     scheduleProblems({ planId: "p", targetId: "t", everyDays: 367 }).length,
     1,
+  );
+});
+
+test("drill target kinds say what they run on and what they need", () => {
+  const base = {
+    name: "Scratch",
+    kind: "server" as const,
+    serverId: "",
+    cloudConnection: "",
+    cloudType: "",
+    cloudLocation: "",
+    cloudImage: "",
+    sandboxImage: "",
+    prepareMinutes: 30,
+  };
+  assert(targetProblems(base).length === 1, "a Server target needs a Server");
+  assert(
+    targetProblems({ ...base, kind: "cloud" }).length === 1,
+    "a cloud target needs its connection and server",
+  );
+  assert(
+    targetProblems({
+      ...base,
+      kind: "cloud",
+      cloudConnection: "c",
+      cloudType: "cx22",
+      cloudLocation: "fsn1",
+      cloudImage: "debian-12",
+    }).length === 0,
+    "a complete cloud target",
+  );
+  assert(
+    targetProblems({
+      ...base,
+      kind: "docker",
+      serverId: "s",
+      sandboxImage: "alpine:3.20",
+      prepareMinutes: 2,
+    }).length === 1,
+    "too little time to prepare",
+  );
+  const t = {
+    kind: "cloud",
+    connectionName: "Example Cloud",
+    cloudType: "cx22",
+    cloudLocation: "fsn1",
+    serverName: "",
+  } as DrillTarget;
+  assert(
+    targetWhere(t) === "New server per drill on Example Cloud (cx22, fsn1)",
+    targetWhere(t),
   );
 });

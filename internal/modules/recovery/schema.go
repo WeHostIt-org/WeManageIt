@@ -313,13 +313,27 @@ CREATE TABLE recovery_report_exports(
 CREATE INDEX recovery_report_exports_actor ON recovery_report_exports(tenant_id,actor_id,at DESC);
 INSERT INTO module_migrations VALUES('recovery',6);`
 
+// schemaV7 is WMI-1483: what a drill target is (a Server set apart, an
+// ephemeral cloud server per drill, or a sandbox on a Docker host) and
+// what a drill made to run on.
+const schemaV7 = `ALTER TABLE recovery_drill_targets ADD COLUMN kind text NOT NULL DEFAULT 'server' CHECK(kind IN ('server','cloud','docker')),
+ ADD COLUMN cloud_connection text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_type text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_location text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_image text NOT NULL DEFAULT '',
+ ADD COLUMN sandbox_image text NOT NULL DEFAULT '',
+ ADD COLUMN prepare_minutes integer NOT NULL DEFAULT 30 CHECK(prepare_minutes BETWEEN 5 AND 240);
+ALTER TABLE recovery_runs ADD COLUMN drill_env text NOT NULL DEFAULT '',
+ ADD COLUMN drill_env_state text NOT NULL DEFAULT '' CHECK(drill_env_state IN ('','preparing','ready','removing','removed','failed'));
+INSERT INTO module_migrations VALUES('recovery',7);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
 	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

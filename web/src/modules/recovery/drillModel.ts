@@ -17,6 +17,14 @@ export type DrillTarget = {
   credentialsBy: string;
   credentialsAt: string | null;
   policyEnv: boolean;
+  kind: TargetKind;
+  cloudConnection: string;
+  connectionName: string;
+  cloudType: string;
+  cloudLocation: string;
+  cloudImage: string;
+  sandboxImage: string;
+  prepareMinutes: number;
   createdBy: string;
   createdAt: string;
   updatedBy: string;
@@ -29,7 +37,65 @@ export type DrillTargetList = {
   drillTag: string;
   canManage: boolean;
   canDrill: boolean;
+  // kinds are the target kinds this edition serves; connections the Cloud
+  // connections an administrator may choose for cloud targets.
+  kinds?: TargetKind[];
+  connections?: { id: string; name: string }[];
 };
+
+// TargetKind is what a drill target is: a Server set apart, an ephemeral
+// cloud server made for each drill, or a sandbox on a Docker host.
+export type TargetKind = "server" | "cloud" | "docker";
+
+export const targetKindLabels: Record<TargetKind, string> = {
+  server: "Server Set Apart",
+  cloud: "Ephemeral Cloud Server",
+  docker: "Docker Network on a Host",
+};
+
+// targetWhere says what a target runs drills on, for its table row.
+export function targetWhere(t: DrillTarget): string {
+  switch (t.kind) {
+    case "cloud":
+      return `New server per drill on ${t.connectionName || "a Cloud connection"} (${t.cloudType}, ${t.cloudLocation})`;
+    case "docker":
+      return `Sandbox from ${t.sandboxImage} on ${t.serverName || "a hidden Server"}`;
+    default:
+      return t.serverName || "Hidden";
+  }
+}
+
+// targetProblems lists what the target dialog still needs.
+export function targetProblems(t: {
+  name: string;
+  kind: TargetKind;
+  serverId: string;
+  cloudConnection: string;
+  cloudType: string;
+  cloudLocation: string;
+  cloudImage: string;
+  sandboxImage: string;
+  prepareMinutes: number;
+}): string[] {
+  const out: string[] = [];
+  if (!t.name.trim()) out.push("Name the drill target.");
+  if (t.kind !== "cloud" && !t.serverId) out.push("Choose a Server.");
+  if (
+    t.kind === "cloud" &&
+    (!t.cloudConnection ||
+      !t.cloudType.trim() ||
+      !t.cloudLocation.trim() ||
+      !t.cloudImage.trim())
+  )
+    out.push(
+      "Choose a Cloud connection and give the type, location and image.",
+    );
+  if (t.kind === "docker" && !t.sandboxImage.trim())
+    out.push("Give the sandbox image.");
+  if (t.kind !== "server" && (t.prepareMinutes < 5 || t.prepareMinutes > 240))
+    out.push("Allow 5 to 240 minutes to prepare.");
+  return out;
+}
 
 export type DrillSchedule = {
   id: string;

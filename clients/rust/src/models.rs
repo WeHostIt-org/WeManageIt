@@ -74071,14 +74071,28 @@ pub struct RecoveryDrillScheduleListSchedulesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryDrillTargetInput {
+    #[serde(rename = "cloudConnection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cloudImage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_image: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cloudLocation", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_location: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cloudType", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_type: ::std::option::Option<::std::string::String>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "policyEnv", skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_env: ::std::option::Option<bool>,
+    #[serde(rename = "prepareMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prepare_minutes: ::std::option::Option<i64>,
     #[serde(rename = "receivesCredentials", skip_serializing_if = "::std::option::Option::is_none")]
     pub receives_credentials: ::std::option::Option<bool>,
+    #[serde(rename = "sandboxImage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sandbox_image: ::std::option::Option<::std::string::String>,
     #[serde(rename = "serverId")]
     pub server_id: ::std::string::String,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74106,6 +74120,16 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub approved_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "approvedBy")]
     pub approved_by: ::std::string::String,
+    #[serde(rename = "cloudConnection")]
+    pub cloud_connection: ::std::string::String,
+    #[serde(rename = "cloudImage")]
+    pub cloud_image: ::std::string::String,
+    #[serde(rename = "cloudLocation")]
+    pub cloud_location: ::std::string::String,
+    #[serde(rename = "cloudType")]
+    pub cloud_type: ::std::string::String,
+    #[serde(rename = "connectionName")]
+    pub connection_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "createdBy")]
@@ -74120,12 +74144,18 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub id: ::std::string::String,
     #[serde(rename = "isolated")]
     pub isolated: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "policyEnv")]
     pub policy_env: bool,
+    #[serde(rename = "prepareMinutes")]
+    pub prepare_minutes: i64,
     #[serde(rename = "problem")]
     pub problem: ::std::string::String,
+    #[serde(rename = "sandboxImage")]
+    pub sandbox_image: ::std::string::String,
     #[serde(rename = "serverId")]
     pub server_id: ::std::string::String,
     #[serde(rename = "serverName")]

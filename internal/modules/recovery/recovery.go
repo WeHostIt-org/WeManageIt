@@ -133,6 +133,11 @@ type Module struct {
 	// policy: such a Server holds production data and is never a drill
 	// target.
 	BackupSource func(ctx context.Context, serverID string) bool
+	// Ephemeral reaches Cloud for cloud drill targets, and Sandbox a Docker
+	// host for Docker drill targets (WMI-1483); nil where not served, and
+	// such targets cannot be saved or drilled.
+	Ephemeral EphemeralServers
+	Sandbox   SandboxFunc
 
 	// Cutover (RO5) reaches the DNS and route providers that plugins offer;
 	// nil where none is served, and cutover and maintenance steps cannot

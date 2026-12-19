@@ -429,11 +429,16 @@ type runRow struct {
 	DrillServer string
 	ScheduleID  string
 	StartedAt   *time.Time
-	def         Definition
+	// DrillEnv is what a cloud or Docker drill target made for the drill
+	// (the ephemeral server's Cloud ID, or the sandbox's name), and
+	// DrillEnvState where it stands.
+	DrillEnv      string
+	DrillEnvState string
+	def           Definition
 }
 
 const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,''),
- kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at`
+ kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at,drill_env,drill_env_state`
 
 func (r runRow) rollback() bool { return r.Mode == modeRollback }
 
@@ -441,7 +446,7 @@ func scanRunRow(row pgx.Row) (runRow, error) {
 	var r runRow
 	var vals []byte
 	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID,
-		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt); err != nil {
+		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt, &r.DrillEnv, &r.DrillEnvState); err != nil {
 		return r, err
 	}
 	_ = json.Unmarshal(vals, &r.Values)
@@ -781,6 +786,15 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 		return m.finishRun(ctx, t, run, activeRunStates, runFailed, problem)
 	}
 	if run.Kind == kindDrill {
+		// A cloud or Docker drill first makes what it runs on, and waits.
+		done, problem := m.prepareDrill(ctx, t, &run)
+		if problem != "" {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET drill_env_state=CASE WHEN drill_env='' AND drill_env_state='preparing' THEN 'failed' ELSE drill_env_state END WHERE tenant_id=$1 AND id::text=$2`, t, run.ID)
+			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+		}
+		if !done {
+			return nil
+		}
 		if problem := m.drillProblem(ctx, t, run); problem != "" {
 			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
 		}
@@ -1171,7 +1185,7 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 		// A drill acts on its isolated target only, never on the Servers the
 		// plan names.
 		w.Drill, w.Server = true, run.DrillServer
-		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && tg.ServerID == run.DrillServer {
+		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && (tg.ServerID == run.DrillServer || tg.Kind == TargetCloud) {
 			w.DrillPolicyEnv = tg.PolicyEnv
 		}
 	} else if w.Server == "" && s.Service != "" {

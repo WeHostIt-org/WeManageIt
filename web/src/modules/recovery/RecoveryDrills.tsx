@@ -21,10 +21,14 @@ import {
   resultTone,
   scheduleProblems,
   scheduleStatus,
+  targetKindLabels,
+  targetProblems,
+  targetWhere,
   type DrillResult,
   type DrillSchedule,
   type DrillTarget,
   type DrillTargetList,
+  type TargetKind,
 } from "./drillModel";
 import { runStatus, runsLink, type RunSummary } from "./runModel";
 import { plansLink } from "./planModel";
@@ -115,7 +119,7 @@ export default function RecoveryDrillsPage() {
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
-                    <th scope="col">Server</th>
+                    <th scope="col">Runs On</th>
                     <th scope="col">Isolation</th>
                     {targets.canManage && <th scope="col">Actions</th>}
                   </tr>
@@ -127,7 +131,7 @@ export default function RecoveryDrillsPage() {
                         {t.name}
                         {!t.enabled && <span className="muted"> · Off</span>}
                       </td>
-                      <td>{t.serverName || "Hidden"}</td>
+                      <td className="recovery-wrap">{targetWhere(t)}</td>
                       <td>
                         {t.isolated ? (
                           <Status tone="good">Set Apart</Status>
@@ -294,6 +298,8 @@ export default function RecoveryDrillsPage() {
         <TargetDialog
           target={editTarget === "new" ? null : editTarget}
           drillTag={targets.drillTag}
+          kinds={targets.kinds ?? ["server"]}
+          connections={targets.connections ?? []}
           onClose={() => setEditTarget(null)}
           onSaved={() => {
             setEditTarget(null);
@@ -417,17 +423,30 @@ export function DrillFacts({
 function TargetDialog({
   target,
   drillTag,
+  kinds,
+  connections,
   onClose,
   onSaved,
 }: {
   target: DrillTarget | null;
   drillTag: string;
+  kinds: TargetKind[];
+  connections: { id: string; name: string }[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [servers, setServers] = useState<{ id: string; name: string }[]>([]),
     [name, setName] = useState(target?.name ?? ""),
+    [kind, setKind] = useState<TargetKind>(target?.kind ?? "server"),
     [server, setServer] = useState(target?.serverId ?? ""),
+    [connection, setConnection] = useState(target?.cloudConnection ?? ""),
+    [cloudType, setCloudType] = useState(target?.cloudType ?? ""),
+    [cloudLocation, setCloudLocation] = useState(target?.cloudLocation ?? ""),
+    [cloudImage, setCloudImage] = useState(target?.cloudImage ?? ""),
+    [sandboxImage, setSandboxImage] = useState(target?.sandboxImage ?? ""),
+    [prepareMinutes, setPrepareMinutes] = useState(
+      target?.prepareMinutes || 30,
+    ),
     [enabled, setEnabled] = useState(target?.enabled ?? true),
     [credentials, setCredentials] = useState(!!target?.credentialsBy),
     [policyEnv, setPolicyEnv] = useState(target?.policyEnv ?? false),
@@ -447,7 +466,14 @@ function TargetDialog({
         target ? "PUT" : "POST",
         {
           name,
-          serverId: server,
+          kind,
+          serverId: kind === "cloud" ? "" : server,
+          cloudConnection: connection,
+          cloudType,
+          cloudLocation,
+          cloudImage,
+          sandboxImage,
+          prepareMinutes,
           enabled,
           receivesCredentials: credentials,
           policyEnv,
@@ -480,19 +506,107 @@ function TargetDialog({
           />
         </Field>
         <Field
-          label="Server"
-          required
-          hint={`It must carry the tag ${drillTag}, back up through no backup policy, run no service Recovery protects, have no recovery objectives and be named by no plan.`}
+          label="Drills Run On"
+          hint="A Server set apart; an ephemeral cloud server made for each drill and destroyed after it; or an internal Docker network and sandbox on a host."
         >
-          <select value={server} onChange={(e) => setServer(e.target.value)}>
-            <option value="">Choose a Server</option>
-            {servers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as TargetKind)}
+          >
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {targetKindLabels[k]}
               </option>
             ))}
           </select>
         </Field>
+        {kind !== "cloud" && (
+          <Field
+            label={kind === "docker" ? "Docker Host" : "Server"}
+            required
+            hint={`It must carry the tag ${drillTag}, back up through no backup policy, run no service Recovery protects, have no recovery objectives and be named by no plan.`}
+          >
+            <select value={server} onChange={(e) => setServer(e.target.value)}>
+              <option value="">Choose a Server</option>
+              {servers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {kind === "cloud" && (
+          <>
+            <Field
+              label="Cloud Connection"
+              required
+              hint="It must allow creating and destroying servers. Its rails, the Change Calendar and its Approvals apply to each drill's server, and whoever runs the drill needs the Create and Destroy Cloud Servers rights."
+            >
+              <select
+                value={connection}
+                onChange={(e) => setConnection(e.target.value)}
+              >
+                <option value="">Choose a Connection</option>
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="form-grid">
+              <Field label="Server Type" required>
+                <input
+                  maxLength={200}
+                  value={cloudType}
+                  onChange={(e) => setCloudType(e.target.value)}
+                />
+              </Field>
+              <Field label="Location" required>
+                <input
+                  maxLength={200}
+                  value={cloudLocation}
+                  onChange={(e) => setCloudLocation(e.target.value)}
+                />
+              </Field>
+              <Field label="Image" required>
+                <input
+                  maxLength={200}
+                  value={cloudImage}
+                  onChange={(e) => setCloudImage(e.target.value)}
+                />
+              </Field>
+            </div>
+          </>
+        )}
+        {kind === "docker" && (
+          <Field
+            label="Sandbox Image"
+            required
+            hint="An image already on the host, for example alpine:3.20. A drill never pulls images; the sandbox runs read-only, with no capabilities, on its own internal network."
+          >
+            <input
+              maxLength={300}
+              value={sandboxImage}
+              onChange={(e) => setSandboxImage(e.target.value)}
+            />
+          </Field>
+        )}
+        {kind !== "server" && (
+          <Field
+            label="Minutes to Prepare"
+            hint="How long a drill waits for its server or sandbox before it stops."
+          >
+            <input
+              type="number"
+              min={5}
+              max={240}
+              value={prepareMinutes}
+              onChange={(e) => setPrepareMinutes(Number(e.target.value))}
+            />
+          </Field>
+        )}
         <label className="check">
           <input
             type="checkbox"
@@ -542,7 +656,20 @@ function TargetDialog({
           <button
             type="submit"
             className="primary"
-            disabled={busy || !name.trim() || !server}
+            disabled={
+              busy ||
+              targetProblems({
+                name,
+                kind,
+                serverId: server,
+                cloudConnection: connection,
+                cloudType,
+                cloudLocation,
+                cloudImage,
+                sandboxImage,
+                prepareMinutes,
+              }).length > 0
+            }
           >
             Save Target
           </button>

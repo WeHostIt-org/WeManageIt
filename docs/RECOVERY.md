@@ -486,6 +486,40 @@ before every step and on every engine pass:
 
 When any of these cannot be shown, the drill is refused, or stops if it is under way, and says why.
 
+#### What drills run on
+
+**Drills Run On** says what a target is:
+
+| Kind | What a drill runs on |
+| --- | --- |
+| Server Set Apart | The chosen Server, checked as above. |
+| Ephemeral Cloud Server | A new server for each drill, from a Cloud connection, server type, location and image the administrator chose. The drill asks Cloud for it as the person it runs as, waits until its agent enrolls, runs its steps there, and asks Cloud to destroy it when it ends. |
+| Docker Network on a Host | The chosen host, checked as above, plus an internal Docker network and a sandbox container made for each drill and removed after it. |
+
+An ephemeral cloud server goes through everything a create from **Cloud** does: the connection's rails (sizes, server
+count, monthly cost), the Change Calendar and, where the Cloud settings ask for one, the create Approval; its destroy
+goes through the destroy checks, the hourly cap and the destroy Approval. The connection must allow both creating and
+destroying servers, and the person the drill runs as needs the **Create Cloud Servers** and **Destroy Cloud Servers**
+rights, so the drill can remove its server again. A new server shows it is set apart by how it was made: it ran nothing
+before, and no backup policy, plan or objective names it. While the drill runs, it must stay up as the Server it started
+on and must not become the source of a backup policy. If Cloud cannot destroy it (or its destroy waits for an
+Approval), cleanup reports it as a leftover after an hour; the destroy request stays.
+
+A Docker sandbox is an internal network, which Docker gives no route out of the host, and one container attached to it
+alone, from the **Sandbox Image** that must already be on the host (a drill never pulls images). The container runs
+read-only, with no capabilities, no new privileges, no host paths and small memory and process limits; everything is
+labelled with the drill and named `wmi-drill-` with the start of its run ID, and removal touches only what carries the
+drill's label. Before each step the host's agent shows the network is still internal and the sandbox runs on it alone.
+Restore tests still run through the host's agent into a temporary directory, as on a Server target. Docker targets
+need the Containers module and an agent that knows drill sandboxes; older agents are refused.
+
+**Minutes to Prepare** (5 to 240, default 30) is how long a drill waits for its server or sandbox; a drill that waits
+longer stops, and what it asked for is removed. Starting a drill on, or saving a schedule for, a cloud or Docker target
+needs a recent sign-in, as it makes a server or container. One drill runs on a target at a time.
+
+> Unverified: ephemeral cloud servers and Docker sandboxes are built to Cloud's and Docker's documented interfaces and
+> tested against stand-ins; they have not been run against a live provider account or Docker engine.
+
 ### What a drill does
 
 - **Restore** steps run as Backups restore tests on the drill target: the backup is restored into a temporary directory
