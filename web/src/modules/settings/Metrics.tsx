@@ -139,7 +139,7 @@ export function Metrics() {
       {token && (
         <div className="metrics-token" role="status">
           <Field
-            label="New scrape token"
+            label="New Scrape Token"
             keepHint
             hint="Shown once. Use it as your scraper's bearer token. Issuing another replaces it."
           >
@@ -170,7 +170,7 @@ export function Metrics() {
           reverse proxy forwards never count as local.
         </HelpTip>
         <Field
-          label="Allowed networks"
+          label="Allowed Networks"
           keepHint
           hint="One address or CIDR range per line. Empty accepts scrapes from anywhere that has the token."
         >

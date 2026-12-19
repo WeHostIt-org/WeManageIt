@@ -254,7 +254,7 @@ export function DockerRestriction() {
       ) : (
         <>
           <MetricStrip
-            label="Agents by Docker restriction"
+            label="Agents by Docker Restriction"
             items={[
               {
                 label: "Restricted",

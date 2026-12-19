@@ -326,7 +326,7 @@ export function HTTPS() {
             <form onSubmit={(e) => setACME(e, true)}>
               <Field
                 helpDoc="settings.https"
-                label="Public names"
+                label="Public Names"
                 hint="Separate with commas. Each must point at this Core from the internet."
               >
                 <input
@@ -340,7 +340,7 @@ export function HTTPS() {
               </Field>
               <Field
                 helpDoc="settings.https"
-                label="Contact email (optional)"
+                label="Contact Email (Optional)"
                 hint="Let's Encrypt writes here only about problems with the certificates."
               >
                 <input
@@ -399,7 +399,7 @@ export function HTTPS() {
             <form onSubmit={generate}>
               <Field
                 helpDoc="settings.https"
-                label="Hostnames and addresses"
+                label="Hostnames and Addresses"
                 hint="Separate with commas. Wildcards such as *.example.com and IP addresses work."
               >
                 <input
@@ -445,7 +445,7 @@ export function HTTPS() {
               </Field>
               <Field
                 helpDoc="settings.https"
-                label="Private key (PEM)"
+                label="Private Key (PEM)"
                 hint="Unencrypted RSA (2048 bits or more), ECDSA or Ed25519. Stored encrypted; never shown again."
               >
                 <textarea
