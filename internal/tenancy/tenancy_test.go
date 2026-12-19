@@ -412,6 +412,31 @@ func TestAppGrants(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.sql, got, c.want)
 		}
 	}
+	// A tenant index waits at most 3 seconds for its locks, and on a busy
+	// database it is skipped and built on a later start, which changes
+	// the catalog: start again until every one is built before comparing.
+	for i := 0; ; i++ {
+		var missing int
+		for _, ix := range TenantIndexes {
+			var want bool
+			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass(quote_ident($1)) AND attname='tenant_id' AND NOT attisdropped)
+ AND NOT COALESCE((SELECT indisvalid FROM pg_index WHERE indexrelid=to_regclass(quote_ident($2))),false)`, ix.Table, ix.Name).Scan(&want); err != nil {
+				t.Fatal(err)
+			}
+			if want {
+				missing++
+			}
+		}
+		if missing == 0 {
+			break
+		}
+		if i == 10 {
+			t.Fatalf("%d tenant indexes were still not built after %d starts", missing, i+1)
+		}
+		if _, err := Adopt(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var xmin string
 	if err := db.QueryRow(ctx, `SELECT string_agg(xmin::text,',' ORDER BY oid) FROM pg_class WHERE relnamespace=current_schema()::regnamespace`).Scan(&xmin); err != nil {
 		t.Fatal(err)
