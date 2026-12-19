@@ -3,6 +3,8 @@ package tenancy
 import (
 	"context"
 	"strconv"
+	"sync"
+	"time"
 
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy/workload"
@@ -34,10 +36,12 @@ func (e *capError) Error() string { return e.Message }
 
 // serverCaps are a tenant's per-server caps; nil is no cap.
 type serverCaps struct {
-	containers, memory, cpus *int64
+	containers, memory, cpus, disk *int64
 }
 
-func (c serverCaps) none() bool { return c.containers == nil && c.memory == nil && c.cpus == nil }
+func (c serverCaps) none() bool {
+	return c.containers == nil && c.memory == nil && c.cpus == nil && c.disk == nil
+}
 
 // capsOf reads tenant t's effective per-server caps.
 func (m *Module) capsOf(ctx context.Context, t tenant.ID) (serverCaps, error) {
@@ -45,7 +49,7 @@ func (m *Module) capsOf(ctx context.Context, t tenant.ID) (serverCaps, error) {
 	if err != nil {
 		return serverCaps{}, err
 	}
-	return serverCaps{containers: q.Limits["containers"].Hard, memory: q.Limits["container_memory"].Hard, cpus: q.Limits["container_cpus"].Hard}, nil
+	return serverCaps{containers: q.Limits["containers"].Hard, memory: q.Limits["container_memory"].Hard, cpus: q.Limits["container_cpus"].Hard, disk: q.Limits["container_disk"].Hard}, nil
 }
 
 // withinCaps checks that what tenant t reserves on server, with need
@@ -57,6 +61,11 @@ func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, nee
 	release = func() {}
 	caps, err := m.capsOf(ctx, t)
 	if err != nil {
+		return release, err
+	}
+	// On a shared server, the tenant's share there narrows its caps
+	// (shares.go).
+	if caps, err = m.shareOf(ctx, t, server, caps); err != nil {
 		return release, err
 	}
 	if caps.none() {
@@ -79,6 +88,24 @@ func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, nee
 	if err != nil {
 		release()
 		return func() {}, err
+	}
+	// Disk cannot be known before the work runs, so the cap refuses new
+	// work once what the tenant already takes there reaches it.
+	if caps.disk != nil {
+		if m.TenantDisk == nil {
+			release()
+			return func() {}, errNoAgent
+		}
+		disk, err := m.disk.read(ctx, server, t, *caps.disk, m.TenantDisk)
+		if err != nil {
+			release()
+			return func() {}, err
+		}
+		if disk >= *caps.disk {
+			release()
+			return func() {}, &capError{Kind: "container_disk", Limit: *caps.disk,
+				Message: "This tenant's containers and volumes use " + strconv.FormatInt(disk>>20, 10) + " MiB of its " + strconv.FormatInt(*caps.disk>>20, 10) + " MiB of disk on this server. Remove containers or volumes, or ask your provider for a higher limit. Nothing was changed."}
+		}
 	}
 	total := used.Add(need)
 	for _, c := range []struct {
@@ -131,4 +158,62 @@ func (m *Module) reserved(ctx context.Context, t tenant.ID, server, except strin
 		out = out.Add(workload.InspectFootprint(raw))
 	}
 	return out, nil
+}
+
+// diskFresh is how long a tenant's disk use on a server is taken as read:
+// sizing every volume asks Docker to walk them all, so each create or
+// deploy does not ask again. A reading at or over the cap is read again,
+// so removing volumes takes effect at once.
+const diskFresh = 3 * time.Minute
+
+// diskCacheMax bounds the readings kept.
+const diskCacheMax = 4096
+
+type diskReading struct {
+	used int64
+	at   time.Time
+}
+
+// diskCache keeps recent disk readings per tenant and server.
+type diskCache struct {
+	mu   sync.Mutex
+	seen map[string]diskReading
+	now  func() time.Time
+}
+
+func (c *diskCache) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+// read is tenant t's disk use on server: a fresh enough reading under
+// limit, else a new one.
+func (c *diskCache) read(ctx context.Context, server string, t tenant.ID, limit int64, measure func(context.Context, string, tenant.ID) (int64, error)) (int64, error) {
+	key := strconv.FormatInt(int64(t), 10) + ":" + server
+	c.mu.Lock()
+	r, ok := c.seen[key]
+	now := c.clock()
+	c.mu.Unlock()
+	if ok && now.Sub(r.at) < diskFresh && r.used < limit {
+		return r.used, nil
+	}
+	used, err := measure(ctx, server, t)
+	if err != nil {
+		return 0, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.seen == nil || len(c.seen) >= diskCacheMax {
+		fresh := map[string]diskReading{}
+		for k, v := range c.seen {
+			if now.Sub(v.at) < diskFresh && len(fresh) < diskCacheMax/2 {
+				fresh[k] = v
+			}
+		}
+		c.seen = fresh
+	}
+	c.seen[key] = diskReading{used: used, at: now}
+	return used, nil
 }

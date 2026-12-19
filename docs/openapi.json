@@ -173681,6 +173681,9 @@
               "autoSuspend": {
                 "type": "boolean"
               },
+              "brakeLimit": {
+                "type": "integer"
+              },
               "endpoint": {
                 "type": "string"
               },
@@ -173729,6 +173732,19 @@
                   }
                 ]
               },
+              "signalSources": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "signals": {
                 "type": "boolean"
               },
@@ -173741,6 +173757,52 @@
               },
               "version": {
                 "type": "integer"
+              },
+              "webhook": {
+                "additionalProperties": false,
+                "properties": {
+                  "failed": {
+                    "type": "integer"
+                  },
+                  "lastDelivered": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lastError": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "pending": {
+                    "type": "integer"
+                  },
+                  "secretSet": {
+                    "type": "boolean"
+                  },
+                  "secretSetAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               }
             },
             "type": "object"
@@ -173753,6 +173815,9 @@
         "properties": {
           "autoSuspend": {
             "type": "boolean"
+          },
+          "brakeLimit": {
+            "type": "integer"
           },
           "endpoint": {
             "type": "string"
@@ -173802,6 +173867,19 @@
               }
             ]
           },
+          "signalSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "signals": {
             "type": "boolean"
           },
@@ -173814,6 +173892,52 @@
           },
           "version": {
             "type": "integer"
+          },
+          "webhook": {
+            "additionalProperties": false,
+            "properties": {
+              "failed": {
+                "type": "integer"
+              },
+              "lastDelivered": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastError": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "secretSet": {
+                "type": "boolean"
+              },
+              "secretSetAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -173824,8 +173948,38 @@
           "autoSuspend": {
             "type": "boolean"
           },
+          "brakeLimit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "graceDays": {
             "type": "integer"
+          },
+          "signalSources": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "signals": {
             "type": "boolean"
@@ -173890,6 +174044,26 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TenantBillingWebhookInput": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "url",
+          "version"
+        ],
         "type": "object"
       },
       "TenantBrand": {
@@ -174274,6 +174448,20 @@
       "TenantDomain": {
         "additionalProperties": false,
         "properties": {
+          "approvedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedBy": {
+            "type": "string"
+          },
           "checkError": {
             "type": "string"
           },
@@ -174298,7 +174486,21 @@
           "domain": {
             "type": "string"
           },
+          "failingSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
+            "type": "string"
+          },
+          "needsApproval": {
             "type": "string"
           },
           "recordName": {
@@ -174819,6 +175021,9 @@
           "mode": {
             "type": "string"
           },
+          "share": {
+            "type": "boolean"
+          },
           "tenantId": {
             "anyOf": [
               {
@@ -174901,6 +175106,166 @@
               {
                 "items": {
                   "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TenantNodeShare": {
+        "additionalProperties": false,
+        "properties": {
+          "changedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "containers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "milliCpus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tenantId": {
+            "type": "integer"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TenantNodeShares": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "changedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "changedBy": {
+                      "type": "string"
+                    },
+                    "containers": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "disk": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "memory": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "milliCpus": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tenantId": {
+                      "type": "integer"
+                    },
+                    "tenantName": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
                 },
                 "type": "array"
               },
@@ -175936,6 +176301,58 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "TenantShareInput": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "milliCpus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
         "type": "object"
       },
       "TenantStack": {
@@ -531378,7 +531795,7 @@
     },
     "/api/tenancy/billing": {
       "get": {
-        "description": "Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.",
+        "description": "Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md); brakeLimit (how many tenants automatic suspension suspends in 24 hours at most), signalSources (the addresses and ranges signals are accepted from, empty for any) and webhook (on, url, whether its secret exists, how many events wait and were given up in 30 days, the last error and the last delivery). Core holds no prices, invoices or payment data.",
         "operationId": "get_api_tenancy_billing",
         "parameters": [],
         "responses": {
@@ -531498,7 +531915,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
+        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
         "operationId": "put_api_tenancy_billing",
         "parameters": [
           {
@@ -531899,7 +532316,7 @@
     },
     "/api/tenancy/billing/signal": {
       "post": {
-        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds as plain digits, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the 64 hex digits of the HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret), each header once. Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current or overdue) and occurredAt. 404 while signals are off; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
+        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds as plain digits, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the 64 hex digits of the HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret), each header once. Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current, overdue or cancelled) and occurredAt. 404 while signals are off; 403 when the sender's address (behind trusted proxies) is not on a non-empty allow-list; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; cancelled is treated as overdue (the same grace period, kept when it goes between the two) and never changes the plan; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
         "operationId": "post_api_tenancy_billing_signal",
         "parameters": [
           {
@@ -532149,6 +532566,282 @@
           }
         ],
         "summary": "Export usage for billing",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/billing/webhook": {
+      "put": {
+        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. on, url (https, no user or password, at most 500 characters; empty only while off) and the settings version (409 when it changed). It cannot be turned on before a webhook secret exists (409). While on, Core posts signed billing.status events (a linked tenant's billing or tenant status changed) and usage.period events (a closed calendar month's usage per tenant, from the month in progress when it was turned on) to url, through the outbound address guard (never to loopback, private, link-local or metadata addresses, no redirects), with up to 10 tries. Audited as tenancy.billing.webhook with the address's host only.",
+        "operationId": "put_api_tenancy_billing_webhook",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantBillingWebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantBillingSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change the billing webhook",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/billing/webhook/secret": {
+      "post": {
+        "description": "Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed. Webhook requests carry X-WMI-Billing-Timestamp, X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the body, under this secret) and X-WMI-Billing-Event (the event's id). A rotation applies at once. Audited as tenancy.billing.webhook_secret, never with the secret.",
+        "operationId": "post_api_tenancy_billing_webhook_secret",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantBillingSecret"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make or rotate the webhook secret",
         "tags": [
           "tenancy"
         ],
@@ -533057,7 +533750,7 @@
     },
     "/api/tenancy/nodes/{id}": {
       "put": {
-        "description": "Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.",
+        "description": "Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read. Dedicated is the default way to offer a server: mode shared needs share: true, the explicit Share Between Tenants choice (400 otherwise) (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.",
         "operationId": "put_api_tenancy_nodes_id_",
         "parameters": [
           {
@@ -533201,6 +533894,299 @@
           }
         ],
         "summary": "Offer a server to tenants",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/nodes/{id}/shares": {
+      "get": {
+        "description": "Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.",
+        "operationId": "get_api_tenancy_nodes_id_shares",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantNodeShares"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a shared server's tenant shares",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/nodes/{id}/shares/{tenant}": {
+      "put": {
+        "description": "Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.",
+        "operationId": "put_api_tenancy_nodes_id_shares_tenant_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantShareInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantNodeShare"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set a tenant's share of a shared server",
         "tags": [
           "tenancy"
         ],
@@ -534893,7 +535879,7 @@
         "x-access": "session"
       },
       "put": {
-        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. accentLight and accentDark are #rrggbb or empty and must reach a contrast of 4.5:1 on every background of their theme (400 says which and by how much); signInText is plain text of up to 500 characters, shown only on the sign-in page of the tenant's verified domains. Current version required (0 for the first save). Bodies over 16 KB are refused. Audited in the tenant's Activity.",
+        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. accentLight and accentDark (the colour of links, nothing else) are #rrggbb or empty and must reach a contrast of 4.5:1 on every background of their theme (400 says which and by how much); signInText is plain text of up to 500 characters, shown only on the sign-in page of the tenant's verified domains. Current version required (0 for the first save). Bodies over 16 KB are refused. Audited in the tenant's Activity.",
         "operationId": "put_api_tenant_branding",
         "parameters": [
           {
@@ -535567,7 +536553,7 @@
         "x-access": "session"
       },
       "post": {
-        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. A DNS name such as panel.example.com (no wildcard, address or local name); at most 5 that are not removed. It stays pending until verified. 409 for a domain the installation itself uses. Audited in both trails.",
+        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. A DNS name such as panel.example.com (no wildcard, address or local name); at most 5 that are not removed. It stays pending until verified; an internationalised name, or one that looks like Core's own address, also waits for the platform's approval (needsApproval) before it maps. 409 for a domain the installation itself uses. Audited in both trails.",
         "operationId": "post_api_tenant_domains",
         "parameters": [
           {
@@ -538233,7 +539219,7 @@
         "x-access": "session"
       },
       "post": {
-        "description": "Tenant Operators and above, not while the tenant is suspended, never through support access. Creates and starts one of your containers from an image already on the server (images are not pulled for tenants): either the simple fields (name, image, memoryMb, cpus, pids, ports with host ports from 1024, env, command, restart, network and your named volumes, made when missing) or engine, a Docker Engine API container configuration checked field by field by the workload policy (names in it are full names, t\u003ctenant\u003e-\u003cname\u003e). Memory, CPU and process limits are required. Refused with 409 and the quota when it would pass your plan's caps on this server (containers, container_memory, container_cpus), and with 423 while the Change Calendar pauses changes on the server. Audited in your tenant's Activity.",
+        "description": "Tenant Operators and above, not while the tenant is suspended, never through support access. Creates and starts one of your containers from an image already on the server (images are not pulled for tenants): either the simple fields (name, image, memoryMb, cpus, pids, ports with host ports from 1024, env, command, restart, network and your named volumes, made when missing) or engine, a Docker Engine API container configuration checked field by field by the workload policy (names in it are full names, t\u003ctenant\u003e-\u003cname\u003e). Memory, CPU and process limits are required. Refused with 409 and the quota when it would pass your plan's caps or your share on this server (containers, container_memory, container_cpus), or when your containers and volumes there already use your disk cap (container_disk), and with 423 while the Change Calendar pauses changes on the server. Audited in your tenant's Activity.",
         "operationId": "post_api_tenant_servers_id_containers",
         "parameters": [
           {
@@ -540341,7 +541327,7 @@
     },
     "/api/tenants/{id}/archive": {
       "post": {
-        "description": "Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.",
+        "description": "Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Its Flows no longer run and its running containers are stopped on every server (right after, and again every 15 minutes), each stop following the Change Calendar and recorded as tenancy.tenant.archive.stop. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.",
         "operationId": "post_api_tenants_id_archive",
         "parameters": [
           {
@@ -540927,7 +541913,7 @@
     },
     "/api/tenants/{id}/domains": {
       "get": {
-        "description": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
+        "description": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
         "operationId": "get_api_tenants_id_domains",
         "parameters": [
           {
@@ -541205,6 +542191,157 @@
           }
         ],
         "summary": "Disconnect a tenant's domain",
+        "tags": [
+          "tenants"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenants/{id}/domains/{domain}/approve": {
+      "post": {
+        "description": "Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.",
+        "operationId": "post_api_tenants_id_domains_domain_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDomain"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Approve a tenant's domain",
         "tags": [
           "tenants"
         ],

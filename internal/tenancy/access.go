@@ -338,7 +338,38 @@ const (
 	suspendedNotice = "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."
 	supportEnter    = "Enter the tenant with the switch to use support access"
 	wrongAddress    = "This session was started at another address. Sign in here."
+	// On a tenant's own domain (stage 8).
+	staffOnDomain    = "Platform staff do not sign in at a tenant's own address. Use your provider's main address."
+	supportOnDomain  = "Support access is used at your provider's main address, not at a tenant's own address."
+	securityOnDomain = "Change your password and second factors at your provider's main address, not at a tenant's own address."
+	severalOnDomain  = "You are in several tenants, so signing in at a tenant's own address needs a second factor. Set one up at your provider's main address, then sign in here again."
 )
+
+// securityChanges are the requests that change a person's sign-in: their
+// password, second factors, passkeys and recovery codes. None is served on
+// a tenant's own domain (stage 8): whoever controls the domain's DNS could
+// serve a copy of the page that asks for them.
+var securityChanges = map[string]bool{
+	"POST /api/me/password": true, "POST /api/me/totp/begin": true, "POST /api/me/totp/finish": true, "DELETE /api/me/totp": true,
+	"POST /api/me/passkeys/begin": true, "POST /api/me/passkeys/finish": true, "POST /api/me/recovery": true,
+}
+
+// securityChange reports such a request.
+func securityChange(r *http.Request) bool {
+	p := r.URL.EscapedPath()
+	return securityChanges[r.Method+" "+p] || r.Method == http.MethodDelete && strings.HasPrefix(p, "/api/me/passkeys/")
+}
+
+// manyTenants reports a person who is a member of more than one tenant.
+func (st standing) manyTenants() bool {
+	n := 0
+	for _, a := range st.options {
+		if a.Support == nil {
+			n++
+		}
+	}
+	return n > 1 || n == 1 && st.staff
+}
 
 // Gate decides an authenticated request's tenant (auth.TenantGate). The
 // request may name one with the X-WMI-Tenant header; an in-process call
@@ -377,6 +408,19 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		// or nowhere. Whatever else names a tenant (the header, an in-process
 		// caller, a personal API key) must name the same one, and the
 		// session's choice and the person's home do not apply.
+		//
+		// Since stage 8 only the tenant's members act there: platform staff
+		// are refused, members or not, and so is support access; a person's
+		// sign-in is not changed there; and a member of several tenants needs
+		// a second factor.
+		if st.staff {
+			platform.Error(w, 403, staffOnDomain)
+			return r, false
+		}
+		if securityChange(r) {
+			platform.Error(w, 403, securityOnDomain)
+			return r, false
+		}
 		named := []string{st.pinned.String()}
 		if h := r.Header.Get(Header); h != "" {
 			named = append(named, h)
@@ -396,10 +440,19 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 				found = false
 			}
 		}
-		// Support access is used only after entering the tenant, here too.
-		if found && acc.Support != nil && st.bound != acc.Tenant && !m.anyContext(r) {
-			platform.Error(w, 403, supportEnter)
+		if found && acc.Support != nil {
+			platform.Error(w, 403, supportOnDomain)
 			return r, false
+		}
+		if found && st.manyTenants() {
+			secondFactor := m.SecondFactor != nil && m.SecondFactor(st.amr)
+			if key, keyed := tenant.KeyOf(ctx); keyed {
+				secondFactor = key.SecondFactor
+			}
+			if !secondFactor && !(m.anyContext(r) && safeMethod(r.Method)) {
+				platform.JSON(w, 403, map[string]any{"error": severalOnDomain, "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
 		}
 		if !found {
 			if !m.anyContext(r) {

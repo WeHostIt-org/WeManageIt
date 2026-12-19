@@ -18,6 +18,13 @@ import (
 // installation uses (internal/tenancy/domains.go).
 const domainCannot = "This domain cannot be connected. Ask your provider."
 
+// On a tenant's own domain (stage 8).
+const (
+	staffOnDomain    = "Platform staff do not sign in at a tenant's own address. Use your provider's main address."
+	securityOnDomain = "Change your password and second factors at your provider's main address, not at a tenant's own address."
+	severalOnDomain  = "You are in several tenants, so signing in at a tenant's own address needs a second factor. Set one up at your provider's main address, then sign in here again."
+)
+
 // tenantBrandDomains is the part of TestTenancyOpenModules for TN6: a
 // tenant's branding, its own domains and the getting started list. A
 // hostile Tenant Owner tries colours that fail contrast, files that are not
@@ -246,11 +253,12 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 		t.Fatalf("ann on alpha's domain is in %q", own.Tenant.Slug)
 	}
 	// duo chooses bravo on the shared address; on alpha's domain duo is in
-	// alpha, may not name bravo, and may not switch to it.
+	// alpha, may not name bravo, and may not switch to it. duo is in two
+	// tenants, so on a tenant's domain duo needs a second factor (stage 8):
+	// without one only duo's own account is read there.
 	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
-	f.decode(f.expect(duo, "GET", "/api/tenant", nil, host, 200, ""), &own)
-	if own.Tenant.Slug != "alpha" {
-		t.Fatalf("duo on alpha's domain is in %q", own.Tenant.Slug)
+	if body := f.expect(duo, "GET", "/api/tenant", nil, host, 403, severalOnDomain); !strings.Contains(string(body), `"secondFactorRequired":true`) {
+		t.Fatalf("duo without a second factor on alpha's domain: %s", body)
 	}
 	f.expect(duo, "GET", "/api/tenant", nil, with("X-WMI-Tenant", "bravo"), 403, noTenantAccess)
 	f.expect(duo, "GET", "/api/notifications", nil, with("X-WMI-Tenant", fmt.Sprint(bravoID)), 403, noTenantAccess)
@@ -278,13 +286,17 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 	f.expect(anonymous(), "GET", "/api/notifications", nil, bearer(bravoKey, "Host", "panel.alpha.example"), 403, noTenantAccess)
 	f.expect(anonymous(), "GET", "/api/notifications", nil, bearer(bravoKey, "Host", "panel.alpha.example", "X-WMI-Tenant", "bravo"), 403, noTenantAccess)
 	f.expect(anonymous(), "GET", "/api/notifications", nil, bearer(annKey, "Host", "panel.alpha.example"), 200, "")
-	f.expect(f.admin, "GET", "/api/users", nil, host, 403, noTenantAccess)
-	f.expect(f.admin, "GET", "/api/tenants", nil, with("X-WMI-Tenant", "platform"), 403, noTenantAccess)
-	me.Staff = true
-	f.decode(f.expect(f.admin, "GET", "/api/tenancy/me", nil, host, 200, ""), &me)
-	if me.Staff {
-		t.Fatal("platform staff are staff on a tenant's domain")
+	// Platform staff are refused outright there (stage 8), even for their
+	// own account.
+	f.expect(f.admin, "GET", "/api/users", nil, host, 403, staffOnDomain)
+	f.expect(f.admin, "GET", "/api/tenants", nil, with("X-WMI-Tenant", "platform"), 403, staffOnDomain)
+	f.expect(f.admin, "GET", "/api/tenancy/me", nil, host, 403, staffOnDomain)
+	f.expect(f.admin, "GET", "/api/me", nil, host, 403, staffOnDomain)
+	// A member's password and second factors are not changed there.
+	for _, c := range []struct{ method, path string }{{"POST", "/api/me/password"}, {"POST", "/api/me/totp/begin"}, {"DELETE", "/api/me/totp"}, {"POST", "/api/me/passkeys/begin"}, {"DELETE", "/api/me/passkeys/x"}, {"POST", "/api/me/recovery"}} {
+		f.expect(ann, c.method, c.path, map[string]any{}, host, 403, securityOnDomain)
 	}
+	f.expect(ann, "GET", "/api/me/security", nil, host, 200, "")
 	// Sign-in there is at alpha's address, whatever the request names.
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "ben", "password": "ben-long-password"}, host, 401, badSignIn)
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "ben", "password": "ben-long-password", "tenant": "bravo"}, host, 401, badSignIn)
@@ -315,7 +327,7 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 		t.Fatal(err)
 	}
 	fresh := map[string]string{"Host": "p3.alpha.example"}
-	f.expect(f.admin, "GET", "/api/users", nil, fresh, 403, noTenantAccess)
+	f.expect(f.admin, "GET", "/api/users", nil, fresh, 403, staffOnDomain)
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "infra-admin", "password": "infra-long-password"}, fresh, 401, badSignIn)
 	if body := f.expect(anonymous(), "GET", "/api/tenancy/brand", nil, fresh, 200, ""); !strings.Contains(string(body), `"slug":"alpha"`) {
 		t.Fatalf("a just-verified domain's brand: %s", body)
@@ -382,10 +394,11 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 	f.expect(staff, "POST", "/api/auth/login", map[string]string{"username": "infra-admin", "password": "infra-long-password"}, nil, 200, "")
 	var grant struct{ ID string }
 	f.decode(f.expect(staff, "POST", fmt.Sprintf("/api/tenants/%d/support", alphaID), map[string]any{"reason": "Ticket 78: branding", "minutes": 15}, nil, 201, ""), &grant)
-	f.expect(staff, "GET", "/api/tenant/branding", nil, host, 403, "Enter the tenant with the switch to use support access")
+	f.expect(staff, "GET", "/api/tenant/branding", nil, host, 403, staffOnDomain)
 	f.expect(staff, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
 	f.expect(staff, "GET", "/api/tenant/branding/logo", nil, nil, 200, "")
-	f.expect(staff, "GET", "/api/tenant/branding/logo", nil, host, 200, "")
+	// Support access is used at the shared address only (stage 8).
+	f.expect(staff, "GET", "/api/tenant/branding/logo", nil, host, 403, staffOnDomain)
 	f.expect(staff, "GET", "/api/tenant/branding", nil, nil, 403, "")
 	f.expect(staff, "PUT", "/api/tenant/branding", map[string]any{"version": 1}, nil, 403, "")
 	f.expect(staff, "DELETE", "/api/tenant/domains/"+alphaDomain.ID, nil, nil, 403, "")
@@ -464,6 +477,29 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 	}
 	if removed != 1 {
 		t.Fatalf("alpha's domains after removal %+v", listed)
+	}
+	// A name that looks like Core's own (core.example.net) maps only once
+	// the platform approves it, its TXT record verified or not (stage 8).
+	var lookalike struct {
+		ID, RecordName, RecordValue, Status, NeedsApproval string
+	}
+	f.decode(f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "panel.examp1e.org"}, nil, 201, ""), &lookalike)
+	if lookalike.NeedsApproval == "" {
+		t.Fatalf("a look-alike name needs no approval: %+v", lookalike)
+	}
+	publish(struct{ RecordName, RecordValue string }{lookalike.RecordName, lookalike.RecordValue})
+	f.decode(f.expect(ann, "POST", "/api/tenant/domains/"+lookalike.ID+"/verify", nil, nil, 200, ""), &lookalike)
+	lookHost := map[string]string{"Host": "panel.examp1e.org"}
+	if body := strings.TrimSpace(string(f.expect(anonymous(), "GET", "/api/tenancy/brand", nil, lookHost, 200, ""))); lookalike.Status != "verified" || body != "{}" {
+		t.Fatalf("an unapproved look-alike maps: %+v %s", lookalike, body)
+	}
+	approve := fmt.Sprintf("/api/tenants/%d/domains/%s/approve", alphaID, lookalike.ID)
+	f.expect(ann, "POST", approve, nil, nil, 404, "")
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/domains/%s/approve", bravoID, lookalike.ID), nil, nil, 404, "Domain not found")
+	f.expect(f.admin, "POST", approve, nil, nil, 200, "")
+	f.expect(f.admin, "POST", approve, nil, nil, 409, "This domain does not wait for approval")
+	if body := f.expect(anonymous(), "GET", "/api/tenancy/brand", nil, lookHost, 200, ""); !strings.Contains(string(body), `"slug":"alpha"`) {
+		t.Fatalf("an approved look-alike does not map: %s", body)
 	}
 	// Each change is in alpha's Activity.
 	var events []struct{ Action string }

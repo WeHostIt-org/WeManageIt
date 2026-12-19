@@ -62,6 +62,14 @@ type Domain struct {
 	VerifiedAt  *time.Time `json:"verifiedAt,omitempty"`
 	RemovedAt   *time.Time `json:"removedAt,omitempty"`
 	RemovedBy   string     `json:"removedBy,omitempty"`
+	// NeedsApproval says why the domain maps only once the platform
+	// approves it (domaincheck.go); "" for most names.
+	NeedsApproval string     `json:"needsApproval,omitempty"`
+	ApprovedAt    *time.Time `json:"approvedAt,omitempty"`
+	ApprovedBy    string     `json:"approvedBy,omitempty"`
+	// FailingSince is when the daily check of a verified domain's record
+	// started failing; it is disconnected 7 days later.
+	FailingSince *time.Time `json:"failingSince,omitempty"`
 }
 
 // DomainInput adds a domain.
@@ -183,12 +191,12 @@ func (m *Module) domainInUse(ctx context.Context, d string) bool {
 	return m.HostTaken != nil && m.HostTaken(ctx, d)
 }
 
-const domainColumns = `id::text,domain,status,token,created_at,created_by,checked_at,check_error,verified_at,removed_at,removed_by`
+const domainColumns = `id::text,domain,status,token,created_at,created_by,checked_at,check_error,verified_at,removed_at,removed_by,needs_approval,approved_at,approved_by,recheck_failed_since`
 
 func scanDomain(row interface{ Scan(...any) error }) (Domain, error) {
 	var d Domain
 	var token string
-	err := row.Scan(&d.ID, &d.Domain, &d.Status, &token, &d.CreatedAt, &d.CreatedBy, &d.CheckedAt, &d.CheckError, &d.VerifiedAt, &d.RemovedAt, &d.RemovedBy)
+	err := row.Scan(&d.ID, &d.Domain, &d.Status, &token, &d.CreatedAt, &d.CreatedBy, &d.CheckedAt, &d.CheckError, &d.VerifiedAt, &d.RemovedAt, &d.RemovedBy, &d.NeedsApproval, &d.ApprovedAt, &d.ApprovedBy, &d.FailingSince)
 	d.RecordName = DomainRecord + d.Domain
 	d.RecordValue = recordValue(token)
 	return d, err
@@ -269,7 +277,9 @@ func (m *Module) AddDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.ID()
-	if _, err := tx.Exec(ctx, `INSERT INTO tenant_domains(id,tenant_id,domain,token,created_by) VALUES($1::uuid,$2,$3,$4,$5)`, id, int64(a.Tenant), d, domainToken(), platform.CurrentUser(r).Username); err != nil {
+	// A look-alike or internationalised name maps only once the platform
+	// approves it too (domaincheck.go).
+	if _, err := tx.Exec(ctx, `INSERT INTO tenant_domains(id,tenant_id,domain,token,created_by,needs_approval) VALUES($1::uuid,$2,$3,$4,$5,$6)`, id, int64(a.Tenant), d, domainToken(), platform.CurrentUser(r).Username, m.approvalNeeded(d)); err != nil {
 		if uniqueViolation(err) {
 			platform.Error(w, 409, "This domain is already on the list")
 			return
@@ -527,10 +537,11 @@ type hostHit struct {
 }
 
 // domainSQL finds the tenant of a verified domain: a tenant that is active
-// or suspended (an archived tenant's domains stop mapping) and from which
-// the platform has not withheld its Domains section (a takedown).
+// or suspended (an archived tenant's domains stop mapping), approved by the
+// platform when it needs to be (domaincheck.go), and from which the
+// platform has not withheld its Domains section (a takedown).
 const domainSQL = `SELECT d.tenant_id,t.slug,t.name FROM tenant_domains d JOIN tenants t ON t.id=d.tenant_id
- WHERE d.domain=$1 AND d.status='verified' AND t.id<>1 AND t.status IN ('active','suspended')
+ WHERE d.domain=$1 AND d.status='verified' AND (d.needs_approval='' OR d.approved_at IS NOT NULL) AND t.id<>1 AND t.status IN ('active','suspended')
  AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id=d.tenant_id AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`
 
 // HostTenant is the tenant whose verified domain r's Host is, read from
@@ -639,7 +650,7 @@ func (m *Module) refreshDomains(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(tenant.AsPlatform(context.WithoutCancel(ctx)), 5*time.Second)
 	defer cancel()
 	rows, err := m.DB.Query(ctx, `SELECT d.domain,d.tenant_id FROM tenant_domains d JOIN tenants t ON t.id=d.tenant_id
- WHERE d.status='verified' AND t.id<>1 AND t.status IN ('active','suspended')
+ WHERE d.status='verified' AND (d.needs_approval='' OR d.approved_at IS NOT NULL) AND t.id<>1 AND t.status IN ('active','suspended')
  AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id=d.tenant_id AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`)
 	if err != nil {
 		return

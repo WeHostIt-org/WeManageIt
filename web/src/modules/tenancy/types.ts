@@ -155,6 +155,12 @@ export type TenantDomain = {
   verifiedAt?: string;
   removedAt?: string;
   removedBy?: string;
+  /** Why the domain maps only once the platform approves it (stage 8). */
+  needsApproval?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  /** When the daily check of a verified domain's record started failing. */
+  failingSince?: string;
 };
 
 /** DomainBrand is what a tenant domain's sign-in page shows. */
@@ -355,6 +361,25 @@ export type TenantNode = {
 };
 export type TenantNodeSaved = { node: TenantNode; remaining: string[] };
 
+/** NodeShare is a tenant's share of a shared server
+ * (internal/tenancy/shares.go); null is no share of that kind. */
+export type NodeShare = {
+  tenantId: number;
+  tenantName: string;
+  containers: number | null;
+  memory: number | null;
+  milliCpus: number | null;
+  disk: number | null;
+  version: number;
+  changedAt: string | null;
+  changedBy: string;
+};
+export type NodeShares = {
+  server: string;
+  mode: NodeMode;
+  shares: NodeShare[];
+};
+
 /** BillingSettings is the billing integration (internal/tenancy/billing.go).
  * The signing secret itself is never returned after it is made. */
 export type BillingSettings = {
@@ -368,16 +393,34 @@ export type BillingSettings = {
   lastRefusedAt?: string;
   lastRefusedReason: string;
   endpoint: string;
+  /** brakeLimit is how many tenants automatic suspension suspends in any
+   * 24 hours at most. */
+  brakeLimit: number;
+  /** signalSources are the addresses and ranges signals are accepted
+   * from; empty accepts any. */
+  signalSources: string[];
+  webhook: BillingWebhook;
   version: number;
   updatedAt: string;
   updatedBy: string;
+};
+/** BillingWebhook is the outbound webhook (internal/tenancy/webhooks.go). */
+export type BillingWebhook = {
+  on: boolean;
+  url: string;
+  secretSet: boolean;
+  secretSetAt?: string;
+  pending: number;
+  failed: number;
+  lastError: string;
+  lastDelivered?: string;
 };
 export type NewBillingSecret = {
   secret: string;
   previousUntil?: string;
   settings: BillingSettings;
 };
-export type BillingStatus = "none" | "current" | "overdue";
+export type BillingStatus = "none" | "current" | "overdue" | "cancelled";
 /** BillingLink is a tenant's link with an outside billing system. */
 export type BillingLink = {
   tenantId: number;
@@ -403,7 +446,7 @@ export type BillingLink = {
 };
 export type BillingSignal = {
   signalId: string;
-  status: "" | "current" | "overdue";
+  status: "" | "current" | "overdue" | "cancelled";
   occurredAt?: string;
   receivedAt: string;
   outcome: "applied" | "unchanged" | "ignored" | "refused";
@@ -422,6 +465,11 @@ export const billingStatusLabels: Record<BillingStatus, string> = {
   none: "Not Linked",
   current: "Current",
   overdue: "Overdue",
+  cancelled: "Cancelled",
 };
 export const billingStatusTone = (s: BillingStatus) =>
-  s === "current" ? "good" : s === "overdue" ? "warn" : "neutral";
+  s === "current"
+    ? "good"
+    : s === "overdue" || s === "cancelled"
+      ? "warn"
+      : "neutral";

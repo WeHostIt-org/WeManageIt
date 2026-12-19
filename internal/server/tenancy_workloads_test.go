@@ -209,6 +209,14 @@ func (a *fakeAgent) handle(task agentprotocol.Task) agentprotocol.Result {
 		switch strings.SplitN(task.Path, "?", 2)[0] {
 		case "/images/json", "/networks", "/plugins":
 			return reply(200, []any{})
+		case "/system/df":
+			// Every tenant volume holds 300 MiB; a volume of the platform
+			// that claims a tenant's label counts for nobody.
+			vols := []any{map[string]any{"Name": "platform-data", "Labels": map[string]string{workload.Label: "2"}, "UsageData": map[string]any{"Size": 1 << 40}}}
+			for _, v := range a.volumes {
+				vols = append(vols, map[string]any{"Name": v.Name, "Labels": v.Labels, "UsageData": map[string]any{"Size": 300 << 20}})
+			}
+			return reply(200, map[string]any{"Containers": []any{}, "Volumes": vols})
 		case "/volumes":
 			return reply(200, map[string]any{"Volumes": []any{}})
 		}
@@ -431,6 +439,10 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	if _, err := db.Exec(f.ctx, `INSERT INTO tenant_nodes(environment_id,mode) VALUES($1::uuid,'shared')`, server); err != nil {
 		t.Fatal(err)
 	}
+	// Dedicated is the default way to offer a server (stage 8): sharing it
+	// needs the explicit Share Between Tenants choice.
+	f.expect(f.admin, "PUT", "/api/tenancy/nodes/"+server, map[string]any{"mode": "shared", "version": 1}, nil, 400, "A server is dedicated to one tenant unless you choose Share Between Tenants")
+	f.expect(f.admin, "PUT", "/api/tenancy/nodes/"+server, map[string]any{"mode": "shared", "share": true, "version": 1}, nil, 200, "")
 	// A server the platform keeps, with no offer.
 	var closed string
 	if err := db.QueryRow(f.ctx, `INSERT INTO environments(id,name,endpoint,tags) VALUES(gen_random_uuid(),'platform-secret workloads','agent://x','{}') RETURNING id::text`).Scan(&closed); err != nil {
@@ -708,6 +720,47 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	body = f.expect(ann, "POST", base, extra, nil, 409, "")
 	if !strings.Contains(string(body), `"kind":"container_cpus"`) {
 		t.Fatalf("the CPU cap: %s", body)
+	}
+	// Disk (stage 8): each of alpha's volumes takes 300 MiB on the server.
+	setCaps(map[string]any{"container_disk": map[string]any{"hard": 200 << 20}})
+	body = f.expect(ann, "POST", base, extra, nil, 409, "")
+	if !strings.Contains(string(body), `"kind":"container_disk"`) || !strings.Contains(string(body), "of its 200 MiB of disk") {
+		t.Fatalf("the disk cap: %s", body)
+	}
+	setCaps(map[string]any{"container_disk": map[string]any{"hard": 1 << 30}})
+	f.expect(ann, "POST", base, map[string]any{"name": "roomy", "image": "busybox:1.36", "memoryMb": 8, "cpus": 0.01, "pids": 1}, nil, 201, "")
+	// Shares of the shared server (stage 8): the lower of the plan's cap and
+	// the tenant's share applies, and bravo, without a share, is not held.
+	shares := "/api/tenancy/nodes/" + server + "/shares"
+	setCaps(map[string]any{"containers": map[string]any{"hard": 50}})
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": -1, "version": 0}, nil, 400, "containers is 0 to 10000, or empty for no share")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, 1), map[string]any{"containers": 2, "version": 0}, nil, 404, "Tenant not found")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": 2, "memory": 1 << 30, "version": 0}, nil, 200, "")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": 2, "version": 0}, nil, 409, "This share changed since you opened it; reload and try again")
+	body = f.expect(ann, "POST", base, extra, nil, 409, "")
+	if !strings.Contains(string(body), `"kind":"containers"`) || !strings.Contains(string(body), "limit of 2 containers") {
+		t.Fatalf("the share's containers cap: %s", body)
+	}
+	var listed struct {
+		Mode   string
+		Shares []struct {
+			TenantID   int64
+			Containers *int64
+			Memory     *int64
+			Version    int
+		}
+	}
+	f.decode(f.expect(f.admin, "GET", shares, nil, nil, 200, ""), &listed)
+	if listed.Mode != "shared" || len(listed.Shares) != 1 || listed.Shares[0].TenantID != alphaID || *listed.Shares[0].Containers != 2 || listed.Shares[0].Version != 1 {
+		t.Fatalf("shares: %+v", listed)
+	}
+	f.expect(ann, "GET", shares, nil, nil, 404, "")
+	f.expect(ann, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"version": 1}, nil, 404, "")
+	// Clearing every value ends the share's effect; the row stays.
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"version": 1}, nil, 200, "")
+	var shareRows int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM tenant_node_shares WHERE environment_id=$1::uuid AND containers IS NULL`, server).Scan(&shareRows); err != nil || shareRows != 1 {
+		t.Fatalf("the cleared share: %d %v", shareRows, err)
 	}
 	setCaps(map[string]any{})
 	if got := f.expect(ann, "GET", "/api/tenant/usage", nil, nil, 200, ""); strings.Contains(string(got), "container_memory") {

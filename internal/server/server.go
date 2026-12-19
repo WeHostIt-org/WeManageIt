@@ -3510,16 +3510,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		out := make([]tenancy.NodeContainer, len(list))
 		for i, c := range list {
-			out[i] = tenancy.NodeContainer{Name: c.Name, Labels: c.Labels}
+			out[i] = tenancy.NodeContainer{ID: c.ID, Name: c.Name, State: c.State, Labels: c.Labels}
 		}
 		return out, nil
 	}
+	tenancyModule.StopContainer = agentModule.StopContainer
 	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
 		return agentModule.TenantContainers(ctx, id)
 	}
 	// A tenant's writes on its own containers and Stacks reach agents only
 	// through the agents module's gate, as the tenant (TN5).
 	tenancyModule.TenantDocker = agentModule.TenantDocker
+	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {

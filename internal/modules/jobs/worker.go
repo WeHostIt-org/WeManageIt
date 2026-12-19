@@ -392,6 +392,11 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 			done <- errors.New("Execution authorization could not be confirmed; no operation was started")
 			return
 		}
+		// An archived tenant's queued executions fail without starting.
+		if platform.TenantArchived(ctx, m.DB, tenant.Of(ctx)) {
+			done <- errors.New("This execution's tenant is archived, so its work does not run; no operation was started")
+			return
+		}
 		payload, err := m.Vault.Open(encrypted)
 		if err != nil {
 			done <- errors.New("Execution payload could not be decrypted")

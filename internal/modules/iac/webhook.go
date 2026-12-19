@@ -123,6 +123,12 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Webhook unavailable")
 		return
 	}
+	// An archived tenant's projects take no pushes (stage 8): the answer
+	// is the one for a webhook that does not exist.
+	if platform.TenantArchived(r.Context(), m.DB, projectTenant) {
+		platform.Error(w, 404, "Webhook unavailable")
+		return
+	}
 	ctx := tenant.With(r.Context(), projectTenant)
 	p, err := scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+m.projectFrom(ctx)+` WHERE p.id=$1 AND p.tenant_id=$2`, id, int64(projectTenant)))
 	if err != nil {

@@ -727,6 +727,12 @@ func (m *Module) facts(ctx context.Context, t int64) (Facts, error) {
 // inside tenants.
 func (m *Module) Tick(ctx context.Context) error {
 	t := int64(tenant.Platform)
+	// Recovery is closed inside tenants, so the engine runs the platform's
+	// runs only; an archived tenant's runs and drills would never advance
+	// (stage 8), should the engine run tenants' runs.
+	if platform.TenantArchived(ctx, m.DB, tenant.ID(t)) {
+		return nil
+	}
 	ctx = context.WithValue(ctx, passKey{}, &pass{runners: map[string]runnerNow{}})
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND state = ANY($2) ORDER BY updated_at LIMIT $3`, t, activeRunStates, runsPerTick)
 	if err != nil {

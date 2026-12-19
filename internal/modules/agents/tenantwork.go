@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -50,15 +52,23 @@ func asPlatform(ctx context.Context) context.Context {
 	return tenant.With(ctx, tenant.Platform)
 }
 
-// TenantNode reports whether server id may run work of tenant t: it is
-// offered to t (shared, or dedicated to t) and its agent enforces the
-// workload policy. The error is errNoServer or errOldAgent.
+// errArchived is any task of an archived tenant: archiving stops its work
+// (docs/TENANTS.md "Archive"), whatever asks for it.
+var errArchived = errors.New("This tenant is archived, so its work does not run")
+
+// TenantNode reports whether server id may run work of tenant t: t is not
+// archived, the server is offered to t (shared, or dedicated to t) and its
+// agent enforces the workload policy. The error is errArchived,
+// errNoServer or errOldAgent.
 func (m *Module) TenantNode(ctx context.Context, id string, t tenant.ID) error {
 	var policy *int
-	var mode *string
+	var mode, status *string
 	var owner *int64
-	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
- WHERE a.id::text=$1 AND NOT a.revoked`, id).Scan(&policy, &mode, &owner)
+	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id,(SELECT status FROM tenants WHERE id=$2) FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
+ WHERE a.id::text=$1 AND NOT a.revoked`, id, int64(t)).Scan(&policy, &mode, &owner, &status)
+	if err == nil && status != nil && *status == "archived" {
+		return errArchived
+	}
 	if err != nil || mode == nil {
 		return errNoServer
 	}
@@ -109,7 +119,9 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 	}
 	defer res.Body.Close()
 	var list []struct {
+		ID     string `json:"Id"`
 		Names  []string
+		State  string
 		Labels map[string]string
 	}
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&list) != nil {
@@ -121,9 +133,76 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 		if len(c.Names) > 0 {
 			name = c.Names[0]
 		}
-		out = append(out, Container{Name: name, Labels: c.Labels})
+		out = append(out, Container{ID: c.ID, Name: name, State: c.State, Labels: c.Labels})
 	}
 	return out, nil
+}
+
+// containerID is a full Docker container ID, the only form StopContainer
+// takes.
+var containerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// StopContainer stops one container on server id, asked of its agent as the
+// platform (an archived tenant's work, stopped by the tenancy module; the
+// container and its data stay). The path is built from a checked ID only.
+func (m *Module) StopContainer(ctx context.Context, id, container string) error {
+	if !containerID.MatchString(container) {
+		return errors.New("Not a container ID")
+	}
+	res, err := m.stream(asPlatform(ctx), id, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/" + container + "/stop"})
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+	// 304: it was stopped already.
+	if res.StatusCode != 204 && res.StatusCode != 304 && res.StatusCode != 200 {
+		return fmt.Errorf("The server refused to stop the container (%d)", res.StatusCode)
+	}
+	return nil
+}
+
+// TenantDisk is the disk tenant t's containers (their writable layers) and
+// volumes take on server id, from Docker's disk usage report, asked as the
+// platform (the report is node-wide, so a tenant never reads it). An
+// object counts for t only when its label and its name both say t's.
+func (m *Module) TenantDisk(ctx context.Context, id string, t tenant.ID) (int64, error) {
+	res, err := m.stream(asPlatform(ctx), id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/system/df?type=container&type=volume"})
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	var df struct {
+		Containers []struct {
+			Names  []string
+			Labels map[string]string
+			SizeRw int64
+		}
+		Volumes []struct {
+			Name      string
+			Labels    map[string]string
+			UsageData *struct{ Size int64 }
+		}
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(&df) != nil {
+		return 0, errors.New("Could not read the server's disk use")
+	}
+	var total int64
+	for _, c := range df.Containers {
+		name := ""
+		if len(c.Names) > 0 {
+			name = c.Names[0]
+		}
+		if workload.OwnerOf(c.Labels[workload.Label], name) == int64(t) && c.SizeRw > 0 {
+			total += c.SizeRw
+		}
+	}
+	for _, v := range df.Volumes {
+		if workload.OwnerOf(v.Labels[workload.Label], v.Name) == int64(t) && v.UsageData != nil && v.UsageData.Size > 0 {
+			total += v.UsageData.Size
+		}
+	}
+	return total, nil
 }
 
 // TenantContainers lists the containers of the request's tenant on server
@@ -140,7 +219,7 @@ func (m *Module) TenantContainers(ctx context.Context, id string) ([]TenantConta
 	}
 	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json?all=true"})
 	if err != nil {
-		if errors.Is(err, errNoServer) || errors.Is(err, errOldAgent) {
+		if errors.Is(err, errNoServer) || errors.Is(err, errOldAgent) || errors.Is(err, errArchived) {
 			return nil, err
 		}
 		return nil, errors.New("Could not list the server's containers")
@@ -258,9 +337,11 @@ type TenantPort struct {
 	Proto   string `json:"proto"`
 }
 
-// Container is a container on a server: its name and labels.
+// Container is a container on a server: its ID, name, state and labels.
 type Container struct {
+	ID     string
 	Name   string
+	State  string
 	Labels map[string]string
 }
 

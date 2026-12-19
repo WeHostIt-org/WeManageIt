@@ -477,7 +477,7 @@ class Operations:
     def archive_tenant(self, id: str, body: Any) -> Any:
         """Archive a tenant.
 
-        Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+        Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Its Flows no longer run and its running containers are stopped on every server (right after, and again every 15 minutes), each stop following the Change Calendar and recorded as tenancy.tenant.archive.stop. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
 
         ``POST /api/tenants/{id}/archive`` · requires administrator.
         Body schema: ``TenantArchiveInput`` in the OpenAPI contract.
@@ -609,11 +609,20 @@ class Operations:
     def list_tenant_s_domains(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a tenant's domains.
 
-        Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+        Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
 
         ``GET /api/tenants/{id}/domains`` · requires administrator.
         """
         return self.call("GET", self._path("/api/tenants/{id}/domains", {"id": id}), query, None)
+
+    def approve_tenant_s_domain(self, id: str, domain: str) -> Any:
+        """Approve a tenant's domain.
+
+        Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.
+
+        ``POST /api/tenants/{id}/domains/{domain}/approve`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/domains/{domain}/approve", {"id": id, "domain": domain}), None, None)
 
     def disconnect_tenant_s_domain(self, id: str, domain: str) -> Any:
         """Disconnect a tenant's domain.
@@ -636,12 +645,31 @@ class Operations:
     def offer_server_to_tenants(self, id: str, body: Any) -> Any:
         """Offer a server to tenants.
 
-        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read. Dedicated is the default way to offer a server: mode shared needs share: true, the explicit Share Between Tenants choice (400 otherwise) (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
 
         ``PUT /api/tenancy/nodes/{id}`` · requires administrator.
         Body schema: ``TenantNodeInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/tenancy/nodes/{id}", {"id": id}), None, body)
+
+    def list_shared_server_s_tenant_shares(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a shared server's tenant shares.
+
+        Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.
+
+        ``GET /api/tenancy/nodes/{id}/shares`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenancy/nodes/{id}/shares", {"id": id}), query, None)
+
+    def set_tenant_s_share_of_shared_server(self, id: str, tenant: str, body: Any) -> Any:
+        """Set a tenant's share of a shared server.
+
+        Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.
+
+        ``PUT /api/tenancy/nodes/{id}/shares/{tenant}`` · requires administrator.
+        Body schema: ``TenantShareInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenancy/nodes/{id}/shares/{tenant}", {"id": id, "tenant": tenant}), None, body)
 
     def list_plans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List plans.
@@ -712,7 +740,7 @@ class Operations:
     def read_billing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read billing settings.
 
-        Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+        Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md); brakeLimit (how many tenants automatic suspension suspends in 24 hours at most), signalSources (the addresses and ranges signals are accepted from, empty for any) and webhook (on, url, whether its secret exists, how many events wait and were given up in 30 days, the last error and the last delivery). Core holds no prices, invoices or payment data.
 
         ``GET /api/tenancy/billing`` · requires administrator.
         """
@@ -721,7 +749,7 @@ class Operations:
     def change_billing_settings(self, body: Any) -> Any:
         """Change billing settings.
 
-        Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+        Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
 
         ``PUT /api/tenancy/billing`` · requires administrator.
         Body schema: ``TenantBillingSettingsInput`` in the OpenAPI contract.
@@ -736,6 +764,25 @@ class Operations:
         ``POST /api/tenancy/billing/secret`` · requires administrator.
         """
         return self.call("POST", "/api/tenancy/billing/secret", None, None)
+
+    def change_billing_webhook(self, body: Any) -> Any:
+        """Change the billing webhook.
+
+        Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. on, url (https, no user or password, at most 500 characters; empty only while off) and the settings version (409 when it changed). It cannot be turned on before a webhook secret exists (409). While on, Core posts signed billing.status events (a linked tenant's billing or tenant status changed) and usage.period events (a closed calendar month's usage per tenant, from the month in progress when it was turned on) to url, through the outbound address guard (never to loopback, private, link-local or metadata addresses, no redirects), with up to 10 tries. Audited as tenancy.billing.webhook with the address's host only.
+
+        ``PUT /api/tenancy/billing/webhook`` · requires administrator.
+        Body schema: ``TenantBillingWebhookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tenancy/billing/webhook", None, body)
+
+    def make_or_rotate_webhook_secret(self) -> Any:
+        """Make or rotate the webhook secret.
+
+        Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed. Webhook requests carry X-WMI-Billing-Timestamp, X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the body, under this secret) and X-WMI-Billing-Event (the event's id). A rotation applies at once. Audited as tenancy.billing.webhook_secret, never with the secret.
+
+        ``POST /api/tenancy/billing/webhook/secret`` · requires administrator.
+        """
+        return self.call("POST", "/api/tenancy/billing/webhook/secret", None, None)
 
     def list_billing_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List billing links.

@@ -25,7 +25,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,7 +36,6 @@ import (
 	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
-	"wemanageit/internal/tenancy/workload"
 )
 
 type Config struct {
@@ -219,6 +217,15 @@ type Client struct {
 	// tenantSlots bounds tenant tasks running at once, outside the
 	// operation slots (tenantConcurrent, tenantpolicy.go).
 	tenantSlots chan struct{}
+	// fenceMu serialises loading the tenant network fence (tenantnet.go);
+	// fenceLoad replaces nft, fenceFlush conntrack and netnsCheck the
+	// network namespace check in tests. fenceFlushed are the subnets whose
+	// tracked connections were forgotten (under fenceMu).
+	fenceMu      sync.Mutex
+	fenceLoad    func(ctx context.Context, script string) error
+	fenceFlush   func(ctx context.Context, subnets []netip.Prefix)
+	fenceFlushed map[netip.Prefix]bool
+	netnsCheck   func() (same, known bool)
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
@@ -376,7 +383,10 @@ func New(config Config) (*Client, error) {
 		agentprotocol.Restrictions = "docker"
 	}
 	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
-	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
+	// Tenant work needs the tenant network fence, which needs the host
+	// root and the host's network namespace: without them the agent
+	// reports no policy and gets no tenant work.
+	agentprotocol.Tenancy = c.tenancyPolicy()
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -935,6 +945,12 @@ func (c *Client) Run(ctx context.Context) error {
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
+	if c.tenancyReady() == "" {
+		fctx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.tenantFenceLoop(fctx) }()
+		defer func() { stop(); <-done }()
+	}
 	if c.config.Async {
 		return c.runAsync(ctx)
 	}
@@ -1263,6 +1279,15 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		return
 	}
 	task = checked
+	if task.Tenant != "" {
+		// A network the task created is fenced before the next task can
+		// start anything on it (tenantnet.go).
+		defer func() {
+			if err := c.tenantFence(context.WithoutCancel(ctx)); err != nil {
+				slog.WarnContext(ctx, "Tenant network fence not loaded", "error", err)
+			}
+		}()
+	}
 	out := &resultWriter{c: c, ctx: life, id: task.ID, status: 200, header: http.Header{}, stop: cancel}
 	var err error
 	switch task.Kind {
@@ -1338,7 +1363,17 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				// it before anything runs (tenantpolicy.go, tenantCompose).
 				env = tenantProject(env)
 			}
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, env, nil, out)
+			if task.Tenant != "" && task.Action == "deploy" {
+				// Networks first, without starting anything, then the fence
+				// over them, then the start: no tenant container runs on a
+				// network the fence does not cover yet (tenantnet.go).
+				if err = (&stacks.Module{}).ExecuteDefinition(ctx, "create", task.Project, task.Definition, env, nil, out); err == nil {
+					err = c.tenantFence(ctx)
+				}
+			}
+			if err == nil {
+				err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, env, nil, out)
+			}
 		}
 	// v3 may carry a Stack command (agentprotocol.ComposeV3Task), which
 	// runs in the Stack's working directory below WMI_STACK_DIRS and is

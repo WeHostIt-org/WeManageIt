@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 194 | 58 |
+| Platform | 215 | 58 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1623** | **311** |
+| **Total** | **1644** | **311** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2072,6 +2072,27 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
 - [x] WMI-1728 — Daily metering per tenant and a usage API for billing.
 - [x] WMI-1730 — Tenant usage page and a platform view of the top consumers.
+- [x] WMI-2950 — Servers offered to tenants are dedicated to one tenant by default; sharing a server between tenants needs an explicit Share Between Tenants choice.
+- [x] WMI-2951 — Network fence for tenant work: the agent drops traffic from tenant networks to the server itself, private ranges and link-local and cloud metadata addresses, loaded before every tenant task, after it and every minute, and refuses tenant work when it cannot.
+- [x] WMI-2952 — Bounded log rotation on every tenant container and Compose service (three files of 10 MB unless the tenant chooses up to ten of 100 MB), and a per-server disk cap for a tenant's containers and volumes.
+- [x] WMI-2953 — Archiving a tenant stops its work and keeps its data: its Flows no longer run whatever triggers them, and its running containers are stopped on every server it ever used, again on each usage round, under the Change Calendar.
+- [x] WMI-2954 — Tenant domains for members only: platform staff and support access refused there, a second factor required for people in several tenants, and password and second factor changes refused there.
+- [x] WMI-2955 — Daily re-check of every verified tenant domain's TXT record, with an alert on the first failure and the domain disconnected after 7 days of failures.
+- [x] WMI-2956 — Internationalised tenant domains and names that look like the platform's own address wait for the platform's approval before they map.
+- [x] WMI-2957 — The Billing role inside a tenant also reads the tenant's servers, logs and metrics, read-only.
+- [x] WMI-2958 — A tenant's accent colours links only; focus rings, checked controls, tabs and buttons keep the platform's colours.
+- [x] WMI-2959 — Per-tenant shares of a shared server (containers, memory, CPUs, disk), set by the platform, applied as the lower of the plan's limit and the share, with unused share never lent to other tenants.
+- [x] WMI-2960 — A cancelled billing signal, treated like overdue: the same grace period, then read-only suspension, never deletion; plan changes stay manual.
+- [x] WMI-2961 — The automatic suspension brake and an allow-list of billing signal source addresses as billing settings.
+- [x] WMI-2962 — Signed outbound billing webhooks for billing and tenant status changes and closed usage periods, sent through the outbound address guard with retries.
+- [x] WMI-2963 — The tenant network fence fails closed outside the host's network namespace: such an agent reports no tenant policy and takes no tenant work.
+- [x] WMI-2964 — The tenant network fence matches each tenant bridge as well as its subnet, drops forged source addresses, and tenant containers run without raw sockets.
+- [x] WMI-2965 — An archived tenant's work never starts: tenant tasks, Schedules, queued executions and infrastructure code runs and pushes are refused or skipped.
+- [x] WMI-2966 — The tenant network fence accepts only replies as established and forgets a tenant subnet's tracked connections when first fenced, closing connections opened before it loaded after a reboot.
+- [x] WMI-2967 — The tenant network fence lets IPv6 neighbour discovery through and also drops traffic to every container network on the server, other tenants' networks and one more cloud metadata address.
+- [x] WMI-2968 — A tenant's disk use per server is measured at most every three minutes while under its cap, and at once when at or over it.
+- [x] WMI-2969 — A full billing webhook queue alerts platform staff, and a closed month is not marked sent until all its events are queued.
+- [x] WMI-2976 — A tenant domain with the provider's own name inside any part of it needs the platform's approval.
 
 #### Work management
 

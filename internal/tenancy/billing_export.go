@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -119,7 +120,7 @@ func (m *Module) ExportUsage(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	out, err := m.usageExport(r, from, to, only, after, limit)
+	out, err := m.usageExport(r.Context(), from, to, only, after, limit)
 	if err != nil {
 		platform.Error(w, 500, "Could not export usage")
 		return
@@ -127,8 +128,7 @@ func (m *Module) ExportUsage(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-func (m *Module) usageExport(r *http.Request, from, to time.Time, only, after int64, limit int) (UsageExport, error) {
-	ctx := r.Context()
+func (m *Module) usageExport(ctx context.Context, from, to time.Time, only, after int64, limit int) (UsageExport, error) {
 	out := UsageExport{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), GeneratedAt: time.Now().UTC(), Tenants: []ExportTenant{}}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
