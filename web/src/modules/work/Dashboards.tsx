@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { message } from "../../lib/api";
+import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useLive } from "../../lib/live";
 import BarChart from "../../components/BarChart";
@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { IssueTable } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
+import { ViewBlocks } from "../marketplace/Blocks";
 import "./work.css";
 
 const blankGadget = (kind: string): Gadget => ({
@@ -184,6 +185,25 @@ function GadgetView({
   }, [dashboard, gadget.id]);
   useLive(["api:/work/issues", "api:/work/sprints"], load, { enabled: true });
   const title = gadget.title || gadgetLabels[gadget.kind] || gadget.kind;
+  if (gadget.kind === "plugin")
+    return (
+      <ViewBlocks
+        title={title}
+        load={() =>
+          api<{ result?: unknown; error?: string }>(
+            `/work/dashboards/${encodeURIComponent(dashboard)}/gadgets/${encodeURIComponent(gadget.id)}/plugin`,
+            "POST",
+          ).then((r) => {
+            if (r.error) throw new Error(r.error);
+            return r.result;
+          })
+        }
+        run={() =>
+          Promise.reject(new Error("Plugin gadgets only show information."))
+        }
+        deps={[dashboard, gadget.id]}
+      />
+    );
   return (
     <Panel title={title}>
       <ErrorBox error={error} />
@@ -488,7 +508,37 @@ function EditDashboard({
                   onChange={(e) => setGadget(i, { title: e.target.value })}
                 />
               </Field>
-              {!["burndown", "assigned"].includes(g.kind) && (
+              {g.kind === "plugin" && (
+                <>
+                  <Field
+                    label="Plugin Gadget"
+                    hint="The plugin and its gadget, such as example-plugin/deploys. It shows where an administrator granted the plugin gadgets and the project shows plugin extensions."
+                  >
+                    <input
+                      value={g.plugin ?? ""}
+                      maxLength={140}
+                      spellCheck={false}
+                      onChange={(e) =>
+                        setGadget(i, { plugin: e.target.value.trim() })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Project"
+                    hint="The project key the gadget reads, such as OPS. Only people who may browse it see the gadget."
+                  >
+                    <input
+                      value={g.project ?? ""}
+                      maxLength={10}
+                      spellCheck={false}
+                      onChange={(e) =>
+                        setGadget(i, { project: e.target.value.toUpperCase() })
+                      }
+                    />
+                  </Field>
+                </>
+              )}
+              {!["burndown", "assigned", "plugin"].includes(g.kind) && (
                 <>
                   <Field label="Saved Filter">
                     <select

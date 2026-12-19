@@ -58,6 +58,18 @@ type Desk struct {
 	// InCalendarFeed puts the desk's requests in people's Work calendar
 	// feeds; by default calendar apps do not get them.
 	InCalendarFeed bool `json:"inCalendarFeed"`
+	// OnCallSchedule assigns new portal requests to whoever is on call on
+	// it, when they may be assigned in the project (WK10).
+	OnCallSchedule string `json:"onCallSchedule"`
+	// Accent and Footer brand the portal for this desk: the accent is one
+	// of the theme's tones (default, calm, warm or plain), so contrast
+	// follows each person's theme; the footer is plain text.
+	Accent string `json:"accent"`
+	Footer string `json:"footer"`
+	// Logo says the desk has a logo (set through its own route).
+	Logo bool `json:"logo"`
+	// OnCallNow names who is on call now (read only).
+	OnCallNow string `json:"onCallNow,omitempty"`
 }
 
 // Desk limit defaults and bounds, used when a desk leaves them at zero.
@@ -142,6 +154,9 @@ type RequestType struct {
 	Fields      []RequestField `json:"fields"`
 	Position    int            `json:"position"`
 	Hidden      bool           `json:"hidden"`
+	// PluginForm names a plugin's request form (plugin/form) the portal
+	// adds to this request type (plugin API 16); empty for none.
+	PluginForm string `json:"pluginForm"`
 }
 
 // Org is a customers' organisation: its members share requests.
@@ -222,20 +237,29 @@ var requestFieldTypes = []string{"text", "longtext", "url", "number", "date", "s
 func (m *Module) deskOf(ctx context.Context, q querier, projectID string) Desk {
 	var raw []byte
 	var d Desk
-	if q.QueryRow(ctx, `SELECT desk FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&raw) == nil {
+	var logo bool
+	if q.QueryRow(ctx, `SELECT desk,portal_logo IS NOT NULL FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&raw, &logo) == nil {
 		_ = json.Unmarshal(raw, &d)
 	}
+	d.Logo, d.OnCallNow = logo, ""
 	return d.withDefaults()
 }
 
 func (m *Module) getDesk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
-	platform.JSON(w, 200, m.deskOf(ctx, m.DB, p.ID))
+	d := m.deskOf(ctx, m.DB, p.ID)
+	// Who is on call is for the desk's administrators only.
+	if d.OnCallSchedule != "" && m.OnCall != nil && can["administer"] {
+		if people, err := m.OnCall(ctx, d.OnCallSchedule); err == nil && len(people) > 0 {
+			d.OnCallNow, _ = m.person(ctx, people[0])
+		}
+	}
+	platform.JSON(w, 200, d)
 }
 
 func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +280,24 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 	if in.Name, err = line(in.Name, 120, "Portal name"); err == nil {
 		in.Intro, err = clean(in.Intro, 2000, "Introduction")
 	}
+	if err == nil {
+		in.Footer, err = clean(in.Footer, 300, "Footer")
+	}
+	if in.Accent == "" {
+		in.Accent = "default"
+	}
+	if err == nil && !slices.Contains(portalAccents, in.Accent) {
+		err = refuse(400, "accent is default, calm, warm or plain")
+	}
+	if err == nil && in.OnCallSchedule != "" && in.OnCallSchedule != m.deskOf(ctx, m.DB, p.ID).OnCallSchedule {
+		// A new schedule must exist, and the caller must be staff who may
+		// read on-call schedules.
+		if !uuidPattern.MatchString(in.OnCallSchedule) || m.OnCallExists == nil || m.viewer(r).Limited || !m.OnCallExists(ctx, in.OnCallSchedule) {
+			err = refuse(400, "Choose an on-call schedule")
+		}
+	}
+	in.Logo = m.deskOf(ctx, m.DB, p.ID).Logo
+	in.OnCallNow = ""
 	in = in.withDefaults()
 	if err == nil && (in.CustomerQuotaMb > 102400 || in.DeskQuotaMb > 1048576 || in.RequestsPerMinute > 10000) {
 		err = refuse(400, "Limits are at most 102400 MB a customer, 1048576 MB a desk and 10000 requests a minute")
@@ -289,12 +331,12 @@ func (m *Module) putDesk(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, in)
 }
 
-const requestTypeColumns = `id::text,project_id::text,name,description,grp,icon,type_id::text,fields,position,hidden`
+const requestTypeColumns = `id::text,project_id::text,name,description,grp,icon,type_id::text,fields,position,hidden,plugin_form`
 
 func scanRequestType(row pgx.Row) (RequestType, error) {
 	var t RequestType
 	var raw []byte
-	err := row.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Description, &t.Group, &t.Icon, &t.TypeID, &raw, &t.Position, &t.Hidden)
+	err := row.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Description, &t.Group, &t.Icon, &t.TypeID, &raw, &t.Position, &t.Hidden, &t.PluginForm)
 	if err == nil {
 		_ = json.Unmarshal(raw, &t.Fields)
 	}
@@ -400,6 +442,14 @@ func (m *Module) checkRequestType(ctx context.Context, p projectRow, in RequestT
 	if in.Fields == nil {
 		in.Fields = []RequestField{}
 	}
+	if in.PluginForm = strings.TrimSpace(in.PluginForm); in.PluginForm != "" {
+		if !pluginRef.MatchString(in.PluginForm) {
+			return in, refuse(400, "pluginForm names a plugin's request form, such as example-plugin/access")
+		}
+		if _, err := m.requestForm(ctx, p, in.PluginForm); err != nil {
+			return in, err
+		}
+	}
 	return in, nil
 }
 
@@ -443,13 +493,13 @@ func (m *Module) saveRequestType(w http.ResponseWriter, r *http.Request, id stri
 				return refuse(409, "A desk holds at most 100 request types")
 			}
 			id, code = platform.ID(), 201
-			if _, err := tx.Exec(ctx, `INSERT INTO work_request_types(tenant_id,id,project_id,name,description,grp,icon,type_id,fields,position,hidden) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-				t, id, p.ID, in.Name, in.Description, in.Group, in.Icon, in.TypeID, fields, in.Position, in.Hidden); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO work_request_types(tenant_id,id,project_id,name,description,grp,icon,type_id,fields,position,hidden,plugin_form) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+				t, id, p.ID, in.Name, in.Description, in.Group, in.Icon, in.TypeID, fields, in.Position, in.Hidden, in.PluginForm); err != nil {
 				return err
 			}
 		} else {
-			tag, err := tx.Exec(ctx, `UPDATE work_request_types SET name=$4,description=$5,grp=$6,icon=$7,type_id=$8,fields=$9,position=$10,hidden=$11,updated_at=now()
- WHERE tenant_id=$1 AND id::text=$2 AND project_id::text=$3`, t, id, p.ID, in.Name, in.Description, in.Group, in.Icon, in.TypeID, fields, in.Position, in.Hidden)
+			tag, err := tx.Exec(ctx, `UPDATE work_request_types SET name=$4,description=$5,grp=$6,icon=$7,type_id=$8,fields=$9,position=$10,hidden=$11,plugin_form=$12,updated_at=now()
+ WHERE tenant_id=$1 AND id::text=$2 AND project_id::text=$3`, t, id, p.ID, in.Name, in.Description, in.Group, in.Icon, in.TypeID, fields, in.Position, in.Hidden, in.PluginForm)
 			if err != nil {
 				return err
 			}

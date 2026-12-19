@@ -3048,7 +3048,7 @@ class Operations:
     def save_plugin_s_connection(self, id: str, body: Any) -> Any:
         """Save a plugin's connection.
 
-        values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+        values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``PUT /api/plugins/{id}/connection`` · requires administrator.
         Body schema: ``PluginConnectionInput`` in the OpenAPI contract.
@@ -3115,7 +3115,7 @@ class Operations:
     def add_plugin_connection(self, id: str, body: Any) -> Any:
         """Add a plugin connection.
 
-        name is unique for the plugin. values are the manifest's connection fields. Audited.
+        name is unique for the plugin. values are the manifest's connection fields. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``POST /api/plugins/{id}/connections`` · requires administrator.
         Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
@@ -3125,7 +3125,7 @@ class Operations:
     def change_plugin_connection(self, id: str, conn: str, body: Any) -> Any:
         """Change a plugin connection.
 
-        Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.
+        Current revision required; a blank secret keeps the saved one. Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``PUT /api/plugins/{id}/connections/{conn}`` · requires administrator.
         Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
@@ -3593,7 +3593,7 @@ class Operations:
     def save_proxmox_guest_management_settings(self, body: Any) -> Any:
         """Save Proxmox guest-management settings.
 
-        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
+        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. exposeHours (1 to 720, 0 keeps it) is how long an Expose request the create wizard queued waits for its guest before it expires. Never raised by rights or delegation.
 
         ``PUT /api/proxmox-guests/settings`` · requires administrator.
         Body schema: ``ProxmoxGuestSettings`` in the OpenAPI contract.
@@ -4314,11 +4314,76 @@ class Operations:
     def read_proxmox_guest_s_onboarding_checklist(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Proxmox guest's onboarding checklist.
 
-        Its profile, each step's check as last reported, and drift.
+        Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
 
         ``GET /api/proxmox/{id}/guests/{vmid}/onboarding`` · requires administrator.
         """
         return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/onboarding", {"id": id, "vmid": vmid}), query, None)
+
+    def list_proxies_guest_can_be_exposed_through(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the proxies a guest can be exposed through.
+
+        Reverse proxy plugins (plugin API 14, contributes.publish) with their configured connections and the plugin right publishing needs. Empty when none is connected.
+
+        ``GET /api/proxmox-expose/publishers`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/publishers", query, None)
+
+    def read_what_proxy_offers_for_exposing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what a proxy offers for exposing.
+
+        ?plugin= and ?connection=: the authentication providers, roles or groups and target modes the proxy plugin reports, checked and bounded, with its note on how its tunnel agent picks up changes.
+
+        ``GET /api/proxmox-expose/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/options", query, None)
+
+    def list_proxmox_guest_s_exposures(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox guest's exposures.
+
+        Each Expose request, newest first: mode, hostname, port, authentication, what the proxy made, whether its tunnel agent picked it up, and whether the intent is recorded in Network Paths.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), query, None)
+
+    def expose_proxmox_guest_through_proxy(self, id: str, vmid: str, body: Any) -> Any:
+        """Expose a Proxmox guest through the proxy.
+
+        mode internal records only the intent; public (no authentication, needs a reason of 5 to 200 characters) and private (an authentication provider and roles or groups the plugin offers; none only with confirmNoGroups) publish one hostname (no wildcards, not already exposed, not WeManageIt's own or a status page domain, not under another tenant's domain) to the guest's port through the proxy plugin and record the intent in Network Paths once the guest is a Server. Anything but internal needs a browser session with a recent sign-in: API keys and AI clients are refused. Needs the Exposure Review right and write access to the guest's Server, held by the caller, and the proxy plugin's right. The guest's addresses come from its guest agent or cards first, the address registry last; none is 409. The guest's identity is recorded and checked before the intent is declared. If the plugin refuses, it is asked by hostname whether a resource exists: state unknown when one may be live. Change Calendar checked; one operation at a time per guest (409). Audited as proxmox.expose.create with before and after, and firewall.paths.intent.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), None, body)
+
+    def change_how_proxmox_guest_s_app_is_exposed(self, id: str, vmid: str, exposure: str, body: Any) -> Any:
+        """Change how a Proxmox guest's app is exposed.
+
+        For a done or unknown exposure: a new mode, authentication, groups or target, checked as for exposing (rights for both the old and the new mode, recent sign-in, the plugin's options, the guest's identity, Change Calendar). Through the same plugin and connection the resource is updated in place (resourceId); becoming internal or moving to another proxy removes the old resource first and changes nothing when that fails (502, alert). Audited as proxmox.expose.change with before and after.
+
+        ``PUT /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, body)
+
+    def take_proxmox_guest_s_app_down(self, id: str, vmid: str, exposure: str) -> Any:
+        """Take a Proxmox guest's app down.
+
+        The proxy plugin removes the resource (publish.remove); a request not applied yet is withdrawn. The same rights as exposing, a recent sign-in for anything but internal and the Change Calendar. A failed removal is 502, keeps the exposure and raises an alert. Audited as proxmox.expose.remove with before and after.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
+
+    def check_whether_proxy_s_tunnel_picked_up_exposure(self, id: str, vmid: str, exposure: str) -> Any:
+        """Check whether the proxy's tunnel picked up an exposure.
+
+        Asks the proxy plugin again; tunnel is picked-up, pending, recreate or unknown, with the plugin's note on what to do.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
 
     def adopt_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
         """Adopt a Proxmox guest.
@@ -5269,7 +5334,7 @@ class Operations:
     def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Network Paths.
 
-        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, the configured layer (proxy routes and targets, host firewall engines and the Proxmox firewall in the firewall column, DNS records and CDN-proxied names), when each port last had inbound traffic (lastTraffic), mesh peers, routes and groups from mesh plugins, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound, proxy_target_public, mesh_no_rules, mesh_route_unused, mesh_range_refused, egress_mismatch) with when an acceptance ends and whether the finding is stale. The firewall column gives the host firewall state with its report time (stale after a day) and the Proxmox firewall flag on the guest's cards only. Mesh plugins, last traffic and links between Servers are read by the background evaluation and stored (layersAt); a page view reads the stored layers. pluginRanges (administrators) lists each mesh plugin's reported ranges, those refused (public space, wider than /8 or /32, more than 32) and whether the set is approved: a plugin's ranges count as mesh only once approved. A proxy route counts only for sockets the outside cannot reach directly. Outbound paths: guests by bridge, bond, OVS, SDN VNet or masquerade, agents to Core, CDN-proxied names, links between Servers and mesh peers. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
 
         ``GET /api/firewall/paths`` · requires any role.
         """
@@ -5287,7 +5352,7 @@ class Operations:
     def change_network_paths_settings(self, body: Any) -> Any:
         """Change Network Paths settings.
 
-        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
+        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. approvedMeshRanges approves, per mesh plugin, the exact set of ranges it reports (private, shared or unique local space only, no wider than /8 or /32, at most 32); a changed set needs approval again. Audited as firewall.paths.settings with before and after.
 
         ``PUT /api/firewall/paths/settings`` · requires administrator.
         Body schema: ``FirewallPathSettings`` in the OpenAPI contract.
@@ -6952,7 +7017,7 @@ class Operations:
     def add_crowd_sec_bouncer(self, id: str, body: Any) -> Any:
         """Add a CrowdSec bouncer.
 
-        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited. With sharedValue (and a recent browser sign-in) the key is saved straight into that secret Shared Value instead and not returned (stored true), for a stack or deployment that binds it; an existing Shared Value is replaced only with replaceSharedValue (409 otherwise). If saving fails, the key is returned once with a note.
 
         ``POST /api/environments/{id}/crowdsec/bouncers`` · requires administrator.
         Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
@@ -6962,7 +7027,7 @@ class Operations:
     def register_crowd_sec_machine_again(self, id: str, body: Any) -> Any:
         """Register a CrowdSec machine again.
 
-        Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited.
+        Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited. sharedValue and replaceSharedValue save it into a secret Shared Value instead, as for bouncers.
 
         ``POST /api/environments/{id}/crowdsec/machines`` · requires administrator.
         Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
@@ -6981,7 +7046,7 @@ class Operations:
     def make_crowd_sec_plan(self, id: str, body: Any) -> Any:
         """Make a CrowdSec plan.
 
-        Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
+        Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, or a notification, notifications/wmi-<name>.yaml of type http or slack, as a masked diff; a notification names the secret Shared Values holding its https webhook address and Authorization header, read only when the plan runs and never part of the plan) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
 
         ``POST /api/environments/{id}/crowdsec/plans`` · requires administrator.
         Body schema: ``CrowdSecPlanInput`` in the OpenAPI contract.
@@ -7048,11 +7113,29 @@ class Operations:
     def back_up_server_s_crowd_sec(self, id: str) -> Any:
         """Back up a Server's CrowdSec.
 
-        Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once. Older backups past the setting's count are removed. Audited.
+        Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep, and only once the copy was read back and matches; others are removed. A daily check marks copies gone from the repository (external: missing) and alerts. Audited.
 
         ``POST /api/environments/{id}/crowdsec/backups`` · requires administrator.
         """
         return self.call("POST", self._path("/api/environments/{id}/crowdsec/backups", {"id": id}), None, None)
+
+    def list_backup_repositories_for_crowd_sec_copies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Backup Repositories for CrowdSec copies.
+
+        The S3 Backup Repositories copies of CrowdSec backups can go to: name, provider and bucket.
+
+        ``GET /api/crowdsec/backup-repositories`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/backup-repositories", query, None)
+
+    def list_secret_shared_values_for_crowd_sec_notifications(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secret Shared Values for CrowdSec notifications.
+
+        Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.
+
+        ``GET /api/crowdsec/notify-values`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/notify-values", query, None)
 
     def read_fleet_s_crowd_sec(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the fleet's CrowdSec.
@@ -7171,7 +7254,7 @@ class Operations:
     def read_crowd_sec_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the CrowdSec settings.
 
-        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents.
+        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents, and the S3 Backup Repository backups are copied to (backupRepository, checked against the repositories) with how many copies are kept past the count (externalKeep, 1–1000).
 
         ``GET /api/crowdsec/settings`` · requires administrator.
         """
@@ -15858,7 +15941,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -16115,7 +16198,7 @@ class Operations:
     def add_custom_field(self, body: Any) -> Any:
         """Add a custom field.
 
-        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
 
         ``POST /api/work/fields`` · requires any role.
         Body schema: ``WorkFieldInput`` in the OpenAPI contract.
@@ -16649,6 +16732,63 @@ class Operations:
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/plugin-panels", {"issue": issue}), query, None)
 
+    def read_plugin_badges_for_board_cards(self, project: str, body: Any) -> Any:
+        """Read plugin badges for board cards.
+
+        Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 16) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Plugins are asked at once, within 10 seconds in all. Limited per person and plugin; problems names plugins that failed or ran out of time.
+
+        ``POST /api/work/projects/{project}/card-badges`` · requires any role.
+        Body schema: ``WorkCardBadgesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/card-badges", {"project": project}), None, body)
+
+    def draw_plugin_gadget(self, id: str, gadget: str) -> Any:
+        """Draw a plugin gadget.
+
+        Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 16) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
+
+        ``POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/dashboards/{id}/gadgets/{gadget}/plugin", {"id": id, "gadget": gadget}), None, None)
+
+    def upload_desk_s_portal_logo(self, project: str, body: Any) -> Any:
+        """Upload a desk's portal logo.
+
+        Project administrators. data is a base64 PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side; it is stored re-encoded as PNG. Audited.
+
+        ``PUT /api/work/projects/{project}/desk/logo`` · requires any role.
+        Body schema: ``WorkDeskLogo`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk/logo", {"project": project}), None, body)
+
+    def remove_desk_s_portal_logo(self, project: str) -> Any:
+        """Remove a desk's portal logo.
+
+        Project administrators. Audited.
+
+        ``POST /api/work/projects/{project}/desk/logo/clear`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/desk/logo/clear", {"project": project}), None, None)
+
+    def read_project_s_chat_connector(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's chat connector.
+
+        Administrators. The chat Alerter the project's issue events post to, and which events.
+
+        ``GET /api/work/projects/{project}/chat`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/chat", {"project": project}), query, None)
+
+    def set_project_s_chat_connector(self, project: str, body: Any) -> Any:
+        """Set a project's chat connector.
+
+        Administrators. alerterId is an enabled chat Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; text people wrote is posted as plain text, addresses removed; at most 60 a minute a project. Audited.
+
+        ``PUT /api/work/projects/{project}/chat`` · requires any role.
+        Body schema: ``WorkChat`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/chat", {"project": project}), None, body)
+
     def read_project_s_plugin_panel_switch(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's plugin panel switch.
 
@@ -17032,7 +17172,7 @@ class Operations:
     def change_project_s_service_desk(self, project: str, body: Any) -> Any:
         """Change a project's service desk.
 
-        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
+        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); a new one must exist and the caller must be staff; onCallNow is shown to project administrators only; accent is default, calm, warm or plain; footer is plain text up to 300 characters.
 
         ``PUT /api/work/projects/{project}/desk`` · requires any role.
         Body schema: ``WorkDesk`` in the OpenAPI contract.
@@ -17070,7 +17210,7 @@ class Operations:
     def add_request_type(self, project: str, body: Any) -> Any:
         """Add a request type.
 
-        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited. pluginForm names a plugin request form (plugin/form) granted request forms in a project that shows plugin extensions; the portal adds its fields and the plugin checks the answers, which are added to the description as text.
 
         ``POST /api/work/projects/{project}/request-types`` · requires any role.
         Body schema: ``WorkRequestType`` in the OpenAPI contract.

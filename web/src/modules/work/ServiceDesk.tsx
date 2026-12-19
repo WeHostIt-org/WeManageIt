@@ -26,6 +26,7 @@ import {
   type Customer,
   type CustomerContext,
   type Desk,
+  portalAccents,
   type DeskAccess,
   type Field as WorkField,
   type Issue,
@@ -132,12 +133,57 @@ function DeskSettings({
   const [d, setD] = useState<Desk | null>(null);
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
+  const [schedules, setSchedules] = useState<{ id: string; name: string }[]>(
+    [],
+  );
   useEffect(() => {
     deskApi
       .desk(project.key)
       .then(setD)
       .catch((e) => setError(message(e)));
+    api<{ id: string; name: string }[]>("/oncall/schedules")
+      .then((l) => setSchedules(Array.isArray(l) ? l : []))
+      .catch(() => setSchedules([]));
   }, [project.key]);
+  async function logo(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    setSaid("");
+    try {
+      const data = await new Promise<string>((ok, bad) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ""));
+        r.onerror = () => bad(new Error("The file could not be read."));
+        r.readAsDataURL(file);
+      });
+      setD(
+        await api<Desk>(
+          "/work/projects/" + encodeURIComponent(project.key) + "/desk/logo",
+          "PUT",
+          { data },
+        ),
+      );
+      setSaid("Saved the portal logo.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function clearLogo() {
+    setError("");
+    try {
+      setD(
+        await api<Desk>(
+          "/work/projects/" +
+            encodeURIComponent(project.key) +
+            "/desk/logo/clear",
+          "POST",
+        ),
+      );
+      setSaid("Removed the portal logo.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   if (!d)
     return error ? (
       <ErrorBox error={error} />
@@ -275,6 +321,76 @@ function DeskSettings({
           disabled={!admin}
           onChange={(e) => set({ intro: e.target.value })}
         />
+      </Field>
+      <div className="work-filters">
+        <Field
+          label="On-Call Schedule"
+          hint={
+            d.onCallSchedule
+              ? d.onCallNow
+                ? `New requests go to ${d.onCallNow}, who is on call now.`
+                : "Nobody is on call now; new requests wait unassigned."
+              : "New requests go to whoever is on call, when they may browse this project."
+          }
+        >
+          <select
+            value={d.onCallSchedule ?? ""}
+            disabled={!admin}
+            onChange={(e) => set({ onCallSchedule: e.target.value })}
+          >
+            <option value="">Nobody (Unassigned)</option>
+            {schedules.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Portal Accent"
+          hint="A tone from the theme, so it reads well in every theme."
+        >
+          <select
+            value={d.accent ?? "default"}
+            disabled={!admin}
+            onChange={(e) => set({ accent: e.target.value as Desk["accent"] })}
+          >
+            {Object.entries(portalAccents).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <Field
+        label="Portal Footer"
+        hint="Plain text under every portal page, such as opening hours or a phone number."
+      >
+        <input
+          className="work-wide"
+          value={d.footer ?? ""}
+          maxLength={300}
+          disabled={!admin}
+          onChange={(e) => set({ footer: e.target.value })}
+        />
+      </Field>
+      <Field
+        label="Portal Logo"
+        hint={
+          (d.logo ? "A logo is set. " : "") +
+          "A PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side."
+        }
+      >
+        <div className="toolbar">
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            disabled={!admin}
+            onChange={(e) => void logo(e.target.files?.[0])}
+          />
+          {admin && d.logo && <Button onClick={clearLogo}>Remove Logo</Button>}
+        </div>
       </Field>
       {admin && (
         <div>
@@ -607,6 +723,17 @@ function RequestTypeEditor({
         />
         Hide From the Portal
       </label>
+      <Field
+        label="Plugin Form"
+        hint="Optional: a plugin's request form, such as example-plugin/access. Its questions are added on the portal and the plugin checks the answers; it needs an administrator's grant for request forms and the project's plugin switch on."
+      >
+        <input
+          value={t.pluginForm ?? ""}
+          maxLength={140}
+          spellCheck={false}
+          onChange={(e) => set({ pluginForm: e.target.value.trim() })}
+        />
+      </Field>
       <h3>Form Fields</h3>
       <p className="help-text">
         Summary and description are always asked. A hidden field takes its

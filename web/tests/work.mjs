@@ -8,7 +8,7 @@ import path from "node:path";
 // rendered safely, comment, log work, move it to done, and check that
 // nothing scrolls sideways on a phone. Use a fresh workspace: set
 // WMI_BASE_URL and WMI_SETUP_TOKEN; WMI_BROWSER_EXECUTABLE picks the
-// browser, and WMI_SHOTS names a folder for screenshots at 1440 and 390
+// browser, and WMI_SHOTS names a folder for screenshots at 1440 and 390 (and 320 for the issue view and board)
 // pixels.
 const expect = baseExpect.configure({ timeout: 15000 });
 const base = process.env.WMI_BASE_URL;
@@ -688,6 +688,9 @@ try {
       await page.waitForLoadState("networkidle");
       await noSidewaysScroll(`${name} at ${width}px`);
       if (width === 390) await shot(`work-${name}-390`);
+      // WMI-1898: the issue view and board are also kept at 320 pixels.
+      if (width === 320 && (name === "issue" || name === "board"))
+        await shot(`work-${name}-320`);
     }
     await page.goto(base + "/#Work%20settings");
     await page.getByRole("tab", { name: "Workflows" }).click();

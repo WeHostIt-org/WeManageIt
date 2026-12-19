@@ -1,0 +1,87 @@
+{
+  "about": "Core (pluginkit TestGrantsParity) and the web (grants.test.ts) both list these grants for this manifest: an update that adds one asks for consent in both.",
+  "grants": [
+    "approval:power",
+    "auth:{url}:session",
+    "caller-email:power",
+    "console:shell",
+    "console:shell:port:22",
+    "egress:api.example.com",
+    "egress:{url}",
+    "hook:inbound",
+    "hook:inbound:authorization",
+    "hook:inbound:host:alerts",
+    "host:alerts",
+    "host:audit",
+    "mesh",
+    "operation:servers.read",
+    "publish",
+    "unguarded:loose:change",
+    "unguarded:loose:right",
+    "unguarded:loose:switch",
+    "work-card-badges",
+    "work-field-type:serial",
+    "work-gadget:deploys",
+    "work-request-form:access"
+  ],
+  "manifest": {
+    "id": "dev.example.parity",
+    "name": "Parity",
+    "version": "1.0.0",
+    "publisher": "Example",
+    "summary": "Every kind of grant Core and the web both list.",
+    "category": "cloud",
+    "license": "MIT",
+    "api": 16,
+    "permissions": { "operations": ["servers.read"] },
+    "host": ["alerts", "audit"],
+    "egress": ["{url}", "api.example.com"],
+    "hooks": [{ "id": "inbound", "authorization": true, "host": ["alerts"] }],
+    "rights": [{ "id": "power", "label": "Power" }],
+    "connection": {
+      "fields": [
+        { "id": "url", "label": "Address", "type": "url" },
+        { "id": "allowPower", "label": "Allow Power", "type": "boolean" }
+      ],
+      "auth": [{ "host": "{url}", "type": "session", "login": "login" }]
+    },
+    "handlers": {
+      "login": { "file": "h.ts", "export": "login", "mode": "read" },
+      "view": { "file": "h.ts", "export": "view", "mode": "read" },
+      "power": {
+        "file": "h.ts",
+        "export": "power",
+        "mode": "write",
+        "right": "power",
+        "enabledBy": "allowPower",
+        "change": true,
+        "approval": { "approvers": "admins" },
+        "callerEmail": true
+      },
+      "loose": { "file": "h.ts", "export": "loose", "mode": "write" }
+    },
+    "contributes": {
+      "publish": {
+        "label": "Proxy",
+        "right": "power",
+        "options": "view",
+        "apply": "power",
+        "remove": "power"
+      },
+      "mesh": { "source": "view" },
+      "workFieldTypes": [
+        { "id": "serial", "label": "Serial", "validate": "view" }
+      ],
+      "workCardBadges": { "label": "Deploy State", "source": "view" },
+      "workGadgets": [
+        { "id": "deploys", "label": "Deploys", "source": "view" }
+      ],
+      "workRequestForms": [
+        { "id": "access", "label": "Access", "validate": "view" }
+      ]
+    },
+    "consoles": [
+      { "id": "shell", "label": "Shell", "open": "view", "ports": [22] }
+    ]
+  }
+}

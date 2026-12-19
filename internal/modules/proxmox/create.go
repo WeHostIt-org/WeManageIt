@@ -101,6 +101,9 @@ type CreateInput struct {
 	DryRun     bool       `json:"dryRun"`
 	// Confirm repeats the guest's name, as the plan gives it.
 	Confirm string `json:"confirm"`
+	// Expose publishes an app of the new guest through a proxy plugin once
+	// it exists (expose.go). Without it the guest is internal only.
+	Expose *ExposeInput `json:"expose,omitempty"`
 }
 
 // CreatePlan is what the wizard will do, shown before anything is made.
@@ -319,6 +322,29 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	expose := ExposeInput{Mode: "internal"}
+	if in.Expose != nil {
+		expose = *in.Expose
+	}
+	if msg := cleanExpose(&expose); msg != "" {
+		platform.Error(w, 400, msg)
+		return
+	}
+	if in.Expose != nil {
+		if !m.exposeGate(w, r, expose) {
+			return
+		}
+		if status, msg := m.checkRequest(ctx, u, expose, "", ""); status != 0 {
+			platform.Error(w, status, msg)
+			return
+		}
+	}
+	if expose.Mode == "internal" {
+		p.Actions = append(p.Actions, "Record the guest as internal only in Network Paths")
+	} else {
+		p.Actions = append(p.Actions, fmt.Sprintf("Publish %s to port %d through %s (%s), then record the intent in Network Paths", expose.Hostname, expose.Port, expose.Plugin, expose.Mode))
+	}
+	in.Expose = &expose
 	if in.DryRun {
 		platform.JSON(w, 200, p)
 		return
@@ -383,6 +409,19 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(ctx, `INSERT INTO proxmox_provisions(id,integration_id,kind,request,node,name,address_id,status,requested_by,created_at,snapshot,profile_version) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',$8,$9,$10,$11)`,
 		id, cluster, in.Kind, in, in.Node, p.Name, addressID, u.Username, m.now(), snapshot, version); err != nil {
 		platform.Error(w, 500, "Could not record the request")
+		return
+	}
+	// The Expose request is part of the provision: both are recorded or
+	// neither. It is applied once the guest exists (ExposeDue).
+	if _, err = m.recordExposure(ctx, tx, cluster, 0, p.Name, id, expose, u, nil); err != nil {
+		if addressID != nil {
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
+		}
+		if errors.Is(err, errHostnameUsed) {
+			platform.Error(w, 409, expose.Hostname+" is already exposed")
+		} else {
+			platform.Error(w, 500, "Could not record the request")
+		}
 		return
 	}
 	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "proxmox.provision", "proxmox-provision:"+cluster, "Create "+p.Name+" on "+in.Node, provisionJob{Provision: id})

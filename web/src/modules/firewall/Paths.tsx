@@ -21,6 +21,8 @@ import RowMenu from "../../components/RowMenu";
 import {
   classLabels,
   classTone,
+  egressKinds,
+  egressPath,
   findingLabels,
   intentText,
 } from "./pathsmodel";
@@ -42,6 +44,19 @@ export type PathRow = {
   observed: string[];
   findings: string[];
   lastSeen: string | null;
+  lastTraffic: string | null;
+};
+
+export type MeshRow = {
+  source: string;
+  kind: string;
+  id: string;
+  name: string;
+  detail: string;
+  environmentId?: string;
+  rules: number;
+  lastUsed?: string;
+  findings: string[];
 };
 
 export type PathFinding = {
@@ -75,7 +90,17 @@ export type PathSettings = {
   privateRanges: string[];
   alerts: boolean;
   acceptDays: number;
+  /** Per mesh plugin, the exact set of its ranges an administrator approved. */
+  approvedMeshRanges: Record<string, string[]>;
   version: number;
+};
+
+/** PluginRanges is what one mesh plugin reported and what was refused. */
+export type PluginRanges = {
+  source: string;
+  ranges: string[];
+  refused: { range: string; reason: string }[];
+  approved: boolean;
 };
 
 export type PathsView = {
@@ -86,12 +111,16 @@ export type PathsView = {
     name: string;
     path: string;
     detail: string;
+    findings?: string[];
   }[];
+  mesh: MeshRow[];
   findings: PathFinding[];
   intents: PathIntent[];
   sources: { name: string; available: boolean; note: string }[];
   settings: PathSettings;
   mayReview: boolean;
+  pluginRanges: PluginRanges[];
+  layersAt: string | null;
 };
 
 async function download(format: "csv" | "json") {
@@ -117,6 +146,7 @@ export function PathsTab({ user }: { user: User }) {
     [filter, setFilter] = useState(""),
     [only, setOnly] = useState<"all" | "findings">("all"),
     [declaring, setDeclaring] = useState<PathRow | null>(null),
+    [detail, setDetail] = useState<PathRow | null>(null),
     [reviewing, setReviewing] = useState<PathFinding | null>(null);
   const load = useCallback(() => {
     api<PathsView>("/firewall/paths")
@@ -163,10 +193,10 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Network Paths findings">
               <thead>
                 <tr>
-                  <th>FINDING</th>
-                  <th>DETAIL</th>
-                  <th>STATUS</th>
-                  <th>LAST SEEN</th>
+                  <th>Finding</th>
+                  <th>Detail</th>
+                  <th>Status</th>
+                  <th>Last Seen</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -294,12 +324,13 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Network Paths">
               <thead>
                 <tr>
-                  <th>SERVER</th>
-                  <th>SERVICE</th>
-                  <th>PATH</th>
-                  <th>DECLARED</th>
-                  <th>EVIDENCE</th>
-                  <th>FINDINGS</th>
+                  <th>Server</th>
+                  <th>Service</th>
+                  <th>Path</th>
+                  <th>Declared</th>
+                  <th>Evidence</th>
+                  <th>Last Traffic</th>
+                  <th>Findings</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -314,7 +345,13 @@ export function PathsTab({ user }: { user: User }) {
                   >
                     <td>{p.server}</td>
                     <td>
-                      {p.proto} {p.address}:{p.port}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setDetail(p)}
+                      >
+                        {p.proto} {p.address}:{p.port}
+                      </button>
                       {(p.container || p.process) && (
                         <p>{p.container || p.process}</p>
                       )}
@@ -328,6 +365,11 @@ export function PathsTab({ user }: { user: User }) {
                     <td>{intentText(p.declared, p.declaredBy)}</td>
                     <td>
                       {[...p.configured, ...p.observed, p.firewall].join("; ")}
+                    </td>
+                    <td>
+                      {p.lastTraffic
+                        ? formatDateTime(p.lastTraffic)
+                        : "None seen"}
                     </td>
                     <td>
                       {p.findings.map((f) => (
@@ -366,17 +408,17 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Outbound paths">
               <thead>
                 <tr>
-                  <th>NAME</th>
-                  <th>KIND</th>
-                  <th>PATH</th>
-                  <th>DETAIL</th>
+                  <th>Name</th>
+                  <th>Kind</th>
+                  <th>Path</th>
+                  <th>Detail</th>
                 </tr>
               </thead>
               <tbody>
                 {view.egress.map((e) => (
                   <tr key={`${e.kind}/${e.name}/${e.detail}`}>
                     <td>{e.name}</td>
-                    <td>{e.kind === "agent" ? "Agent" : "Proxmox guest"}</td>
+                    <td>{egressKinds[e.kind] ?? e.kind}</td>
                     <td>
                       <Status
                         tone={
@@ -387,20 +429,68 @@ export function PathsTab({ user }: { user: User }) {
                               : "good"
                         }
                       >
-                        {e.path === "uplink"
-                          ? "Through an uplink"
-                          : e.path === "internal"
-                            ? "No way out"
-                            : e.path === "unknown"
-                              ? "Unknown"
-                              : e.path === "mesh"
-                                ? "Over the mesh"
-                                : e.path === "private"
-                                  ? "From a private address"
-                                  : "Direct"}
+                        {egressPath[e.path] ?? "Direct"}
                       </Status>
                     </td>
-                    <td>{e.detail}</td>
+                    <td>
+                      {e.detail}
+                      {(e.findings ?? []).map((f) => (
+                        <Badge key={f} tone="warn">
+                          {findingLabels[f] ?? f}
+                        </Badge>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      <Panel title="Mesh" meta={`${view.mesh.length} objects`} flush>
+        {view.mesh.length === 0 ? (
+          <Empty title="No Mesh Objects">
+            Peers, routes and groups show here when a mesh plugin reports them.
+          </Empty>
+        ) : (
+          <div className="table-scroll" tabIndex={0}>
+            <table aria-label="Mesh peers, routes and groups">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Kind</th>
+                  <th>Access Rules</th>
+                  <th>Last Used</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.mesh.map((r) => (
+                  <tr key={`${r.source}/${r.kind}/${r.id}`}>
+                    <td>{r.name}</td>
+                    <td>
+                      {r.kind === "peer"
+                        ? "Peer"
+                        : r.kind === "route"
+                          ? "Route"
+                          : "Group"}
+                    </td>
+                    <td>{r.rules}</td>
+                    <td>
+                      {r.kind !== "route"
+                        ? ""
+                        : r.lastUsed
+                          ? formatDateTime(r.lastUsed)
+                          : "Not reported"}
+                    </td>
+                    <td>
+                      {r.detail} ({r.source})
+                      {r.findings.map((f) => (
+                        <Badge key={f} tone="warn">
+                          {findingLabels[f] ?? f}
+                        </Badge>
+                      ))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -409,6 +499,11 @@ export function PathsTab({ user }: { user: User }) {
         )}
       </Panel>
       <Panel title="Sources">
+        <p className="panel-note">
+          {view.layersAt
+            ? `Layers read ${formatDateTime(view.layersAt)}: mesh plugins, last traffic and links between Servers are read in the background.`
+            : "Mesh plugins and traffic are being read for the first time."}
+        </p>
         <ul className="plain-list">
           {view.sources.map((s) => (
             <li key={s.name}>
@@ -424,10 +519,10 @@ export function PathsTab({ user }: { user: User }) {
             <table aria-label="Declared intents">
               <thead>
                 <tr>
-                  <th>FOR</th>
-                  <th>INTENT</th>
-                  <th>NOTE</th>
-                  <th>BY</th>
+                  <th>For</th>
+                  <th>Intent</th>
+                  <th>Note</th>
+                  <th>By</th>
                   {view.mayReview && (
                     <th>
                       <span className="sr-only">Actions</span>
@@ -475,7 +570,24 @@ export function PathsTab({ user }: { user: User }) {
           </div>
         </Panel>
       )}
-      {admin && <PathSettingsPanel settings={view.settings} onSaved={load} />}
+      {admin && (
+        <PathSettingsPanel
+          settings={view.settings}
+          pluginRanges={view.pluginRanges ?? []}
+          onSaved={load}
+        />
+      )}
+      {detail && (
+        <ServiceDetail
+          row={detail}
+          findings={view.findings.filter(
+            (f) =>
+              f.environmentId === detail.environmentId &&
+              f.title.endsWith(`: ${detail.proto} ${detail.port}`),
+          )}
+          onClose={() => setDetail(null)}
+        />
+      )}
       {declaring && (
         <IntentDialog
           row={declaring}
@@ -665,9 +777,11 @@ const splitRanges = (s: string) => s.split(/[\s,]+/).filter(Boolean);
 
 function PathSettingsPanel({
   settings,
+  pluginRanges,
   onSaved,
 }: {
   settings: PathSettings;
+  pluginRanges: PluginRanges[];
   onSaved: () => void;
 }) {
   const [mesh, setMesh] = useState(settings.meshRanges.join(", ")),
@@ -676,16 +790,33 @@ function PathSettingsPanel({
     [acceptDays, setAcceptDays] = useState(settings.acceptDays || 90),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false);
+  const approved = settings.approvedMeshRanges ?? {};
+  async function save(approvedMeshRanges: Record<string, string[]>) {
+    await api("/firewall/paths/settings", "PUT", {
+      meshRanges: splitRanges(mesh),
+      privateRanges: splitRanges(priv),
+      alerts,
+      acceptDays,
+      approvedMeshRanges,
+      version: settings.version,
+    });
+  }
+  async function approve(p: PluginRanges, on: boolean) {
+    const next = { ...approved };
+    if (on) next[p.source] = p.ranges;
+    else delete next[p.source];
+    try {
+      await save(next);
+      setError("");
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      await api("/firewall/paths/settings", "PUT", {
-        meshRanges: splitRanges(mesh),
-        privateRanges: splitRanges(priv),
-        alerts,
-        acceptDays,
-        version: settings.version,
-      });
+      await save(approved);
       setSaved(true);
       setError("");
       onSaved();
@@ -735,6 +866,43 @@ function PathSettingsPanel({
             onChange={(e) => setAcceptDays(Number(e.target.value))}
           />
         </Field>
+        <h3>Ranges From Mesh Plugins</h3>
+        <p>
+          A plugin&apos;s ranges count as mesh only once you approve exactly the
+          set it reports; a changed set needs approval again. Public space,
+          ranges wider than /8 (IPv4) or /32 (IPv6) and more than 32 ranges are
+          refused.
+        </p>
+        {pluginRanges.length === 0 ? (
+          <p className="panel-note">No mesh plugin reports ranges.</p>
+        ) : (
+          <ul className="plain-list">
+            {pluginRanges.map((p) => (
+              <li key={p.source}>
+                <Status tone={p.approved ? "good" : "warn"}>
+                  {p.source}: {p.approved ? "Approved" : "Not Approved"}
+                </Status>{" "}
+                {p.ranges.join(", ") || "No ranges"}
+                {p.refused.length > 0 && (
+                  <p className="panel-note">
+                    Refused:{" "}
+                    {p.refused
+                      .map((r) => `${r.range} (${r.reason})`)
+                      .join("; ")}
+                  </p>
+                )}
+                {p.ranges.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void approve(p, !p.approved)}
+                  >
+                    {p.approved ? "Withdraw Approval" : "Approve"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {saved && <p className="panel-note">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">
@@ -744,5 +912,89 @@ function PathSettingsPanel({
         </div>
       </form>
     </Panel>
+  );
+}
+
+// ServiceDetail shows one service's declared, configured and observed
+// paths side by side, with its findings.
+function ServiceDetail({
+  row,
+  findings,
+  onClose,
+}: {
+  row: PathRow;
+  findings: PathFinding[];
+  onClose: () => void;
+}) {
+  const column = (title: string, items: string[], empty: string) => (
+    <section>
+      <h3>{title}</h3>
+      {items.length === 0 ? (
+        <p className="panel-note">{empty}</p>
+      ) : (
+        <ul className="plain-list">
+          {items.map((i) => (
+            <li key={i}>{i}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+  return (
+    <Modal title={`${row.server} ${row.proto} ${row.port}`} onClose={onClose}>
+      <p>
+        <Status tone={classTone(row.class)}>
+          {classLabels[row.class] ?? row.class}
+          {row.class === "proxy-auth" && ` (${row.auth})`}
+        </Status>{" "}
+        {row.container || row.process || "No process named"}
+      </p>
+      <div className="form-grid">
+        {column(
+          "Declared",
+          row.declared === "undeclared"
+            ? []
+            : [intentText(row.declared, row.declaredBy)],
+          "Nothing declared for this service.",
+        )}
+        {column("Configured", row.configured, "No configuration points at it.")}
+        {column(
+          "Observed",
+          [
+            ...row.observed,
+            `Firewall: ${row.firewall}`,
+            row.lastTraffic
+              ? `Last inbound traffic ${formatDateTime(row.lastTraffic)}`
+              : "No inbound traffic seen in 30 days, or traffic is not collected",
+          ],
+          "Not observed.",
+        )}
+      </div>
+      <h3>Findings</h3>
+      {row.findings.length === 0 ? (
+        <p className="panel-note">None.</p>
+      ) : (
+        <ul className="plain-list">
+          {row.findings.map((k) => {
+            const stored = findings.find((f) => f.kind === k);
+            return (
+              <li key={k}>
+                <Badge tone="warn">{findingLabels[k] ?? k}</Badge>{" "}
+                {stored?.status === "accepted"
+                  ? `Accepted by ${stored.acceptedBy}: ${stored.reason}`
+                  : stored
+                    ? "Open"
+                    : ""}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
   );
 }

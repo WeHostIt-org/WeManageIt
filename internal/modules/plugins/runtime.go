@@ -297,6 +297,19 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	inv, _ := invocationFrom(ctx)
 	inv.Tier, inv.Mode = p.Tier, h.Mode
+	if h.CallerEmail && p.Manifest.API >= 15 {
+		// The person's own address, for this handler only (API 15), and
+		// only for a person's own call (or one approved for them, which
+		// uses the requester's address): never for a Flow, a schedule, a
+		// hook or a run Core makes itself, which have nobody at the
+		// keyboard. Core does not record whether an address was verified.
+		if inv.Caller == nil || inv.Caller.ID == "" || !inv.Guarded || inv.Purpose != "" || inv.Hook != nil || inv.ForCore || inv.Install {
+			return Result{Error: fmt.Sprintf("%s runs only when a person calls it, since it uses their own email address", handler)}, nil
+		}
+		c := *inv.Caller
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(email,'') FROM users WHERE id::text=$1`, c.ID).Scan(&c.Email)
+		inv.Caller = &c
+	}
 	if err := m.placeRun(ctx, &p, &inv); err != nil {
 		return Result{}, err
 	}
@@ -305,6 +318,8 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		// installed the plugin: its background runs and hooks act for
 		// nobody, so ctx.wmi is empty and relayed hosts use an egress-only
 		// token (access.go).
+		ctx = platform.WithUser(ctx, platform.User{})
+	} else if inv.Nobody {
 		ctx = platform.WithUser(ctx, platform.User{})
 	} else if inv.Hook != nil && inv.Hook.ActAs != "installer" {
 		// A hook acts for nobody unless its manifest asks to act for the
@@ -430,6 +445,12 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		// short-lived token: Core alone runs it (consoles.go), never the
 		// page, a Flow or anything else that would hand its answer on.
 		return Result{Error: fmt.Sprintf("%s opens a console; only WeManageIt runs it", name)}, nil
+	}
+	if c := b.Manifest.CoreContribution(name); c != "" && inv.Contribution != c {
+		// Publishing and mesh handlers run only when Core runs them for
+		// their contribution, after its own checks (publish.go): never from
+		// the call route, a Flow, a schedule or a page (review PX7 1).
+		return Result{Error: fmt.Sprintf("%s serves contributes.%s; only WeManageIt runs it", name, c)}, nil
 	}
 	// rights.holds answers only a guarded action's run: one whose own
 	// right, switch or Change Calendar Core checked for its person (API 12).
@@ -605,6 +626,15 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, fmt.Sprintf("%s has no handler %q", p.Manifest.Name, handler))
 		return
 	}
+	if p.Manifest.ContributionHandlers()[handler] {
+		// The one list of Core-only handlers (pluginkit
+		// ContributionHandlers): Work places' sources and validators, and
+		// API 14's publish and mesh handlers. Core runs them itself, after
+		// its own checks; the run itself refuses publish and mesh handlers
+		// outside their contribution too (CoreContribution, below).
+		platform.Error(w, 403, fmt.Sprintf("%q runs only where WeManageIt shows it; only WeManageIt runs it", handler))
+		return
+	}
 	g, err := m.authorize(r.Context(), &p, in.Connection, in.Scope, neededRole(h))
 	if err != nil {
 		writeErr(w, err, "Could not check the connection")
@@ -679,6 +709,9 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 type ConnectionInput struct {
 	Values   map[string]string `json:"values"`
 	Revision int               `json:"revision"`
+	// Confirmed is the connection's name typed, which a change to a
+	// guarded field needs (API 15).
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
@@ -695,19 +728,12 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	err = secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
-	var values map[string]string
-	if err == nil {
-		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
-	}
-	if err == nil {
-		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
-	}
-	if err == nil {
-		err = checkRoutes(&p.Manifest, values)
-	}
+	values, err := m.checkConnectionValues(r.Context(), &p, in.Values, old, "", false)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.guardFields(w, r, &p, p.Manifest.Name, in.Confirmed, old, heldConnection{Revision: in.Revision, Values: values}) {
 		return
 	}
 	raw, _ := json.Marshal(values)

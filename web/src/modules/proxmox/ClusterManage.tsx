@@ -940,6 +940,13 @@ export function GuestSettingsPanel() {
         {num("chainAlert", "Alert on Chains Longer Than", "0 turns it off.")}
         {check("orphanAlert", "Alert when the orphan scan finds records")}
       </Panel>
+      <Panel title="Expose">
+        {num(
+          "exposeHours",
+          "Expose Requests Expire After (Hours)",
+          "How long an Expose request from the create wizard waits for its Guest, 1 to 720.",
+        )}
+      </Panel>
       <div className="form-actions">
         {saved && <span role="status">Saved.</span>}
         <button type="submit">Save Settings</button>

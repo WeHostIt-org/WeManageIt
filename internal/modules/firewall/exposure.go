@@ -110,6 +110,11 @@ type PeerAddress struct {
 // (unauthenticated, authenticated or private) and description.
 type IngressRoute struct {
 	Level, Detail, Source string
+	// Target is the address the proxy sends to, and Tunnel says whether
+	// the proxy reaches the Server through a tunnel agent; both are
+	// optional in a plugin's evidence (Network Paths).
+	Target string
+	Tunnel bool
 }
 
 // ExpectedPort is a port people expect a Server to expose.
@@ -585,7 +590,9 @@ type facts struct {
 	routers      []Router
 	firewallOK   bool
 	published    []agentprotocol.PublishedPort
-	proxy        bool // Traefik or Pangolin runs here
+	engines      []agentprotocol.FirewallEngine
+	enginesAt    *time.Time // when the agent last reported its firewall
+	proxy        bool       // Traefik or Pangolin runs here
 	pangolin     bool
 	expected     map[string]ExpectedPort
 	ingress      map[string]IngressRoute // container name to route
@@ -624,7 +631,7 @@ func (m *Module) gather(ctx context.Context, visible func(string) bool) ([]*fact
 		ingress, _ = m.Ingress(ctx)
 	}
 	rows, err := m.DB.Query(ctx, `SELECT t.id,t.name,COALESCE(x.state,'unknown'),COALESCE(x.message,''),COALESCE(x.sockets,'[]'),COALESCE(x.routers,'[]'),x.checked_at,
- COALESCE(f.state,''),COALESCE(f.published,'[]'),COALESCE(p.state,''),COALESCE(p.pangolin,false),COALESCE(e.ports,'[]')
+ COALESCE(f.state,''),COALESCE(f.published,'[]'),COALESCE(f.engines,'[]'),COALESCE(p.state,''),COALESCE(p.pangolin,false),COALESCE(e.ports,'[]'),f.checked_at
  FROM (`+eligible+`) t(id,name,agent) LEFT JOIN fw_exposure_hosts x ON x.environment_id::text=t.id LEFT JOIN fw_hosts f ON f.environment_id::text=t.id
  LEFT JOIN fw_proxy_hosts p ON p.environment_id::text=t.id LEFT JOIN fw_exposure_expected e ON e.environment_id::text=t.id ORDER BY t.name`)
 	if err != nil {
@@ -634,9 +641,9 @@ func (m *Module) gather(ctx context.Context, visible func(string) bool) ([]*fact
 	byEnv := map[string]*facts{}
 	for rows.Next() {
 		f := &facts{expected: map[string]ExpectedPort{}, ingress: map[string]IngressRoute{}, scan: map[string]scanSeen{}}
-		var sockets, routers, published, expected []byte
+		var sockets, routers, published, engines, expected []byte
 		var fwState, proxyState string
-		if rows.Scan(&f.env, &f.name, &f.state, &f.msg, &sockets, &routers, &f.checkedAt, &fwState, &published, &proxyState, &f.pangolin, &expected) != nil {
+		if rows.Scan(&f.env, &f.name, &f.state, &f.msg, &sockets, &routers, &f.checkedAt, &fwState, &published, &engines, &proxyState, &f.pangolin, &expected, &f.enginesAt) != nil {
 			continue
 		}
 		if visible != nil && !visible(f.env) {
@@ -647,6 +654,7 @@ func (m *Module) gather(ctx context.Context, visible func(string) bool) ([]*fact
 		_ = json.Unmarshal(routers, &f.routers)
 		f.firewallOK = fwState == agentprotocol.FirewallOK
 		_ = json.Unmarshal(published, &f.published)
+		_ = json.Unmarshal(engines, &f.engines)
 		var exp []ExpectedPort
 		_ = json.Unmarshal(expected, &exp)
 		for _, p := range exp {

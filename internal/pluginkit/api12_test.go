@@ -82,7 +82,7 @@ func TestConsoleReaches(t *testing.T) {
 			}
 			continue
 		}
-		if err := c.Reaches(u, own); (err == nil) != ok {
+		if err := c.Reaches(u, own, nil); (err == nil) != ok {
 			t.Errorf("%s: want allowed %v, got %v", raw, ok, err)
 		}
 	}

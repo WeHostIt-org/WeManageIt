@@ -199,8 +199,8 @@ func (m *Manifest) api11Problems(conn map[string]Field, bad func(string, ...any)
 	if len(m.Rights) > 0 && m.API < 11 {
 		bad("rights need api 11")
 	}
-	if len(m.Rights) > 16 {
-		bad("rights: up to 16")
+	if len(m.Rights) > maxRights(m.API) {
+		bad("rights: up to %d", maxRights(m.API))
 	}
 	seen := map[string]bool{}
 	for i, r := range m.Rights {

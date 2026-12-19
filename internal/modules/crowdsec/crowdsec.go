@@ -30,6 +30,8 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/s3"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Sources are written as source keys: env:<environment id> for a Server
@@ -159,6 +161,11 @@ type Module struct {
 	// ChangeGate asks the Change Calendar whether a change to Servers may
 	// happen now; nil allows it (editions without the calendar).
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string) error
+	// ExternalRepositories lists the S3 Backup Repositories and
+	// ExternalClient connects to one (with its prefix), for copies of
+	// backups; nil in editions without Backup Repositories.
+	ExternalRepositories func(ctx context.Context) ([]ExternalRepository, error)
+	ExternalClient       func(ctx context.Context, id string) (*s3.Client, string, error)
 	// Plugins lists installed plugins whose name says CrowdSec.
 	Plugins func(ctx context.Context) []string
 	// Fail2ban says whether the Intrusion Protection overview includes
@@ -200,6 +207,22 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='crowdsec' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaExternal); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='crowdsec' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaCopies); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -231,6 +254,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/registrations", m.registrations)
 	mux.HandleFunc("GET /api/environments/{id}/crowdsec/backups", m.listBackups)
 	mux.HandleFunc("POST /api/environments/{id}/crowdsec/backups", m.createBackup)
+	mux.HandleFunc("GET /api/crowdsec/backup-repositories", m.backupRepositories)
+	mux.HandleFunc("GET /api/crowdsec/notify-values", m.notifySecrets)
 	mux.HandleFunc("GET /api/crowdsec", m.fleet)
 	mux.HandleFunc("GET /api/crowdsec/decisions", m.decisions)
 	mux.HandleFunc("GET /api/crowdsec/alerts", m.alertList)
@@ -293,6 +318,15 @@ type Settings struct {
 	// before changes per Server (1–200).
 	BackupFailAlert  int `json:"backupFailAlert"`
 	BeforeChangeKeep int `json:"beforeChangeKeep"`
+	// BackupRepository is an S3 Backup Repository scheduled and manual
+	// backups are copied to, still sealed ("" copies nowhere);
+	// ExternalKeep is how many backups per Server are kept there once
+	// past Backup Keep (1–1000).
+	BackupRepository string `json:"backupRepository"`
+	ExternalKeep     int    `json:"externalKeep"`
+	// NotifyValues are the secret Shared Values notification templates
+	// may name (each turned on by an administrator); none by default.
+	NotifyValues []string `json:"notifyValues"`
 	// HoldDays is how long a hub item is held against upgrades (1–365);
 	// holding it again renews the hold. PlanHours is how long a plan may
 	// be applied (1–72), including waiting for an approval.
@@ -305,7 +339,7 @@ func defaultSettings() Settings {
 	return Settings{PollMinutes: 5, EventDays: 90, SpikeMinimum: 20, SpikeFactor: 5, BouncerStaleMinutes: 60, MachineStaleMinutes: 30, HubAlerts: true,
 		Approval: intrusion.ApprovalPolicy{Mode: "none", Groups: []string{}, ExpiresHours: 24}, ReviewChanges: true, StepUpFleet: true,
 		BackupSchedule: true, BackupHours: 24, BackupKeep: 14, BackupDatabase: true, BackupLists: true,
-		BackupFailAlert: 3, BeforeChangeKeep: 20, HoldDays: 30, PlanHours: 4}
+		BackupFailAlert: 3, BeforeChangeKeep: 20, ExternalKeep: 90, HoldDays: 30, PlanHours: 4}
 }
 
 func (s *Settings) normalize() {
@@ -349,6 +383,12 @@ func (s *Settings) normalize() {
 	if s.BeforeChangeKeep == 0 {
 		s.BeforeChangeKeep = d.BeforeChangeKeep
 	}
+	if s.NotifyValues == nil {
+		s.NotifyValues = []string{}
+	}
+	if s.ExternalKeep == 0 {
+		s.ExternalKeep = d.ExternalKeep
+	}
 	if s.HoldDays == 0 {
 		s.HoldDays = d.HoldDays
 	}
@@ -381,6 +421,10 @@ func (s Settings) validate() error {
 		return errors.New("Alert after 1–50 failed backups in a row")
 	case s.BeforeChangeKeep < 1 || s.BeforeChangeKeep > 200:
 		return errors.New("Keep 1–200 backups taken before changes per Server")
+	case len(s.NotifyValues) > 100 || !validNames(s.NotifyValues):
+		return errors.New("Notification Shared Values are up to 100 Shared Value names")
+	case s.ExternalKeep < 1 || s.ExternalKeep > 1000:
+		return errors.New("Keep 1–1000 copies per Server in the Backup Repository")
 	case s.HoldDays < 1 || s.HoldDays > 365:
 		return errors.New("Hold hub items for 1–365 days")
 	case s.PlanHours < 1 || s.PlanHours > 72:
@@ -436,6 +480,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if err := m.checkRepository(ctx, in.BackupRepository); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the CrowdSec settings")
@@ -478,4 +526,35 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func validNames(names []string) bool {
+	for _, n := range names {
+		if !sharedvalues.ValidName(n) {
+			return false
+		}
+	}
+	return true
+}
+
+// notifySecrets lists the secret Shared Values an administrator may allow
+// for notifications: names only (administrators).
+func (m *Module) notifySecrets(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT name FROM stack_values WHERE secret ORDER BY name LIMIT 500`)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the Shared Values")
+		return
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			out = append(out, n)
+		}
+	}
+	platform.JSON(w, 200, out)
 }

@@ -85,6 +85,8 @@ ALTER TABLE proxmox_profiles DROP CONSTRAINT IF EXISTS proxmox_profiles_name_key
 CREATE UNIQUE INDEX IF NOT EXISTS proxmox_steps_tenant_name ON proxmox_steps(tenant_id,name);
 CREATE UNIQUE INDEX IF NOT EXISTS proxmox_profiles_tenant_name ON proxmox_profiles(tenant_id,name);
 CREATE UNIQUE INDEX IF NOT EXISTS proxmox_provision_settings_tenant ON proxmox_provision_settings(tenant_id);
+-- The outbound path a profile's guests should take (Network Paths).
+ALTER TABLE proxmox_profiles ADD COLUMN IF NOT EXISTS egress text NOT NULL DEFAULT '';
 `
 
 // StepParam is one typed input of a Step. Type is text, number, select,
@@ -154,9 +156,14 @@ type Profile struct {
 	Includes    []string      `json:"includes" yaml:"includes,omitempty"`
 	Variables   []Variable    `json:"variables" yaml:"variables,omitempty"`
 	Steps       []ProfileStep `json:"steps" yaml:"steps"`
-	Version     int           `json:"version" yaml:"version"`
-	UpdatedBy   string        `json:"updatedBy" yaml:"-"`
-	UpdatedAt   time.Time     `json:"updatedAt" yaml:"-"`
+	// Egress is the outbound path the profile's guests should take: uplink
+	// (a bridge with a physical port) or internal, or empty for no
+	// expectation. Network Paths
+	// reports a guest whose path differs.
+	Egress    string    `json:"egress" yaml:"egress,omitempty"`
+	Version   int       `json:"version" yaml:"version"`
+	UpdatedBy string    `json:"updatedBy" yaml:"-"`
+	UpdatedAt time.Time `json:"updatedAt" yaml:"-"`
 }
 
 // ProvisionSettings are the instance's provisioning settings.
@@ -635,11 +642,11 @@ func (m *Module) removeStep(w http.ResponseWriter, r *http.Request) {
 
 // --- profiles ----------------------------------------------------------------
 
-const profileColumns = `id::text,name,description,includes,variables,steps,version,updated_by,updated_at`
+const profileColumns = `id::text,name,description,includes,variables,steps,version,updated_by,updated_at,egress`
 
 func scanProfile(row interface{ Scan(...any) error }) (Profile, error) {
 	var p Profile
-	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Includes, &p.Variables, &p.Steps, &p.Version, &p.UpdatedBy, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Includes, &p.Variables, &p.Steps, &p.Version, &p.UpdatedBy, &p.UpdatedAt, &p.Egress)
 	if p.Includes == nil {
 		p.Includes = []string{}
 	}
@@ -692,6 +699,11 @@ func (m *Module) checkProfile(ctx context.Context, in *Profile, old Profile) err
 	}
 	if len(in.Steps) > 100 || len(in.Includes) > 10 {
 		return errors.New("Keep to 100 steps and 10 included profiles")
+	}
+	switch in.Egress {
+	case "", "uplink", "internal":
+	default:
+		return errors.New("The outbound path is uplink or internal, or none")
 	}
 	if in.Includes == nil {
 		in.Includes = []string{}
@@ -839,12 +851,12 @@ func (m *Module) storeProfile(ctx context.Context, u platform.User, id string, i
 	version := 1
 	if id == "" {
 		id = platform.ID()
-		_, err = tx.Exec(ctx, `INSERT INTO proxmox_profiles(id,name,description,includes,variables,steps,version,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8)`,
-			id, in.Name, in.Description, in.Includes, in.Variables, in.Steps, u.Username, m.now())
+		_, err = tx.Exec(ctx, `INSERT INTO proxmox_profiles(id,name,description,includes,variables,steps,version,updated_by,updated_at,egress) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,$9)`,
+			id, in.Name, in.Description, in.Includes, in.Variables, in.Steps, u.Username, m.now(), in.Egress)
 	} else {
 		version = old.Version + 1
-		_, err = tx.Exec(ctx, `UPDATE proxmox_profiles SET name=$2,description=$3,includes=$4,variables=$5,steps=$6,version=$7,updated_by=$8,updated_at=$9 WHERE id::text=$1`,
-			id, in.Name, in.Description, in.Includes, in.Variables, in.Steps, version, u.Username, m.now())
+		_, err = tx.Exec(ctx, `UPDATE proxmox_profiles SET name=$2,description=$3,includes=$4,variables=$5,steps=$6,version=$7,updated_by=$8,updated_at=$9,egress=$10 WHERE id::text=$1`,
+			id, in.Name, in.Description, in.Includes, in.Variables, in.Steps, version, u.Username, m.now(), in.Egress)
 	}
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") {

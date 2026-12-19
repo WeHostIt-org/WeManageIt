@@ -74,15 +74,18 @@ type GuestSettings struct {
 	approverOffByID string
 	// OrphanAlert raises an alert while the orphan scan finds records.
 	OrphanAlert bool `json:"orphanAlert"`
-	Version     int  `json:"version"`
+	// ExposeHours is how long an Expose request the create wizard queued
+	// may wait for its guest before it expires.
+	ExposeHours int `json:"exposeHours"`
+	Version     int `json:"version"`
 }
 
 func (m *Module) guestSettings(ctx context.Context) (GuestSettings, error) {
 	var s GuestSettings
 	err := m.DB.QueryRow(ctx, `SELECT delete_approver,keep_update_days,keep_manual_days,keep_other_days,keep_names,cleanup,cleanup_hour,old_alert,old_days,chain_alert,console_fallback,orphan_alert,proxmox_console,
- approver_off_by,approver_off_at,approver_off_by_id,version
+ approver_off_by,approver_off_at,approver_off_by_id,version,expose_hours
  FROM proxmox_guest_settings`).Scan(&s.DeleteApprover, &s.KeepUpdateDays, &s.KeepManualDays, &s.KeepOtherDays, &s.KeepNames, &s.Cleanup, &s.CleanupHour,
-		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.OrphanAlert, &s.ProxmoxConsole, &s.ApproverOffBy, &s.ApproverOffAt, &s.approverOffByID, &s.Version)
+		&s.OldAlert, &s.OldDays, &s.ChainAlert, &s.ConsoleFallback, &s.OrphanAlert, &s.ProxmoxConsole, &s.ApproverOffBy, &s.ApproverOffAt, &s.approverOffByID, &s.Version, &s.ExposeHours)
 	if s.KeepNames == nil {
 		s.KeepNames = []string{}
 	}
@@ -132,6 +135,9 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 	case in.CleanupHour < 0 || in.CleanupHour > 23:
 		platform.Error(w, 400, "Run the clean-up at an hour from 0 to 23")
 		return
+	case in.ExposeHours < 0 || in.ExposeHours > 720:
+		platform.Error(w, 400, "Let Expose requests wait 1 to 720 hours")
+		return
 	case in.OldDays < 1 || in.OldDays > 3650 || in.ChainAlert < 0 || in.ChainAlert > 100:
 		platform.Error(w, 400, "Alert on snapshots 1–3650 days old and chains of 0 (off) to 100")
 		return
@@ -140,6 +146,9 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 500, "Could not load the settings")
 		return
+	}
+	if in.ExposeHours == 0 {
+		in.ExposeHours = old.ExposeHours
 	}
 	// Turning off the second administrator for deletions weakens a
 	// safeguard: it is only asked for here, and another administrator
@@ -155,9 +164,9 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE proxmox_guest_settings SET delete_approver=$1,keep_update_days=$2,keep_manual_days=$3,keep_other_days=$4,keep_names=$5,
- cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,orphan_alert=$13,proxmox_console=$14,version=version+1 WHERE version=$12`,
+ cleanup=$6,cleanup_hour=$7,old_alert=$8,old_days=$9,chain_alert=$10,console_fallback=$11,orphan_alert=$13,proxmox_console=$14,expose_hours=$15,version=version+1 WHERE version=$12`,
 		in.DeleteApprover, in.KeepUpdateDays, in.KeepManualDays, in.KeepOtherDays, in.KeepNames, in.Cleanup, in.CleanupHour, in.OldAlert, in.OldDays, in.ChainAlert,
-		in.ConsoleFallback, in.Version, in.OrphanAlert, in.ProxmoxConsole)
+		in.ConsoleFallback, in.Version, in.OrphanAlert, in.ProxmoxConsole, in.ExposeHours)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
@@ -175,7 +184,7 @@ func (m *Module) putGuestSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.guest.settings", "guest-settings", "success",
 		map[string]any{"deleteApprover": in.DeleteApprover, "approverOffRequested": approverOff, "consoleFallback": in.ConsoleFallback, "proxmoxConsole": in.ProxmoxConsole,
-			"orphanAlert": in.OrphanAlert, "old": retention(old), "new": retention(in)}))
+			"orphanAlert": in.OrphanAlert, "exposeHours": map[string]int{"before": old.ExposeHours, "after": in.ExposeHours}, "old": retention(old), "new": retention(in)}))
 	platform.JSON(w, 200, map[string]any{"version": in.Version + 1, "approverOffPending": approverOff})
 }
 

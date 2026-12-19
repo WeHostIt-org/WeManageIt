@@ -146,3 +146,34 @@
   display: grid;
   gap: var(--space-16);
 }
+
+/* A desk's portal branding (WK10): the accent is one of the theme's own
+   tones, so contrast follows each person's theme. */
+.sd-brand {
+  display: grid;
+  gap: var(--space-16);
+  border-top: 4px solid var(--edge);
+  padding-top: var(--space-16);
+}
+.sd-accent-default {
+  border-top-color: var(--cyan);
+}
+.sd-accent-calm {
+  border-top-color: var(--status-good);
+}
+.sd-accent-warm {
+  border-top-color: var(--status-warn);
+}
+.sd-accent-plain {
+  border-top-color: var(--edge);
+}
+.sd-desk-logo {
+  max-width: min(16rem, 100%);
+  max-height: 4rem;
+  object-fit: contain;
+}
+.sd-footer {
+  border-top: 1px solid var(--edge);
+  padding-top: var(--space-8);
+  overflow-wrap: anywhere;
+}

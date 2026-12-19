@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 427 | 23 |
+| Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 181 | 51 |
+| Git, GitOps and integrations | 188 | 51 |
 | Backup & recovery | 134 | 8 |
-| Security & access | 238 | 31 |
+| Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 185 | 61 |
+| Platform | 192 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1582** | **319** |
+| **Total** | **1607** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -624,6 +624,9 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and right-sizing suggestions for review.
 - [x] WMI-2643 — A will-it-fit check in the Proxmox create, clone and migrate dialogs: the node afterwards, the limits it would pass, and whether the guest fits.
 - [x] WMI-2644 — Proxmox costs per guest: each node's monthly cost from Cost Tracking shared by allocated cores and memory, average use, equal or fixed shares, grouped by tag, pool or node, with idle and oversized guests marked and a CSV export.
+- [x] WMI-2646 — Expose through the proxy on each Proxmox guest and in the create wizard: internal only by default, private behind the proxy's sign-in and groups, or public with a reason, published through a connected reverse proxy plugin with the rights of Proxmox, Network Paths and the proxy checked, the tunnel pickup shown, and the intent recorded in Network Paths.
+- [x] WMI-2647 — An outbound path per provisioning profile, with a Network Paths finding when a guest's way out differs from its profile.
+- [x] WMI-2652 — Change or remove a Proxmox guest's exposure: the proxy updates its resource in place or removes it, failed removals alert, exposures follow the guest's identity and are removed when the guest is gone, and queued requests expire after configurable hours.
 
 ### Automation
 
@@ -1198,6 +1201,12 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1904 — Plugin API 10: a Core-held credential per API path (such as a panel's administration and user keys on one host), credentials sent only over the address's scheme and port and never through a redirect, and private addresses reached only while an administrator turns on the connection's private network switch. See [PLUGINS.md](PLUGINS.md#credentials-per-path-and-private-addresses-api-10).
 - [x] WMI-1905 — Plugin API 11: guarded actions with the plugin's own rights, a connection switch that turns each kind of action on, Change Calendar checks, inputs audited by Core, bulk caps, typed confirmation, step-up and approval, enforced by Core on every call to a guarded handler. See [PLUGINS.md](PLUGINS.md#guarded-actions-api-11).
 - [x] WMI-1906 — Plugin API 12: live consoles relayed through Core, so the browser gets plain lines and never the service's token, and guarded Flow node operations under the same guards. See [PLUGINS.md](PLUGINS.md#live-consoles-api-12).
+- [x] WMI-2900 — Plugin API 15: up to 32 rights of a plugin's own, so each kind of change can have its own right.
+- [x] WMI-2901 — Console ports chosen per connection among the ports a plugin declares; Core refuses any other port.
+- [x] WMI-2902 — Guarded connection settings: changing a setting that decides what guarded actions send needs the connection's name typed, a recent sign-in and, where one of those actions needs an approval, another administrator's approval of exactly that change.
+- [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
+- [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
+- [x] WMI-2905 — A plugin action's approval can hide chosen inputs, such as a typed email, from the approver while still binding the exact input.
 
 #### Pterodactyl plugin
 
@@ -1246,6 +1255,7 @@ Lives in the plugins repository.
 - [x] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
 - [x] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
 - [x] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
+- [x] WMI-2651 — Plugin API 14: reverse proxy plugins publish for Core's Expose step, with a right the person needs, mesh plugins report peers, routes and groups, and exposure evidence may name a proxy target and tunnel.
 
 #### Infrastructure-as-code runner
 
@@ -1678,6 +1688,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2867 — Failed upgrades put back the previous hub files from a copy kept before the change; the health check waits for CrowdSec's log to confirm the reload; restored files keep their mode and owner and new notification files are private.
 - [x] WMI-2868 — Database restore plans name the bouncers and machines that would come back with their old keys and can remove them again in the same plan; locally changed dependencies are shown and only acknowledged items are forced.
 - [x] WMI-2869 — Scheduled backups run apart from polling, oldest attempt first, in the Server's tenant, retried after an hour, alert after repeated failures (3 by default) and report an outdated agent once; backups taken before changes are capped per Server (20 by default); hub upgrades alone are Updates in the Change Calendar.
+- [x] WMI-2877 — Notification templates (HTTP and Slack webhooks) written only to files WeManageIt owns, as reviewed plans, with the webhook address and header read from secret Shared Values an administrator allowed for notifications, named with their role in the plan, approval and audit, bound to the values reviewed and never part of the plan; the files are always root-only.
+- [x] WMI-2878 — Registering a bouncer or machine again can save its new credentials straight into a secret Shared Value for the stack or deployment that binds it, without showing them.
+- [x] WMI-2879 — Copies of CrowdSec backups, still sealed, in an S3 Backup Repository; backups past the local count keep only the copy once it reads back exactly, missing copies are found daily and alerted, and restores read it back for their own Server and its tenant only.
+- [x] WMI-2880 — Backup and restore of a Local API database kept in PostgreSQL with pg_dump and pg_restore, the password never on a command line, the current database kept first and put back on failure, bound to the database the backup came from and refused for a superuser role unless confirmed.
 
 #### Firewall Management
 
@@ -1719,6 +1733,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2637 — Proxmox users, groups, permissions, realms and API tokens managed from WeManageIt, with tokens flagged for no expiry, expiry, root, full user rights and wide roles, a token secret shown once and never stored or audited, WeManageIt's own token protected from revocation, and a guarded rotation that copies its permissions, checks the new token and removes the old one, with a reminder to rotate.
 - [x] WMI-2638 — Proxmox sign-in events read from each node's authentication log through its agent as a Firewall Management event source for detection rules and Active Response, with alerts for failed sign-ins from new addresses and sign-ins outside expected hours.
 - [x] WMI-2645 — Network Paths: each listening service classed as proxy, proxy with sign-in, mesh, direct, local only or internal from agent, proxy, scan and Proxmox evidence, declared intents per service, Server or tag, findings with alerts and acceptance, outbound paths of agents and Proxmox guests, and CSV and JSON export.
+- [x] WMI-2648 — Network Paths configured layer: host firewall engines and the Proxmox firewall in the firewall column, DNS records and the names the CDN proxies, direct links between Servers, and mesh peers, routes and groups with their access rules from mesh plugins.
+- [x] WMI-2649 — Network Paths findings for a proxy target on a public address although a tunnel exists, mesh peers, routes or groups without access rules, and mesh routes unused for 30 days, with the last inbound traffic seen per service.
+- [x] WMI-2653 — Network Paths mesh ranges from plugins count only once an administrator approves the exact set, public or over-wide ranges are refused as a finding, and the host firewall state shows its report time and a stale mark.
+- [x] WMI-2650 — A Network Paths layer on the Service Map: path nodes joined to each Server with ports and findings, filtered by path class, Server, network and finding, also as a table.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 
 #### Security analytics
@@ -2113,6 +2131,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1895 — AI helpers to draft a reply, find likely duplicates by text search, turn a thread into an issue and explain an alert from a ticket.
 - [x] WMI-1896 — Internal comments kept from cloud models unless policy allows.
 - [x] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
+- [x] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
+- [x] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
+- [x] WMI-2707 — Plugin custom field types, board card badges, dashboard gadgets and request-type forms (plugin API 16), each granted per plugin by an administrator and shown only in projects whose plugin switch is on.
+- [x] WMI-2708 — Jira imports bring work logs, watchers who may browse the project, and links between imported issues.
+- [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
+- [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
+- [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
 
 #### Performance
 
@@ -2873,11 +2898,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK8**
 
-- [ ] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
 
 **Work management: WK9**
 
-- [ ] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
 - [ ] WMI-1899 — Work management in the desktop client.
 
 ### Artificial intelligence

@@ -37,11 +37,14 @@ On **Work Settings**, **Imports**:
 | Moves | Does not move |
 | --- | --- |
 | Summary, description, type, status, priority, labels and components (as labels), due date | Jira workflows, screens and permission schemes: set them up in Work |
-| Reporter and assignee, when matched | Watchers and votes |
+| Reporter and assignee, when matched | Votes |
 | Comments, as internal comments | Attachments: they are linked from the description, since Jira's files need Jira's sign-in |
-| Created, updated and resolved times | Worklogs |
-| Parents (epics and sub-tasks), fix versions | Links between issues other than parents |
-| Custom field values you map | Sprint history |
+| Created, updated and resolved times | Sprint history |
+| Parents (epics and sub-tasks), fix versions | Work logs and watchers from an XML export (use CSV or JSON) |
+| Custom field values you map | Links to issues that were not imported |
+| Work logs (CSV and JSON), recorded as yours with the author named | |
+| Watchers who are matched and may browse the project (CSV and JSON) | |
+| Links between imported issues, when a link type here has the same name or wording | |
 
 Comments become internal because Jira's export does not say who could see them. Make one public from the issue when it should be.
 

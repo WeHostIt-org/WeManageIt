@@ -294,6 +294,10 @@ A project's **Alert Intake** tab opens an issue for each alert, and for each rec
 - What intake does is recorded as the acting person "via work.intake:<project>" in the audit log and the issue history. At most 20 issues open a minute per project; past that the acting person gets one note a minute. An issue that went to the trash lets the next alert open a new one. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
 - When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
 
+## Chat
+
+An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated and past due. Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
+
 ## Webhooks
 
 The **Integrations** tab (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
@@ -389,6 +393,16 @@ The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how 
 
 Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
 
+**On-Call Schedule** on the **Service Desk** tab assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The schedule must exist, and only staff who may read on-call schedules choose one. The tab shows project administrators who is on call now.
+
+### Portal Branding
+
+Each desk's portal pages can carry its own look, set on the **Service Desk** tab:
+
+- **Portal Accent**: Default, Calm, Warm or Plain. Each is a tone of the theme, so contrast holds in every theme, including high contrast.
+- **Portal Footer**: plain text under the desk's pages, such as opening hours.
+- **Portal Logo**: a PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side. It is stored re-encoded as PNG and shown only to people who may use the desk.
+
 ## Planning
 
 ### Dates
@@ -448,7 +462,7 @@ Administrators bring issues from other trackers into a project on **Work Setting
 | Source | What it reads |
 | --- | --- |
 | GitLab Issues | A project through GitLab's API: milestones, issues, comments, related merge requests and uploaded files |
-| Jira CSV, JSON or XML export | Issues with their types, statuses, priorities, people, labels and components, comments, fix versions, parents and custom fields |
+| Jira CSV, JSON or XML export | Issues with their types, statuses, priorities, people, labels and components, comments, fix versions, parents, work logs, watchers, links and custom fields |
 | Trello board (JSON) | Cards with their list as status, labels, members, comments and checklists |
 | Linear CSV export | Issues with their status, priority, people, labels, cycles and other columns |
 | GitHub issues (JSON) | Issues from the API or the command line, with labels, people, milestones and comments; pull requests are left out |
@@ -465,12 +479,33 @@ What an imported issue keeps:
 - its reporter and assignee when they are matched to people here; otherwise their names are added to the description and the issue is unassigned;
 - its comments, always as **internal** comments, since the source's audience is not known. They are written by you and named "<author> (imported by <you>)", whatever the mapping; the history says who imported the issue;
 - its parent, when the parent was imported too and is one level up in the same project; otherwise the problems list says why it was left out;
+- its work log (Jira CSV and JSON): up to 500 entries an issue, recorded as yours and named "<author> (imported by <you>)", like comments, with the time added to the time spent;
+- its watchers (Jira CSV and JSON), when they are matched to people here who may browse the project;
+- its other links (Jira: blocks, relates, duplicates and the rest), when both ends were imported and a link type here has the same name or wording; otherwise the problems list says why it was left out;
 - links to merge requests (GitLab), and the address it came from;
 - attachments: copied from GitLab, one at a time after the issue is made, when **Copy Attachments** is chosen and the file's type and size are allowed in Work Settings; otherwise linked from the description under "Attachments not copied".
 
 **Keep the Source's Numbers** gives issues the source's numbers (ABC-12 becomes KEY-12) when the project has no issues yet and the numbers do not repeat.
 
 Old addresses and keys lead to the new issues: `/api/work/imports/resolve?go=1&from=` followed by the old address or key opens the issue for people who may browse it; when several imports kept the same old key, the newest one you may browse wins. A reverse proxy in front of the old tracker's address can send its issue links there. **Close Import** drops the stored copy of the source; the issues stay. The stored copy is also dropped after **Keep Import Sources (Days)** in Work Settings (14 by default).
+
+## Performance
+
+Work's lists are measured against a test project of 20,000 issues plus four of 5,000 (`WMI_PERF=1 go test ./internal/modules/work -run TestWorkPerformance`). Each read must stay under 750 ms; the median of five runs on a developer machine:
+
+| Read | Time |
+| --- | --- |
+| Issue list, newest first | 14 ms |
+| Issue list, by created time | 27 ms |
+| Issue list, open and mine | 10 ms |
+| Issue list, by status | 6 ms |
+| Issue list, text search | 9 ms |
+| Issue list, all projects | 13 ms |
+| Issue view | 14 ms |
+| Board with 2,000 open cards | 185 ms |
+| Timeline | 34 ms |
+
+The issue list picks a page of issues first and reads their details after, so a large project lists as fast as a small one. A board shows at most 5,000 cards and says when there are more.
 
 ## Configuration as YAML
 
@@ -499,6 +534,17 @@ Two switches decide where panels show:
 - **Plugin Panels** (a project's **Integrations** tab, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
 
 Each person runs one plugin's panels at most 60 times a minute.
+
+### More Plugin Extensions
+
+Plugins written for plugin API 16 may also add ([Plugins](PLUGINS.md#work-extensions-api-16)):
+
+- **Field types**: a custom field of type **Plugin Field Type** names the plugin's type, such as example-plugin/serial. Its values are text up to 255 characters, checked by the plugin when a person sets them. A plugin field has no default and is not offered on the portal.
+- **Card badges**: short labels on board cards, such as a deploy state. The plugin reads each card's key, type, status, labels and summary. Every plugin is asked at once; one that has not answered within 10 seconds is left out.
+- **Dashboard gadgets**: a **Plugin Gadget** names the plugin's gadget and a project key. Only people who may see the dashboard and browse that project see it.
+- **Request forms**: a request type's **Plugin Form** adds the plugin's questions on the portal. The plugin checks the answers, which are added to the request's description. Each customer may send up to 10 such forms a minute, within the desk's own limit.
+
+Each kind has its own list in **Work Settings**, **General** (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
 
 ## Releases
 

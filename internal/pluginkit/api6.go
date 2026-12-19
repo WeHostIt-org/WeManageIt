@@ -82,6 +82,10 @@ type Approval struct {
 	Approvers string `json:"approvers,omitempty"`
 	When      string `json:"when,omitempty"`
 	Expires   string `json:"expires,omitempty"`
+	// Hide names input keys whose values the approval's description shows
+	// as dots, such as a typed confirmation that repeats a person's email
+	// (API 15). The approval still binds the exact input by its digest.
+	Hide []string `json:"hide,omitempty"`
 }
 
 // UnmarshalJSON takes "required" for {approvers: admins}, or the object.
@@ -745,6 +749,15 @@ func (m *Manifest) coreRuns() map[string]string {
 	}
 	if c.Exposure != nil {
 		add(c.Exposure.Source, "exposure")
+	}
+	if p := c.Publish; p != nil {
+		add(p.Options, "publish")
+		add(p.Apply, "publish")
+		add(p.Remove, "publish")
+		add(p.Status, "publish")
+	}
+	if c.Mesh != nil {
+		add(c.Mesh.Source, "mesh")
 	}
 	if x := c.Containment; x != nil {
 		add(x.Validate, "containment")

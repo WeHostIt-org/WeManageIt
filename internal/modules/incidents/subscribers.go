@@ -118,6 +118,12 @@ func (m *Module) SendToContact(ctx context.Context, id string, n alerts.Notifica
 	return nil
 }
 
+// ScheduleExists says whether an on-call schedule exists.
+func (m *Module) ScheduleExists(ctx context.Context, scheduleID string) bool {
+	_, _, err := m.loadSchedule(ctx, m.DB, scheduleID)
+	return err == nil
+}
+
 // OnCallNow is who a schedule puts on call now: one person, or none.
 func (m *Module) OnCallNow(ctx context.Context, scheduleID string) ([]string, error) {
 	_, ro, err := m.loadSchedule(ctx, m.DB, scheduleID)
