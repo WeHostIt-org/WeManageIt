@@ -14,6 +14,7 @@
     "hook:inbound:host:alerts",
     "host:alerts",
     "host:audit",
+    "host:backups.read",
     "mesh",
     "operation:servers.read",
     "publish",
@@ -38,7 +39,7 @@
     "permissions": {
       "operations": ["servers.read"]
     },
-    "host": ["alerts", "audit"],
+    "host": ["alerts", "audit", "backups.read"],
     "egress": ["{url}", "api.example.com"],
     "hooks": [
       {
