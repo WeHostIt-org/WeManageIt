@@ -183,6 +183,22 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Exec(ctx, `UPDATE inventory_assets SET merged_into='7b1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11' WHERE key='proxmox-guest:'||$1||'/100'`, cluster)
+	// The two share no identifier, so Core's inventory loop would undo
+	// the merge on its next correlation pass, and the guest would stop
+	// being a Server partway through the test: record it as a person's
+	// merge, which correlation keeps, and run a pass now to show it stays.
+	if _, err := db.Exec(ctx, `INSERT INTO inventory_matches(id,a,b,state,decided_by,decided_at) VALUES(gen_random_uuid(),'7b1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11','8b1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11','accepted','inc-admin',now())
+ ON CONFLICT (a,b) DO UPDATE SET state='accepted',decided_by='inc-admin'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.Inventory.Correlate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var merged int
+	db.QueryRow(ctx, `SELECT count(*) FROM inventory_assets WHERE id IN ('7b1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11','8b1f0c1e-3c55-4a8e-9a4e-2f7f1d1c0a11') AND merged_into IS NOT NULL`).Scan(&merged)
+	if merged != 1 {
+		t.Fatalf("the guest and its Server are not merged after correlation (%d)", merged)
+	}
 	f.app.Proxmox.ExposeDue(ctx)
 	var intent, by string
 	if err := db.QueryRow(ctx, `SELECT intent,updated_by FROM fw_path_intents WHERE scope='service' AND target=$1`, strings.ToLower(f.env)+"/tcp/8080").Scan(&intent, &by); err != nil || intent != "private" {
