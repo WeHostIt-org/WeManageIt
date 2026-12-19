@@ -2831,7 +2831,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Docs: DW5**
 
 - [ ] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
-- [ ] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
+- [x] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
 - [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
 - [x] WMI-1770 — Publish-time link audit so internal links never leak.
 - [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
@@ -2841,7 +2841,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2304 — Optional password for a site, with a signed reader cookie, limited attempts, and every reader signed out by a new password.
 - [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
-- [ ] WMI-2307 — Single sign-on gate for a public site.
+- [x] WMI-2307 — Single sign-on gate for a public site: readers signed in to WeManageIt are let in through a one-time ticket from Core, kept for 12 hours.
 - [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
 - [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.

@@ -2383,6 +2383,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreURL = actionModule.PublicURL
 	// Comments, mentions, watched pages and the owners' digest reach the
 	// people's inboxes (docs/DOCS-WORKSPACE.md).
 	docsModule.Inbox = func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error {

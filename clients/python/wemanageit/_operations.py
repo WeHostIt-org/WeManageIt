@@ -15798,6 +15798,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/spaces/{space}/git/sync", {"space": space}), None, None)
 
+    def sign_in_to_public_site(self, slug: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Sign in to a public site.
+
+        For a site with the sign-in gate, in the caller's tenant, whose space they may read: redirects to the site's /_ticket with a ticket good once, for 60 seconds (host=1 sends to the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. 404 for other sites. Audited as docs.site.signin.
+
+        ``GET /api/docs/sites/{slug}/sign-in`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/sites/{slug}/sign-in", {"slug": slug}), query, None)
+
     def read_space_s_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a space's public site.
 
@@ -15810,7 +15819,7 @@ class Operations:
     def set_space_s_public_site(self, space: str, body: Any) -> Any:
         """Set a space's public site.
 
-        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none, password (10 to 72 characters, stored hashed; a new password signs readers out) or signin (people signed in to WeManageIt, through GET /api/docs/sites/{slug}/sign-in; changing the gate signs readers out). version is the one read. Audited.
 
         ``PUT /api/docs/spaces/{space}/site`` · requires any role.
         Body schema: ``DocsPublicSiteInput`` in the OpenAPI contract.

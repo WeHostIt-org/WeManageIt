@@ -12217,6 +12217,12 @@ export interface Operations {
    */
   syncSpaceWithGitNow(space: string): Promise<DocsGitReport>;
   /**
+   * Sign in to a public site.
+   * For a site with the sign-in gate, in the caller's tenant, whose space they may read: redirects to the site's /_ticket with a ticket good once, for 60 seconds (host=1 sends to the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. 404 for other sites. Audited as docs.site.signin.
+   * `GET /api/docs/sites/{slug}/sign-in` · requires any role.
+   */
+  signInToPublicSite(slug: string, query?: Query): Promise<unknown>;
+  /**
    * Read a space's public site.
    * Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
    * `GET /api/docs/spaces/{space}/site` · requires any role.
@@ -12224,7 +12230,7 @@ export interface Operations {
   readSpaceSPublicSite(space: string, query?: Query): Promise<DocsPublicSite>;
   /**
    * Set a space's public site.
-   * Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+   * Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none, password (10 to 72 characters, stored hashed; a new password signs readers out) or signin (people signed in to WeManageIt, through GET /api/docs/sites/{slug}/sign-in; changing the gate signs readers out). version is the one read. Audited.
    * `PUT /api/docs/spaces/{space}/site` · requires any role.
    */
   setSpaceSPublicSite(space: string, body: DocsPublicSiteInput): Promise<DocsPublicSite>;
@@ -20965,6 +20971,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   shareSessionRecording: ["POST","/api/remote/recordings/{id}/shares",["id"],true],
   showFileOnPortal: ["PUT","/api/work/attachments/{id}/portal",["id"],true],
+  signInToPublicSite: ["GET","/api/docs/sites/{slug}/sign-in",["slug"],false],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
   simulatePathThroughWorkflow: ["POST","/api/work/workflows/{id}/simulate",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],

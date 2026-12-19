@@ -55,7 +55,8 @@ type PublicSite struct {
 	HostToken  string     `json:"hostToken,omitempty"`
 	HostError  string     `json:"hostError,omitempty"`
 	CheckedAt  *time.Time `json:"checkedAt,omitempty"`
-	// Gate is none or password; PasswordSet says a password is stored.
+	// Gate is none, password or signin (people signed in to WeManageIt);
+	// PasswordSet says a password is stored.
 	Gate        string `json:"gate"`
 	PasswordSet bool   `json:"passwordSet"`
 	// Path is the site's address on Core; URL the one to share.
@@ -279,8 +280,8 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 	case accents[in.Accent] == "":
 		platform.Error(w, 400, "accent is teal, blue, violet, green, orange or slate")
 		return
-	case in.Gate != "none" && in.Gate != "password":
-		platform.Error(w, 400, "gate is none or password")
+	case in.Gate != "none" && in.Gate != "password" && in.Gate != "signin":
+		platform.Error(w, 400, "gate is none, password or signin")
 		return
 	case in.Password != "" && (len(in.Password) < 10 || len(in.Password) > 72):
 		platform.Error(w, 400, "The password is 10 to 72 characters")
