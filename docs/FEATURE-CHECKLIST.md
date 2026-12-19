@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 205 | 59 |
+| Platform | 213 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1620** | **317** |
+| **Total** | **1628** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2071,6 +2071,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2960 — A cancelled billing signal, treated like overdue: the same grace period, then read-only suspension, never deletion; plan changes stay manual.
 - [x] WMI-2961 — The automatic suspension brake and an allow-list of billing signal source addresses as billing settings.
 - [x] WMI-2962 — Signed outbound billing webhooks for billing and tenant status changes and closed usage periods, sent through the outbound address guard with retries.
+- [x] WMI-2963 — The tenant network fence fails closed outside the host's network namespace: such an agent reports no tenant policy and takes no tenant work.
+- [x] WMI-2964 — The tenant network fence matches each tenant bridge as well as its subnet, drops forged source addresses, and tenant containers run without raw sockets.
+- [x] WMI-2965 — An archived tenant's work never starts: tenant tasks, Schedules, queued executions and infrastructure code runs and pushes are refused or skipped.
+- [x] WMI-2966 — The tenant network fence accepts only replies as established and forgets a tenant subnet's tracked connections when first fenced, closing connections opened before it loaded after a reboot.
+- [x] WMI-2967 — The tenant network fence lets IPv6 neighbour discovery through and also drops traffic to every container network on the server, other tenants' networks and one more cloud metadata address.
+- [x] WMI-2968 — A tenant's disk use per server is measured at most every three minutes while under its cap, and at once when at or over it.
+- [x] WMI-2969 — A full billing webhook queue alerts platform staff, and a closed month is not marked sent until all its events are queued.
+- [x] WMI-2970 — A tenant domain with the provider's own name inside any part of it needs the platform's approval.
 
 #### Work management
 

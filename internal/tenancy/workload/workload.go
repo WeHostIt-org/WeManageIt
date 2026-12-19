@@ -31,7 +31,10 @@ import (
 // tenant container and has the agent fence tenant networks off from the
 // node's own addresses, private ranges and cloud metadata
 // (tenantnet.go in the agent), so an older agent receives no tenant work.
-const Version = 3
+// Version 4 (stage 8 security review) drops NET_RAW from every tenant
+// container and has the agent fence by bridge interface too, refuse forged
+// sources and fence only from the host's network namespace.
+const Version = 4
 
 // Label marks every object Core creates for a tenant on a node with the
 // tenant's ID. It is set by Core, never taken from the tenant, and the
@@ -266,13 +269,26 @@ func reservedLabel(key string) bool {
 	return false
 }
 
-// defaultCaps is Docker's default capability set. Naming one of them in
-// cap_add changes nothing, so it is allowed; every other capability is
-// refused.
+// defaultCaps is Docker's default capability set less NET_RAW. Naming one
+// of them in cap_add changes nothing, so it is allowed; every other
+// capability is refused. NET_RAW is dropped from every tenant container:
+// raw sockets let a container forge its source address and answer ARP
+// and neighbour discovery for others on its network.
 var defaultCaps = map[string]bool{
-	"CHOWN": true, "DAC_OVERRIDE": true, "FSETID": true, "FOWNER": true, "MKNOD": true, "NET_RAW": true,
+	"CHOWN": true, "DAC_OVERRIDE": true, "FSETID": true, "FOWNER": true, "MKNOD": true,
 	"SETGID": true, "SETUID": true, "SETFCAP": true, "SETPCAP": true, "NET_BIND_SERVICE": true,
 	"SYS_CHROOT": true, "KILL": true, "AUDIT_WRITE": true,
+}
+
+// dropsRaw reports whether a cap_drop list drops NET_RAW.
+func dropsRaw(drops []string) bool {
+	for _, d := range drops {
+		d = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(d)), "CAP_")
+		if d == "NET_RAW" || d == "ALL" {
+			return true
+		}
+	}
+	return false
 }
 
 func defaultCap(c string) bool {

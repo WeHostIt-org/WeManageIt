@@ -52,15 +52,23 @@ func asPlatform(ctx context.Context) context.Context {
 	return tenant.With(ctx, tenant.Platform)
 }
 
-// TenantNode reports whether server id may run work of tenant t: it is
-// offered to t (shared, or dedicated to t) and its agent enforces the
-// workload policy. The error is errNoServer or errOldAgent.
+// errArchived is any task of an archived tenant: archiving stops its work
+// (docs/TENANTS.md "Archive"), whatever asks for it.
+var errArchived = errors.New("This tenant is archived, so its work does not run")
+
+// TenantNode reports whether server id may run work of tenant t: t is not
+// archived, the server is offered to t (shared, or dedicated to t) and its
+// agent enforces the workload policy. The error is errArchived,
+// errNoServer or errOldAgent.
 func (m *Module) TenantNode(ctx context.Context, id string, t tenant.ID) error {
 	var policy *int
-	var mode *string
+	var mode, status *string
 	var owner *int64
-	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
- WHERE a.id::text=$1 AND NOT a.revoked`, id).Scan(&policy, &mode, &owner)
+	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id,(SELECT status FROM tenants WHERE id=$2) FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
+ WHERE a.id::text=$1 AND NOT a.revoked`, id, int64(t)).Scan(&policy, &mode, &owner, &status)
+	if err == nil && status != nil && *status == "archived" {
+		return errArchived
+	}
 	if err != nil || mode == nil {
 		return errNoServer
 	}
@@ -211,7 +219,7 @@ func (m *Module) TenantContainers(ctx context.Context, id string) ([]TenantConta
 	}
 	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json?all=true"})
 	if err != nil {
-		if errors.Is(err, errNoServer) || errors.Is(err, errOldAgent) {
+		if errors.Is(err, errNoServer) || errors.Is(err, errOldAgent) || errors.Is(err, errArchived) {
 			return nil, err
 		}
 		return nil, errors.New("Could not list the server's containers")

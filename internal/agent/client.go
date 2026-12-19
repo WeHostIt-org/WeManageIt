@@ -25,7 +25,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,7 +36,6 @@ import (
 	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
-	"wemanageit/internal/tenancy/workload"
 )
 
 type Config struct {
@@ -220,9 +218,14 @@ type Client struct {
 	// operation slots (tenantConcurrent, tenantpolicy.go).
 	tenantSlots chan struct{}
 	// fenceMu serialises loading the tenant network fence (tenantnet.go);
-	// fenceLoad replaces nft in tests.
-	fenceMu   sync.Mutex
-	fenceLoad func(ctx context.Context, script string) error
+	// fenceLoad replaces nft, fenceFlush conntrack and netnsCheck the
+	// network namespace check in tests. fenceFlushed are the subnets whose
+	// tracked connections were forgotten (under fenceMu).
+	fenceMu      sync.Mutex
+	fenceLoad    func(ctx context.Context, script string) error
+	fenceFlush   func(ctx context.Context, subnets []netip.Prefix)
+	fenceFlushed map[netip.Prefix]bool
+	netnsCheck   func() (same, known bool)
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
@@ -381,11 +384,9 @@ func New(config Config) (*Client, error) {
 	}
 	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
 	// Tenant work needs the tenant network fence, which needs the host
-	// root: without it the agent reports no policy and gets no tenant work.
-	agentprotocol.Tenancy = ""
-	if config.HostRoot != "" {
-		agentprotocol.Tenancy = strconv.Itoa(workload.Version)
-	}
+	// root and the host's network namespace: without them the agent
+	// reports no policy and gets no tenant work.
+	agentprotocol.Tenancy = c.tenancyPolicy()
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -944,7 +945,7 @@ func (c *Client) Run(ctx context.Context) error {
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
-	if c.config.HostRoot != "" {
+	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); c.tenantFenceLoop(fctx) }()

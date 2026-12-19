@@ -58,14 +58,26 @@ func skeleton(d string) string {
 		return ""
 	}
 	own, _, _ := strings.Cut(reg, ".")
-	// Folding twice settles pairs a first pass makes ("rrn" to "rm").
-	return confusable.Replace(confusable.Replace(own))
+	return fold(own)
 }
+
+// fold is a label folded for the look-alike test. Folding twice settles
+// pairs a first pass makes ("rrn" to "rm").
+func fold(label string) string {
+	return confusable.Replace(confusable.Replace(label))
+}
+
+// lookAlikeMin is the shortest skeleton of Core's that the look-alike test
+// also looks for inside every label: shorter ones are part of too many
+// ordinary words.
+const lookAlikeMin = 4
 
 // approvalNeeded is why a domain needs the platform's approval before it
 // maps, "" when it does not: an internationalised name, which can render
-// like another, or a name that looks like one of Core's own (names under
-// and above Core's are refused outright, domainInUse).
+// like another, or a name that looks like one of Core's own: its own label
+// folds to Core's, or any of its labels holds Core's folded
+// (wemanageit-login.example.org, wemanage1t.example.org). Names under and
+// above Core's are refused outright, domainInUse.
 func (m *Module) approvalNeeded(d string) string {
 	for _, l := range strings.Split(d, ".") {
 		if strings.HasPrefix(l, "xn--") {
@@ -77,14 +89,29 @@ func (m *Module) approvalNeeded(d string) string {
 	}
 	own, _ := publicsuffix.EffectiveTLDPlusOne(d)
 	sk := skeleton(d)
+	var labels []string
+	for _, l := range strings.Split(d, ".") {
+		labels = append(labels, fold(l))
+	}
 	for _, n := range m.CoreNames() {
 		n = strings.ToLower(strings.TrimPrefix(strings.TrimSuffix(n, "."), "*."))
 		reg, err := publicsuffix.EffectiveTLDPlusOne(n)
 		if err != nil || reg == own {
 			continue
 		}
-		if s := skeleton(n); s != "" && s == sk {
+		s := skeleton(n)
+		if s == "" {
+			continue
+		}
+		if s == sk {
 			return "This name looks like your provider's own address, so your provider approves it first."
+		}
+		if len(s) >= lookAlikeMin {
+			for _, l := range labels {
+				if strings.Contains(l, s) {
+					return "This name looks like your provider's own address, so your provider approves it first."
+				}
+			}
 		}
 	}
 	return ""

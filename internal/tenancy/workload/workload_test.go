@@ -548,7 +548,7 @@ func TestLogLimits(t *testing.T) {
 		}
 	}
 	// The agent refuses a create that reaches it without a log limit.
-	raw := task("POST", "/containers/create?name=t7-web", container(limits(map[string]any{"NetworkMode": "none"}), map[string]any{"Labels": map[string]string{Label: "7"}}))
+	raw := task("POST", "/containers/create?name=t7-web", container(limits(map[string]any{"NetworkMode": "none", "CapDrop": []string{"NET_RAW"}}), map[string]any{"Labels": map[string]string{Label: "7"}}))
 	raw.Tenant = "7"
 	if _, err := Check(raw); err == nil || !strings.Contains(err.Error(), "log size") {
 		t.Fatalf("agent accepted unbounded logs: %v", err)
@@ -562,5 +562,36 @@ func TestLogLimits(t *testing.T) {
 	}
 	if _, err := PrepareCompose(tenantA, compose("")+"    logging: {driver: json-file, options: {max-size: 500m}}\n"); err == nil {
 		t.Fatal("500m log size accepted")
+	}
+}
+
+// TestNoRawSockets: Core drops NET_RAW from every tenant container and
+// Compose service, a tenant cannot add it back, and the agent refuses a
+// container or service that reaches it keeping it.
+func TestNoRawSockets(t *testing.T) {
+	prepared, _, err := Prepare(tenantA, task("POST", "/containers/create?name=web", container(limits(map[string]any{"NetworkMode": "none", "CapDrop": []string{"MKNOD"}}), nil)))
+	if err != nil || !strings.Contains(string(prepared.Body), `"CapDrop":["MKNOD","NET_RAW"]`) {
+		t.Fatalf("NET_RAW not dropped: %v %s", err, prepared.Body)
+	}
+	if _, _, err := Prepare(tenantA, task("POST", "/containers/create?name=web", container(limits(map[string]any{"NetworkMode": "none", "CapAdd": []string{"NET_RAW"}}), nil))); err == nil {
+		t.Fatal("NET_RAW added back")
+	}
+	raw := task("POST", "/containers/create?name=t7-web", container(limits(map[string]any{"NetworkMode": "none", "LogConfig": map[string]any{"Type": "json-file", "Config": map[string]any{"max-size": "10m"}}}), map[string]any{"Labels": map[string]string{Label: "7"}}))
+	raw.Tenant = "7"
+	if _, err := Check(raw); err == nil || !strings.Contains(err.Error(), "NET_RAW") {
+		t.Fatalf("agent accepted a container keeping NET_RAW: %v", err)
+	}
+	def, err := PrepareCompose(tenantA, compose("")+"    cap_drop: [MKNOD]\n")
+	if err != nil || !strings.Contains(def, "- NET_RAW") || !strings.Contains(def, "- MKNOD") {
+		t.Fatalf("compose NET_RAW not dropped: %v %s", err, def)
+	}
+	if _, err := CheckCompose(tenantA, def); err != nil {
+		t.Fatalf("prepared compose refused: %v", err)
+	}
+	if _, err := CheckCompose(tenantA, strings.ReplaceAll(def, "- NET_RAW", "- CHOWN")); err == nil || !strings.Contains(err.Error(), "NET_RAW") {
+		t.Fatalf("agent accepted a service keeping NET_RAW: %v", err)
+	}
+	if _, err := PrepareCompose(tenantA, compose("")+"    cap_add: [NET_RAW]\n"); err == nil {
+		t.Fatal("compose NET_RAW added back")
 	}
 }

@@ -222,6 +222,40 @@ func TestBillingWebhooks(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT last_refused_reason FROM tenant_billing_settings`).Scan(&reasonRefused); err != nil || reasonRefused != "source" {
 		t.Fatalf("refused reason %q %v", reasonRefused, err)
 	}
+
+	// A full queue: a closed month whose event is dropped is not marked
+	// sent, and platform staff are told; once there is room it is sent.
+	var notices []string
+	m.Notify = func(_ context.Context, key, level, title, message string, _ map[string]string) error {
+		notices = append(notices, key+" "+title)
+		return nil
+	}
+	exec(`UPDATE tenant_billing_events SET failed_at=NULL,delivered_at=NULL`)
+	full := int64(count(t, db, `SELECT count(*) FROM tenant_billing_events`))
+	savedMax := webhookQueueMax
+	webhookQueueMax = full
+	defer func() { webhookQueueMax = savedMax }()
+	exec(`UPDATE tenant_billing_settings SET webhook_period='2026-10'`)
+	if err := m.QueuePeriods(ctx, december); err != nil {
+		t.Fatal(err)
+	}
+	var period string
+	if err := db.QueryRow(ctx, `SELECT webhook_period FROM tenant_billing_settings`).Scan(&period); err != nil || period != "2026-10" {
+		t.Fatalf("a month with a dropped event was marked sent: %q %v", period, err)
+	}
+	if n := int64(count(t, db, `SELECT count(*) FROM tenant_billing_events`)); n != full {
+		t.Fatalf("%d events queued past the limit of %d", n, full)
+	}
+	if len(notices) != 1 || notices[0] != "tenant-billing:webhook-full Billing Webhook Queue Full" {
+		t.Fatalf("staff not told about the dropped event: %v", notices)
+	}
+	webhookQueueMax = full + 10
+	if err := m.QueuePeriods(ctx, december); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT webhook_period FROM tenant_billing_settings`).Scan(&period); err != nil || period != "2026-11" {
+		t.Fatalf("the month was not sent once there was room: %q %v", period, err)
+	}
 }
 
 func mustJSON(t *testing.T, v any) string {

@@ -3,6 +3,8 @@ package tenancy
 import (
 	"context"
 	"strconv"
+	"sync"
+	"time"
 
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy/workload"
@@ -94,7 +96,7 @@ func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, nee
 			release()
 			return func() {}, errNoAgent
 		}
-		disk, err := m.TenantDisk(ctx, server, t)
+		disk, err := m.disk.read(ctx, server, t, *caps.disk, m.TenantDisk)
 		if err != nil {
 			release()
 			return func() {}, err
@@ -156,4 +158,62 @@ func (m *Module) reserved(ctx context.Context, t tenant.ID, server, except strin
 		out = out.Add(workload.InspectFootprint(raw))
 	}
 	return out, nil
+}
+
+// diskFresh is how long a tenant's disk use on a server is taken as read:
+// sizing every volume asks Docker to walk them all, so each create or
+// deploy does not ask again. A reading at or over the cap is read again,
+// so removing volumes takes effect at once.
+const diskFresh = 3 * time.Minute
+
+// diskCacheMax bounds the readings kept.
+const diskCacheMax = 4096
+
+type diskReading struct {
+	used int64
+	at   time.Time
+}
+
+// diskCache keeps recent disk readings per tenant and server.
+type diskCache struct {
+	mu   sync.Mutex
+	seen map[string]diskReading
+	now  func() time.Time
+}
+
+func (c *diskCache) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+// read is tenant t's disk use on server: a fresh enough reading under
+// limit, else a new one.
+func (c *diskCache) read(ctx context.Context, server string, t tenant.ID, limit int64, measure func(context.Context, string, tenant.ID) (int64, error)) (int64, error) {
+	key := strconv.FormatInt(int64(t), 10) + ":" + server
+	c.mu.Lock()
+	r, ok := c.seen[key]
+	now := c.clock()
+	c.mu.Unlock()
+	if ok && now.Sub(r.at) < diskFresh && r.used < limit {
+		return r.used, nil
+	}
+	used, err := measure(ctx, server, t)
+	if err != nil {
+		return 0, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.seen == nil || len(c.seen) >= diskCacheMax {
+		fresh := map[string]diskReading{}
+		for k, v := range c.seen {
+			if now.Sub(v.at) < diskFresh && len(fresh) < diskCacheMax/2 {
+				fresh[k] = v
+			}
+		}
+		c.seen = fresh
+	}
+	c.seen[key] = diskReading{used: used, at: now}
+	return used, nil
 }

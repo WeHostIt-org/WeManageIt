@@ -68,7 +68,9 @@ type Module struct {
 	TenantDocker func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
 	// TenantDisk is the disk tenant t's containers (writable layers) and
 	// volumes take on server, as its Docker measures it (stage 8).
-	TenantDisk    func(ctx context.Context, server string, t tenant.ID) (int64, error)
+	TenantDisk func(ctx context.Context, server string, t tenant.ID) (int64, error)
+	// disk caches TenantDisk readings for diskFresh (caps.go).
+	disk          diskCache
 	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
 	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
 	// server may happen now; its error is the refusal the tenant sees.

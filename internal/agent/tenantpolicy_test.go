@@ -9,8 +9,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +26,8 @@ import (
 type fakeDocker struct {
 	mu       sync.Mutex
 	requests []string
+	// networks, when set, replaces the network list.
+	networks []any
 }
 
 func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -59,12 +63,17 @@ func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
 		// An ID prefix Docker resolved, answered without a full ID.
 		return box("abc", "/t7-short", labels("7"))
 	case "/networks":
+		if f.networks != nil {
+			return answer(200, f.networks)
+		}
 		return answer(200, []any{
-			map[string]any{"Name": "t7-net", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "172.30.7.0/24"}}}},
-			map[string]any{"Name": "t8-net", "Labels": labels("8"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "fd12:3456::/64"}}}},
+			map[string]any{"Id": idNet, "Name": "t7-net", "Driver": "bridge", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "172.30.7.0/24"}}}},
+			map[string]any{"Id": idOther, "Name": "t8-net", "Labels": labels("8"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "fd12:3456::/64"}}}},
 			// Labelled for tenant 7 but not named by Core for it: not a
 			// tenant network, so the fence does not treat it as one.
-			map[string]any{"Name": "platform-net", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.9.0.0/16"}}}},
+			map[string]any{"Id": idTheirs, "Name": "platform-net", "Driver": "bridge", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.9.0.0/16"}}}},
+			// The platform's own network, unlabelled, in a public range.
+			map[string]any{"Id": idMine, "Name": "web", "Driver": "bridge", "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "203.0.113.0/24"}}}},
 		})
 	case "/networks/mine":
 		return answer(200, map[string]any{"Id": idNet, "Name": "t7-net", "Labels": labels("7")})
@@ -122,11 +131,13 @@ func tenantClient(t *testing.T) (*Client, *fakeDocker) {
 	c.docker = &http.Client{Transport: f}
 	c.config.HostRoot = t.TempDir()
 	c.fenceLoad = func(context.Context, string) error { return nil }
+	c.fenceFlush = func(context.Context, []netip.Prefix) {}
+	c.netnsCheck = func() (bool, bool) { return true, true }
 	return c, f
 }
 
 func limitsBody(extra string) []byte {
-	return []byte(`{"Image":"nginx","Labels":{"io.wemanageit.tenant":"7"},"HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","LogConfig":{"Type":"json-file","Config":{"max-size":"10m"}}` + extra + `}}`)
+	return []byte(`{"Image":"nginx","Labels":{"io.wemanageit.tenant":"7"},"HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","CapDrop":["NET_RAW"],"LogConfig":{"Type":"json-file","Config":{"max-size":"10m"}}` + extra + `}}`)
 }
 
 // TestTenantTaskRefused sends, as Core would if it were wrong or
@@ -288,11 +299,14 @@ func TestTenantSlots(t *testing.T) {
 	}
 }
 
-// TestTenantFence: the fence lists each tenant network's subnet (and only
-// networks Core named for a tenant), drops traffic from them to metadata,
-// link-local and private ranges and to the node, and lets DNS to the
-// node's resolvers through. A tenant task is refused when the fence
-// cannot be loaded, and without the host root.
+// TestTenantFence: the fence lists each tenant network's subnet and bridge
+// (and only networks Core named for a tenant), drops forged sources from a
+// tenant bridge, drops traffic from tenant networks to metadata,
+// link-local and private ranges, other tenant networks, every Docker
+// network and the node, accepts only replies as established, and lets DNS
+// and IPv6 neighbour discovery through. A tenant task is refused when the
+// fence cannot be loaded, without the host root, and when the agent is not
+// in the host's network namespace (nft would fence its own namespace).
 func TestTenantFence(t *testing.T) {
 	c, _ := tenantClient(t)
 	if err := os.MkdirAll(filepath.Join(c.config.HostRoot, "etc"), 0o755); err != nil {
@@ -302,26 +316,92 @@ func TestTenantFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var script string
+	var flushed [][]netip.Prefix
 	c.fenceLoad = func(_ context.Context, s string) error { script = s; return nil }
+	c.fenceFlush = func(_ context.Context, p []netip.Prefix) { flushed = append(flushed, p) }
 	ok := agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "7"}
 	if _, err := c.tenantTask(context.Background(), ok); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"172.30.7.0/24", "fd12:3456::/64", "169.254.0.0/16", "100.100.100.200/32", "fd00:ec2::254/128", "10.0.0.0/8", "fc00::/7",
-		"ip saddr 172.30.7.0/24 ip daddr 172.30.7.0/24 accept", "ip daddr { 10.0.0.2 } meta l4proto { tcp, udp } th dport 53 accept", "hook input", "ip saddr @tenant4 drop", "delete table inet wmi_tenants"} {
+	bridge := `"br-` + idNet[:12] + `"`
+	for _, want := range []string{
+		"elements = { 172.30.7.0/24 }", "elements = { fd12:3456::/64 }", "elements = { " + bridge + `, "br-` + idOther[:12] + `" }`,
+		"elements = { 10.9.0.0/16, 172.30.7.0/24, 203.0.113.0/24 }",
+		"169.254.0.0/16", "168.63.129.16/32", "100.64.0.0/10", "fe80::/10", "10.0.0.0/8", "fc00::/7",
+		"ct state established,related ct direction reply accept",
+		"iifname " + bridge + " ip saddr != { 172.30.7.0/24 } drop", "iifname " + bridge + " meta nfproto ipv6 drop",
+		"ip saddr 172.30.7.0/24 ip daddr 172.30.7.0/24 accept", "ip daddr { 10.0.0.2 } meta l4proto { tcp, udp } th dport 53 accept",
+		"iifname @tenantif ip daddr { 10.0.0.0/8", "ip saddr @tenant4 ip daddr @tenant4 drop", "ip saddr @tenant4 ip daddr @docker4 drop",
+		"iifname @tenantif ip6 daddr @docker6 drop",
+		"iifname @tenantif icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } ip6 hoplimit 255 accept",
+		"hook input", "ip saddr @tenant4 drop", "iifname @tenantif drop\n", "delete table inet wmi_tenants",
+	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("fence lacks %q:\n%s", want, script)
 		}
 	}
-	if strings.Contains(script, "10.9.0.0/16") || strings.Contains(script, "127.0.0.53") || strings.Contains(script, "1.2.3.4;") {
-		t.Fatalf("fence lists what it must not:\n%s", script)
+	for _, not := range []string{"ct state established,related accept", "127.0.0.53", "1.2.3.4;", "10.9.0.0/16 ip daddr", "203.0.113.0/24 }\n  }\n  set tenantif"} {
+		if strings.Contains(script, not) {
+			t.Fatalf("fence has %q:\n%s", not, script)
+		}
+	}
+	// The established accept is the first rule of each chain, but only for
+	// replies; the forged-source drops come before any accept by subnet.
+	if strings.Index(script, "ip saddr != { 172.30.7.0/24 } drop") > strings.Index(script, "ip saddr 172.30.7.0/24 ip daddr 172.30.7.0/24 accept") {
+		t.Fatalf("forged sources are dropped after the subnet accept:\n%s", script)
+	}
+	// Tracked connections of each tenant subnet are forgotten once.
+	if len(flushed) != 1 || len(flushed[0]) != 2 {
+		t.Fatalf("tenant subnets not flushed once: %v", flushed)
+	}
+	if _, err := c.tenantTask(context.Background(), ok); err != nil || len(flushed) != 1 {
+		t.Fatalf("subnets flushed again: %v %v", err, flushed)
+	}
+	if got := conntrackArgs(netip.MustParsePrefix("172.30.7.0/24")); strings.Join(got, " ") != "conntrack -D -f ipv4 -s 172.30.7.0 --mask-src 255.255.255.0" {
+		t.Fatalf("conntrack command: %v", got)
+	}
+	if got := conntrackArgs(netip.MustParsePrefix("fd12:3456::/64")); strings.Join(got, " ") != "conntrack -D -f ipv6 -s fd12:3456:: --mask-src ffff:ffff:ffff:ffff::" {
+		t.Fatalf("conntrack command: %v", got)
+	}
+	if c.tenancyPolicy() != strconv.Itoa(workload.Version) {
+		t.Fatal("a fencing agent does not report the tenant policy")
 	}
 	c.fenceLoad = func(context.Context, string) error { return errors.New("nft: not found") }
 	if _, err := c.tenantTask(context.Background(), ok); err == nil || !strings.Contains(err.Error(), "fence") {
 		t.Fatalf("ran without a fence: %v", err)
 	}
+	// In another network namespace (or when that cannot be told) the agent
+	// neither loads the fence nor reports the policy.
+	c.fenceLoad = func(context.Context, string) error { t.Fatal("fence loaded outside the host's namespace"); return nil }
+	for _, ns := range [][2]bool{{false, true}, {false, false}, {true, false}} {
+		c.netnsCheck = func() (bool, bool) { return ns[0], ns[1] }
+		if _, err := c.tenantTask(context.Background(), ok); err == nil || !strings.Contains(err.Error(), "network namespace") {
+			t.Fatalf("ran outside the host's network namespace (%v): %v", ns, err)
+		}
+		if c.tenancyPolicy() != "" {
+			t.Fatalf("reported the tenant policy outside the host's network namespace (%v)", ns)
+		}
+	}
 	c.config.HostRoot = ""
 	if _, err := c.tenantTask(context.Background(), ok); err == nil || !strings.Contains(err.Error(), "host-root") {
 		t.Fatalf("ran without the host root: %v", err)
+	}
+	if c.tenancyPolicy() != "" {
+		t.Fatal("reported the tenant policy without the host root")
+	}
+}
+
+// TestTenantFenceBridge: a tenant network whose bridge cannot be told
+// fails the fence closed.
+func TestTenantFenceBridge(t *testing.T) {
+	for _, opts := range []map[string]string{{"com.docker.network.bridge.name": "br0; flush ruleset"}, {"com.docker.network.bridge.name": strings.Repeat("a", 16)}} {
+		c, f := tenantClient(t)
+		f.networks = []any{map[string]any{"Id": idNet, "Name": "t7-net", "Driver": "bridge", "Options": opts, "Labels": map[string]string{workload.Label: "7"}}}
+		if err := c.tenantFence(context.Background()); err == nil || !strings.Contains(err.Error(), "bridge") {
+			t.Fatalf("fence loaded with bridge %v: %v", opts, err)
+		}
+	}
+	if got := mergePrefixes([]netip.Prefix{netip.MustParsePrefix("172.17.0.0/16"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("10.1.0.0/16")}); len(got) != 2 {
+		t.Fatalf("overlapping prefixes kept: %v", got)
 	}
 }

@@ -74,11 +74,19 @@ func (m *Module) Tick(ctx context.Context, now time.Time) error {
 	for _, s := range candidates {
 		// Each Schedule fires as the tenant that owns it, read from its
 		// row, never from the poller's own context.
+		s.archived = m.archived(ctx, owners[s.ID])
 		if err = m.dispatch(tenant.With(ctx, owners[s.ID]), s, now); err != nil {
 			return err
 		}
 	}
 	return m.followUp(ctx)
+}
+
+// archived reports whether tenant t is archived: its Schedules do not
+// fire (each due occurrence is recorded as skipped) and what they started
+// is not followed up. A failed read counts as archived.
+func (m *Module) archived(ctx context.Context, t tenant.ID) bool {
+	return platform.TenantArchived(ctx, m.DB, t)
 }
 
 // tenants returns the tenant that owns each Schedule.
@@ -187,6 +195,8 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 	var targetVersion int
 	var prepErr error
 	switch {
+	case s.archived:
+		outcome, detail = "skipped", "This Schedule's tenant is archived, so it does not run"
 	case s.MissedPolicy == "skip" && now.Sub(s.NextRun) >= time.Minute:
 		outcome, detail = "skipped", "Missed occurrences skipped; advanced to the next future run"
 	case s.CheckActionID != "":
@@ -394,6 +404,14 @@ func (m *Module) followUp(ctx context.Context) error {
 		// context is the platform's.
 		octx := tenant.With(ctx, owners[o.schedule.ID])
 		var err error
+		if m.archived(ctx, owners[o.schedule.ID]) {
+			// Nothing more starts for an archived tenant: no run after a
+			// check, no error or recovery handler.
+			if _, err = m.DB.Exec(ctx, `UPDATE schedule_occurrences SET outcome=CASE WHEN outcome='checking' THEN 'skipped' ELSE outcome END,detail=$2,followed=true WHERE id=$1`, o.id, "This Schedule's tenant is archived, so nothing more runs for it"); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "Following schedule occurrence failed", "occurrence_id", o.id, "error", err)
+			}
+			continue
+		}
 		if o.outcome == "checking" {
 			err = m.afterCheck(octx, o)
 		} else {

@@ -32,7 +32,7 @@ var labelReaders = map[string]string{
 	"agent/tenantpolicy.go:othersPorts":                         "The tenant label, Core's mark, read with the name: whose running containers hold a host port",
 	"agent/tenantpolicy.go:tenantOwns":                          "The tenant label, Core's mark, read with the name: whether an object is the tenant's",
 	"agent/tenantpolicy.go:tenantProjectOwned":                  "The tenant label, Core's mark, read with the name: whether every container of a Compose project is the tenant's",
-	"agent/tenantnet.go:tenantSubnets":                          "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks the tenant network fence covers. A platform network that claims the label is not fenced as a tenant's, which leaves the platform's own network as it was",
+	"agent/tenantnet.go:tenantNetworks":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks the tenant network fence covers as a tenant's (every network's subnet is fenced off from tenants whatever its labels). A platform network that claims the label is not fenced as a tenant's, which leaves the platform's own network as it was",
 	"modules/agents/tenantwork.go:TenantDisk":                   "The tenant label, Core's mark, read with the name (workload.OwnerOf): whose containers and volumes count against a tenant's disk cap",
 	"modules/agents/tenantwork.go:othersPorts":                  "The tenant label, Core's mark, read with the name: Core's port clash check",
 	"modules/agents/tenantwork.go:TenantContainers":             "The tenant label, Core's mark, read with the name (workload.OwnerOf): a tenant's own containers, filtered again after the agent's list",

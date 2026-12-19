@@ -125,7 +125,8 @@ func (m *Module) runSchedules(ctx context.Context) {
 	started := map[int64]int{}
 	projects := map[string]bool{}
 	for _, d := range list {
-		if started[d.tenant] >= scheduledPerTenant {
+		// An archived tenant's scheduled runs do not start (stage 8).
+		if started[d.tenant] >= scheduledPerTenant || platform.TenantArchived(ctx, m.DB, tenant.ID(d.tenant)) {
 			continue
 		}
 		tctx := tenant.With(ctx, tenant.ID(d.tenant))

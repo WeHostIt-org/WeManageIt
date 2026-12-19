@@ -120,6 +120,9 @@ func prepareDocker(tenant int64, task agentprotocol.Task) (agentprotocol.Task, e
 		if task.Body, err = defaultLogs(task.Body); err != nil {
 			return task, err
 		}
+		if task.Body, err = dropRawBody(task.Body); err != nil {
+			return task, err
+		}
 	case task.Method == "POST" && len(parts) == 2 && parts[1] == "create" && (parts[0] == "networks" || parts[0] == "volumes"):
 		var body map[string]any
 		if json.Unmarshal(task.Body, &body) != nil || body == nil {
@@ -169,6 +172,28 @@ func defaultLogs(raw []byte) ([]byte, error) {
 		return raw, nil
 	}
 	h["LogConfig"] = map[string]any{"Type": "json-file", "Config": map[string]any{"max-size": DefaultLogSize, "max-file": DefaultLogFiles}}
+	return json.Marshal(body)
+}
+
+// dropRawBody adds NET_RAW to a container create body's CapDrop.
+func dropRawBody(raw []byte) ([]byte, error) {
+	var body map[string]any
+	if json.Unmarshal(raw, &body) != nil || body == nil {
+		return nil, refuse("an unreadable Docker request")
+	}
+	h, ok := body["HostConfig"].(map[string]any)
+	if !ok {
+		return raw, nil
+	}
+	drops, err := strs(h["CapDrop"])
+	if err != nil || dropsRaw(drops) {
+		return raw, nil
+	}
+	list := make([]any, 0, len(drops)+1)
+	for _, d := range drops {
+		list = append(list, d)
+	}
+	h["CapDrop"] = append(list, "NET_RAW")
 	return json.Marshal(body)
 }
 
@@ -645,8 +670,12 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 			return nil, refuse("added capabilities")
 		}
 	}
-	if _, err := strs(h["CapDrop"]); err != nil {
+	drops, err := strs(h["CapDrop"])
+	if err != nil {
 		return nil, err
+	}
+	if !dropsRaw(drops) {
+		return nil, refuse("containers that keep NET_RAW (leave CapDrop out or add NET_RAW to it, and WeManageIt sets it)")
 	}
 	opts, err := strs(h["SecurityOpt"])
 	if err != nil {

@@ -492,6 +492,13 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 			return refuse("added capabilities")
 		}
 	}
+	drops, err := texts(get(n, "cap_drop"))
+	if err != nil {
+		return err
+	}
+	if !v.prepare && !dropsRaw(drops) {
+		return refuse("services that keep NET_RAW (leave cap_drop out or add NET_RAW to it, and WeManageIt sets it)")
+	}
 	opts, err := texts(get(n, "security_opt"))
 	if err != nil {
 		return err
@@ -1019,6 +1026,21 @@ func (v *validator) label(root *yaml.Node) {
 				opts := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("max-size"), str(DefaultLogSize), str("max-file"), str(DefaultLogFiles)}}
 				logging := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("driver"), str("json-file"), str("options"), opts}}
 				item.Content = append(item.Content, str("logging"), logging)
+			}
+			if group == "services" {
+				// NET_RAW is dropped from every tenant service (defaultCaps).
+				drops, _ := texts(get(item, "cap_drop"))
+				if !dropsRaw(drops) {
+					seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+					for _, d := range append(drops, "NET_RAW") {
+						seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: d})
+					}
+					if n := get(item, "cap_drop"); n != nil {
+						*n = *seq
+					} else {
+						item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "cap_drop"}, seq)
+					}
+				}
 			}
 			if group == "services" && get(item, "pull_policy") == nil {
 				item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pull_policy"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "never"})

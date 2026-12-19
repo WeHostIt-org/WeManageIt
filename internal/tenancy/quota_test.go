@@ -10,11 +10,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // quotaDB is testDB adopted, with the quota triggers installed and tenant
@@ -385,4 +387,40 @@ type txExec struct{ tx pgx.Tx }
 
 func (p txExec) Exec(ctx context.Context, sql string, args ...any) (pgxConnTag, error) {
 	return p.tx.Exec(ctx, sql, args...)
+}
+
+// TestDiskCache: a tenant's disk use on a server is read once per
+// diskFresh while it is under the cap; a reading at or over the cap, a
+// stale one and another tenant or server are read again.
+func TestDiskCache(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	c := &diskCache{now: func() time.Time { return now }}
+	reads := 0
+	used := int64(100)
+	measure := func(context.Context, string, tenant.ID) (int64, error) { reads++; return used, nil }
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		if got, err := c.read(ctx, "s1", 7, 200, measure); err != nil || got != 100 {
+			t.Fatalf("read %d: %d %v", i, got, err)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("Docker asked %d times within the cache window", reads)
+	}
+	c.read(ctx, "s2", 7, 200, measure)
+	c.read(ctx, "s1", 8, 200, measure)
+	if reads != 3 {
+		t.Fatalf("another server or tenant shared a reading: %d", reads)
+	}
+	// At or over the cap: always read again, so freeing space counts now.
+	used = 300
+	now = now.Add(diskFresh)
+	c.read(ctx, "s1", 7, 200, measure)
+	used = 50
+	if got, _ := c.read(ctx, "s1", 7, 200, measure); got != 50 || reads != 5 {
+		t.Fatalf("a reading over the cap was kept: %d after %d reads", got, reads)
+	}
+	if _, err := c.read(ctx, "s3", 7, 200, func(context.Context, string, tenant.ID) (int64, error) { return 0, errors.New("agent offline") }); err == nil {
+		t.Fatal("a failed reading was not an error")
+	}
 }

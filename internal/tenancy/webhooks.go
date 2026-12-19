@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,10 +72,6 @@ const (
 	webhookBatch = 200
 	// webhookTimeout bounds one request.
 	webhookTimeout = 10 * time.Second
-	// webhookQueueMax is how many undelivered events are kept: beyond it
-	// new events are dropped (and counted in the log), so a receiver that
-	// is down for weeks cannot fill the database.
-	webhookQueueMax = 100000
 	// EventHeader carries an event's ID.
 	EventHeader = "X-WMI-Billing-Event"
 )
@@ -141,32 +138,50 @@ type PeriodEvent struct {
 	Tenant     ExportTenant `json:"tenant"`
 }
 
+// webhookQueueMax is how many undelivered events are kept: beyond it new
+// events are dropped, so a receiver that is down for weeks cannot fill the
+// database. A drop is logged and counted, and platform staff are told
+// (tellWebhookDropped); a closed month is not marked sent while any of its
+// events was dropped. A variable for tests.
+var webhookQueueMax int64 = 100000
+
+// webhookDropped counts events dropped since platform staff were last told.
+var webhookDropped atomic.Int64
+
 // queueEvent stores one event of tenant t in tx, when webhooks are on. The
 // event's ID is its row's, made before the body so the body can carry it.
 func queueEvent(ctx context.Context, tx pgx.Tx, kind string, t int64, body func(id string) any) error {
+	_, err := queueEventOrDrop(ctx, tx, kind, t, body)
+	return err
+}
+
+// queueEventOrDrop is queueEvent, reporting whether the event was dropped
+// because the queue is full.
+func queueEventOrDrop(ctx context.Context, tx pgx.Tx, kind string, t int64, body func(id string) any) (bool, error) {
 	var on bool
 	var queued int64
 	if err := tx.QueryRow(ctx, `SELECT s.webhook_on AND s.webhook_url<>'' AND s.webhook_secret<>'',
  (SELECT count(*) FROM (SELECT 1 FROM tenant_billing_events WHERE delivered_at IS NULL AND failed_at IS NULL LIMIT $1) q) FROM tenant_billing_settings s`, webhookQueueMax).Scan(&on, &queued); err != nil {
-		return err
+		return false, err
 	}
 	if !on {
-		return nil
+		return false, nil
 	}
 	if queued >= webhookQueueMax {
+		webhookDropped.Add(1)
 		slog.WarnContext(ctx, "Tenancy: the billing webhook queue is full; an event was dropped", "kind", kind, "tenant", t)
-		return nil
+		return true, nil
 	}
 	var id int64
 	if err := tx.QueryRow(ctx, `SELECT nextval(pg_get_serial_sequence('tenant_billing_events','id'))`).Scan(&id); err != nil {
-		return err
+		return false, err
 	}
 	b, err := json.Marshal(body("wmibe_" + strconv.FormatInt(id, 10)))
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO tenant_billing_events(id,kind,tenant_id,body) VALUES($1,$2,$3,$4)`, id, kind, t, string(b))
-	return err
+	return false, err
 }
 
 // queueStatus queues a billing.status event for tenant t with its link
@@ -221,8 +236,16 @@ func (m *Module) QueuePeriods(ctx context.Context, now time.Time) error {
 		}
 		for _, et := range page.Tenants {
 			e := PeriodEvent{Type: "usage.period", OccurredAt: now, Period: period, From: page.From, To: page.To, Tenant: et}
-			if err := queueEvent(ctx, tx, e.Type, et.TenantID, func(id string) any { e.ID = id; return e }); err != nil {
+			dropped, err := queueEventOrDrop(ctx, tx, e.Type, et.TenantID, func(id string) any { e.ID = id; return e })
+			if err != nil {
 				return err
+			}
+			if dropped {
+				// The month is not marked sent: nothing of it is queued
+				// now, and the whole month is queued again once the queue
+				// has room.
+				m.tellWebhookDropped(ctx)
+				return nil
 			}
 		}
 		if page.Next == nil {
@@ -256,6 +279,9 @@ func (m *Module) DeliverEvents(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	defer deliverMu.Unlock()
+	if webhookDropped.Load() > 0 {
+		m.tellWebhookDropped(ctx)
+	}
 	var on bool
 	var target, sealed string
 	if err := m.DB.QueryRow(ctx, `SELECT webhook_on,webhook_url,webhook_secret FROM tenant_billing_settings`).Scan(&on, &target, &sealed); err != nil {
@@ -368,6 +394,24 @@ func (m *Module) tellWebhookFailed(ctx context.Context, problem string) {
 		"). Check the receiver and the webhook address on the Billing tab of the Tenants page; the billing system can read what it missed from the usage export."
 	if err := m.Notify(ctx, "tenant-billing:webhook", "warning", "Billing Webhook Failing", msg, nil); err != nil {
 		slog.WarnContext(ctx, "Tenancy: platform staff were not told about a failing billing webhook", "error", err)
+	}
+}
+
+// tellWebhookDropped tells platform staff, at most once a day (the notice
+// key), that events were dropped because the queue was full.
+func (m *Module) tellWebhookDropped(ctx context.Context) {
+	n := webhookDropped.Swap(0)
+	if m.Notify == nil {
+		return
+	}
+	msg := "The billing webhook queue is full (" + strconv.FormatInt(webhookQueueMax, 10) + " events not yet delivered), so new events were dropped"
+	if n > 0 {
+		msg += " (" + strconv.FormatInt(n, 10) + " since the last notice)"
+	}
+	msg += ". Check the receiver and the webhook address on the Billing tab of the Tenants page; the billing system can read what it missed from the usage export, and a closed month is sent again once the queue has room."
+	if err := m.Notify(ctx, "tenant-billing:webhook-full", "warning", "Billing Webhook Queue Full", msg, nil); err != nil {
+		webhookDropped.Add(n)
+		slog.WarnContext(ctx, "Tenancy: platform staff were not told about a full billing webhook queue", "error", err)
 	}
 }
 

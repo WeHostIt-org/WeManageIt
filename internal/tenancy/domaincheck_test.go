@@ -20,9 +20,16 @@ func TestApprovalNeeded(t *testing.T) {
 		"we-manage-it.net":       true,
 		"panel.wemanageit.co.uk": true,
 		"h0sting.example.org":    true,
-		"panel.acme.org":         false,
-		"wemanage.com":           false,
-		"panel.wemanageit.com":   false,
+		// Core's name inside any label (stage 8 security review).
+		"wemanageit-login.acme.org":   true,
+		"secure.wemanage1t.acme.io":   true,
+		"login.wemanageitsupport.com": true,
+		"wernanage-it-panel.acme.org": true,
+		"shop-example.org":            true,
+		"panel.acme.org":              false,
+		"wemanage-login.acme.org":     false,
+		"wemanage.com":                false,
+		"panel.wemanageit.com":        false,
 	} {
 		if got := m.approvalNeeded(d) != ""; got != want {
 			t.Errorf("%s: needs approval %v, want %v", d, got, want)
