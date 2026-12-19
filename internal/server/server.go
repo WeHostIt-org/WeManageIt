@@ -2477,6 +2477,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	// Open Work change requests with a date are planned changes.
+	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
+		list, err := workModule.PlannedChanges(ctx, from, to)
+		out := []changes.Planned{}
+		for _, x := range list {
+			out = append(out, changes.Planned{ID: "work-change:" + x.ID, Source: "work", Class: changes.Other, Kind: "work.change",
+				Label: "Change " + x.Key + ": " + x.Summary, At: x.At, Link: "#work/" + x.Key})
+		}
+		return out, err
+	})
 	// Work versions with a release date are planned releases.
 	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
 		list, err := workModule.PlannedReleases(ctx, from, to)

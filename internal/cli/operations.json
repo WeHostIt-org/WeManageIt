@@ -25024,6 +25024,34 @@
     "Status": 200
   },
   {
+    "Name": "readChangeSPostImplementationReview",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/review",
+    "Title": "Read a change's post-implementation review",
+    "Note": "Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkChangeReviewView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordChangeSPostImplementationReview",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}/review",
+    "Title": "Record a change's post-implementation review",
+    "Note": "Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review.",
+    "Access": "user",
+    "Input": "WorkChangeReviewInput",
+    "Output": "WorkChangeReviewView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "rescheduleIssue",
     "Method": "PUT",
     "Path": "/api/work/issues/{issue}/schedule",

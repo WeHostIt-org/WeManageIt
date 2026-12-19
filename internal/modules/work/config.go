@@ -175,7 +175,10 @@ func (m *Module) ensure(ctx context.Context) error {
 			return err
 		}
 		if done {
-			return seedWorkflows(ctx, tx, t)
+			if err := seedWorkflows(ctx, tx, t); err != nil {
+				return err
+			}
+			return seedServiceManagement(ctx, tx, t)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_settings(tenant_id,id) VALUES($1,$2)`, t, platform.ID()); err != nil {
 			return err
@@ -205,7 +208,10 @@ func (m *Module) ensure(ctx context.Context) error {
 				return err
 			}
 		}
-		return seedWorkflows(ctx, tx, t)
+		if err := seedWorkflows(ctx, tx, t); err != nil {
+			return err
+		}
+		return seedServiceManagement(ctx, tx, t)
 	})
 	if err == nil {
 		m.seeded.Store(t, true)

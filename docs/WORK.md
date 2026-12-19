@@ -147,7 +147,7 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
 - **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
-- **Validators**, checked when it is used: required fields, linked issues done, child issues done, and no change freeze in [Change Calendar](CHANGE-CALENDAR.md).
+- **Validators**, checked when it is used: required fields, linked issues done, child issues done, no change freeze in [Change Calendar](CHANGE-CALENDAR.md), and a change's [post-implementation review](#problems-and-changes) recorded.
 - **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
 - **An approval**: who may approve, for how long, and whether the person asking may approve their own change. Approving it follows the [Approvals](APPROVALS.md) rules: a person signed in to the web app or the desktop client, with their own role and a recent sign-in; API keys, tokens and AI clients cannot approve.
 
@@ -403,6 +403,15 @@ Each desk's portal pages can carry its own look, set on the **Service Desk** tab
 - **Portal Accent**: Default, Calm, Warm or Plain. Each is a tone of the theme, so contrast holds in every theme, including high contrast.
 - **Portal Footer**: plain text under the desk's pages, such as opening hours.
 - **Portal Logo**: a PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side. It is stored re-encoded as PNG and shown only to people who may use the desk.
+
+### Problems and Changes
+
+Work keeps problem records and change requests beside incidents. Every organisation gets, once, the **Problem** and **Change** issue types, the **Causes** (causes / is caused by) and **Fixes** (fixes / is fixed by) link types and the built-in **Problem** workflow. Names already in use are left alone, and what an administrator later renames, archives or removes stays so.
+
+- **Problems.** A problem is the underlying cause of one or more incidents. Link it to them with **Causes** (the problem causes the incident), and to the change that removes it with **Fixes**. The Problem workflow goes Open, Investigating, Known Error (the cause is known and a workaround is recorded), Resolved and Closed.
+- **Change requests.** A change request is an issue of the **Change** type, or one that follows the built-in **Change** workflow or a copy of it. The Change workflow goes Draft, Awaiting Approval, Scheduled, Implementing, Verifying and Closed: **Approve** goes through [Approvals](APPROVALS.md), and **Start Implementing** is refused during a change freeze in the [Change Calendar](CHANGE-CALENDAR.md). An open change request with a start date (or, without one, a due date) shows on the Change Calendar as a planned change on that day, for administrators.
+- **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful With Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** has it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
+- **New projects.** Projects made from the **Incident** and **Service Desk** templates offer the Problem and Change types, with the Problem and Change workflows for them.
 
 ## Planning
 

@@ -2315,6 +2315,8 @@ var catalog = []route{
 	{"DELETE", "/api/work/orgs/{id}/members/{user}", "Remove a person from an organisation", "", "", "user", 204, "Instance administrators. Audited."},
 	{"GET", "/api/work/customers", "List customer accounts", "", "WorkCustomer[]", "user", 200, "Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200."},
 	{"GET", "/api/work/timeline", "Read the work timeline", "", "WorkTimeline", "user", 200, "Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues."},
+	{"GET", "/api/work/issues/{issue}/review", "Read a change's post-implementation review", "", "WorkChangeReviewView", "user", 200, "Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded."},
+	{"PUT", "/api/work/issues/{issue}/review", "Record a change's post-implementation review", "WorkChangeReviewInput", "WorkChangeReviewView", "user", 200, "Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review."},
 	{"PUT", "/api/work/issues/{issue}/schedule", "Reschedule an issue", "WorkScheduleInput", "WorkScheduleResult", "user", 200, "Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule."},
 	{"GET", "/api/work/teams", "List teams", "", "WorkTeam[]", "user", 200, "Staff. Teams with their members and weekly hours; archived=true includes archived teams."},
 	{"POST", "/api/work/teams", "Add a team", "WorkTeamInput", "WorkTeam", "user", 201, "Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create."},
@@ -3771,6 +3773,7 @@ func schemas() schema {
 		}{}), "WorkSLACalendar": required(typed(work.SLACalendar{}), "name"), "WorkCanned": required(typed(work.Canned{}), "name", "body"),
 		"WorkOrg": required(typed(work.Org{}), "name"), "WorkCustomer": typed(work.Customer{}),
 		"WorkTimeline": typed(work.Timeline{}), "WorkScheduleInput": typed(work.ScheduleInput{}),
+		"WorkChangeReviewInput": typed(work.ChangeReviewInput{}), "WorkChangeReviewView": typed(work.ChangeReviewView{}),
 		"WorkScheduleResult": typed(struct {
 			Key       string `json:"key"`
 			StartDate string `json:"startDate"`

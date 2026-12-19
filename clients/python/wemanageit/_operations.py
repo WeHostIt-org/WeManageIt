@@ -17507,6 +17507,25 @@ class Operations:
         """
         return self.call("GET", "/api/work/timeline", query, None)
 
+    def read_change_s_post_implementation_review(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a change's post-implementation review.
+
+        Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.
+
+        ``GET /api/work/issues/{issue}/review`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/review", {"issue": issue}), query, None)
+
+    def record_change_s_post_implementation_review(self, issue: str, body: Any) -> Any:
+        """Record a change's post-implementation review.
+
+        Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+
+        ``PUT /api/work/issues/{issue}/review`` · requires any role.
+        Body schema: ``WorkChangeReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}/review", {"issue": issue}), None, body)
+
     def reschedule_issue(self, issue: str, body: Any) -> Any:
         """Reschedule an issue.
 

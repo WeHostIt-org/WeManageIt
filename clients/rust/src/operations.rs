@@ -18276,6 +18276,26 @@ impl Client {
         self.call("GET", "/api/work/timeline", query, None).await
     }
 
+    /// Read a change's post-implementation review.
+    ///
+    /// Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.
+    ///
+    /// `GET /api/work/issues/{issue}/review` · requires any role.
+    pub async fn read_change_s_post_implementation_review(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/review", &[("issue", issue)]), query, None).await
+    }
+
+    /// Record a change's post-implementation review.
+    ///
+    /// Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+    ///
+    /// `PUT /api/work/issues/{issue}/review` · requires any role.
+    ///
+    /// Body schema: `WorkChangeReviewInput` in the OpenAPI contract.
+    pub async fn record_change_s_post_implementation_review<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}/review", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Reschedule an issue.
     ///
     /// Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.

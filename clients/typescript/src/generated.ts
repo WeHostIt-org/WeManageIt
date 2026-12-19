@@ -2041,6 +2041,8 @@ export type WorkCanned = { body: string; id?: string; mine?: boolean; name: stri
 export type WorkCardBadges = { badges: Record<string, ({ plugin: string; text: string; tone: string; })[] | null> | null; problems: string[] | null; };
 export type WorkCardBadgesInput = { keys: string[] | null; };
 export type WorkChange = { actorId: string; actorName: string; at: string; field: string; from: string; to: string; };
+export type WorkChangeReviewInput = { notes?: string; outcome?: string; };
+export type WorkChangeReviewView = { change: boolean; review: { notes: string; outcome: string; reviewedAt: string; reviewedBy: string; } | null; };
 export type WorkChat = { alerter?: string; alerterId?: string; events?: string[] | null; };
 export type WorkComment = { authorId: string; authorName: string; body: string; canEdit: boolean; createdAt: string; customer: boolean; editedAt: string | null; id: string; issueId: string; reactions: ({ count: number; emoji: string; mine: boolean; })[] | null; visibility: string; };
 export type WorkCommentInput = { body: string; visibility?: string; };
@@ -13304,6 +13306,18 @@ export interface Operations {
    */
   readWorkTimeline(query?: Query): Promise<WorkTimeline>;
   /**
+   * Read a change's post-implementation review.
+   * Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.
+   * `GET /api/work/issues/{issue}/review` · requires any role.
+   */
+  readChangeSPostImplementationReview(issue: string, query?: Query): Promise<WorkChangeReviewView>;
+  /**
+   * Record a change's post-implementation review.
+   * Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+   * `PUT /api/work/issues/{issue}/review` · requires any role.
+   */
+  recordChangeSPostImplementationReview(issue: string, body: WorkChangeReviewInput): Promise<WorkChangeReviewView>;
+  /**
    * Reschedule an issue.
    * Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
    * `PUT /api/work/issues/{issue}/schedule` · requires any role.
@@ -20091,6 +20105,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCase: ["GET","/api/cases/{id}",["id"],false],
   readCaseSettings: ["GET","/api/cases/settings",[],false],
   readChangeCalendar: ["GET","/api/changes/calendar",[],false],
+  readChangeSPostImplementationReview: ["GET","/api/work/issues/{issue}/review",["issue"],false],
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
   readCloudOverview: ["GET","/api/cloud",[],false],
@@ -20535,6 +20550,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   reconcileDrift: ["POST","/api/iac/drift/{id}/reconcile",["id"],false],
+  recordChangeSPostImplementationReview: ["PUT","/api/work/issues/{issue}/review",["issue"],true],
   recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
   recordGuestAddress: ["POST","/api/proxmox-provisioning/networks/{network}/addresses",["network"],true],
   recordOpenedResult: ["POST","/api/search/recent",[],true],
