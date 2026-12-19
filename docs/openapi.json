@@ -172723,6 +172723,9 @@
               "autoSuspend": {
                 "type": "boolean"
               },
+              "brakeLimit": {
+                "type": "integer"
+              },
               "endpoint": {
                 "type": "string"
               },
@@ -172771,6 +172774,19 @@
                   }
                 ]
               },
+              "signalSources": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "signals": {
                 "type": "boolean"
               },
@@ -172783,6 +172799,52 @@
               },
               "version": {
                 "type": "integer"
+              },
+              "webhook": {
+                "additionalProperties": false,
+                "properties": {
+                  "failed": {
+                    "type": "integer"
+                  },
+                  "lastDelivered": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lastError": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "pending": {
+                    "type": "integer"
+                  },
+                  "secretSet": {
+                    "type": "boolean"
+                  },
+                  "secretSetAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               }
             },
             "type": "object"
@@ -172795,6 +172857,9 @@
         "properties": {
           "autoSuspend": {
             "type": "boolean"
+          },
+          "brakeLimit": {
+            "type": "integer"
           },
           "endpoint": {
             "type": "string"
@@ -172844,6 +172909,19 @@
               }
             ]
           },
+          "signalSources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "signals": {
             "type": "boolean"
           },
@@ -172856,6 +172934,52 @@
           },
           "version": {
             "type": "integer"
+          },
+          "webhook": {
+            "additionalProperties": false,
+            "properties": {
+              "failed": {
+                "type": "integer"
+              },
+              "lastDelivered": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastError": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "secretSet": {
+                "type": "boolean"
+              },
+              "secretSetAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -172866,8 +172990,38 @@
           "autoSuspend": {
             "type": "boolean"
           },
+          "brakeLimit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "graceDays": {
             "type": "integer"
+          },
+          "signalSources": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "signals": {
             "type": "boolean"
@@ -172932,6 +173086,26 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TenantBillingWebhookInput": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "url",
+          "version"
+        ],
         "type": "object"
       },
       "TenantBrand": {
@@ -530077,7 +530251,7 @@
     },
     "/api/tenancy/billing": {
       "get": {
-        "description": "Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.",
+        "description": "Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md); brakeLimit (how many tenants automatic suspension suspends in 24 hours at most), signalSources (the addresses and ranges signals are accepted from, empty for any) and webhook (on, url, whether its secret exists, how many events wait and were given up in 30 days, the last error and the last delivery). Core holds no prices, invoices or payment data.",
         "operationId": "get_api_tenancy_billing",
         "parameters": [],
         "responses": {
@@ -530197,7 +530371,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
+        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
         "operationId": "put_api_tenancy_billing",
         "parameters": [
           {
@@ -530598,7 +530772,7 @@
     },
     "/api/tenancy/billing/signal": {
       "post": {
-        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds as plain digits, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the 64 hex digits of the HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret), each header once. Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current or overdue) and occurredAt. 404 while signals are off; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
+        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds as plain digits, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the 64 hex digits of the HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret), each header once. Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current, overdue or cancelled) and occurredAt. 404 while signals are off; 403 when the sender's address (behind trusted proxies) is not on a non-empty allow-list; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; cancelled is treated as overdue (the same grace period, kept when it goes between the two) and never changes the plan; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
         "operationId": "post_api_tenancy_billing_signal",
         "parameters": [
           {
@@ -530848,6 +531022,282 @@
           }
         ],
         "summary": "Export usage for billing",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/billing/webhook": {
+      "put": {
+        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. on, url (https, no user or password, at most 500 characters; empty only while off) and the settings version (409 when it changed). It cannot be turned on before a webhook secret exists (409). While on, Core posts signed billing.status events (a linked tenant's billing or tenant status changed) and usage.period events (a closed calendar month's usage per tenant, from the month in progress when it was turned on) to url, through the outbound address guard (never to loopback, private, link-local or metadata addresses, no redirects), with up to 10 tries. Audited as tenancy.billing.webhook with the address's host only.",
+        "operationId": "put_api_tenancy_billing_webhook",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantBillingWebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantBillingSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change the billing webhook",
+        "tags": [
+          "tenancy"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/tenancy/billing/webhook/secret": {
+      "post": {
+        "description": "Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed. Webhook requests carry X-WMI-Billing-Timestamp, X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the body, under this secret) and X-WMI-Billing-Event (the event's id). A rotation applies at once. Audited as tenancy.billing.webhook_secret, never with the secret.",
+        "operationId": "post_api_tenancy_billing_webhook_secret",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantBillingSecret"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make or rotate the webhook secret",
         "tags": [
           "tenancy"
         ],

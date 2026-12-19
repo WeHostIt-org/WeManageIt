@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 202 | 59 |
+| Platform | 205 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1617** | **317** |
+| **Total** | **1620** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2068,6 +2068,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2957 — The Billing role inside a tenant also reads the tenant's servers, logs and metrics, read-only.
 - [x] WMI-2958 — A tenant's accent colours links only; focus rings, checked controls, tabs and buttons keep the platform's colours.
 - [x] WMI-2959 — Per-tenant shares of a shared server (containers, memory, CPUs, disk), set by the platform, applied as the lower of the plan's limit and the share, with unused share never lent to other tenants.
+- [x] WMI-2960 — A cancelled billing signal, treated like overdue: the same grace period, then read-only suspension, never deletion; plan changes stay manual.
+- [x] WMI-2961 — The automatic suspension brake and an allow-list of billing signal source addresses as billing settings.
+- [x] WMI-2962 — Signed outbound billing webhooks for billing and tenant status changes and closed usage periods, sent through the outbound address guard with retries.
 
 #### Work management
 

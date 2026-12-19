@@ -87063,6 +87063,8 @@ pub struct TenantBillingSecret {
 pub struct TenantBillingSecretSettings {
     #[serde(rename = "autoSuspend")]
     pub auto_suspend: bool,
+    #[serde(rename = "brakeLimit")]
+    pub brake_limit: i64,
     #[serde(rename = "endpoint")]
     pub endpoint: ::std::string::String,
     #[serde(rename = "graceDays")]
@@ -87079,6 +87081,8 @@ pub struct TenantBillingSecretSettings {
     pub secret_set: bool,
     #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signalSources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signal_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "signals")]
     pub signals: bool,
     #[serde(rename = "updatedAt")]
@@ -87087,6 +87091,29 @@ pub struct TenantBillingSecretSettings {
     pub updated_by: ::std::string::String,
     #[serde(rename = "version")]
     pub version: i64,
+    #[serde(rename = "webhook")]
+    pub webhook: TenantBillingSecretSettingsWebhook,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSecretSettingsWebhook {
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "lastDelivered", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_delivered: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastError")]
+    pub last_error: ::std::string::String,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "pending")]
+    pub pending: i64,
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+    #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 /// `TenantBillingSettings` in the OpenAPI contract.
@@ -87095,6 +87122,8 @@ pub struct TenantBillingSecretSettings {
 pub struct TenantBillingSettings {
     #[serde(rename = "autoSuspend")]
     pub auto_suspend: bool,
+    #[serde(rename = "brakeLimit")]
+    pub brake_limit: i64,
     #[serde(rename = "endpoint")]
     pub endpoint: ::std::string::String,
     #[serde(rename = "graceDays")]
@@ -87111,6 +87140,8 @@ pub struct TenantBillingSettings {
     pub secret_set: bool,
     #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signalSources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signal_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "signals")]
     pub signals: bool,
     #[serde(rename = "updatedAt")]
@@ -87119,6 +87150,8 @@ pub struct TenantBillingSettings {
     pub updated_by: ::std::string::String,
     #[serde(rename = "version")]
     pub version: i64,
+    #[serde(rename = "webhook")]
+    pub webhook: TenantBillingSettingsWebhook,
 }
 
 /// `TenantBillingSettingsInput` in the OpenAPI contract.
@@ -87127,12 +87160,37 @@ pub struct TenantBillingSettings {
 pub struct TenantBillingSettingsInput {
     #[serde(rename = "autoSuspend")]
     pub auto_suspend: bool,
+    #[serde(rename = "brakeLimit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brake_limit: ::std::option::Option<i64>,
     #[serde(rename = "graceDays")]
     pub grace_days: i64,
+    #[serde(rename = "signalSources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signal_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "signals")]
     pub signals: bool,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSettingsWebhook {
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "lastDelivered", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_delivered: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastError")]
+    pub last_error: ::std::string::String,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "pending")]
+    pub pending: i64,
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+    #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 /// `TenantBillingSignal` in the OpenAPI contract.
@@ -87182,6 +87240,18 @@ pub struct TenantBillingSignalsItem {
     pub signal_id: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+}
+
+/// `TenantBillingWebhookInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingWebhookInput {
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `TenantBrand` in the OpenAPI contract.

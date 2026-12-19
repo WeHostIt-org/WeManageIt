@@ -438,6 +438,11 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 		platform.Error(w, 500, "Could not change the tenant")
 		return
 	}
+	// A linked tenant's billing system hears of it (webhooks.go).
+	if err := queueStatus(r.Context(), tx, id, "staff"); err != nil {
+		platform.Error(w, 500, "Could not change the tenant")
+		return
+	}
 	t, err := m.tenantByID(r.Context(), tx, id)
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not change the tenant")
@@ -449,6 +454,7 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 	if to == "archived" {
 		m.stopArchivedSoon(r.Context(), id)
 	}
+	m.deliverSoon(r.Context())
 	platform.JSON(w, 200, t)
 }
 

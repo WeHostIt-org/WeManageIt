@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,7 +69,7 @@ CREATE TABLE tenant_billing_links(
  link text NOT NULL UNIQUE CHECK(link ~ '^wmibl_[a-z2-7]{26}$'),
  customer_ref text NOT NULL DEFAULT '' CHECK(customer_ref ~ '^[A-Za-z0-9._:-]{0,100}$'),
  subscription_ref text NOT NULL DEFAULT '' CHECK(subscription_ref ~ '^[A-Za-z0-9._:-]{0,100}$'),
- status text NOT NULL DEFAULT 'current' CHECK(status IN ('current','overdue')),
+ status text NOT NULL DEFAULT 'current' CHECK(status IN ('current','overdue','cancelled')),
  overdue_since timestamptz,
  last_occurred_at timestamptz,
  last_signal_at timestamptz,
@@ -87,7 +88,7 @@ CREATE TABLE tenant_billing_signals(
  signal_id text NOT NULL UNIQUE CHECK(signal_id ~ '^[A-Za-z0-9._:-]{8,100}$'),
  digest text NOT NULL CHECK(length(digest)=64),
  tenant_id bigint REFERENCES tenants(id) ON DELETE RESTRICT,
- status text NOT NULL DEFAULT '' CHECK(status IN ('','current','overdue')),
+ status text NOT NULL DEFAULT '' CHECK(status IN ('','current','overdue','cancelled')),
  occurred_at timestamptz,
  received_at timestamptz NOT NULL DEFAULT now(),
  outcome text NOT NULL CHECK(outcome IN ('applied','unchanged','ignored','refused')),
@@ -96,19 +97,42 @@ CREATE INDEX tenant_billing_signals_tenant ON tenant_billing_signals(tenant_id,r
 CREATE INDEX tenant_billing_signals_received ON tenant_billing_signals(received_at);
 INSERT INTO module_migrations VALUES('tenancy',7);`
 
+// billingStatuses lets a database made before stage 8 take the cancelled
+// status: the status CHECKs of links and signals are replaced when they
+// do not name it yet (billingCancelled), so an up-to-date start takes no
+// lock for it.
+const billingStatuses = `
+ALTER TABLE tenant_billing_links DROP CONSTRAINT IF EXISTS tenant_billing_links_status_check,
+ ADD CONSTRAINT tenant_billing_links_status_check CHECK(status IN ('current','overdue','cancelled'));
+ALTER TABLE tenant_billing_signals DROP CONSTRAINT IF EXISTS tenant_billing_signals_status_check,
+ ADD CONSTRAINT tenant_billing_signals_status_check CHECK(status IN ('','current','overdue','cancelled'));`
+
+// billingCancelled reports whether both status CHECKs already allow
+// cancelled.
+const billingCancelled = `SELECT count(*)=2 FROM pg_constraint c WHERE c.conrelid IN (to_regclass('tenant_billing_links'),to_regclass('tenant_billing_signals'))
+ AND c.conname IN ('tenant_billing_links_status_check','tenant_billing_signals_status_check') AND pg_get_constraintdef(c.oid) LIKE '%cancelled%'`
+
 // billingColumns adds the columns of the TN7 security review (the grace
 // period restarting when automatic suspension is turned on, and the daily
 // brake) to a database that ran an earlier build of version 7.
 const billingColumns = `
 ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS auto_since timestamptz, ADD COLUMN IF NOT EXISTS brake_at timestamptz;
-ALTER TABLE tenant_billing_links ADD COLUMN IF NOT EXISTS auto_suspended_at timestamptz;`
+ALTER TABLE tenant_billing_links ADD COLUMN IF NOT EXISTS auto_suspended_at timestamptz;
+ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS brake_limit integer NOT NULL DEFAULT 10 CHECK(brake_limit BETWEEN 1 AND 1000),
+ ADD COLUMN IF NOT EXISTS signal_sources text[] NOT NULL DEFAULT '{}' CHECK(cardinality(signal_sources)<=50);`
 
-// autoSuspendDailyCap is the brake on automatic suspension: at most this
-// many tenants are suspended automatically in any 24 hours. A billing
-// system that wrongly marks every tenant overdue (a bug, or a stolen
-// secret) cannot suspend more; the rest wait, and platform staff get an
-// alert to check the billing system first.
-const autoSuspendDailyCap = 10
+// The brake on automatic suspension (brake_limit, a setting since stage 8,
+// 10 by default, 1 to 1000): at most this many tenants are suspended
+// automatically in any 24 hours. A billing system that wrongly marks every
+// tenant overdue (a bug, or a stolen secret) cannot suspend more; the rest
+// wait, and platform staff get an alert to check the billing system first.
+const (
+	defaultBrake = 10
+	maxBrake     = 1000
+	// maxSources is how many addresses and ranges the signal source
+	// allow-list holds.
+	maxSources = 50
+)
 
 // billingDeadline is when an overdue link's grace period ends: grace days
 // after it became overdue or after automatic suspension was last turned on
@@ -162,9 +186,17 @@ type BillingSettings struct {
 	LastRefusedAt     *time.Time `json:"lastRefusedAt,omitempty"`
 	LastRefusedReason string     `json:"lastRefusedReason"`
 	Endpoint          string     `json:"endpoint"`
-	Version           int        `json:"version"`
-	UpdatedAt         time.Time  `json:"updatedAt"`
-	UpdatedBy         string     `json:"updatedBy"`
+	// BrakeLimit is how many tenants automatic suspension suspends in any
+	// 24 hours at most.
+	BrakeLimit int `json:"brakeLimit"`
+	// SignalSources are the addresses and ranges (CIDR) signals are
+	// accepted from; empty accepts any address.
+	SignalSources []string `json:"signalSources"`
+	// Webhook is the outbound webhook (webhooks.go).
+	Webhook   WebhookState `json:"webhook"`
+	Version   int          `json:"version"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	UpdatedBy string       `json:"updatedBy"`
 }
 
 // SignalPath is where signed billing signals are sent.
@@ -173,9 +205,15 @@ const SignalPath = "/api/tenancy/billing/signal"
 func (m *Module) billingSettings(ctx context.Context, q querier) (BillingSettings, error) {
 	var s BillingSettings
 	err := q.QueryRow(ctx, `SELECT signals,auto_suspend,grace_days,secret<>'',secret_set_at,CASE WHEN previous_until>now() THEN previous_until END,
- refused,last_refused_at,last_refused_reason,version,updated_at,updated_by FROM tenant_billing_settings`).Scan(
+ refused,last_refused_at,last_refused_reason,brake_limit,signal_sources,version,updated_at,updated_by FROM tenant_billing_settings`).Scan(
 		&s.Signals, &s.AutoSuspend, &s.GraceDays, &s.SecretSet, &s.SecretSetAt, &s.PreviousUntil,
-		&s.Refused, &s.LastRefusedAt, &s.LastRefusedReason, &s.Version, &s.UpdatedAt, &s.UpdatedBy)
+		&s.Refused, &s.LastRefusedAt, &s.LastRefusedReason, &s.BrakeLimit, &s.SignalSources, &s.Version, &s.UpdatedAt, &s.UpdatedBy)
+	if s.SignalSources == nil {
+		s.SignalSources = []string{}
+	}
+	if err == nil {
+		s.Webhook, err = webhookState(ctx, q)
+	}
 	s.Endpoint = SignalPath
 	return s, err
 }
@@ -192,13 +230,86 @@ func (m *Module) GetBillingSettings(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s)
 }
 
-// BillingSettingsInput changes the billing integration. Every field is
-// set; Version is the current version.
+// BillingSettingsInput changes the billing integration. Signals,
+// AutoSuspend and GraceDays are always set; BrakeLimit and SignalSources
+// keep their values when left out. Version is the current version.
 type BillingSettingsInput struct {
-	Signals     bool `json:"signals"`
-	AutoSuspend bool `json:"autoSuspend"`
-	GraceDays   int  `json:"graceDays"`
-	Version     int  `json:"version"`
+	Signals       bool      `json:"signals"`
+	AutoSuspend   bool      `json:"autoSuspend"`
+	GraceDays     int       `json:"graceDays"`
+	BrakeLimit    *int      `json:"brakeLimit"`
+	SignalSources *[]string `json:"signalSources"`
+	Version       int       `json:"version"`
+}
+
+// cleanSources checks and normalises the signal source allow-list: each
+// entry an IPv4 or IPv6 address or a range in CIDR form, written as its
+// network (192.0.2.7/24 is 192.0.2.0/24), without repeats, at most
+// maxSources.
+func cleanSources(in []string) ([]string, string) {
+	if len(in) > maxSources {
+		return nil, "The allow-list holds at most " + strconv.Itoa(maxSources) + " addresses and ranges"
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, v := range in {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		var p netip.Prefix
+		var err error
+		if strings.Contains(v, "/") {
+			p, err = netip.ParsePrefix(v)
+		} else {
+			var a netip.Addr
+			if a, err = netip.ParseAddr(v); err == nil {
+				if a.Zone() != "" {
+					err = errors.New("zone")
+				}
+				p = netip.PrefixFrom(a, a.BitLen())
+			}
+		}
+		if err != nil || !p.IsValid() {
+			return nil, "Each allowed source is an IP address or a range such as 192.0.2.0/24; " + strconv.Quote(clip(v, 60)) + " is not"
+		}
+		if p.Addr().Is4In6() && p.Bits() >= 96 {
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
+		p = p.Masked()
+		if !seen[p.String()] {
+			seen[p.String()] = true
+			out = append(out, p.String())
+		}
+	}
+	return out, ""
+}
+
+// clip cuts s to at most n bytes for a message.
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+// sourceAllowed reports whether address may send signals under the
+// allow-list; an empty list allows any.
+func sourceAllowed(list []string, address string) bool {
+	if len(list) == 0 {
+		return true
+	}
+	a, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap().WithZone("")
+	for _, v := range list {
+		if p, err := netip.ParsePrefix(v); err == nil && p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // PutBillingSettings turns signals and automatic suspension on or off and
@@ -216,6 +327,18 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The grace period is 1 to 90 days")
 		return
 	}
+	if in.BrakeLimit != nil && (*in.BrakeLimit < 1 || *in.BrakeLimit > maxBrake) {
+		platform.Error(w, 400, "The brake is 1 to "+strconv.Itoa(maxBrake)+" tenants in 24 hours")
+		return
+	}
+	var sources []string
+	if in.SignalSources != nil {
+		var problem string
+		if sources, problem = cleanSources(*in.SignalSources); problem != "" {
+			platform.Error(w, 400, problem)
+			return
+		}
+	}
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -232,6 +355,13 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Create the signing secret before turning signals on")
 		return
 	}
+	brake := before.BrakeLimit
+	if in.BrakeLimit != nil {
+		brake = *in.BrakeLimit
+	}
+	if in.SignalSources == nil {
+		sources = before.SignalSources
+	}
 	// Turning automatic suspension on, or shortening the grace period while
 	// it is on, restarts every grace period from now (billingDeadline): a
 	// tenant overdue for months is not suspended the moment it is turned on.
@@ -239,8 +369,8 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 	tag, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET signals=$1,auto_suspend=$2,grace_days=$3,
  auto_since=CASE WHEN $2 AND (NOT auto_suspend OR $3<grace_days) THEN now() ELSE auto_since END,
  previous_secret=CASE WHEN $1 THEN previous_secret ELSE '' END,previous_until=CASE WHEN $1 THEN previous_until END,
- version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
-		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version)
+ brake_limit=$6,signal_sources=$7,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
+		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version, brake, sources)
 	if err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
 		return
@@ -250,8 +380,8 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := entry(ctx, tx, tenant.Platform, platform.Entry(r, "tenancy.billing.settings", "billing", "success", map[string]any{
-		"before": map[string]any{"signals": before.Signals, "autoSuspend": before.AutoSuspend, "graceDays": before.GraceDays},
-		"after":  map[string]any{"signals": in.Signals, "autoSuspend": in.AutoSuspend, "graceDays": in.GraceDays}})); err != nil {
+		"before": map[string]any{"signals": before.Signals, "autoSuspend": before.AutoSuspend, "graceDays": before.GraceDays, "brakeLimit": before.BrakeLimit, "signalSources": before.SignalSources},
+		"after":  map[string]any{"signals": in.Signals, "autoSuspend": in.AutoSuspend, "graceDays": in.GraceDays, "brakeLimit": brake, "signalSources": sources}})); err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
 		return
 	}
@@ -365,7 +495,7 @@ type BillingLink struct {
 
 const linkColumns = `t.id,t.slug,t.name,t.status,l.tenant_id IS NOT NULL,COALESCE(l.link,''),COALESCE(l.customer_ref,''),COALESCE(l.subscription_ref,''),
  COALESCE(l.status,'current'),l.overdue_since,
- CASE WHEN l.status='overdue' AND s.auto_suspend AND NOT l.billing_suspended AND (l.hold_until IS NULL OR l.hold_until<=now()) AND l.acted_for IS DISTINCT FROM l.overdue_since
+ CASE WHEN l.status IN ('overdue','cancelled') AND s.auto_suspend AND NOT l.billing_suspended AND (l.hold_until IS NULL OR l.hold_until<=now()) AND l.acted_for IS DISTINCT FROM l.overdue_since
   THEN ` + billingDeadline + ` END,
  l.last_signal_at,CASE WHEN l.hold_until>now() THEN l.hold_until END,COALESCE(l.hold_reason,''),COALESCE(l.billing_suspended,false),
  q.plan_id,COALESCE(p.name,''),COALESCE(l.version,0),l.updated_at,COALESCE(l.updated_by,'')`
@@ -652,6 +782,10 @@ func (m *Module) OverrideBilling(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = both(ctx, tx, id, platform.Entry(r, "tenancy.billing.override", id.String(), "success", details))
 	}
+	// The billing system hears of a status it did not set (webhooks.go).
+	if err == nil && (in.Action == "current" || resumed) {
+		err = queueStatus(ctx, tx, id, "override")
+	}
 	if err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not apply the override")
 		return
@@ -659,6 +793,7 @@ func (m *Module) OverrideBilling(w http.ResponseWriter, r *http.Request) {
 	if resumed {
 		m.refreshDomains(ctx)
 	}
+	m.deliverSoon(ctx)
 	m.answerTenantBilling(w, r, id, 200)
 }
 
@@ -694,14 +829,14 @@ func clearBillingSuspension(ctx context.Context, tx pgx.Tx, id tenant.ID) error 
 // 400 days of signals. The active Core runs it with the usage meter.
 func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 	var auto bool
-	var grace int
-	if err := m.DB.QueryRow(ctx, `SELECT auto_suspend,grace_days FROM tenant_billing_settings`).Scan(&auto, &grace); err != nil {
+	var grace, brake int
+	if err := m.DB.QueryRow(ctx, `SELECT auto_suspend,grace_days,brake_limit FROM tenant_billing_settings`).Scan(&auto, &grace, &brake); err != nil {
 		return err
 	}
 	if auto {
 		// Longest overdue first, so the brake holds back the newest.
 		rows, err := m.DB.Query(ctx, `SELECT l.tenant_id FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
- WHERE l.status='overdue' AND t.status='active' AND t.id<>1 AND NOT l.billing_suspended AND `+billingDeadline+`<=$1
+ WHERE l.status IN ('overdue','cancelled') AND t.status='active' AND t.id<>1 AND NOT l.billing_suspended AND `+billingDeadline+`<=$1
  AND (l.hold_until IS NULL OR l.hold_until<=$1) AND l.acted_for IS DISTINCT FROM l.overdue_since ORDER BY `+billingDeadline+`,l.tenant_id`, now)
 		if err != nil {
 			return err
@@ -716,7 +851,7 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 		}
 		held := 0
 		for i, id := range due {
-			if recent >= autoSuspendDailyCap {
+			if recent >= brake {
 				held = len(due) - i
 				break
 			}
@@ -729,7 +864,7 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 			}
 		}
 		if held > 0 {
-			m.billingBrake(ctx, held, now)
+			m.billingBrake(ctx, held, brake, now)
 		}
 	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM tenant_billing_signals WHERE id IN (SELECT id FROM tenant_billing_signals WHERE received_at<$1 LIMIT 5000)`, now.AddDate(0, 0, -usageRetention))
@@ -748,9 +883,10 @@ func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now t
 	}
 	defer tx.Rollback(ctx)
 	var since time.Time
-	err = tx.QueryRow(ctx, `SELECT l.overdue_since FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
- WHERE l.tenant_id=$1 AND s.auto_suspend AND l.status='overdue' AND t.status='active' AND NOT l.billing_suspended AND `+billingDeadline+`<=$2
- AND (l.hold_until IS NULL OR l.hold_until<=$2) AND l.acted_for IS DISTINCT FROM l.overdue_since FOR UPDATE OF l`, int64(id), now).Scan(&since)
+	var status string
+	err = tx.QueryRow(ctx, `SELECT l.overdue_since,l.status FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
+ WHERE l.tenant_id=$1 AND s.auto_suspend AND l.status IN ('overdue','cancelled') AND t.status='active' AND NOT l.billing_suspended AND `+billingDeadline+`<=$2
+ AND (l.hold_until IS NULL OR l.hold_until<=$2) AND l.acted_for IS DISTINCT FROM l.overdue_since FOR UPDATE OF l`, int64(id), now).Scan(&since, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -758,6 +894,9 @@ func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now t
 		return false, err
 	}
 	reason := "Payment overdue since " + since.UTC().Format(time.DateOnly)
+	if status == "cancelled" {
+		reason = "Subscription cancelled or unpaid since " + since.UTC().Format(time.DateOnly)
+	}
 	tag, err := tx.Exec(ctx, `UPDATE tenants SET status='suspended',status_reason=$2,status_changed_at=now(),status_changed_by=$3,version=version+1,updated_at=now() WHERE id=$1 AND status='active'`,
 		int64(id), reason, autoActor)
 	if err != nil || tag.RowsAffected() != 1 {
@@ -771,9 +910,13 @@ func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now t
 	if err := both(ctx, tx, id, e); err != nil {
 		return false, err
 	}
+	if err := queueStatus(ctx, tx, id, "automatic"); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
+	m.deliverSoon(ctx)
 	if m.Notify != nil {
 		var slug, name string
 		_ = m.DB.QueryRow(ctx, `SELECT slug,name FROM tenants WHERE id=$1`, int64(id)).Scan(&slug, &name)
@@ -789,13 +932,13 @@ func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now t
 
 // billingBrake tells platform staff, at most once a day, that the brake
 // held back held overdue tenants this round.
-func (m *Module) billingBrake(ctx context.Context, held int, now time.Time) {
-	slog.WarnContext(ctx, "Tenancy: automatic suspension reached its daily limit; overdue tenants wait", "held", held, "limit", autoSuspendDailyCap)
+func (m *Module) billingBrake(ctx context.Context, held, brake int, now time.Time) {
+	slog.WarnContext(ctx, "Tenancy: automatic suspension reached its daily limit; overdue tenants wait", "held", held, "limit", brake)
 	tag, err := m.DB.Exec(ctx, `UPDATE tenant_billing_settings SET brake_at=$1 WHERE brake_at IS NULL OR brake_at<=$2`, now, now.Add(-24*time.Hour))
 	if err != nil || tag.RowsAffected() != 1 || m.Notify == nil {
 		return
 	}
-	msg := strconv.Itoa(held) + " overdue tenants were not suspended: automatic suspension stops after " + strconv.Itoa(autoSuspendDailyCap) +
+	msg := strconv.Itoa(held) + " overdue tenants were not suspended: automatic suspension stops after " + strconv.Itoa(brake) +
 		" tenants in 24 hours, in case the billing system is sending wrong signals. Check the billing system first. Hold or mark current the tenants that are paid up; the others are suspended as the 24 hours pass."
 	if err := m.Notify(ctx, "tenant-billing:brake", "critical", "Automatic Suspension Held Back", msg, map[string]string{"held": strconv.Itoa(held)}); err != nil {
 		slog.WarnContext(ctx, "Tenancy: platform staff were not told about the billing brake", "error", err)
@@ -829,7 +972,7 @@ func (m *Module) GetOwnBilling(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := OwnBilling{Plan: l.PlanName, Status: l.Status, SuspendedForBilling: l.BillingSuspended && l.TenantStatus == "suspended"}
-	if l.Status == "overdue" {
+	if l.Status == "overdue" || l.Status == "cancelled" {
 		out.OverdueSince, out.ReadOnlyFrom = l.OverdueSince, l.SuspendsAt
 	}
 	platform.JSON(w, 200, out)

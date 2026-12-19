@@ -129,6 +129,20 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, billingColumns); err != nil {
 		return err
 	}
+	// Outbound billing webhooks (stage 8, webhooks.go).
+	if _, err := tx.Exec(ctx, webhookColumns); err != nil {
+		return err
+	}
+	// The cancelled billing status (stage 8), when the CHECKs lack it.
+	var cancelled bool
+	if err := tx.QueryRow(ctx, billingCancelled).Scan(&cancelled); err != nil {
+		return err
+	}
+	if !cancelled {
+		if _, err := tx.Exec(ctx, billingStatuses); err != nil {
+			return err
+		}
+	}
 	// Sessions issued on a tenant's domain (TN6, domains.go), added after
 	// TN6's first build: made when missing, so a database already at version
 	// 6 gets it too.

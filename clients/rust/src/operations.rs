@@ -774,7 +774,7 @@ impl Client {
 
     /// Read billing settings.
     ///
-    /// Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+    /// Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md); brakeLimit (how many tenants automatic suspension suspends in 24 hours at most), signalSources (the addresses and ranges signals are accepted from, empty for any) and webhook (on, url, whether its secret exists, how many events wait and were given up in 30 days, the last error and the last delivery). Core holds no prices, invoices or payment data.
     ///
     /// `GET /api/tenancy/billing` · requires administrator.
     pub async fn read_billing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -783,7 +783,7 @@ impl Client {
 
     /// Change billing settings.
     ///
-    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
     ///
     /// `PUT /api/tenancy/billing` · requires administrator.
     ///
@@ -799,6 +799,26 @@ impl Client {
     /// `POST /api/tenancy/billing/secret` · requires administrator.
     pub async fn make_or_rotate_signing_secret(&self) -> Result<Value> {
         self.call("POST", "/api/tenancy/billing/secret", &[], None).await
+    }
+
+    /// Change the billing webhook.
+    ///
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. on, url (https, no user or password, at most 500 characters; empty only while off) and the settings version (409 when it changed). It cannot be turned on before a webhook secret exists (409). While on, Core posts signed billing.status events (a linked tenant's billing or tenant status changed) and usage.period events (a closed calendar month's usage per tenant, from the month in progress when it was turned on) to url, through the outbound address guard (never to loopback, private, link-local or metadata addresses, no redirects), with up to 10 tries. Audited as tenancy.billing.webhook with the address's host only.
+    ///
+    /// `PUT /api/tenancy/billing/webhook` · requires administrator.
+    ///
+    /// Body schema: `TenantBillingWebhookInput` in the OpenAPI contract.
+    pub async fn change_billing_webhook<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/tenancy/billing/webhook", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make or rotate the webhook secret.
+    ///
+    /// Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed. Webhook requests carry X-WMI-Billing-Timestamp, X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the body, under this secret) and X-WMI-Billing-Event (the event's id). A rotation applies at once. Audited as tenancy.billing.webhook_secret, never with the secret.
+    ///
+    /// `POST /api/tenancy/billing/webhook/secret` · requires administrator.
+    pub async fn make_or_rotate_webhook_secret(&self) -> Result<Value> {
+        self.call("POST", "/api/tenancy/billing/webhook/secret", &[], None).await
     }
 
     /// List billing links.

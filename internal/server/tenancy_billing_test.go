@@ -101,7 +101,8 @@ func (f tenancyFixture) tenantBilling(cover func(...string), clean func(string, 
 			call{"POST", fmt.Sprintf("/api/tenants/%d/billing/override", id), map[string]any{"action": "current", "reason": "We paid, honestly"}})
 	}
 	calls = append(calls, call{"GET", "/api/tenancy/billing", nil}, call{"PUT", "/api/tenancy/billing", map[string]any{"signals": false, "autoSuspend": false, "graceDays": 90, "version": 1}},
-		call{"POST", "/api/tenancy/billing/secret", nil}, call{"GET", "/api/tenancy/billing/links", nil}, call{"GET", "/api/tenancy/billing/usage", nil},
+		call{"POST", "/api/tenancy/billing/secret", nil}, call{"GET", "/api/tenancy/billing/links", nil},
+		call{"PUT", "/api/tenancy/billing/webhook", map[string]any{"on": false, "url": "", "version": 1}}, call{"POST", "/api/tenancy/billing/webhook/secret", nil}, call{"GET", "/api/tenancy/billing/usage", nil},
 		call{"GET", "/api/tenancy/billing/usage?tenant=" + strconv.FormatInt(bravoID, 10), nil})
 	for _, c := range calls {
 		for who, cl := range map[string]struct {
@@ -282,6 +283,58 @@ func TestTenancyBilling(t *testing.T) {
 	}
 	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": false, "graceDays": 14, "version": made.Settings.Version}, nil, 200, ""), &bs)
 	f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": false, "graceDays": 14, "version": made.Settings.Version}, nil, 409, "")
+
+	// The brake and the signal source allow-list (stage 8): checked,
+	// normalised, kept when left out.
+	if bs.BrakeLimit != 10 || len(bs.SignalSources) != 0 {
+		t.Fatalf("brake and sources by default: %+v", bs)
+	}
+	for _, bad := range []map[string]any{
+		{"signals": true, "autoSuspend": false, "graceDays": 14, "brakeLimit": 0, "version": bs.Version},
+		{"signals": true, "autoSuspend": false, "graceDays": 14, "brakeLimit": 1001, "version": bs.Version},
+		{"signals": true, "autoSuspend": false, "graceDays": 14, "signalSources": []string{"billing.example.com"}, "version": bs.Version},
+	} {
+		f.expect(f.admin, "PUT", "/api/tenancy/billing", bad, nil, 400, "")
+	}
+	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": false, "graceDays": 14, "brakeLimit": 3, "signalSources": []string{"192.0.2.9/24", "2001:db8::1"}, "version": bs.Version}, nil, 200, ""), &bs)
+	if bs.BrakeLimit != 3 || strings.Join(bs.SignalSources, ",") != "192.0.2.0/24,2001:db8::1/128" {
+		t.Fatalf("brake and sources: %+v", bs)
+	}
+	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": false, "graceDays": 14, "version": bs.Version}, nil, 200, ""), &bs)
+	if bs.BrakeLimit != 3 || len(bs.SignalSources) != 2 {
+		t.Fatalf("left out, kept: %+v", bs)
+	}
+	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": false, "graceDays": 14, "brakeLimit": 10, "signalSources": []string{}, "version": bs.Version}, nil, 200, ""), &bs)
+
+	// The outbound webhook (stage 8): browser session only, its own secret
+	// shown once and sealed, https only, the audit trail holding the host
+	// only.
+	f.expect(f.admin, "PUT", "/api/tenancy/billing/webhook", map[string]any{"on": true, "url": "https://billing.example.com/hook", "version": bs.Version}, nil, 409, "Make the webhook secret before turning the webhook on")
+	for _, u := range []string{"http://billing.example.com/hook", "https://me:pw@billing.example.com/hook", "ftp://billing.example.com"} {
+		f.expect(f.admin, "PUT", "/api/tenancy/billing/webhook", map[string]any{"on": false, "url": u, "version": bs.Version}, nil, 400, "")
+	}
+	if code, _ := f.do(anonymous(), "POST", "/api/tenancy/billing/webhook/secret", nil, key); code == 201 {
+		t.Fatal("an API key made the webhook secret")
+	}
+	var hook tenancy.NewSecret
+	code, data = f.do(f.admin, "POST", "/api/tenancy/billing/webhook/secret", nil, nil)
+	if f.decode(data, &hook); code != 201 || !strings.HasPrefix(hook.Secret, "wmiws_") || !hook.Settings.Webhook.SecretSet {
+		t.Fatalf("webhook secret: %d %s", code, data)
+	}
+	if count(`SELECT count(*) FROM audit WHERE details::text LIKE '%'||$1||'%'`, hook.Secret) != 0 || count(`SELECT count(*) FROM tenant_billing_settings WHERE webhook_secret LIKE '%'||$1||'%'`, hook.Secret) != 0 {
+		t.Fatal("the webhook secret is stored or audited as it is")
+	}
+	if code, _ := f.do(anonymous(), "PUT", "/api/tenancy/billing/webhook", map[string]any{"on": true, "url": "https://billing.example.com/hook", "version": hook.Settings.Version}, key); code == 200 {
+		t.Fatal("an API key turned the webhook on")
+	}
+	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing/webhook", map[string]any{"on": true, "url": "https://billing.example.com/hook?token=hook-token-marker", "version": hook.Settings.Version}, nil, 200, ""), &bs)
+	if !bs.Webhook.On || bs.Webhook.URL != "https://billing.example.com/hook?token=hook-token-marker" {
+		t.Fatalf("webhook %+v", bs.Webhook)
+	}
+	if count(`SELECT count(*) FROM audit WHERE details::text LIKE '%hook-token-marker%'`) != 0 || count(`SELECT count(*) FROM audit WHERE action='tenancy.billing.webhook'`) != 1 {
+		t.Fatal("the webhook address's query reached the audit trail")
+	}
+	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing/webhook", map[string]any{"on": false, "url": "https://billing.example.com/hook", "version": bs.Version}, nil, 200, ""), &bs)
 
 	// Links: references only, unique, versioned; the platform tenant and
 	// IDs that do not exist answer alike; the tenant's trail has no

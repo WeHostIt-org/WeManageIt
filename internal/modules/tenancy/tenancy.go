@@ -54,6 +54,8 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("GET /api/tenancy/billing", m.GetBillingSettings)
 	private.HandleFunc("PUT /api/tenancy/billing", m.PutBillingSettings)
 	private.HandleFunc("POST /api/tenancy/billing/secret", m.RotateBillingSecret)
+	private.HandleFunc("PUT /api/tenancy/billing/webhook", m.PutBillingWebhook)
+	private.HandleFunc("POST /api/tenancy/billing/webhook/secret", m.RotateWebhookSecret)
 	private.HandleFunc("GET /api/tenancy/billing/links", m.ListBillingLinks)
 	private.HandleFunc("GET /api/tenancy/billing/usage", m.ExportUsage)
 	private.HandleFunc("GET /api/tenants/{id}/billing", m.GetTenantBilling)
