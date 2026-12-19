@@ -91,19 +91,25 @@ type DrillTarget struct {
 	// the Cloud connection for each drill) or docker (an internal network
 	// and sandbox container from SandboxImage on the host ServerID for each
 	// drill). PrepareMinutes is how long a drill waits for them.
-	Kind            string    `json:"kind"`
-	CloudConnection string    `json:"cloudConnection"`
-	ConnectionName  string    `json:"connectionName"`
-	CloudType       string    `json:"cloudType"`
-	CloudLocation   string    `json:"cloudLocation"`
-	CloudImage      string    `json:"cloudImage"`
-	SandboxImage    string    `json:"sandboxImage"`
-	PrepareMinutes  int       `json:"prepareMinutes"`
-	CreatedBy       string    `json:"createdBy"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedBy       string    `json:"updatedBy"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	Version         int       `json:"version"`
+	Kind            string `json:"kind"`
+	CloudConnection string `json:"cloudConnection"`
+	ConnectionName  string `json:"connectionName"`
+	CloudType       string `json:"cloudType"`
+	CloudLocation   string `json:"cloudLocation"`
+	CloudImage      string `json:"cloudImage"`
+	SandboxImage    string `json:"sandboxImage"`
+	PrepareMinutes  int    `json:"prepareMinutes"`
+	// ReachCheck has each drill show, before its first step, that its
+	// Server cannot open a connection to production: the plan's Servers
+	// on ProductionPorts and the ProductionEndpoints (address:port).
+	ReachCheck          bool      `json:"reachCheck"`
+	ProductionEndpoints []string  `json:"productionEndpoints"`
+	ProductionPorts     []int     `json:"productionPorts"`
+	CreatedBy           string    `json:"createdBy"`
+	CreatedAt           time.Time `json:"createdAt"`
+	UpdatedBy           string    `json:"updatedBy"`
+	UpdatedAt           time.Time `json:"updatedAt"`
+	Version             int       `json:"version"`
 }
 
 // DrillTargetInput creates or changes a drill target. A target is never
@@ -127,6 +133,11 @@ type DrillTargetInput struct {
 	CloudImage      string `json:"cloudImage"`
 	SandboxImage    string `json:"sandboxImage"`
 	PrepareMinutes  int    `json:"prepareMinutes"`
+	// ReachCheck is on unless sent false; ProductionPorts nil keeps the
+	// default ports.
+	ReachCheck          *bool    `json:"reachCheck"`
+	ProductionEndpoints []string `json:"productionEndpoints"`
+	ProductionPorts     []int    `json:"productionPorts"`
 }
 
 // DrillSchedule starts drills of a plan on a target every so many days,
@@ -272,27 +283,31 @@ func (m *Module) drillRefusals(d Definition) []string {
 
 // drillTargetRow is a drill target as stored.
 type drillTargetRow struct {
-	ID, Name, ServerID string
-	Enabled            bool
-	ApprovedBy         string
-	CredentialsBy      string
-	PolicyEnv          bool
-	Kind               string
-	CloudConnection    string
-	CloudType          string
-	CloudLocation      string
-	CloudImage         string
-	SandboxImage       string
-	PrepareMinutes     int
+	ID, Name, ServerID  string
+	Enabled             bool
+	ApprovedBy          string
+	CredentialsBy       string
+	PolicyEnv           bool
+	Kind                string
+	CloudConnection     string
+	CloudType           string
+	CloudLocation       string
+	CloudImage          string
+	SandboxImage        string
+	PrepareMinutes      int
+	ReachCheck          bool
+	ProductionEndpoints []string
+	ProductionPorts     []int
 }
 
 func (m *Module) loadDrillTarget(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, t int64, id string) (drillTargetRow, error) {
 	var r drillTargetRow
-	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env,kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes
- FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
-		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv, &r.Kind, &r.CloudConnection, &r.CloudType, &r.CloudLocation, &r.CloudImage, &r.SandboxImage, &r.PrepareMinutes)
+	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env,kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,
+ reach_check,production_endpoints,production_ports FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
+		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv, &r.Kind, &r.CloudConnection, &r.CloudType, &r.CloudLocation, &r.CloudImage, &r.SandboxImage, &r.PrepareMinutes,
+		&r.ReachCheck, &r.ProductionEndpoints, &r.ProductionPorts)
 	return r, err
 }
 
@@ -425,6 +440,9 @@ func (m *Module) drillProblem(ctx context.Context, t int64, run runRow) string {
 	if problem != "" {
 		return strings.ToLower(problem[:1]) + problem[1:]
 	}
+	if probs := m.productionProblems(ctx, t, run.def); len(probs) > 0 {
+		return lowerFirst(probs[0])
+	}
 	if tg.Kind == TargetCloud {
 		if run.DrillEnvState != envReady {
 			return "its ephemeral cloud server is not up"
@@ -508,6 +526,7 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 		out = append(out, "You may not use everything this plan refers to: "+err.Error())
 	}
 	out = append(out, m.drillRefusals(d)...)
+	out = append(out, m.productionProblems(ctx, pc.t, d)...)
 	tg, checked, problem := m.isolation(ctx, pc.t, target, &d)
 	if problem != "" {
 		out = append(out, problem)
@@ -621,9 +640,18 @@ func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
 				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
 			}
 		}
-		probs, checked, _ := m.drillStartProblems(ctx, pc, d, q.Get("environment"), q.Get("target"))
+		probs, checked, tg := m.drillStartProblems(ctx, pc, d, q.Get("environment"), q.Get("target"))
 		out.Problems = append(out.Problems, probs...)
 		out.Isolation = checked
+		if tg.ID != "" {
+			if !tg.ReachCheck {
+				out.Isolation = append(out.Isolation, "Network isolation is not checked: an administrator turned the check off for this target")
+			} else if n := len(m.reachEndpoints(ctx, pc.t, tg, d, tg.ServerID)); n > 0 {
+				out.Isolation = append(out.Isolation, fmt.Sprintf("Before its first step, the drill's Server must fail to reach %d production endpoints", n))
+			} else {
+				out.Problems = append(out.Problems, "No production endpoint is known to check network isolation against; list them on the drill target, or an administrator turns the check off")
+			}
+		}
 	}
 	if !out.CanDrill {
 		out.Problems = append(out.Problems, "Starting drills needs the Recovery drill right")
@@ -1212,7 +1240,7 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,created_at,updated_by,updated_at,version,
- kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports
  FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the drill targets")
@@ -1223,7 +1251,7 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 		var d DrillTarget
 		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.ApprovedBy, &d.ApprovedAt, &d.CredentialsBy, &d.CredentialsAt, &d.PolicyEnv,
 			&d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version,
-			&d.Kind, &d.CloudConnection, &d.CloudType, &d.CloudLocation, &d.CloudImage, &d.SandboxImage, &d.PrepareMinutes); err != nil {
+			&d.Kind, &d.CloudConnection, &d.CloudType, &d.CloudLocation, &d.CloudImage, &d.SandboxImage, &d.PrepareMinutes, &d.ReachCheck, &d.ProductionEndpoints, &d.ProductionPorts); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not load the drill targets")
 			return
@@ -1295,6 +1323,11 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, why)
 		return
 	}
+	if why := checkReachSettings(&in); why != "" {
+		platform.Error(w, 400, why)
+		return
+	}
+	reach := in.ReachCheck == nil || *in.ReachCheck
 	if in.Kind != TargetCloud {
 		if !uuidLike.MatchString(in.ServerID) || m.DrillServer == nil {
 			platform.Error(w, 400, "Choose a Server")
@@ -1345,16 +1378,17 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,updated_by,
- kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6,$11,$12,$13,$14,$15,$16,$17)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv,
-			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes)
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv,
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,approved_by=$6,approved_at=$7,credentials_by=$8,credentials_at=$9,policy_env=$10,
  kind=$12,cloud_connection=$13,cloud_type=$14,cloud_location=$15,cloud_image=$16,sandbox_image=$17,prepare_minutes=$18,
+ reach_check=$19,production_endpoints=$20,production_ports=$21,
  updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$11`,
 			t, id, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv, in.Version,
-			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes)
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts)
 		if err2 == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone else changed the drill target, or it is gone; reload and try again")
 			return
@@ -1371,7 +1405,8 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil,
 		map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled, "receivesCredentials": credBy != "", "policyEnv": in.PolicyEnv,
-			"kind": in.Kind, "cloudConnection": in.CloudConnection, "cloudType": in.CloudType, "cloudLocation": in.CloudLocation, "cloudImage": in.CloudImage, "sandboxImage": in.SandboxImage, "prepareMinutes": in.PrepareMinutes})
+			"kind": in.Kind, "cloudConnection": in.CloudConnection, "cloudType": in.CloudType, "cloudLocation": in.CloudLocation, "cloudImage": in.CloudImage, "sandboxImage": in.SandboxImage, "prepareMinutes": in.PrepareMinutes,
+			"reachCheck": reach, "productionEndpoints": in.ProductionEndpoints, "productionPorts": in.ProductionPorts})
 	m.publishDrills(ctx)
 	platform.JSON(w, 200, map[string]string{"id": id})
 }

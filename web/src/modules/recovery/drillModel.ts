@@ -25,6 +25,9 @@ export type DrillTarget = {
   cloudImage: string;
   sandboxImage: string;
   prepareMinutes: number;
+  reachCheck: boolean;
+  productionEndpoints: string[];
+  productionPorts: number[];
   createdBy: string;
   createdAt: string;
   updatedBy: string;
@@ -65,6 +68,44 @@ export function targetWhere(t: DrillTarget): string {
   }
 }
 
+// ProductionCredentials are the credentials and backup repositories that
+// serve production only: a drill that would use one is refused.
+export type ProductionCredentials = {
+  credentials: string[];
+  repositories: string[];
+  options: {
+    credentials: { id: string; name: string }[];
+    repositories: { id: string; name: string }[];
+  };
+  canManage: boolean;
+  version: number;
+};
+
+// endpointLines reads production endpoints, one address:port per line.
+export function endpointLines(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+}
+
+// endpointProblem says why an endpoint is not an IP address and port.
+export function endpointProblem(e: string): string {
+  const m = /^\[?([0-9a-fA-F:.]+)\]?:(\d{1,5})$/.exec(e);
+  if (!m) return `${e} is not an IP address and port`;
+  const port = Number(m[2]);
+  if (port < 1 || port > 65535) return `${e} has no valid port`;
+  return "";
+}
+
+// portList reads the ports checked on the plan's Servers.
+export function portList(text: string): number[] {
+  return text
+    .split(/[\s,]+/)
+    .filter((p) => p !== "")
+    .map(Number);
+}
+
 // targetProblems lists what the target dialog still needs.
 export function targetProblems(t: {
   name: string;
@@ -76,6 +117,8 @@ export function targetProblems(t: {
   cloudImage: string;
   sandboxImage: string;
   prepareMinutes: number;
+  productionEndpoints?: string[];
+  productionPorts?: number[];
 }): string[] {
   const out: string[] = [];
   if (!t.name.trim()) out.push("Name the drill target.");
@@ -94,6 +137,18 @@ export function targetProblems(t: {
     out.push("Give the sandbox image.");
   if (t.kind !== "server" && (t.prepareMinutes < 5 || t.prepareMinutes > 240))
     out.push("Allow 5 to 240 minutes to prepare.");
+  const endpoints = t.productionEndpoints ?? [];
+  if (endpoints.length > 32) out.push("Name at most 32 production endpoints.");
+  for (const e of endpoints) {
+    const p = endpointProblem(e);
+    if (p) out.push(p + ".");
+  }
+  const ports = t.productionPorts ?? [];
+  if (
+    ports.length > 16 ||
+    ports.some((p) => !Number.isInteger(p) || p < 1 || p > 65535)
+  )
+    out.push("Check up to 16 ports, each 1 to 65535, on the plan's Servers.");
   return out;
 }
 

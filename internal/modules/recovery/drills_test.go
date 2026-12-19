@@ -20,6 +20,10 @@ type drillFixture struct {
 	cleanups  []DrillCleanup
 	leftovers []string
 	busy      bool
+	// reached are the endpoints the drills' reach checks tried; reachable
+	// those the stand-in answers as open.
+	reached   []ReachEndpoint
+	reachable []ReachEndpoint
 }
 
 func newDrillFixture(t *testing.T) *drillFixture {
@@ -33,6 +37,22 @@ func newDrillFixture(t *testing.T) *drillFixture {
 	}
 	r.m.DrillExecutors = map[string]Executor{StepRestore: d.dex, StepCheck: d.dex, StepApproval: d.dex}
 	r.m.SnapshotTime = func(context.Context, string) (time.Time, bool) { return r.clock.Add(-6 * time.Hour), true }
+	// The agents connect from 10.0.0.11 to .13; the reach check is a
+	// stand-in (a live network is not part of the tests).
+	r.m.PeerAddresses = func(_ context.Context, ids []string) map[string]string {
+		addrs := map[string]string{srvA: "10.0.0.11", srvB: "10.0.0.12", srvC: "10.0.0.13"}
+		out := map[string]string{}
+		for _, id := range ids {
+			if a, ok := addrs[id]; ok {
+				out[id] = a
+			}
+		}
+		return out
+	}
+	r.m.Reach = func(_ context.Context, _ string, eps []ReachEndpoint) ([]ReachEndpoint, int, error) {
+		d.reached = append(d.reached, eps...)
+		return d.reachable, len(eps), nil
+	}
 	r.m.CleanDrill = func(_ context.Context, c DrillCleanup) ([]string, bool) {
 		d.cleanups = append(d.cleanups, c)
 		return d.leftovers, !d.busy
@@ -83,7 +103,7 @@ func TestDrillsActOnlyOnTheIsolatedTarget(t *testing.T) {
 	plan := d.publish("Shop", drillPlan())
 	target := d.target(srvC)
 	pv := d.drillPreview("admin", "admin", plan.ID, target)
-	if len(pv.Problems) != 0 || len(pv.Isolation) != 4 || len(pv.NotSent) != 1 {
+	if len(pv.Problems) != 0 || len(pv.Isolation) != 5 || len(pv.NotSent) != 1 {
 		t.Fatalf("preview: %+v", pv)
 	}
 	run, code, msg := d.drill("admin", "admin", plan.ID, target)

@@ -520,6 +520,33 @@ needs a recent sign-in, as it makes a server or container. One drill runs on a t
 > Unverified: ephemeral cloud servers and Docker sandboxes are built to Cloud's and Docker's documented interfaces and
 > tested against stand-ins; they have not been run against a live provider account or Docker engine.
 
+#### Network isolation
+
+With **Check Network Isolation** on (the default for every target), each drill shows, before its first step, that the
+Server it runs on cannot open a connection to production. That Server's agent tries a TCP connection to:
+
+- each Server the plan names or runs its services on, at the address its agent last connected to Core from directly,
+  on the target's **Ports on the Plan's Servers** (up to 16; by default 22, 80, 443, 3306, 5432, 6379 and 27017);
+- the **Production Endpoints** listed on the target (up to 32 IP addresses with a port, for example `10.0.0.20:5432`),
+  for dependencies that are not Servers, or Servers whose agents reach Core through a proxy.
+
+The agent dials IP addresses only, sends nothing on a connection and closes it at once; it never tries loopback,
+unspecified or multicast addresses, nor the drill's own Server's address, and tries at most 64 endpoints. If any
+connection opens, the drill stops and names the endpoint; if none can be tried (no address is known, or the agent is too
+old), the drill stops too, since isolation cannot be shown. The drill's record says what the check showed. The **Start
+Drill** preview says how many endpoints will be tried, or that none is known. An administrator may turn the check off
+for a target; drills there record and preview that it was not checked.
+
+#### Production-only credentials
+
+**Production-Only Credentials** on **Recovery Drills** (administrators, with a recent sign-in) marks credentials and
+backup repositories that serve production only. A drill is refused, and one under way stops, when a step names a
+production-only credential, or restores from (or verifies) a backup policy that uses a production-only repository,
+whose credentials a drill would hand to the drill target. Changes are audited.
+
+> Unverified: the network check runs through the agent against stand-ins in tests; it has not been run on a live
+> network.
+
 ### What a drill does
 
 - **Restore** steps run as Backups restore tests on the drill target: the backup is restored into a temporary directory

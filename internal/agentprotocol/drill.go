@@ -71,3 +71,37 @@ func DrillSandboxName(run string) string {
 func (r DrillSandboxResult) Isolated() bool {
 	return r.State == "ok" && r.Internal && r.Running && len(r.Networks) == 1 && r.Networks[0] == r.Name
 }
+
+// DrillReachTask tries TCP connections from a recovery drill's Server to
+// production endpoints Core names, to show the drill cannot reach them
+// (WMI-1484; body DrillReachRequest, answer DrillReachResult). It dials IP
+// literals only (never a name), sends nothing on a connection and closes
+// it at once, skips loopback, unspecified and multicast addresses, and
+// keeps its own caps whatever Core asks. Agents that predate it answer
+// "Unknown agent operation".
+const DrillReachTask = "drill-reach"
+
+// MaxReachTargets is the most endpoints one reach check tries.
+const MaxReachTargets = 64
+
+// ReachTarget is an address and port.
+type ReachTarget struct {
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+}
+
+// DrillReachRequest is the body of a DrillReachTask.
+type DrillReachRequest struct {
+	Targets []ReachTarget `json:"targets"`
+}
+
+// DrillReachResult answers a DrillReachTask. State is ok or error;
+// Reachable are the endpoints a connection opened to, Checked how many
+// were tried, Skipped those the agent would not try.
+type DrillReachResult struct {
+	State     string        `json:"state"`
+	Message   string        `json:"message,omitempty"`
+	Reachable []ReachTarget `json:"reachable"`
+	Skipped   []ReachTarget `json:"skipped"`
+	Checked   int           `json:"checked"`
+}

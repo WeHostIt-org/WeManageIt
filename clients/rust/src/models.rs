@@ -74089,6 +74089,12 @@ pub struct RecoveryDrillTargetInput {
     pub policy_env: ::std::option::Option<bool>,
     #[serde(rename = "prepareMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub prepare_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "productionEndpoints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production_endpoints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "productionPorts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production_ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "reachCheck", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reach_check: ::std::option::Option<bool>,
     #[serde(rename = "receivesCredentials", skip_serializing_if = "::std::option::Option::is_none")]
     pub receives_credentials: ::std::option::Option<bool>,
     #[serde(rename = "sandboxImage", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74107,10 +74113,25 @@ pub struct RecoveryDrillTargetList {
     pub can_drill: bool,
     #[serde(rename = "canManage")]
     pub can_manage: bool,
+    #[serde(rename = "connections")]
+    pub connections: ::std::vec::Vec<RecoveryDrillTargetListConnectionsItem>,
     #[serde(rename = "drillTag")]
     pub drill_tag: ::std::string::String,
+    #[serde(rename = "kinds")]
+    pub kinds: ::std::vec::Vec<::std::string::String>,
     #[serde(rename = "targets")]
     pub targets: ::std::vec::Vec<RecoveryDrillTargetListTargetsItem>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillTargetListConnectionsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -74154,6 +74175,12 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub prepare_minutes: i64,
     #[serde(rename = "problem")]
     pub problem: ::std::string::String,
+    #[serde(rename = "productionEndpoints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production_endpoints: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "productionPorts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production_ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "reachCheck")]
+    pub reach_check: bool,
     #[serde(rename = "sandboxImage")]
     pub sandbox_image: ::std::string::String,
     #[serde(rename = "serverId")]
@@ -75284,6 +75311,65 @@ pub struct RecoveryPlanVersionRefsValue {
     pub name: ::std::string::String,
     #[serde(rename = "usable")]
     pub usable: bool,
+}
+
+/// `RecoveryProductionCredentials` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentials {
+    #[serde(rename = "canManage")]
+    pub can_manage: bool,
+    #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credentials: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "options")]
+    pub options: RecoveryProductionCredentialsOptions,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `RecoveryProductionCredentialsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentialsInput {
+    #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credentials: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentialsOptions {
+    #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credentials: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsCredentialsItem>>,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsRepositoriesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentialsOptionsCredentialsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentialsOptionsRepositoriesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `RecoveryPublishInput` in the OpenAPI contract.

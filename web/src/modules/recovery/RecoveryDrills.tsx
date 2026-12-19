@@ -21,6 +21,8 @@ import {
   resultTone,
   scheduleProblems,
   scheduleStatus,
+  endpointLines,
+  portList,
   targetKindLabels,
   targetProblems,
   targetWhere,
@@ -28,6 +30,7 @@ import {
   type DrillSchedule,
   type DrillTarget,
   type DrillTargetList,
+  type ProductionCredentials,
   type TargetKind,
 } from "./drillModel";
 import { runStatus, runsLink, type RunSummary } from "./runModel";
@@ -283,6 +286,7 @@ export default function RecoveryDrillsPage() {
           )}
         </Panel>
       )}
+      {targets?.canManage && <ProductionCredentialsPanel />}
       {results && (
         <Panel title="Measured Results" meta={`${results.length} services`}>
           {results.length === 0 ? (
@@ -447,6 +451,15 @@ function TargetDialog({
     [prepareMinutes, setPrepareMinutes] = useState(
       target?.prepareMinutes || 30,
     ),
+    [reachCheck, setReachCheck] = useState(target?.reachCheck ?? true),
+    [endpoints, setEndpoints] = useState(
+      (target?.productionEndpoints ?? []).join("\n"),
+    ),
+    [ports, setPorts] = useState(
+      (target?.productionPorts ?? [22, 80, 443, 3306, 5432, 6379, 27017]).join(
+        ", ",
+      ),
+    ),
     [enabled, setEnabled] = useState(target?.enabled ?? true),
     [credentials, setCredentials] = useState(!!target?.credentialsBy),
     [policyEnv, setPolicyEnv] = useState(target?.policyEnv ?? false),
@@ -474,6 +487,9 @@ function TargetDialog({
           cloudImage,
           sandboxImage,
           prepareMinutes,
+          reachCheck,
+          productionEndpoints: endpointLines(endpoints),
+          productionPorts: portList(ports),
           enabled,
           receivesCredentials: credentials,
           policyEnv,
@@ -610,6 +626,40 @@ function TargetDialog({
         <label className="check">
           <input
             type="checkbox"
+            checked={reachCheck}
+            onChange={(e) => setReachCheck(e.target.checked)}
+          />{" "}
+          Check Network Isolation
+        </label>
+        <p className="help-text">
+          Before a drill's first step, the agent of the Server it runs on tries
+          to connect to production: the plan&apos;s Servers on the ports below,
+          and the endpoints you list. A drill that can reach any of them is
+          stopped. Turning this off is recorded and shown on every drill.
+        </p>
+        {reachCheck && (
+          <>
+            <Field
+              label="Ports on the Plan's Servers"
+              hint="Up to 16, separated by commas."
+            >
+              <input value={ports} onChange={(e) => setPorts(e.target.value)} />
+            </Field>
+            <Field
+              label="Production Endpoints"
+              hint="Other production dependencies, one IP address and port per line, for example 10.0.0.20:5432. Up to 32."
+            >
+              <textarea
+                rows={3}
+                value={endpoints}
+                onChange={(e) => setEndpoints(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
             checked={enabled}
             onChange={(e) => setEnabled(e.target.checked)}
           />{" "}
@@ -668,6 +718,8 @@ function TargetDialog({
                 cloudImage,
                 sandboxImage,
                 prepareMinutes,
+                productionEndpoints: endpointLines(endpoints),
+                productionPorts: portList(ports),
               }).length > 0
             }
           >
@@ -676,6 +728,137 @@ function TargetDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// ProductionCredentialsPanel lets administrators mark credentials and
+// backup repositories as production-only: a drill that would use one, or
+// hand its secret to a drill target, is refused.
+function ProductionCredentialsPanel() {
+  const [data, setData] = useState<ProductionCredentials | null>(null),
+    [credentials, setCredentials] = useState<string[]>([]),
+    [repositories, setRepositories] = useState<string[]>([]),
+    [editing, setEditing] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const d = await api<ProductionCredentials>(
+        "/recovery/production-credentials",
+      );
+      setData(d);
+      setCredentials(d.credentials);
+      setRepositories(d.repositories);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function save() {
+    setBusy(true);
+    try {
+      await api("/recovery/production-credentials", "PUT", {
+        credentials,
+        repositories,
+        version: data?.version ?? 0,
+      });
+      setEditing(false);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+    setBusy(false);
+  }
+  const names = (ids: string[], list: { id: string; name: string }[]) =>
+    ids.map((id) => list.find((x) => x.id === id)?.name ?? id).join(", ") ||
+    "None";
+  const toggle = (list: string[], id: string, on: boolean) =>
+    on ? [...list, id] : list.filter((x) => x !== id);
+  return (
+    <Panel title="Production-Only Credentials" meta="Refused in drills">
+      <ErrorBox error={error} />
+      {data && !editing && (
+        <>
+          <p className="recovery-wrap">
+            Credentials: {names(data.credentials, data.options.credentials)}
+          </p>
+          <p className="recovery-wrap">
+            Backup repositories:{" "}
+            {names(data.repositories, data.options.repositories)}
+          </p>
+          {data.canManage && (
+            <div className="toolbar">
+              <button type="button" onClick={() => setEditing(true)}>
+                <Pencil size={16} aria-hidden="true" /> Edit
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {data && editing && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <fieldset className="recovery-fieldset">
+            <legend>Credentials</legend>
+            {data.options.credentials.length === 0 && (
+              <p className="muted">No credentials.</p>
+            )}
+            {data.options.credentials.map((c) => (
+              <label key={c.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={credentials.includes(c.id)}
+                  onChange={(e) =>
+                    setCredentials(toggle(credentials, c.id, e.target.checked))
+                  }
+                />{" "}
+                {c.name}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="recovery-fieldset">
+            <legend>Backup Repositories</legend>
+            {data.options.repositories.length === 0 && (
+              <p className="muted">No backup repositories.</p>
+            )}
+            {data.options.repositories.map((c) => (
+              <label key={c.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={repositories.includes(c.id)}
+                  onChange={(e) =>
+                    setRepositories(
+                      toggle(repositories, c.id, e.target.checked),
+                    )
+                  }
+                />{" "}
+                {c.name}
+              </label>
+            ))}
+          </fieldset>
+          <p className="help-text">
+            A drill whose steps name a production-only credential, or that
+            restores from a backup policy using a production-only repository
+            (its credentials would go to the drill target), is refused.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+    </Panel>
   );
 }
 

@@ -21,6 +21,7 @@ import (
 // (workload.LabelsUntrusted) or be Core's own mark, read with the name.
 var labelReaders = map[string]string{
 	"agent/crowdsecmanage.go:crowdsecImage":                     "CrowdSec management: a tenant's container is never taken for CrowdSec (the agent refuses before reading wemanageit.crowdsec)",
+	"agent/drillsandbox.go:ours":                                "Recovery drill sandboxes: a tenant's network or container is never taken for a drill's, so a drill never removes it",
 	"agent/preview.go:previewRequest":                           "Website previews: a container with untrusted labels is never a preview (the agent refuses before reading the port)",
 	"modules/containers/values.go:readBindings":                 "Shared bindings: ignored and dropped on a tenant's container, so no shared value resolves into it on recreate",
 	"modules/iac/reap.go:reapByLabel":                           "IaC run containers left behind: a tenant's container is never removed as a run's, whatever its labels",

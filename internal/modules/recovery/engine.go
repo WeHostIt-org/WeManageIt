@@ -434,11 +434,14 @@ type runRow struct {
 	// DrillEnvState where it stands.
 	DrillEnv      string
 	DrillEnvState string
-	def           Definition
+	// DrillReach is what the drill's network isolation check showed: ok,
+	// off (not checked, as the target says), or empty before it ran.
+	DrillReach string
+	def        Definition
 }
 
 const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,''),
- kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at,drill_env,drill_env_state`
+ kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at,drill_env,drill_env_state,drill_reach`
 
 func (r runRow) rollback() bool { return r.Mode == modeRollback }
 
@@ -446,7 +449,7 @@ func scanRunRow(row pgx.Row) (runRow, error) {
 	var r runRow
 	var vals []byte
 	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID,
-		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt, &r.DrillEnv, &r.DrillEnvState); err != nil {
+		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt, &r.DrillEnv, &r.DrillEnvState, &r.DrillReach); err != nil {
 		return r, err
 	}
 	_ = json.Unmarshal(vals, &r.Values)
@@ -796,6 +799,11 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 			return nil
 		}
 		if problem := m.drillProblem(ctx, t, run); problem != "" {
+			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+		}
+		// Before its first step, the drill shows its Server cannot reach
+		// production.
+		if problem := m.checkReach(ctx, t, &run); problem != "" {
 			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
 		}
 	}

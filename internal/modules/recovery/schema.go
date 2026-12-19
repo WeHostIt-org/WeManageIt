@@ -327,13 +327,30 @@ ALTER TABLE recovery_runs ADD COLUMN drill_env text NOT NULL DEFAULT '',
  ADD COLUMN drill_env_state text NOT NULL DEFAULT '' CHECK(drill_env_state IN ('','preparing','ready','removing','removed','failed'));
 INSERT INTO module_migrations VALUES('recovery',7);`
 
+// schemaV8 is WMI-1484: whether drills on a target check they cannot reach
+// production, on which ports of the plan's Servers and which other
+// endpoints; what a drill's check showed; and the credentials and backup
+// repositories drills never use.
+const schemaV8 = `ALTER TABLE recovery_drill_targets ADD COLUMN reach_check boolean NOT NULL DEFAULT true,
+ ADD COLUMN production_endpoints text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN production_ports integer[] NOT NULL DEFAULT '{22,80,443,3306,5432,6379,27017}';
+ALTER TABLE recovery_runs ADD COLUMN drill_reach text NOT NULL DEFAULT '' CHECK(drill_reach IN ('','ok','off'));
+CREATE TABLE recovery_production_credentials(
+ ` + tenantColumn + ` PRIMARY KEY,
+ credentials text[] NOT NULL DEFAULT '{}',
+ repositories text[] NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO module_migrations VALUES('recovery',8);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
-	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports"}
+	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports", "recovery_production_credentials"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

@@ -5,6 +5,9 @@ import {
   resultTone,
   scheduleProblems,
   scheduleStatus,
+  endpointLines,
+  endpointProblem,
+  portList,
   targetProblems,
   targetWhere,
   type DrillResult,
@@ -140,4 +143,16 @@ test("drill target kinds say what they run on and what they need", () => {
     targetWhere(t) === "New server per drill on Example Cloud (cx22, fsn1)",
     targetWhere(t),
   );
+});
+
+test("production endpoints are IP addresses with a port", () => {
+  assert(endpointProblem("10.0.0.20:5432") === "", "an IPv4 endpoint");
+  assert(endpointProblem("[2001:db8::1]:443") === "", "an IPv6 endpoint");
+  assert(endpointProblem("db.example.com:5432") !== "", "a name");
+  assert(endpointProblem("10.0.0.20:70000") !== "", "a bad port");
+  assert(
+    endpointLines("10.0.0.20:5432\n\n 10.0.0.21:22 ").length === 2,
+    "one per line",
+  );
+  assert(portList("22, 5432").join(" ") === "22 5432", "ports");
 });

@@ -21881,6 +21881,26 @@ impl Client {
         self.call("GET", &crate::path("/api/recovery/runs/{id}", &[("id", id)]), query, None).await
     }
 
+    /// Production-only credentials.
+    ///
+    /// The credentials and backup repositories marked production-only (IDs), with the ones that can be chosen (options) and the version. A drill whose steps name such a credential, or that restores from a backup policy using such a repository (its credentials would go to the drill target), is refused, and one under way stops. Administrators only; AI principals are refused.
+    ///
+    /// `GET /api/recovery/production-credentials` · requires administrator.
+    pub async fn production_only_credentials(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/production-credentials", query, None).await
+    }
+
+    /// Change the production-only credentials.
+    ///
+    /// Replaces both lists with known IDs (up to 500 each) and the version read; a changed version answers 409. Needs a recent sign-in. Administrators only; AI principals are refused. Audited.
+    ///
+    /// `PUT /api/recovery/production-credentials` · requires administrator.
+    ///
+    /// Body schema: `RecoveryProductionCredentialsInput` in the OpenAPI contract.
+    pub async fn change_production_only_credentials<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/production-credentials", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List drill targets.
     ///
     /// kinds lists the target kinds this edition serves and connections the Cloud connections administrators may choose. Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
@@ -21892,7 +21912,7 @@ impl Client {
 
     /// Create a drill target.
     ///
-    /// kind: server (default; serverId set apart), cloud (cloudConnection, cloudType, cloudLocation and cloudImage: an ephemeral server Cloud creates for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, and destroys after it; the connection must allow creating and destroying) or docker (serverId is the host, sandboxImage an image already on it: an internal network and a locked-down sandbox container made for each drill and removed after it); prepareMinutes (5 to 240, default 30) is how long a drill waits for them. name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
+    /// kind: server (default; serverId set apart), cloud (cloudConnection, cloudType, cloudLocation and cloudImage: an ephemeral server Cloud creates for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, and destroys after it; the connection must allow creating and destroying) or docker (serverId is the host, sandboxImage an image already on it: an internal network and a locked-down sandbox container made for each drill and removed after it); prepareMinutes (5 to 240, default 30) is how long a drill waits for them. reachCheck (default true) has each drill show before its first step that its Server opens no connection to production: the plan's Servers on productionPorts (up to 16; default 22, 80, 443, 3306, 5432, 6379, 27017) at the addresses their agents connect from, and productionEndpoints (up to 32 IP address:port); a drill that reaches one, or cannot show it, stops. name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
     ///
     /// `POST /api/recovery/drill-targets` · requires administrator.
     ///

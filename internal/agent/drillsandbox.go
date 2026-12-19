@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // drillSandbox answers a DrillSandboxTask: a recovery drill's internal
@@ -46,8 +47,12 @@ func (c *Client) drillSandbox(ctx context.Context, task agentprotocol.Task) agen
 	return c.drillSandboxInspect(ctx, in.Run, name, out)
 }
 
-// ours reports whether labels name the drill's run.
-func ours(labels map[string]string, run string) bool { return labels[agentprotocol.DrillLabel] == run }
+// ours reports whether the object called name carries the drill's label.
+// A tenant's object never does (workload.LabelsUntrusted): its labels may
+// say anything, and the agent removes what it takes as the drill's.
+func ours(labels map[string]string, name, run string) bool {
+	return !workload.LabelsUntrusted(labels, name) && labels[agentprotocol.DrillLabel] == run
+}
 
 func (c *Client) drillSandboxCreate(ctx context.Context, in agentprotocol.DrillSandboxRequest, name string) error {
 	if !agentprotocol.DrillImage.MatchString(in.Image) {
@@ -72,7 +77,7 @@ func (c *Client) drillSandboxCreate(ctx context.Context, in agentprotocol.DrillS
 		}
 	case err != nil:
 		return err
-	case !ours(net.Labels, in.Run) || !net.Internal:
+	case !ours(net.Labels, name, in.Run) || !net.Internal:
 		return errors.New("A network named " + name + " exists and is not this drill's internal network")
 	}
 	var ctr struct {
@@ -99,7 +104,7 @@ func (c *Client) drillSandboxCreate(ctx context.Context, in agentprotocol.DrillS
 		}
 	case err != nil:
 		return err
-	case !ours(ctr.Config.Labels, in.Run):
+	case !ours(ctr.Config.Labels, name, in.Run):
 		return errors.New("A container named " + name + " exists and is not this drill's sandbox")
 	}
 	if err := c.dockerJSON(ctx, "POST", "/containers/"+name+"/start", nil, nil); err != nil && !isNotModified(err) {
@@ -116,7 +121,7 @@ func (c *Client) drillSandboxRemove(ctx context.Context, run, name string) error
 	case notFound(err):
 	case err != nil:
 		return err
-	case !ours(ctr.Config.Labels, run):
+	case !ours(ctr.Config.Labels, name, run):
 		return errors.New("The container named " + name + " is not this drill's sandbox; it was left alone")
 	default:
 		if err := c.dockerJSON(ctx, "DELETE", "/containers/"+name+"?force=true", nil, nil); err != nil && !notFound(err) {
@@ -128,7 +133,7 @@ func (c *Client) drillSandboxRemove(ctx context.Context, run, name string) error
 	case notFound(err):
 	case err != nil:
 		return err
-	case !ours(net.Labels, run):
+	case !ours(net.Labels, name, run):
 		return errors.New("The network named " + name + " is not this drill's; it was left alone")
 	default:
 		if err := c.dockerJSON(ctx, "DELETE", "/networks/"+name, nil, nil); err != nil && !notFound(err) {
@@ -154,7 +159,7 @@ func (c *Client) drillSandboxInspect(ctx context.Context, run, name string, out 
 		out.State, out.Message = "error", err.Error()
 		return out
 	default:
-		out.Internal = net.Internal && ours(net.Labels, run)
+		out.Internal = net.Internal && ours(net.Labels, name, run)
 	}
 	var ctr struct {
 		State           struct{ Running bool }
@@ -167,7 +172,7 @@ func (c *Client) drillSandboxInspect(ctx context.Context, run, name string, out 
 	case err != nil:
 		out.State, out.Message = "error", err.Error()
 		return out
-	case ours(ctr.Config.Labels, run):
+	case ours(ctr.Config.Labels, name, run):
 		out.Running = ctr.State.Running
 		for n := range ctr.NetworkSettings.Networks {
 			out.Networks = append(out.Networks, n)

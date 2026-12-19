@@ -12,6 +12,9 @@ import (
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // wireDrills gives recovery drills (RO4) what they use: the Servers' tags
@@ -54,6 +57,64 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 	// Cloud; Docker ones a sandbox through the host's agent (WMI-1483).
 	if s.cloud != nil && s.has("cloud") {
 		m.Ephemeral = ephemeralServers{s.cloud}
+	}
+	// A drill shows its Server cannot reach production, and never uses
+	// what serves production only (WMI-1484).
+	if s.agents != nil {
+		m.Reach = func(ctx context.Context, server string, eps []recovery.ReachEndpoint) ([]recovery.ReachEndpoint, int, error) {
+			req := agentprotocol.DrillReachRequest{Targets: make([]agentprotocol.ReachTarget, 0, len(eps))}
+			for _, e := range eps {
+				req.Targets = append(req.Targets, agentprotocol.ReachTarget{Address: e.Address, Port: e.Port})
+			}
+			res, err := s.agents.DrillReach(ctx, server, req)
+			if err != nil {
+				return nil, 0, err
+			}
+			if res.State != "ok" {
+				return nil, 0, errors.New(res.Message)
+			}
+			out := make([]recovery.ReachEndpoint, 0, len(res.Reachable))
+			for _, e := range res.Reachable {
+				out = append(out, recovery.ReachEndpoint{Address: e.Address, Port: e.Port})
+			}
+			return out, res.Checked, nil
+		}
+		m.PeerAddresses = s.agents.ServerPeerAddresses
+	}
+	if s.policies != nil && s.has("backuppolicies") {
+		m.PolicyRepositories = func(ctx context.Context, policy string) []string {
+			rows, err := s.db.Query(ctx, `SELECT repository_id::text FROM backup_policy_repositories WHERE policy_id::text=$1`, policy)
+			if err != nil {
+				return nil
+			}
+			ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+			return ids
+		}
+	}
+	m.ProductionOptions = func(ctx context.Context) ([]recovery.CatalogEntry, []recovery.CatalogEntry) {
+		list := func(sql string, args ...any) []recovery.CatalogEntry {
+			out := []recovery.CatalogEntry{}
+			rows, err := s.db.Query(ctx, sql, args...)
+			if err != nil {
+				return out
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var e recovery.CatalogEntry
+				if rows.Scan(&e.ID, &e.Name) == nil {
+					out = append(out, e)
+				}
+			}
+			return out
+		}
+		creds, repos := []recovery.CatalogEntry{}, []recovery.CatalogEntry{}
+		if s.has("connresources") {
+			creds = list(`SELECT id::text,name FROM connection_resources WHERE tenant_id=$1 ORDER BY lower(name) LIMIT 1000`, int64(tenant.Of(ctx)))
+		}
+		if s.has("backuppolicies") {
+			repos = list(`SELECT id::text,name FROM backup_repositories ORDER BY lower(name) LIMIT 1000`)
+		}
+		return creds, repos
 	}
 	if s.agents != nil && s.has("containers") {
 		m.Sandbox = func(ctx context.Context, server, op, run, image string) (recovery.SandboxState, error) {
