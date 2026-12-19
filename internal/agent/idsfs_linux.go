@@ -23,7 +23,7 @@ type idsDir struct {
 
 func idsStatOf(s *unix.Stat_t) idsStat {
 	return idsStat{regular: s.Mode&unix.S_IFMT == unix.S_IFREG, dir: s.Mode&unix.S_IFMT == unix.S_IFDIR, size: s.Size, ino: s.Ino, dev: uint64(s.Dev),
-		nlink: uint64(s.Nlink), uid: int64(s.Uid), mtime: time.Unix(s.Mtim.Unix())}
+		nlink: uint64(s.Nlink), uid: int64(s.Uid), gid: int64(s.Gid), perm: s.Mode & 0o7777, mtime: time.Unix(s.Mtim.Unix())}
 }
 
 // openIDSDir opens root/rel, every component of rel without following a
@@ -157,6 +157,11 @@ func (d *idsDir) removeAny(name string) error {
 // writeFile replaces name in d atomically: a new file created exclusively
 // (never through a link), written, synced and renamed over the name.
 func (d *idsDir) writeFile(name string, b []byte, perm uint32) error {
+	return d.writeFileAs(name, b, perm, -1, -1)
+}
+
+// writeFileAs is writeFile owned by uid and gid (-1 keeps the agent's).
+func (d *idsDir) writeFileAs(name string, b []byte, perm uint32, uid, gid int) error {
 	if !idsNameOK(name) {
 		return errIDSName
 	}
@@ -172,6 +177,9 @@ func (d *idsDir) writeFile(name string, b []byte, perm uint32) error {
 	}
 	f := os.NewFile(uintptr(fd), tmp)
 	err = f.Chmod(os.FileMode(perm))
+	if err == nil && (uid >= 0 || gid >= 0) {
+		err = f.Chown(uid, gid)
+	}
 	if err == nil {
 		_, err = f.Write(b)
 	}

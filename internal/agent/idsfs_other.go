@@ -22,7 +22,7 @@ type idsDir struct {
 
 func idsStatFrom(fi os.FileInfo) idsStat {
 	ino, _ := fileInode(fi)
-	return idsStat{regular: fi.Mode().IsRegular(), dir: fi.IsDir(), size: fi.Size(), ino: ino, nlink: fileLinks(fi), mtime: fi.ModTime()}
+	return idsStat{regular: fi.Mode().IsRegular(), dir: fi.IsDir(), size: fi.Size(), ino: ino, nlink: fileLinks(fi), uid: -1, gid: -1, perm: uint32(fi.Mode().Perm()), mtime: fi.ModTime()}
 }
 
 func openIDSDir(root, rel string) (*idsDir, error) {
@@ -138,6 +138,11 @@ func (d *idsDir) removeAny(name string) error {
 }
 
 func (d *idsDir) writeFile(name string, b []byte, perm uint32) error {
+	return d.writeFileAs(name, b, perm, -1, -1)
+}
+
+// writeFileAs is writeFile; off Linux ownership is left as it is.
+func (d *idsDir) writeFileAs(name string, b []byte, perm uint32, _, _ int) error {
 	if !idsNameOK(name) {
 		return errIDSName
 	}

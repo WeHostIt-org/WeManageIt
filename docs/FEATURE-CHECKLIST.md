@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 398 | 19 |
+| Infrastructure | 427 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 181 | 51 |
-| Backup & recovery | 133 | 8 |
-| Security & access | 207 | 31 |
+| Backup & recovery | 134 | 8 |
+| Security & access | 238 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 112 | 117 |
+| Platform | 185 | 61 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1448** | **371** |
+| **Total** | **1582** | **319** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -595,6 +595,35 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1353 — Pools of servers with the same role and profile: minimum and maximum size, provider, location, type, image and bootstrap.
 - [x] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
 - [x] WMI-1361 — Every scaling decision audited, including decisions not to act.
+- [x] WMI-2608 — Proxmox provisioning Step Library: typed, custom shell, cloud-init and integration steps with parameters (secret ones sealed), a check that makes each idempotent, operating system and role limits, and blank templates; a step whose module is not configured is disabled with the reason.
+- [x] WMI-2609 — Proxmox provisioning profiles: ordered steps, includes, variables as {{name}} with built-ins and a naming pattern, secrets masked everywhere but the guest's own script, a version per save, a diff, a dry run, and YAML export and import without secrets; administrators only, with a recent sign-in.
+- [x] WMI-2610 — Bootstrap script per server with a one-time enrolment token (fetched once, 24 hours): checks before applies, a report per step, a checks-only mode, an address override for guests whose resolver does not work yet, and a one-line command for servers outside Proxmox.
+- [x] WMI-2611 — Proxmox template builder: a cloud image downloaded on the node with its checksum, imported into a new virtual machine with a cloud-init drive and made a template, with its age and a rebuild.
+- [x] WMI-2612 — Create wizard for Proxmox virtual machines and LXC containers: profile, template, node, storage, bridge and VLAN, size, tags, name from the pattern, DHCP, static or pool address, SSH keys and extra cloud-init, a dry-run plan and typed confirmation; first boot through a cloud-init snippet written by the node's agent, the QEMU guest agent, or pct exec.
+- [x] WMI-2613 — Guest address registry: networks with gateway, DNS, reserved ranges and pools, no overlaps, the next free address, and addresses recorded by the create wizard.
+- [x] WMI-2614 — Guest onboarding checklist from the bootstrap's reports; adopting an existing guest with a dry run, checks only, or applying the profile through its agent; unmanaged guests; drift and unmanaged-guest alerts, both off by default.
+- [x] WMI-2615 — Break-glass password reveal for a provisioned guest: administrators only, with a recent sign-in and a written reason, recorded in Activity.
+- [x] WMI-2619 — Proxmox guest configuration edited against Proxmox's digest: CPU, memory, ballooning, disks (add, grow, move, detach), network cards, boot order, CD/ISO, cloud-init, tags, description, start on boot, agent and protection; for containers resources, mount points, features and DNS. Changes that wait for a restart are shown; secrets are never sent back.
+- [x] WMI-2620 — Clone a Proxmox guest (full or linked, to a node and storage), make a guest from a template, convert a stopped guest to a template, and create a virtual machine or container from scratch.
+- [x] WMI-2621 — Delete a Proxmox guest with its typed name, a recent sign-in, the Change Calendar, refused while protected or running, and an optional second administrator who approves it.
+- [x] WMI-2622 — Proxmox guest console through Core, never exposing the token, falling back to the node's host agent; a terminal session that is audited and cannot run commands sent from outside.
+- [x] WMI-2623 — Proxmox task list across nodes with each task's log.
+- [x] WMI-2624 — Proxmox snapshot retention by kind (before updates, taken by people, other tools) with names never removed, a cluster snapshot list with age, kind, owner and chain, a clean-up with a preview and a schedule, each deletion recorded, and alerts for old snapshots and long chains.
+- [x] WMI-2625 — Proxmox start order per guest (start on boot, order, delays) with dependencies shown as a graph; a planned node reboot that checks backups and health, shuts down in reverse order, can apply updates, reboots, waits for the node, starts guests in order and reports, stopping at a failed step; approval and the Change Calendar or a written reason; alerts held while the node is in maintenance.
+- [x] WMI-2626 — Decommission a Proxmox guest with a checklist of what refers to it from each connected source, each kept or removed after the guest is gone with the result recorded, sources that are not connected listed as skipped; an orphan scan with a reviewed clean-up and an alert, off by default.
+- [x] WMI-2628 — Proxmox storage per node with free space and content (ISO images, container templates, backups, snippets, import files); download from an https address with the publisher's checksum, upload streamed through Core, delete with a typed name (guest disks and protected backups refused), and storage definitions (directory, NFS, CIFS, LVM-thin, ZFS, Proxmox Backup Server) added and removed.
+- [x] WMI-2629 — Proxmox node network (bridges, bonds, VLANs) staged in Proxmox's pending changes with apply and revert, the management path marked and guarded, hand-made bridges adopted unchanged, an outbound NAT check through the node's agent, and SDN with a Simple zone (SNAT and DHCP) for internal-only guests.
+- [x] WMI-2630 — Proxmox VE firewall managed at the datacenter, node and guest levels (options, rules, security groups, IP sets, aliases) with a lockout guard that requires chosen allow rules before a firewall goes on, a dead-man switch run by the node's agent that restores the files unless Core confirms, and alerts for a firewall turned off, an accept policy, outside changes, logging off, guests without a firewall and network cards that bypass it.
+- [x] WMI-2632 — Proxmox scheduled backup jobs listed, created, changed, run now and removed from WeManageIt: schedule, guests (chosen, a pool, or all but some), node, mode, a storage that holds backups, compression, retention, notes template and comment, with the job's ID typed to remove it.
+- [x] WMI-2633 — Proxmox node administration: package updates with refresh and an agent-run upgrade after a configuration capture, services with typed confirmation for the ones the cluster needs, the system log, disks with health, wear, ZFS, LVM and SMART, certificates with upload and ACME ordering, DNS and time zone, and reboot or shutdown refused while guests run unless forced with a written reason.
+- [x] WMI-2634 — Proxmox cluster administration: HA groups and resources, replication jobs and pools added and removed with typed names, PCI and USB resource mappings, join information, and datacenter options limited to a safe list.
+- [x] WMI-2635 — Proxmox host configuration backups captured through each node's agent on a schedule, before changes and on demand, encrypted by default and kept 30 per node, with drift between captures, nodes not covered, an optional Git copy without secrets once an administrator picks a repository, file reads that need a recent sign-in and an audited written reason, restore drills, and a rebuild runbook drafted from a capture.
+- [x] WMI-2636 — Proxmox notifications received through a webhook target and matcher WeManageIt installs with a sealed secret: backups, replication, fencing, package updates and system mail become alerts that resolve on success, unknown types are kept and marked, and delivery, refusals and recent notifications are shown.
+- [x] WMI-2640 — Proxmox metrics recorded in Observe with each poll (nodes, guests, storage and ZFS pools, with cluster, node and guest labels), and a guest Metrics tab charting CPU, memory, network and disk throughput that opens in Explore.
+- [x] WMI-2641 — Proxmox monitoring: node checks of pending updates, disk health, ZFS pools and certificate dates, and separate alert types for stopped guests, missing backups, waiting updates, disk health, certificates, template age and capacity, each with its threshold under Monitoring.
+- [x] WMI-2642 — Proxmox capacity per node and storage: allocation against capacity with configurable overcommit limits, hourly samples kept 35 days with a forecast of when each fills, and right-sizing suggestions for review.
+- [x] WMI-2643 — A will-it-fit check in the Proxmox create, clone and migrate dialogs: the node afterwards, the limits it would pass, and whether the guest fits.
+- [x] WMI-2644 — Proxmox costs per guest: each node's monthly cost from Cost Tracking shared by allocated cores and memory, average use, equal or fixed shares, grouped by tag, pool or node, with idle and oversized guests marked and a CSV export.
 
 ### Automation
 
@@ -1406,6 +1435,7 @@ Lives in the plugins repository.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
 - [x] WMI-2606 — Every connection to Proxmox VE and Proxmox Backup Server passes the outbound address guard: private addresses an administrator typed are allowed, cloud metadata never.
 - [x] WMI-2607 — Proxmox Backup Server safety: typed confirmations name the datastore and namespace, API Console changes are confirmed as method and path and never touch WeManageIt's own token, downloads are recorded without their contents, moving a server or cluster needs its secret again, and a removed server is never carried over again.
+- [x] WMI-2639 — Proxmox guest restore drills in rotation: every few days one guest's newest backup is restored to a temporary guest on a chosen drill storage, checked and removed, guests never drilled first, with alerts when a drill fails or none passed within the days set.
 
 #### Recovery orchestration
 
@@ -1622,12 +1652,32 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1502 — Allowlists: view, add and remove entries as reviewed changes.
 - [x] WMI-1503 — Hub updates shown and applied as a reviewed Execution under maintenance window and Change Calendar rules.
 - [x] WMI-1504 — Bouncer and machine management: create a bouncer key shown once, delete stale bouncers and machines, each reviewed and audited.
-- [x] WMI-1505 — Docs state that nothing edits CrowdSec's configuration files, profiles or acquisition.
+- [x] WMI-1505 — Docs state what WeManageIt changes in CrowdSec: hub items and configuration only through reviewed plans, never profiles, notification settings or credential files by hand.
 - [x] WMI-1506 — Alerts (`crowdsec_*`): decision spike, protected address banned, LAPI unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available and CrowdSec not answering.
 - [x] WMI-1507 — Intrusion protection overview of everything blocked by Fail2ban and CrowdSec, with source, where it is banned, the shared Never Ban list and history; unban goes to the right engine.
 - [x] WMI-1508 — `wmi_crowdsec_*` Observe series with a starter dashboard.
 - [x] WMI-1509 — CrowdSec bouncers and machines contributed to Inventory.
 - [x] WMI-1511 — Edition mapping documented.
+- [x] WMI-2850 — Hub catalog per Server (collections, parsers, scenarios, postoverflows, contexts, AppSec configurations and rules) with installed and latest versions, local changes, filters and search.
+- [x] WMI-2851 — Install, upgrade and remove hub items as a reviewed plan showing dependencies cscli adds or removes, the effect on detection, locally changed items it overwrites and warnings.
+- [x] WMI-2852 — Plans bound to their own hash and to a hash of CrowdSec's state, expiring after a set time; a changed state makes the plan stale; applying needs the Server's name, a recent browser sign-in and the Change Calendar, with an optional second administrator (off by default).
+- [x] WMI-2853 — Safe apply on the Server: backup first, state checked again, CrowdSec's configuration test before reload, health check after, and the previous files and items put back on any failure.
+- [x] WMI-2854 — Hold hub items out of upgrades and hub update alerts, audited.
+- [x] WMI-2855 — Read-only configuration view with secrets masked (credential files never read out), and acquisition templates for log files, the systemd journal and container logs written only to files WeManageIt owns.
+- [x] WMI-2856 — Health findings for captcha remediation no bouncer can enforce, AppSec without a bouncer or acquisition, and an unreachable Local or online API, with what each bouncer can enforce.
+- [x] WMI-2857 — Scheduled, on-demand and before-change backups of configuration, hub list, decisions, allowlists, registration names and the Local API database, sealed in the vault and bound to the Server and tenant, with restores as reviewed plans.
+- [x] WMI-2858 — Registrations seen in 90 days, with missing bouncers and machines registered again and their credentials shown once.
+- [x] WMI-2859 — Allowlist entries need a comment, and a range of /16 or wider (/32 for IPv6) needs an explicit acknowledgement.
+- [x] WMI-2860 — Plans reach the agent as a signed task artifact, so a Local API database restore of any size up to the limit arrives; Core streams backups into the vault without extra copies.
+- [x] WMI-2861 — Database restores replace the live database only after CrowdSec has stopped, keep the copy read after the stop, remove the old -wal and -shm files, and put back only what was actually written; database backups are copied with CrowdSec briefly stopped.
+- [x] WMI-2862 — A change cut short is put back with CrowdSec started again: at once when the task is cancelled, otherwise from a root-only journal by the next CrowdSec task, which reports it; the Server's one-plan lock holds until the agent reports that no change runs.
+- [x] WMI-2863 — Configuration view for administrators in a browser session only (no API keys, AI clients or delegated roles), with comments dropped, aliases resolved, addresses with credentials, paths or queries and connection strings masked whatever their key, notification files shown as keys only and credential fingerprints kept in Core.
+- [x] WMI-2864 — Plans and backups pinned to where CrowdSec runs (the host or its container by ID); a backup of another CrowdSec restores configuration files only, never credentials or the database.
+- [x] WMI-2865 — Plan expiry (1 to 72 hours, 4 by default), the Change Calendar and the plan's hash are checked again when a plan runs; a pending plan can be cancelled by its requester or an administrator and blocks other plans no longer than its expiry.
+- [x] WMI-2866 — Holds expire after a set number of days (30 by default) and can be renewed, block upgrades through collections that include the held item, raise an information alert while held items have updates, and leave only the held items out of Update Hub.
+- [x] WMI-2867 — Failed upgrades put back the previous hub files from a copy kept before the change; the health check waits for CrowdSec's log to confirm the reload; restored files keep their mode and owner and new notification files are private.
+- [x] WMI-2868 — Database restore plans name the bouncers and machines that would come back with their old keys and can remove them again in the same plan; locally changed dependencies are shown and only acknowledged items are forced.
+- [x] WMI-2869 — Scheduled backups run apart from polling, oldest attempt first, in the Server's tenant, retried after an hour, alert after repeated failures (3 by default) and report an outdated agent once; backups taken before changes are capped per Server (20 by default); hub upgrades alone are Updates in the Change Calendar.
 
 #### Firewall Management
 
@@ -1665,6 +1715,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1552 — JA3 and JA4 fingerprints and DNS anomaly lists as enrichments.
 - [x] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
 - [x] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
+- [x] WMI-2631 — Proxmox VE firewall as a read-only engine: pve-firewall or the nftables-based proxmox-firewall detected with its version, datacenter, node and guest levels as scopes with groups expanded, IP sets and aliases, its log read with a cursor, logging off shown, and UFW on a Proxmox host flagged as a conflict.
+- [x] WMI-2637 — Proxmox users, groups, permissions, realms and API tokens managed from WeManageIt, with tokens flagged for no expiry, expiry, root, full user rights and wide roles, a token secret shown once and never stored or audited, WeManageIt's own token protected from revocation, and a guarded rotation that copies its permissions, checks the new token and removes the old one, with a reminder to rotate.
+- [x] WMI-2638 — Proxmox sign-in events read from each node's authentication log through its agent as a Firewall Management event source for detection rules and Active Response, with alerts for failed sign-ins from new addresses and sign-ins outside expected hours.
+- [x] WMI-2645 — Network Paths: each listening service classed as proxy, proxy with sign-in, mesh, direct, local only or internal from agent, proxy, scan and Proxmox evidence, declared intents per service, Server or tag, findings with alerts and acceptance, outbound paths of agents and Proxmox guests, and CSV and JSON export.
 - [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 
 #### Security analytics
@@ -1689,6 +1743,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1584 — Secret scanning of GitOps repositories through a Flow step.
 - [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 - [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
+- [x] WMI-2870 — Behaviour detectors over flows, DNS records and sign-ins: beaconing, generated domain names, failed-lookup bursts, DNS tunnelling, rare top-level domains, blocked DNS, scanning, unusual outbound volume, success after failures, password spraying and sign-ins from new sources.
+- [x] WMI-2871 — Timing- and volume-only findings capped at medium unless other evidence agrees, marked in the list, the finding and its alert.
+- [x] WMI-2872 — Per-Server baselines (14 days by default, 7 to 90) with an honest warm-up state, and an exclusion list of networks, domains, Servers and accounts.
+- [x] WMI-2873 — Noisy detectors off by default, each detector on for every Server or for chosen environment groups, with its noise level and state shown.
+- [x] WMI-2874 — Findings with their evidence, review as reviewed or false positive, alerts from a chosen severity, and JSON and CSV exports carrying schema_version.
+- [x] WMI-2875 — Read-only Flow Replay in Hunt: who a Server talked to, slot by slot, over up to 7 days.
+- [x] WMI-2876 — Offline `wmi security hunt <path>` over network sensor, journal, syslog, DNS server and cloud audit log files, with TLS certificate, cloud audit and syslog detectors, as text, JSON, CSV or HTML.
 
 #### Remote Access
 
@@ -1988,11 +2049,89 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1824 — Issue links (blocks, relates, duplicates, clones and custom link types), attachments, watchers, optional votes, public and internal comments, mentions, reactions, worklogs and time tracking.
 - [x] WMI-1825 — History of every field change on an issue, shown on the Activity tab.
 - [x] WMI-1826 — Custom field engine with text, long text, number, date, date and time, select, multi-select, cascading select, user, group, label, checkbox, URL, version, money and duration fields, plus pickers for Inventory assets, alerts and checks, and runbooks.
+- [x] WMI-1833 — Workflow engine with status categories (to do, in progress, done), global, from-any and specific transitions, and workflow assignment per issue type.
+- [x] WMI-1835 — Transition conditions and validators: who may transition, field values, required fields, linked issue states and completed approvals.
+- [x] WMI-1836 — Post-functions: set a field, assign, clear resolution, comment, create a linked issue, notify, call a webhook and trigger a Flow that runs with the acting user's rights.
+- [x] WMI-1837 — Visual workflow designer in the Graphite design system, keyboard operable, with auto layout and a text-mode view.
+- [x] WMI-1838 — Simulation of a transition path, and workflow diagrams exported as an image or Markdown into docs.
+- [x] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
+- [x] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 - [x] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
+- [x] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
+- [x] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
+- [x] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
+- [x] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
+- [x] WMI-1845 — Retrospectives page per sprint.
+- [x] WMI-1846 — Estimation in story points, time or T-shirt sizes, with velocity.
+- [x] WMI-1847 — Reports: burndown, burnup, velocity and sprint report.
+- [x] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
+- [x] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
+- [x] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
+- [x] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
+- [x] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
+- [x] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
+- [x] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
+- [x] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
+- [x] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
+- [x] WMI-1860 — Per-user notification preferences for in-app, email, push when Web Push exists, and existing chat channels.
+- [x] WMI-1861 — Per-project notification rules with sensible defaults, digests, mention emails, watch and unwatch, and quiet hours.
+- [x] WMI-1862 — Flow triggers for issue created, updated, transitioned and commented, SLA breach, sprint started and ended, and scheduled.
+- [x] WMI-1863 — Flow nodes to create, update, transition, comment on, link, assign, query and bulk-edit issues.
+- [x] WMI-1864 — Flow templates for common rules (auto-assign by component, close stale issues, escalate on SLA breach, create sub-tasks, sync status to chat) and an Automation rules list that opens the Flow, with audit per rule.
+- [x] WMI-1867 — Deployments and pipelines linked to issues from GitLab events, versions with release notes generated from resolved issues, and release entries in the Change Calendar.
+- [x] WMI-1868 — Inbound and outbound signed webhooks and the chat integrations on the existing notification channels.
+- [x] WMI-1869 — Email-in to create and comment on issues, with sender verification, threading, quoted-history stripping, loop blocking and spam controls.
+- [x] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
+- [x] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 - [x] WMI-2700 — Work's audit trail, OpenAPI routes, the `wmi work` CLI, generated clients, MCP read tools for search, get and your work, and every Work page registered with Sections, edition and workspace lists.
 - [x] WMI-2701 — Your Work page: open issues assigned to you, issues you watch and issues you opened lately.
 - [x] WMI-2702 — Issues move to a trash and are restored, never deleted; archived projects keep their issues read-only.
 - [x] WMI-2703 — Assignment and mention notices decided per recipient when sent, after the change commits, only to people who may browse the project.
+- [x] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
+- [x] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
+- [x] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
+- [x] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
+- [x] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
+- [x] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
+- [x] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
+- [x] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
+- [x] WMI-2704 — Customer accounts that reach only the support portal and their own account, checked by a test that walks every API route as a customer.
+- [x] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
+- [x] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
+- [x] WMI-1884 — Components and teams, team capacity and vacations.
+- [x] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
+- [x] WMI-1886 — Optional goals layer linked to epics.
+- [x] WMI-1887 — GitLab issues and work items importer that keeps the key mapping, comments, attachments, labels, assignees and timestamps, maps milestones to versions or sprints, and links merge requests.
+- [x] WMI-1888 — Import dry run with a report, and redirects for old issue URLs where possible.
+- [x] WMI-1889 — Importer for Jira CSV and JSON or XML backups, with mapping screens for fields, users and workflows.
+- [x] WMI-1890 — Importers for Trello, Linear and GitHub issues.
+- [x] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
+- [x] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
+- [x] WMI-2705 — Plugin panels on Work issues (plugin API 13), run for the person looking with the issue's key, type, status, labels and summary only.
+- [x] WMI-2706 — Plugin panels on Work issues shown only for plugins an administrator grants, with a per-project switch that hides them in restricted projects by default.
+- [x] WMI-1894 — AI helpers through the AI permission engine: summarise a ticket and suggest an assignee or component.
+- [x] WMI-1895 — AI helpers to draft a reply, find likely duplicates by text search, turn a thread into an issue and explain an alert from a ticket.
+- [x] WMI-1896 — Internal comments kept from cloud models unless policy allows.
+- [x] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
+
+#### Performance
+
+[Performance layer](PERFORMANCE.md)
+
+- [x] WMI-2800 — Answers from Proxmox clusters, registries, image version checks, cloud providers and reverse DNS kept in Valkey for pages, with a lifetime per kind; Refresh and API callers read live, and background work and changes never use a cached answer.
+- [x] WMI-2801 — Agents' last-seen times kept in Valkey and written in batches, never backwards, never for a revoked agent and only within the tenant they were kept for; a Server is shown online only from a verified request.
+- [x] WMI-2802 — Usage samples kept in Valkey and inserted in batches, with their alerts still decided when the sample arrives.
+- [x] WMI-2803 — Each Server's latest usage and the active usage alerts served from Valkey, with the alert list replaced as soon as an alert changes.
+- [x] WMI-2804 — Every cached key expires; Core stops caching above a configurable share of Valkey's memory so rate limits and batched writes always fit, and cached answers can have a separate Valkey that evicts (`VALKEY_CACHE_URL`, password required).
+- [x] WMI-2805 — Cached values sealed for their own key and tenant, key names hashed, and no secrets or tokens cached, so a value copied, moved or written by someone without the master key is ignored.
+- [x] WMI-2806 — Performance settings and status for administrators (lifetimes, batch intervals, live state, memory share, connection and counters), audited, with Core reading and writing PostgreSQL directly while Valkey is off or down.
+- [x] WMI-2807 — People's permissions (groups, rights, role templates, resource permissions) kept per tenant, tenant role and person for a few seconds, ended by every change to them before its response is sent, by grants that expire, and read from PostgreSQL whenever Valkey or a change's announcement fails; sessions, account state and step-up never kept.
+- [x] WMI-2808 — Generations that only Core can make and that each Core refuses to see go back, so an older generation put back in Valkey brings back nothing from before a change.
+- [x] WMI-2809 — The vulnerability overview, compliance posture, cost summary and service map kept per person and query until a change or live update they show, with Refresh computing them afresh.
+- [x] WMI-2810 — Repeated searches and the plugin catalogue kept per person and query, ended by any change.
+- [x] WMI-2811 — API key, incoming webhook and tenant domain rate limits counted for every Core in Valkey, each Core counting alone without it, set on the Performance card.
+- [x] WMI-2812 — Repeated alert events and webhook deliveries within a set window answered without being queued again, keeping only the latest delivery per key so a trigger after a resolve is always processed.
+- [x] WMI-2813 — Service log tails on every Core woken when any Core writes log lines, instead of reading every second.
 
 ### Artificial intelligence
 
@@ -2131,6 +2270,10 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
+- [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
+- [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
+- [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
+- [ ] WMI-2627 — Alert when a guest's snapshots use a large share of a storage.
 
 ### Automation
 
@@ -2705,91 +2848,35 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK2**
 
-- [ ] WMI-1833 — Workflow engine with status categories (to do, in progress, done), global, from-any and specific transitions, and workflow assignment per issue type.
 - [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
-- [ ] WMI-1835 — Transition conditions and validators: who may transition, field values, required fields, linked issue states and completed approvals.
-- [ ] WMI-1836 — Post-functions: set a field, assign, clear resolution, comment, create a linked issue, notify, call a webhook and trigger a Flow that runs with the acting user's rights.
-- [ ] WMI-1837 — Visual workflow designer in the Graphite design system, keyboard operable, with auto layout and a text-mode view.
-- [ ] WMI-1838 — Simulation of a transition path, and workflow diagrams exported as an image or Markdown into docs.
-- [ ] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
-- [ ] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
 
 **Work management: WK3**
 
-- [ ] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
-- [ ] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
-- [ ] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
-- [ ] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
-- [ ] WMI-1845 — Retrospectives page per sprint.
-- [ ] WMI-1846 — Estimation in story points, time or T-shirt sizes, with velocity.
-- [ ] WMI-1847 — Reports: burndown, burnup, velocity and sprint report.
-- [ ] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
-- [ ] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
-- [ ] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
 
 **Work management: WK4**
 
-- [ ] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
-- [ ] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
-- [ ] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
-- [ ] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
-- [ ] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
-- [ ] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
-- [ ] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
-- [ ] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
 
 **Work management: WK5**
 
-- [ ] WMI-1860 — Per-user notification preferences for in-app, email, push when Web Push exists, and existing chat channels.
-- [ ] WMI-1861 — Per-project notification rules with sensible defaults, digests, mention emails, watch and unwatch, and quiet hours.
-- [ ] WMI-1862 — Flow triggers for issue created, updated, transitioned and commented, SLA breach, sprint started and ended, and scheduled.
-- [ ] WMI-1863 — Flow nodes to create, update, transition, comment on, link, assign, query and bulk-edit issues.
-- [ ] WMI-1864 — Flow templates for common rules (auto-assign by component, close stale issues, escalate on SLA breach, create sub-tasks, sync status to chat) and an Automation rules list that opens the Flow, with audit per rule.
-- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves.
-- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
-- [ ] WMI-1867 — Deployments and pipelines linked to issues from GitLab events, versions with release notes generated from resolved issues, and release entries in the Change Calendar.
-- [ ] WMI-1868 — Inbound and outbound signed webhooks and the chat integrations on the existing notification channels.
-- [ ] WMI-1869 — Email-in to create and comment on issues, with sender verification, threading, quoted-history stripping, loop blocking and spam controls.
+- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves. Opening, de-duplicating, on-call assignment, context and auto-resolve are done; linking inventory assets is still to come (alerts name Servers and Stacks).
+- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue. Security detections (as alerts) and recovery runs are done; security cases are still to come.
 
 **Work management: WK6**
 
-- [ ] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
-- [ ] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
-- [ ] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
 - [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
-- [ ] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
-- [ ] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
-- [ ] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
 - [ ] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
 - [ ] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
-- [ ] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
-- [ ] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
-- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present.
+- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present. The service desk reuses Alerts' on-call through Alert Intake (documented); desk-specific schedules are still to come.
 
 **Work management: WK7**
 
-- [ ] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
-- [ ] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
-- [ ] WMI-1884 — Components and teams, team capacity and vacations.
-- [ ] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
-- [ ] WMI-1886 — Optional goals layer linked to epics.
 
 **Work management: WK8**
 
-- [ ] WMI-1887 — GitLab issues and work items importer that keeps the key mapping, comments, attachments, labels, assignees and timestamps, maps milestones to versions or sprints, and links merge requests.
-- [ ] WMI-1888 — Import dry run with a report, and redirects for old issue URLs where possible.
-- [ ] WMI-1889 — Importer for Jira CSV and JSON or XML backups, with mapping screens for fields, users and workflows.
-- [ ] WMI-1890 — Importers for Trello, Linear and GitHub issues.
 - [ ] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
-- [ ] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
-- [ ] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
 
 **Work management: WK9**
 
-- [ ] WMI-1894 — AI helpers through the AI permission engine: summarise a ticket and suggest an assignee or component.
-- [ ] WMI-1895 — AI helpers to draft a reply, find duplicates with semantic search, turn a thread into an issue and explain an alert from a ticket.
-- [ ] WMI-1896 — Internal comments kept from cloud models unless policy allows.
-- [ ] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
 - [ ] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
 - [ ] WMI-1899 — Work management in the desktop client.
 

@@ -15,6 +15,8 @@ import (
 	"time"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Environment struct {
@@ -79,8 +81,11 @@ type Input struct {
 	Kind     string          `json:"kind"`
 }
 type Module struct {
-	DB             *pgxpool.Pool
-	Vault          *platform.Vault
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Perf, when set, adds agents' last-seen times waiting in Valkey to the
+	// list (docs/PERFORMANCE.md).
+	Perf           *perfcache.Layer
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
@@ -221,7 +226,7 @@ func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen
+	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen,e.tenant_id
  FROM environments e LEFT JOIN agents a ON a.id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load environments")
@@ -229,14 +234,19 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	out := []Environment{}
+	agents := map[tenant.ID][]string{}
 	for rows.Next() {
 		var e Environment
 		var mode *string
 		var seconds *int
 		var snapshotAt, seen *time.Time
-		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen); err != nil {
+		var owner int64
+		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen, &owner); err != nil {
 			platform.Error(w, 500, "Could not read environment")
 			return
+		}
+		if seen != nil {
+			agents[tenant.ID(owner)] = append(agents[tenant.ID(owner)], e.ID)
 		}
 		if mode != nil && seconds != nil && seen != nil {
 			e.Connection = &Connection{Mode: *mode, CheckinSeconds: *seconds, SnapshotAt: snapshotAt, LastSeen: *seen}
@@ -250,7 +260,29 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load environments")
 		return
 	}
+	m.overlaySeen(r.Context(), out, agents)
 	platform.JSON(w, 200, out)
+}
+
+// overlaySeen moves agents' last-seen times forward to those Valkey holds
+// for the next batched write (docs/PERFORMANCE.md). Only a later time, and
+// never one ahead of now, is taken.
+func (m *Module) overlaySeen(ctx context.Context, out []Environment, agents map[tenant.ID][]string) {
+	if m.Perf == nil {
+		return
+	}
+	seen := map[string]time.Time{}
+	for t, ids := range agents {
+		for id, at := range m.Perf.LastSeen(ctx, t, ids) {
+			seen[id] = at
+		}
+	}
+	for i := range out {
+		c := out[i].Connection
+		if at, ok := seen[out[i].ID]; ok && c != nil && at.After(c.LastSeen) && !at.After(time.Now().Add(5*time.Second)) {
+			c.LastSeen = at
+		}
+	}
 }
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	// Adding a server may come through the Create servers right; changing

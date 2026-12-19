@@ -2,6 +2,7 @@ package builders
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -160,7 +161,8 @@ func userData(a AWS, core, name, key string) string {
 	fmt.Fprintf(&s, "printf '%%s' %s > /etc/wemanageit/enrollment.key\n", shellQuote(key))
 	args := []string{"-core=" + core, "-name=" + name, "-builds", "-checkouts=/var/lib/wemanageit-agent/checkouts"}
 	if a.CoreCA != "" {
-		s.WriteString("cat > /etc/wemanageit/core-ca.pem <<'WMI_EOF'\n" + strings.TrimSpace(a.CoreCA) + "\nWMI_EOF\n")
+		// Sent base64-encoded: nothing in the certificate is read by the shell.
+		fmt.Fprintf(&s, "printf '%%s' %s | base64 -d > /etc/wemanageit/core-ca.pem\n", shellQuote(base64.StdEncoding.EncodeToString([]byte(strings.TrimSpace(a.CoreCA)+"\n"))))
 		args = append(args, "-ca=/etc/wemanageit/core-ca.pem")
 	}
 	s.WriteString("docker run -d --name wemanageit-agent --restart unless-stopped -v /var/run/docker.sock:/var/run/docker.sock -v /etc/wemanageit:/etc/wemanageit:ro -v /var/lib/wemanageit-agent:/var/lib/wemanageit-agent " + shellQuote(a.AgentImage))

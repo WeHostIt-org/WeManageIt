@@ -98,6 +98,9 @@ type ProviderPolicy struct {
 	// ShareUsers makes new sign-ins through this provider Share Users
 	// (File Sharing): they reach only the shares granted to them.
 	ShareUsers bool `json:"shareUsers"`
+	// Customers makes new sign-ins through this provider customers of the
+	// Work service desk portal: they reach only their own requests.
+	Customers bool `json:"customers"`
 	// UsernameClaim names new accounts (OIDC, Google and SAML); empty tries
 	// preferred_username, email, name and nickname. GitHub uses the login.
 	UsernameClaim string `json:"usernameClaim"`
@@ -184,6 +187,12 @@ func (p *ProviderPolicy) normalize(kind string) error {
 	}
 	if p.Guests && p.ShareUsers {
 		return errors.New("New sign-ins become guests or Share Users, not both")
+	}
+	if p.Customers && (p.Guests || p.ShareUsers) {
+		return errors.New("New sign-ins become customers, guests or Share Users: choose one")
+	}
+	if p.Customers && !sso {
+		return errors.New("Customers sign in through OIDC, Google, GitHub or SAML providers")
 	}
 	p.TenantClaim = strings.TrimSpace(p.TenantClaim)
 	tenants := []string{}

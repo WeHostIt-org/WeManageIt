@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	alertsmod "wemanageit/internal/modules/alerts"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sections"
@@ -96,7 +97,7 @@ type IncidentRef struct {
 
 // infrastructureAlerts are the alert types the overview lists. Usage
 // alerts come from this module's own threshold alerts instead.
-var infrastructureAlerts = []string{"server_unreachable", "container_state", "stack_state", "swarm_health", "proxmox_health"}
+var infrastructureAlerts = []string{"server_unreachable", "container_state", "stack_state", "swarm_health", "proxmox_health", "proxmox_guest_stopped", "proxmox_disk_health", "proxmox_capacity"}
 
 // watch records that someone has the overview open, so the active Core
 // samples live (see Run). Each Core writes it at most every five seconds.
@@ -135,7 +136,7 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 		visible[s.EnvironmentID] = s
 	}
 
-	alerts, usage, err := m.openAlerts(ctx, reach, visible)
+	alerts, usage, err := m.openAlerts(ctx, reach, platform.CurrentUser(r).Role == "admin", visible)
 	if add("alerts", err) {
 		out.Items = append(out.Items, alerts...)
 	}
@@ -210,7 +211,7 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 // openAlerts lists the open warning and critical infrastructure alerts reach
 // allows, each with its open incident, and the open incidents of usage
 // alerts by key.
-func (m *Module) openAlerts(ctx context.Context, reach platform.Reach, visible map[string]ServerState) ([]Item, map[string]*IncidentRef, error) {
+func (m *Module) openAlerts(ctx context.Context, reach platform.Reach, admin bool, visible map[string]ServerState) ([]Item, map[string]*IncidentRef, error) {
 	rows, err := m.DB.Query(ctx, `SELECT a.id,a.key,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),COALESCE(e.kind,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at
 FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
 WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical') AND (a.type=ANY($1) OR a.type='server_usage')
@@ -238,6 +239,11 @@ ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts)
 		if (it.ResourceKind == "stack" || it.ResourceKind == "swarm") && it.ResourceID != "" && !reach(it.ResourceKind, it.ResourceID) {
 			continue
 		}
+		// Proxmox, backup server and network path alerts are for
+		// administrators only, as in GET /api/alerts.
+		if !admin && alertsmod.AdminOnlyKinds[it.ResourceKind] {
+			continue
+		}
 		ids = append(ids, id)
 		if typ == "server_usage" {
 			usageIDs[id] = key
@@ -256,7 +262,7 @@ ORDER BY a.started_at DESC LIMIT 500`, infrastructureAlerts)
 			it.Category, it.Page = "Stack", "Compose stacks"
 		case "swarm_health":
 			it.Category, it.Page = "Swarm", "Docker Swarm"
-		case "proxmox_health":
+		case "proxmox_health", "proxmox_guest_stopped", "proxmox_disk_health", "proxmox_capacity":
 			it.Category, it.Page = "Proxmox", "Proxmox"
 		}
 		byID[id] = len(items)

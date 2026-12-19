@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -58,6 +59,9 @@ type Input struct {
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Perf, when set, keeps registry answers for pages for a while
+	// (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// Transport, HubURL and ECREndpoint are replaced in tests.
 	Transport   http.RoundTripper
 	HubURL      string
@@ -358,6 +362,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("id") == "" {
 		action = "registry.create"
 	}
+	// Answers read with the previous secret or address are not served.
+	m.Perf.Forget(ctx, perfcache.Registry, "registry:"+id)
+	m.Perf.Forget(ctx, perfcache.Versions, "registry:"+id)
 	platform.Audit(m.DB, r, action, id, "success")
 	platform.JSON(w, 200, saved)
 }
@@ -381,6 +388,8 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The registry is missing or changed since you opened it")
 		return
 	}
+	m.Perf.Forget(r.Context(), perfcache.Registry, "registry:"+r.PathValue("id"))
+	m.Perf.Forget(r.Context(), perfcache.Versions, "registry:"+r.PathValue("id"))
 	platform.Audit(m.DB, r, "registry.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

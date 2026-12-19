@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // schemaInvestigate is FW8's tables: notes on addresses, saved hunts,
@@ -664,7 +665,19 @@ func (m *Module) reverseDNS(w http.ResponseWriter, r *http.Request) {
 	lctx, cancel := context.WithTimeout(ctx, rdnsTimeout)
 	defer cancel()
 	out := ReverseDNS{Address: a.Unmap().String(), Names: []string{}}
-	names, err := lookup(lctx, out.Address)
+	// A lookup someone asks for reads nothing it changes, so it may be
+	// answered from the cache like a page (docs/PERFORMANCE.md).
+	var names []string
+	raw, err := m.Perf.Remember(perfcache.Page(lctx), perfcache.DNS, "reverse-dns", []string{out.Address}, func(ctx context.Context) ([]byte, error) {
+		found, err := lookup(ctx, out.Address)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(found)
+	})
+	if err == nil {
+		err = json.Unmarshal(raw, &names)
+	}
 	if err != nil {
 		out.Error = "No reverse DNS name was found"
 	}

@@ -69,6 +69,13 @@ type Event struct {
 	tenant int64
 }
 
+// Change is a change Changed hears: the API path (without /api) and the
+// tenant it belongs to (0: the platform).
+type Change struct {
+	Tenant int64
+	Path   string
+}
+
 // payload is what triggers and Publish send with NOTIFY.
 type payload struct {
 	K string `json:"k"`
@@ -107,6 +114,11 @@ type Module struct {
 	// (removed, support access ended, role or sections changed), which
 	// closes it. A stream inside a tenant is refused while it is nil.
 	Recheck func(r *http.Request) func(context.Context) error
+	// Changed, when set, hears each burst of changes (their paths) before
+	// the streams do, and resync when events were missed: the performance
+	// layer replaces the generations of what they show. It runs on the
+	// Core that serves the streams.
+	Changed func(changes []Change, resync bool)
 
 	channel string
 	in      chan Event
@@ -351,6 +363,13 @@ func (m *Module) fanout(ctx context.Context) {
 				batch = append(batch, e)
 			}
 			clear(pending)
+			if m.Changed != nil {
+				changes := make([]Change, len(batch))
+				for i, e := range batch {
+					changes[i] = Change{Tenant: e.tenant, Path: e.ID}
+				}
+				m.Changed(changes, resync)
+			}
 			m.mu.Lock()
 			for s := range m.subs {
 				s.deliver(batch, resync)

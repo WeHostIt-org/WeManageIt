@@ -21,6 +21,10 @@
 //   #page/<id>                        one status page
 //   #Compose%20stacks?…               the Compose stacks list, filtered
 //   #Executions?…                     an execution or log line chosen
+//   #work/<KEY>                       one Work issue
+//   #Issues?…, #Work%20boards?board=…, #Backlog?board=…, #Work%20reports?…,
+//   #Work%20filters?filter=… or ?wql=…, #Work%20dashboards?dashboard=…
+//                                     Work lists, boards and views
 // Other pages either keep their state out of the link (the Inventory and
 // Containers lists keep filters in the page; Flows, Apps and Scripts open
 // an item once from ?flow=, ?app= or ?script= and then drop it), or have
@@ -63,6 +67,18 @@ const decode = (s: string) => {
 const filteredLists: Partial<Record<string, Page>> = {
   "Compose stacks": "Compose stacks",
   Executions: "Executions",
+  Issues: "Issues",
+  "Work boards": "Work boards",
+  Backlog: "Backlog",
+  "Work reports": "Work reports",
+  "Work filters": "Work filters",
+  "Work dashboards": "Work dashboards",
+  "Work queues": "Work queues",
+  "Work timeline": "Work timeline",
+  "Work plans": "Work plans",
+  "Work calendar": "Work calendar",
+  "Work goals": "Work goals",
+  "Work automation": "Work automation",
 };
 
 // One resource's page, by the first part of its link.
@@ -78,6 +94,7 @@ const resourcePages: Record<string, Page> = {
   incident: "Incidents",
   runbook: "Runbooks",
   page: "Status pages",
+  work: "Issues",
 };
 
 // The resource a resource link names, for a label: the container's name,

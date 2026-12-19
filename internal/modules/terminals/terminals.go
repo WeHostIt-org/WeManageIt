@@ -406,6 +406,9 @@ type session struct {
 	// echo follows the terminal's output line while a command policy
 	// applies, so only echoed lines are judged.
 	echo echoLine
+	// check is an adopted terminal's own live check (see Adopt); nil for
+	// terminals this module opened, which use stillAllowed.
+	check func(ctx context.Context) error
 }
 
 // input passes typed input to the session's recording.
@@ -426,6 +429,154 @@ func (s *session) resize(cols, rows int) {
 		rec.Resize(cols, rows)
 	}
 }
+
+// External is a terminal another module opened, such as a Proxmox guest
+// console, for Adopt.
+type External struct {
+	// Name is what the list shows; Target and Via say what it reaches
+	// (such as "proxmox-guest" and "proxmox" or "proxmox-agent").
+	Name, Target, Via string
+	Backend           terminal.Session
+	// Check ends the terminal, and its attachments, when it fails: the
+	// thing it reaches is gone or no longer allowed.
+	Check func(ctx context.Context) error
+	// ServerID, when set, is the Server whose agent runs the terminal: its
+	// Server terminal restrictions apply (terminals enabled, the Server's
+	// own restrictions, SSH Login only, the per-Server limit), when it opens
+	// and for as long as it runs.
+	ServerID string
+}
+
+// Adopt makes a terminal another module opened a terminal session like any
+// other: it lists, attaches, idles out and ends with the access that opened
+// it. Only its owner and administrators in their own role reach it.
+func (m *Module) Adopt(r *http.Request, x External) (Info, error) {
+	if x.Backend == nil || x.Check == nil {
+		return Info{}, errors.New("a terminal needs its session and its check")
+	}
+	u := platform.CurrentUser(r)
+	now := time.Now()
+	check := x.Check
+	if x.ServerID != "" {
+		server := m.stillAllowed(x.ServerID, "server", "host")
+		if err := server(r.Context()); err != nil {
+			return Info{}, &RefusedError{err.Error()}
+		}
+		own := x.Check
+		check = func(ctx context.Context) error {
+			if err := server(ctx); err != nil {
+				return err
+			}
+			return own(ctx)
+		}
+	}
+	id := platform.ID()
+	// On a Server's agent, Remote Access applies as to a Server terminal:
+	// the access policies of the Server's own connection (hours, Change
+	// Calendar windows and freezes, approval), their command policy, and
+	// recording. A policy's recent sign-in is asked for by the module that
+	// opens the terminal (a Proxmox console always asks for one).
+	var policy *RemoteTarget
+	var rec Recording
+	if x.ServerID != "" && m.Remote != nil {
+		p, err := m.Remote.ServerPolicy(r.Context(), person(r), x.ServerID, false)
+		if err != nil {
+			return Info{}, refusedBy(err)
+		}
+		policy = p
+		who, server := person(r), check
+		check = func(ctx context.Context) error {
+			if err := server(ctx); err != nil {
+				return err
+			}
+			p, err := m.Remote.ServerPolicy(ctx, who, x.ServerID, true)
+			if err != nil {
+				return err
+			}
+			var rules []CommandRule
+			if p != nil {
+				rules = p.Commands
+			}
+			m.setCommands(id, rules)
+			return nil
+		}
+	}
+	if x.ServerID != "" && m.Recorder != nil {
+		cols, rows := terminal.Size(0, 0)
+		var err error
+		rec, err = m.Recorder.Begin(r, RecordingStart{Info: Info{ID: id, Name: x.Name, Environment: x.Name, EnvironmentID: x.ServerID, Target: x.Target, Shell: "console", Via: x.Via,
+			Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, Policy: policy, Cols: cols, Rows: rows,
+			Stop: func(reason string) { m.end(id, reason) }, Announce: func(text string, recorded bool) { m.announce(id, text, recorded) }})
+		if err != nil {
+			return Info{}, refusedBy(err)
+		}
+	}
+	m.mu.Lock()
+	total, here := 0, 0
+	names := map[string]bool{}
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if s.info.State == "running" {
+			total++
+			if x.ServerID != "" && s.info.EnvironmentID == x.ServerID {
+				here++
+			}
+		}
+		names[strings.ToLower(s.info.Name)] = true
+		s.mu.Unlock()
+	}
+	if total >= maxSessions || here >= maxPerServer {
+		m.mu.Unlock()
+		if rec != nil {
+			rec.End(-1, "Closed while starting")
+		}
+		return Info{}, fmt.Errorf("Close a terminal first: at most %d are open, %d per environment", maxSessions, maxPerServer)
+	}
+	name := x.Name
+	for n := 2; names[strings.ToLower(name)]; n++ {
+		name = fmt.Sprintf("%s %d", x.Name, n)
+	}
+	s := &session{info: Info{ID: id, Name: name, Environment: x.Name, Target: x.Target, Shell: "console", Via: x.Via, Owner: u.Username, OwnerID: u.ID,
+		EnvironmentID: x.ServerID, State: "running", CreatedAt: now, LastActivity: now, elsewhere: true}, subs: map[chan []byte]bool{}, backend: x.Backend, check: check, rec: rec}
+	if policy != nil {
+		s.commands = policy.Commands
+	}
+	if rec != nil && rec.Recorded() {
+		s.info.Recorded = true
+		s.scroll = append(s.scroll, Notice...)
+	}
+	m.sessions[s.info.ID] = s
+	m.mu.Unlock()
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check,
+		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
+	s.mu.Lock()
+	s.forget = forget
+	info := s.info
+	s.mu.Unlock()
+	go m.pump(s)
+	platform.Audit(m.DB, r, "terminal.create", id, "success")
+	return info, nil
+}
+
+// ServerAllowed says whether a Server's agent may open a shell for
+// another module now: the same restrictions as a Server terminal.
+func (m *Module) ServerAllowed(ctx context.Context, serverID string) error {
+	return m.stillAllowed(serverID, "server", "host")(ctx)
+}
+
+// RefusedError is a terminal the Server's restrictions refuse.
+type RefusedError struct{ Message string }
+
+// refusedBy turns a refusal from Remote Access into a RefusedError.
+func refusedBy(err error) error {
+	var re *RemoteError
+	if errors.As(err, &re) {
+		return &RefusedError{re.Message}
+	}
+	return &RefusedError{"Could not check the access policies"}
+}
+
+func (e *RefusedError) Error() string { return e.Message }
 
 func (m *Module) live() *platform.Registry {
 	if m.Live != nil {
@@ -560,7 +711,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// Disabling a kind of terminal also closes the open ones.
 	m.closeWhere(func(i Info) bool {
-		return (i.Target == "server" && !in.ServerEnabled) || (i.Target == "container" && !in.ContainerEnabled)
+		// A console run by a Server's agent (ServerID) is a Server terminal.
+		return ((i.Target == "server" || i.Target != "container" && i.EnvironmentID != "") && !in.ServerEnabled) || (i.Target == "container" && !in.ContainerEnabled)
 	})
 	platform.Audit(m.DB, r, "terminal.settings", "terminals", "success")
 	platform.JSON(w, 200, in)
@@ -1011,7 +1163,9 @@ func (m *Module) policyLive(who platform.User, connID, envID string) func(ctx co
 
 func (m *Module) policy(who platform.User, connID, envID string, live bool) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
-		if m.Remote == nil {
+		// A terminal on neither a connection nor a Server (a console through
+		// Proxmox's own API) has no access policies of its own.
+		if m.Remote == nil || connID == "" && envID == "" {
 			return nil
 		}
 		if connID != "" {

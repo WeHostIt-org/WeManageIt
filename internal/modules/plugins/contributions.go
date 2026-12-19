@@ -110,6 +110,9 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.IdentityTab != nil {
 			add("identityTab", "", c.IdentityTab.Label, nil)
 		}
+		if c.WorkIssuePanel != nil && p.Manifest.API >= 13 {
+			add("workIssuePanel", "", c.WorkIssuePanel.Label, nil)
+		}
 		for _, s := range c.ProcedureSteps {
 			add("procedureStep", "plugin:"+p.ID+":"+s.ID, s.Label, nil)
 		}
@@ -149,10 +152,10 @@ func (m *Module) listContributions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if platform.CurrentUser(r).Role != "admin" {
-		// Others see only container panels, the one place they can use.
+		// Others see only container and issue panels, the places they can use.
 		kept := []Contribution{}
 		for _, c := range out {
-			if c.Kind == "containerPanel" {
+			if c.Kind == "containerPanel" || c.Kind == "workIssuePanel" {
 				kept = append(kept, c)
 			}
 		}
@@ -262,6 +265,19 @@ func (m *Module) panel(w http.ResponseWriter, r *http.Request, p *Installed, sou
 		res.Logs = ""
 	}
 	platform.JSON(w, 200, res)
+}
+
+// WorkIssuePanel runs a plugin's Work issue panel for the person of r;
+// Work checks they may browse the issue first and gives the arguments.
+// It answers as containerPanel does: the handler's result, or 404 when
+// the plugin adds no issue panel.
+func (m *Module) WorkIssuePanel(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any) {
+	p, _, err := m.Plugin(r.Context(), plugin)
+	if err != nil || p.Manifest.API < 13 || p.Manifest.Contributes == nil || p.Manifest.Contributes.WorkIssuePanel == nil {
+		platform.Error(w, 404, "This plugin adds no issue panel")
+		return
+	}
+	m.panel(w, r, &p, p.Manifest.Contributes.WorkIssuePanel.Source, conn, args)
 }
 
 // background runs a handler for Core itself: no caller, no page.

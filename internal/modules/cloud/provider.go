@@ -2,6 +2,8 @@ package cloud
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/probe"
 )
 
@@ -192,13 +195,18 @@ const (
 	maxNameText = 128
 )
 
-// newProvider is a provider for a kind and token.
-func newProvider(kind, token string, client *http.Client) (Provider, error) {
+// newProvider is a provider for a kind and token; with a cache, pages'
+// reads of the connection named scope are kept for a while
+// (docs/PERFORMANCE.md).
+func newProvider(kind, token string, client *http.Client, cached ...cacheFor) (Provider, error) {
 	base, ok := endpoints[kind]
 	if !ok {
 		return nil, fmt.Errorf("Unknown provider %q", kind)
 	}
 	a := &api{base: base, token: token, client: client}
+	for _, c := range cached {
+		a.cache, a.scope, a.version = c.layer, cacheScope(c.connection), c.version
+	}
 	switch kind {
 	case Hetzner:
 		return &hetzner{a}, nil
@@ -229,9 +237,78 @@ type api struct {
 	base   string
 	token  string
 	client *http.Client
+	cache  *perfcache.Layer
+	scope  string
+	// version names the token answers were read with.
+	version string
 }
 
+// cacheFor names the cache and the connection a provider's answers are
+// kept for.
+type cacheFor struct {
+	layer      *perfcache.Layer
+	connection string
+	// version names the token (a hash of its sealed form), so answers
+	// read with an earlier token are not served.
+	version string
+}
+
+// cacheScope is the performance layer's scope of a connection's answers.
+func cacheScope(connection string) string { return "cloud:" + connection }
+
+// tokenVersion names a sealed token without holding it.
+func tokenVersion(sealed string) string {
+	h := sha256.Sum256([]byte(sealed))
+	return hex.EncodeToString(h[:8])
+}
+
+// do sends a request. A page's successful read may come from the cache;
+// any change forgets the connection's cached answers.
 func (a *api) do(ctx context.Context, method, path string, body any, out any) (int, error) {
+	if a.cache == nil {
+		return a.send(ctx, method, path, body, out)
+	}
+	if method != "GET" {
+		status, err := a.send(ctx, method, path, body, out)
+		a.cache.Forget(ctx, perfcache.Cloud, a.scope)
+		return status, err
+	}
+	var status int
+	raw, err := a.cache.Remember(ctx, perfcache.Cloud, a.scope, []string{a.version, a.base, path}, func(ctx context.Context) ([]byte, error) {
+		var answer json.RawMessage
+		s, err := a.send(ctx, method, path, nil, &answer)
+		status = s
+		if err == nil && (s < 200 || s >= 300) {
+			// Only answers that worked are kept.
+			return nil, errNotKept{s}
+		}
+		return answer, err
+	})
+	var nk errNotKept
+	switch {
+	case errors.As(err, &nk):
+		return nk.status, nil
+	case err != nil:
+		return status, err
+	}
+	if status == 0 {
+		status = 200
+	}
+	if out != nil && len(raw) > 0 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return status, errors.New("The provider's answer is not what WeManageIt expects")
+		}
+	}
+	return status, nil
+}
+
+// errNotKept is a read that worked but whose status is not kept (a 404
+// for a server that is gone, read again each time).
+type errNotKept struct{ status int }
+
+func (e errNotKept) Error() string { return "not kept" }
+
+func (a *api) send(ctx context.Context, method, path string, body any, out any) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

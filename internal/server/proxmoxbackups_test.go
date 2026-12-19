@@ -22,6 +22,10 @@ func TestProxmoxBackups(t *testing.T) {
 	archives := []map[string]any{{"volid": "nfs-backups:backup/vzdump-lxc-101-2026_10_01-02_00_00.tar.zst", "format": "tar.zst", "size": 1 << 20, "ctime": 1790000000, "vmid": 101}}
 	actions := []string{}
 	created := map[string]bool{}
+	descriptions := map[string]string{}
+	// taken makes the next restore POST fail as if the ID were taken
+	// meanwhile; foreign makes the restored guest lose its mark.
+	taken, foreign := false, false
 	data := func(w http.ResponseWriter, v any) { json.NewEncoder(w).Encode(map[string]any{"data": v}) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!backups=secret", func(w http.ResponseWriter, r *http.Request) bool {
 		mu.Lock()
@@ -44,17 +48,33 @@ func TestProxmoxBackups(t *testing.T) {
 		case p == "/cluster/nextid":
 			data(w, "9001")
 		case p == "/nodes/pve1/qemu" && r.Method == "POST":
+			if taken {
+				http.Error(w, `{"data":null,"message":"VM `+r.PostForm.Get("vmid")+` already exists"}`, 500)
+				actions = append(actions, "refused "+r.PostForm.Get("vmid"))
+				return true
+			}
 			actions = append(actions, "restore "+r.PostForm.Get("archive")+" as "+r.PostForm.Get("vmid")+" on "+r.PostForm.Get("storage")+" unique="+r.PostForm.Get("unique"))
 			created[r.PostForm.Get("vmid")] = true
 			data(w, "UPID:pve1:restore")
-		case p == "/nodes/pve1/qemu/9001/config":
-			if !created["9001"] {
+		case strings.HasPrefix(p, "/nodes/pve1/qemu/") && strings.HasSuffix(p, "/config"):
+			id := strings.TrimSuffix(strings.TrimPrefix(p, "/nodes/pve1/qemu/"), "/config")
+			if !created[id] {
 				return false
 			}
-			data(w, map[string]any{"name": "web", "scsi0": "local-lvm:vm-9001-disk-0,size=32G", "net0": "virtio=AA:BB,bridge=vmbr0"})
-		case p == "/nodes/pve1/qemu/9001" && r.Method == "DELETE":
-			actions = append(actions, "delete 9001 "+r.URL.RawQuery)
-			delete(created, "9001")
+			if r.Method == "PUT" {
+				descriptions[id] = r.PostForm.Get("description")
+				data(w, nil)
+				return true
+			}
+			d := descriptions[id]
+			if foreign {
+				d = "someone else's guest"
+			}
+			data(w, map[string]any{"name": "web", "scsi0": "local-lvm:vm-" + id + "-disk-0,size=32G", "net0": "virtio=AA:BB,bridge=vmbr0", "description": d})
+		case strings.HasPrefix(p, "/nodes/pve1/qemu/99") && r.Method == "DELETE":
+			id := strings.TrimPrefix(p, "/nodes/pve1/qemu/")
+			actions = append(actions, "delete "+id+" "+r.URL.RawQuery)
+			delete(created, id)
 			data(w, "UPID:pve1:delete")
 		case p == "/nodes/pve1/qemu/100/status/current":
 			data(w, map[string]string{"status": "running"})
@@ -100,11 +120,32 @@ func TestProxmoxBackups(t *testing.T) {
 	// Verify: restored to a temporary guest, checked, removed.
 	f.call("POST", "/api/proxmox/"+id+"/backups/verify", map[string]any{"volid": "nfs-backups:backup/missing.vma.zst", "node": "pve1", "storage": "local-lvm"}, 400)
 	state, output = f.wait(f.call("POST", "/api/proxmox/"+id+"/backups/verify", map[string]any{"volid": volid, "node": "pve1", "storage": "local-lvm"}, 202))
-	for _, want := range []string{"temporary qemu 9001", "Restored configuration with 1 disk(s): scsi0=local-lvm:vm-9001-disk-0,size=32G.", "Removed the temporary guest 9001.", "Verified."} {
+	for _, want := range []string{"temporary qemu 990000", "Restored configuration with 1 disk(s): scsi0=local-lvm:vm-990000-disk-0,size=32G.", "Removed the temporary guest 990000.", "Verified."} {
 		if state != "succeeded" || !strings.Contains(output, want) {
 			t.Fatalf("verify %s lacks %q:\n%s", state, want, output)
 		}
 	}
+	// Regression: a restore Proxmox refused (the ID was taken meanwhile)
+	// removes nothing, and a restored guest that lost its mark is left in
+	// place.
+	mu.Lock()
+	taken = true
+	mu.Unlock()
+	state, output = f.wait(f.call("POST", "/api/proxmox/"+id+"/backups/verify", map[string]any{"volid": volid, "node": "pve1", "storage": "local-lvm"}, 202))
+	if state != "failed" || !strings.Contains(output, "Nothing was restored, so nothing is removed.") || strings.Contains(output, "Removed the temporary") {
+		t.Fatalf("refused verify %s:\n%s", state, output)
+	}
+	mu.Lock()
+	taken, foreign = false, true
+	mu.Unlock()
+	state, output = f.wait(f.call("POST", "/api/proxmox/"+id+"/backups/verify", map[string]any{"volid": volid, "node": "pve1", "storage": "local-lvm"}, 202))
+	if !strings.Contains(output, "no longer carries this drill's mark, so it was left in place") || strings.Contains(output, "Removed the temporary") {
+		t.Fatalf("unmarked verify %s:\n%s", state, output)
+	}
+	mu.Lock()
+	foreign = false
+	delete(created, "990000")
+	mu.Unlock()
 	json.Unmarshal(f.call("GET", "/api/proxmox/"+id+"/backups", nil, 200), &l)
 	if l.Archives[0].VerifiedAt == nil || l.Archives[0].VerifiedBy != "backup-admin" || l.Archives[1].VerifiedAt != nil {
 		t.Fatalf("verified %+v", l.Archives)
@@ -122,8 +163,10 @@ func TestProxmoxBackups(t *testing.T) {
 	defer mu.Unlock()
 	want := []string{
 		"vzdump 100 nfs-backups snapshot",
-		"restore " + volid + " as 9001 on local-lvm unique=1",
-		"delete 9001 purge=1&destroy-unreferenced-disks=1",
+		"restore " + volid + " as 990000 on local-lvm unique=1",
+		"delete 990000 purge=1&destroy-unreferenced-disks=1",
+		"refused 990000",
+		"restore " + volid + " as 990000 on local-lvm unique=1",
 		"restore " + volid + " as 9001 on local-lvm unique=1",
 	}
 	if strings.Join(actions, "\n") != strings.Join(want, "\n") {

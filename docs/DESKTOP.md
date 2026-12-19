@@ -330,6 +330,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Websites and Web Views: Content, Code, Preview, comparing rendered pages side by side, Boards, and removing a site or an image open in the app's web view.
 - Adding template sources, editing templates and approving deploys happen in your browser.
 - Pulling, pruning and removing images, networks and volumes, and the Infrastructure, Operations and Security pages beyond those listed above, open in your browser for now.
+- Settings → Updates & Platform → Performance (the performance layer on Valkey, [PERFORMANCE.md](PERFORMANCE.md)) opens in your browser for now. A native card needs its fieldsets: answer lifetimes, kept results, batched writes, shared limits and duplicates (API key, webhook and tenant domain requests per minute, the duplicate window), and live state and memory, with the status counts.
 - **Copy** in a terminal copies the whole screen, because there is no mouse selection yet.
 - On Windows, notifications may not show the app's own name yet.
 - Website content and code editors, previews, Boards, plugin pages, status-page editors and the Flow builder are web content by nature and stay in the browser; the Action builder is the Scripts studio, in the app's web view.

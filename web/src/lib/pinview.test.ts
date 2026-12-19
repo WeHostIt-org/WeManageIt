@@ -75,3 +75,22 @@ test("labels are short and on one line", () => {
   const lines = pinCandidate("#server/e1", { detailName: "a\nb" });
   assert.equal(lines?.label, "a b");
 });
+
+test("Work views are pinned by their links", () => {
+  const issue = pinCandidate("#work/OPS-12", { detailName: "OPS-12 Fix it" });
+  assert.equal(issue?.pageKey, "work/issues");
+  assert.equal(issue?.label, "OPS-12 Fix it");
+  assert.equal(
+    pinCandidate("#Work%20boards?board=b1")?.pageKey,
+    "work/work-boards",
+  );
+  assert.equal(
+    pinCandidate("#Work%20filters?filter=f1")?.pageKey,
+    "work/work-filters",
+  );
+  assert.equal(
+    pinCandidate("#Work%20dashboards?dashboard=d1")?.pageKey,
+    "work/work-dashboards",
+  );
+  assert.equal(pinCandidate("#Work%20boards"), null);
+});

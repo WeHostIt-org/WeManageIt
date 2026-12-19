@@ -199,6 +199,12 @@ export const busyLabels: Record<string, string> = {
   snapshot: "Taking a snapshot",
   rollback: "Rolling back",
   delsnapshot: "Deleting a snapshot",
+  config: "Changing its configuration",
+  resize: "Growing a disk",
+  "move-disk": "Moving a disk",
+  clone: "Cloning",
+  template: "Converting to a template",
+  destroy: "Being deleted",
 };
 
 export const destructive = new Set([
@@ -286,7 +292,9 @@ export function snapshotNameError(name: string) {
 }
 
 // operationLabel describes an operation in a list.
-export function operationLabel(o: Pick<Operation, "action" | "target">) {
+export function operationLabel(
+  o: Pick<Operation, "action" | "target"> & { node?: string },
+) {
   switch (o.action) {
     case "migrate":
       return `Migrate to ${o.target}`;
@@ -296,6 +304,22 @@ export function operationLabel(o: Pick<Operation, "action" | "target">) {
       return `Roll back to ${o.target}`;
     case "delsnapshot":
       return `Delete snapshot ${o.target}`;
+    case "config":
+      return "Change configuration";
+    case "resize":
+      return `Grow disk ${o.target}`;
+    case "move-disk":
+      return `Move disk ${o.target}`;
+    case "clone":
+      return `Clone as ${o.target}`;
+    case "template":
+      return "Convert to template";
+    case "destroy":
+      return "Delete";
+    case "create":
+      return "Create";
+    case "node-reboot":
+      return `Planned reboot of ${o.node}`;
     default:
       return actionLabels[o.action as GuestAction] ?? o.action;
   }
@@ -310,3 +334,742 @@ export const storageTone = (used: number, total: number) => {
       ? ("warn" as const)
       : ("good" as const);
 };
+
+// Guest management: configuration, tasks, snapshots across the cluster,
+// start order and decommissioning.
+
+export type ConfigEntry = {
+  key: string;
+  value: string;
+  pending?: string;
+  delete?: boolean;
+  editable: boolean;
+  secret?: boolean;
+};
+export type GuestDisk = {
+  key: string;
+  volume: string;
+  storage: string;
+  size: string;
+  media?: string;
+  unused?: boolean;
+};
+export type GuestConfig = {
+  digest: string;
+  entries: ConfigEntry[];
+  protected: boolean;
+  pending: string[];
+  disks: GuestDisk[];
+};
+
+// configChange turns edited values into what the configuration endpoint
+// takes: changed values are set, emptied ones deleted, and secrets that
+// were left alone are not sent.
+export function configChange(
+  entries: ConfigEntry[],
+  edits: Record<string, string>,
+) {
+  const set: Record<string, string> = {},
+    del: string[] = [];
+  for (const [key, raw] of Object.entries(edits)) {
+    const value = raw.trim();
+    const e = entries.find((x) => x.key === key);
+    if (e && !e.editable) continue;
+    const current = e ? (e.pending ?? e.value) : "";
+    if (e?.secret && value === "") continue;
+    if (value === "") {
+      if (e && current !== "") del.push(key);
+    } else if (value !== current || e?.secret) set[key] = value;
+  }
+  return { set, delete: del };
+}
+
+// Settings Proxmox applies to a running Guest at once; others wait for a
+// restart.
+const hotKeys = new Set([
+  "name",
+  "hostname",
+  "description",
+  "tags",
+  "onboot",
+  "startup",
+  "protection",
+  "balloon",
+]);
+export const needsRestart = (key: string, running: boolean) =>
+  running && !hotKeys.has(key);
+
+export type Task = {
+  upid: string;
+  node: string;
+  type: string;
+  id: string;
+  user: string;
+  status: string;
+  started: string | null;
+  ended: string | null;
+  running: boolean;
+};
+export const taskTone = (t: Pick<Task, "status" | "running">) =>
+  t.running
+    ? ("warn" as const)
+    : t.status === "OK"
+      ? ("good" as const)
+      : t.status.startsWith("WARNINGS")
+        ? ("warn" as const)
+        : ("bad" as const);
+
+export type ClusterSnapshot = {
+  vmid: number;
+  guest: string;
+  node: string;
+  type: string;
+  name: string;
+  description: string;
+  takenAt: string | null;
+  ageDays: number;
+  kind: string;
+  owner: string;
+  chain: number;
+  ram: boolean;
+  rolledBack: boolean;
+  reviewed: boolean;
+  keep: string;
+  removeAt: string | null;
+  due: boolean;
+};
+export type SnapshotRun = {
+  trigger: string;
+  removed: number;
+  kept: number;
+  failed: number;
+  evidence: string;
+  requestedBy: string;
+  at: string;
+};
+export type SnapshotList = {
+  snapshots: ClusterSnapshot[];
+  errors: string[];
+  lastRun: SnapshotRun | null;
+};
+export const snapshotKinds: Record<string, string> = {
+  update: "Before an update",
+  manual: "Taken by a person",
+  other: "Other tools",
+};
+
+export type GuestSettings = {
+  deleteApprover: boolean;
+  keepUpdateDays: number;
+  keepManualDays: number;
+  keepOtherDays: number;
+  keepNames: string[];
+  cleanup: boolean;
+  cleanupHour: number;
+  oldAlert: boolean;
+  oldDays: number;
+  chainAlert: number;
+  consoleFallback: boolean;
+  proxmoxConsole: boolean;
+  orphanAlert: boolean;
+  // A pending request to turn the second administrator off.
+  approverOffBy: string;
+  approverOffAt: string | null;
+  version: number;
+};
+
+export type Dependency = {
+  vmid: number;
+  dependsOn: number;
+  waitSeconds: number;
+};
+export type StartEntry = {
+  vmid: number;
+  name: string;
+  node: string;
+  type: string;
+  status: string;
+  onBoot: boolean;
+  order: number;
+  up: number;
+  down: number;
+  dependsOn: Dependency[];
+  plannedDown: boolean;
+};
+export type Maintenance = {
+  node: string;
+  operation: string;
+  reason: string;
+  startedAt: string;
+  until: string;
+};
+export type StartOrder = { guests: StartEntry[]; maintenance: Maintenance[] };
+export type RebootPlan = {
+  node: string;
+  shutdown: StartEntry[];
+  start: StartEntry[];
+  ha: StartEntry[];
+  checks: string[];
+  problems: string[];
+  blockers: string[];
+  updates: boolean;
+};
+
+// startLayers places Guests in columns for the dependency graph: a Guest
+// sits one column right of the last Guest it waits for. Dependencies on
+// Guests outside the list, and cycles, leave a Guest in the first column.
+export function startLayers(guests: Pick<StartEntry, "vmid" | "dependsOn">[]) {
+  const by = new Map(guests.map((g) => [g.vmid, g]));
+  const depth = new Map<number, number>();
+  const visit = (vmid: number, seen: Set<number>): number => {
+    const known = depth.get(vmid);
+    if (known !== undefined) return known;
+    const g = by.get(vmid);
+    if (!g || seen.has(vmid)) return 0;
+    seen.add(vmid);
+    let d = 0;
+    for (const dep of g.dependsOn)
+      if (by.has(dep.dependsOn))
+        d = Math.max(d, visit(dep.dependsOn, seen) + 1);
+    seen.delete(vmid);
+    depth.set(vmid, d);
+    return d;
+  };
+  const layers: number[][] = [];
+  for (const g of guests) {
+    const d = visit(g.vmid, new Set());
+    (layers[d] ??= []).push(g.vmid);
+  }
+  return layers.map((l) => l ?? []);
+}
+
+export type DecomItem = {
+  key: string;
+  source: string;
+  kind: string;
+  id: string;
+  label: string;
+  detail?: string;
+  vmid?: number;
+  removable: boolean;
+};
+export type Checklist = { items: DecomItem[]; skipped: string[] };
+export type CleanupResultView = { removed: number; results: string[] };
+
+// Storage, network and firewall (Phase 4).
+export type NodeStorage = {
+  storage: string;
+  type: string;
+  content: string[];
+  active: boolean;
+  enabled: boolean;
+  shared: boolean;
+  used: number;
+  avail: number;
+  total: number;
+};
+
+export type ContentItem = {
+  volid: string;
+  content: string;
+  format: string;
+  size: number;
+  created: string | null;
+  vmid?: number;
+  notes?: string;
+  protected?: boolean;
+  removable: boolean;
+};
+
+export type StorageDefinition = {
+  storage: string;
+  type: string;
+  content: string[];
+  nodes: string[];
+  shared: boolean;
+  disabled: boolean;
+  path?: string;
+  server?: string;
+  export?: string;
+  share?: string;
+  datastore?: string;
+  guests: number[];
+};
+
+export type NetInterface = {
+  iface: string;
+  type: string;
+  method: string;
+  cidr?: string;
+  gateway?: string;
+  ports: string[];
+  bondMode?: string;
+  vlanId?: number;
+  vlanDevice?: string;
+  vlanAware?: boolean;
+  autostart: boolean;
+  active: boolean;
+  comments?: string;
+  management: boolean;
+  mtu?: number;
+  pending?: string;
+};
+
+export type NodeNetwork = {
+  interfaces: NetInterface[];
+  pending: boolean;
+  changes?: string;
+  managementIp: string;
+  managementUnknown: boolean;
+};
+
+export type NATStatus = {
+  forwarding: boolean;
+  masquerade: boolean;
+  source: string;
+  unavailable?: string;
+};
+
+export type SDN = {
+  zones: Record<string, unknown>[];
+  vnets: Record<string, unknown>[];
+  subnets: Record<string, unknown>[];
+  pending: boolean;
+};
+
+export type FirewallRule = {
+  pos: number;
+  type: string;
+  action: string;
+  macro?: string;
+  proto?: string;
+  source?: string;
+  dest?: string;
+  sport?: string;
+  dport?: string;
+  iface?: string;
+  log?: string;
+  comment?: string;
+  enable: boolean;
+};
+
+export type FirewallLevel = {
+  scope: string;
+  options: Record<string, string>;
+  rules: FirewallRule[];
+  groups: string[];
+  ipsets: { name: string; comment?: string; entries: string[] }[];
+  aliases: { name: string; cidr: string; comment?: string }[];
+  digest: string;
+  guard: string;
+  pending?: { id: string; until: string };
+};
+
+// scopeLabel names a firewall scope for people.
+export function scopeLabel(scope: string) {
+  const [kind, name] = scope.split(":");
+  if (kind === "datacenter") return "Datacenter";
+  if (kind === "node") return `Node ${name}`;
+  if (kind === "guest") return `Guest ${name}`;
+  return `Security Group ${name}`;
+}
+
+// scopeConfirm is what a destructive firewall change asks to type.
+export const scopeConfirm = (scope: string, cluster: string) =>
+  scope === "datacenter" ? cluster : (scope.split(":")[1] ?? "");
+
+// ruleSummary reads a rule in one line.
+export function ruleSummary(r: FirewallRule) {
+  const what = r.macro
+    ? r.macro
+    : [r.proto, r.dport && `port ${r.dport}`].filter(Boolean).join(" ") ||
+      "any";
+  const from = r.source ? ` from ${r.source}` : "";
+  const to = r.dest ? ` to ${r.dest}` : "";
+  return `${r.type.toUpperCase()} ${r.action} ${what}${from}${to}`;
+}
+
+// defaultAllows are the allow rules the lockout guard offers.
+export const defaultAllows = [
+  { name: "SSH", proto: "tcp", port: 22, source: "" },
+  { name: "Web Interface", proto: "tcp", port: 8006, source: "" },
+];
+
+export const bytes = (n: number) =>
+  n >= 1 << 30
+    ? `${(n / (1 << 30)).toFixed(1)} GiB`
+    : n >= 1 << 20
+      ? `${(n / (1 << 20)).toFixed(1)} MiB`
+      : `${Math.round(n / 1024)} KiB`;
+
+// Administration (Phase 5).
+export type BackupJob = {
+  id: string;
+  enabled: boolean;
+  schedule: string;
+  storage: string;
+  mode: string;
+  all: boolean;
+  vmids: number[];
+  exclude: number[];
+  pool: string;
+  node: string;
+  compress: string;
+  retention: string;
+  notesTemplate: string;
+  comment: string;
+  nextRun?: number;
+  other?: Record<string, string>;
+  script?: string;
+};
+
+export type NodeUpdates = {
+  packages: { package: string; old: string; new: string; origin: string }[];
+  rebootRequired: boolean | null;
+  rebootPackages: string[];
+};
+
+export type NodeService = {
+  name: string;
+  description: string;
+  state: string;
+  active: string;
+  unitState: string;
+};
+
+export type NodeDisk = {
+  path: string;
+  model: string;
+  serial: string;
+  size: number;
+  type: string;
+  health: string;
+  wear: string;
+  used: string;
+};
+
+export type NodeDisks = {
+  disks: NodeDisk[];
+  zfs: Record<string, unknown>[];
+  lvm: Record<string, unknown>[];
+  lvmThin: Record<string, unknown>[];
+};
+
+export type NodeCertificate = {
+  file: string;
+  subject: string;
+  issuer: string;
+  notAfter: number;
+  fingerprint: string;
+  names: string[];
+};
+
+export type NodeSystem = {
+  search: string;
+  dns: string[];
+  timezone: string;
+  time: number;
+};
+
+export type ClusterAdmin = {
+  haGroups: Record<string, unknown>[];
+  haResources: Record<string, unknown>[];
+  replication: Record<string, unknown>[];
+  pools: Record<string, unknown>[];
+  mappings: Record<string, unknown>[];
+  options: Record<string, unknown>;
+  join: Record<string, unknown>;
+};
+
+export type AccessToken = {
+  id: string;
+  user: string;
+  name: string;
+  expire: number;
+  privsep: boolean;
+  comment: string;
+  flags: string[];
+  own: boolean;
+};
+
+export type Access = {
+  users: {
+    id: string;
+    enabled: boolean;
+    expire: number;
+    email: string;
+    comment: string;
+    groups: string[];
+    realm: string;
+    tfa: string[];
+  }[];
+  groups: { id: string; comment: string; users: string[] }[];
+  roles: { id: string; builtin: boolean; privileges: string[] }[];
+  acl: {
+    path: string;
+    type: string;
+    ugid: string;
+    role: string;
+    propagate: boolean;
+  }[];
+  realms: { id: string; type: string; comment: string; tfa: string }[];
+  tokens: AccessToken[];
+  own: string;
+  rotatedAt?: string;
+  rotateDays: number;
+};
+
+export const tokenFlagLabels: Record<string, string> = {
+  "no-expiry": "Never expires",
+  expired: "Expired",
+  root: "Root user",
+  "full-user-rights": "Full user rights",
+  "wide-role": "Wide role on /",
+};
+
+export type HostBackup = {
+  id: string;
+  node: string;
+  takenAt: string;
+  reason: string;
+  files: number;
+  size: number;
+  changed: number;
+  gitSha: string;
+  gitError: string;
+  drillAt: string | null;
+  drillOk: boolean | null;
+  drillMessage: string;
+};
+
+export type HostBackups = {
+  backups: HostBackup[];
+  notCovered: string[];
+  drift: {
+    node: string;
+    added: string[];
+    removed: string[];
+    changed: string[];
+  }[];
+};
+
+export type NotificationEvent = {
+  id: number;
+  receivedAt: string;
+  at: string | null;
+  severity: string;
+  kind: string;
+  subject: string;
+  title: string;
+  message: string;
+  known: boolean;
+};
+
+export type NotificationStatus = {
+  installed: boolean;
+  installedAt: string | null;
+  kinds: string[];
+  deliveredAt: string | null;
+  delivered: number;
+  rejected: number;
+  available: string[];
+  recent: NotificationEvent[];
+  unknown: number;
+  error: string;
+};
+
+export const notificationKindLabels: Record<string, string> = {
+  vzdump: "Backups",
+  replication: "Replication",
+  fencing: "Fencing",
+  "package-updates": "Package Updates",
+  "system-mail": "System Mail",
+};
+
+export type AdminSettings = {
+  hostBackupHours: number;
+  gitRepository: string;
+  gitPath: string;
+  units: string[];
+  drillDays: number;
+  drillAlertDays: number;
+  drillStorage: string;
+  drillVmidStart: number;
+  drillVmidEnd: number;
+  captureSecrets: boolean;
+  rotateDays: number;
+  signIns: boolean;
+  expectedHours: string;
+  frontProxies: string[];
+  version: number;
+};
+
+export type MonitorSettings = {
+  metrics: boolean;
+  monitorMinutes: number;
+  stoppedAlert: boolean;
+  backupDays: number;
+  backupSkipTag: string;
+  updateDays: number;
+  diskAlert: boolean;
+  certDays: number;
+  templateDays: number;
+  cpuOvercommit: number;
+  memoryOvercommit: number;
+  diskOvercommit: number;
+  forecastDays: number;
+  rightSizing: boolean;
+  rightSizePercent: number;
+  costRule: string;
+  costGroupBy: string;
+  fixedShares: Record<string, number>;
+  version: number;
+};
+
+export type NodeFacts = {
+  node: string;
+  updates: number;
+  updatesSince: string | null;
+  disks: { path: string; model: string; health: string; wear: string }[];
+  zfs: {
+    name: string;
+    health: string;
+    size: number;
+    alloc: number;
+    free: number;
+    frag: number;
+  }[];
+  certificates: { file: string; subject: string; notAfter: number }[];
+  errors: string[];
+  checkedAt: string;
+};
+
+export type NodeCapacity = {
+  node: string;
+  online: boolean;
+  cpus: number;
+  vcpus: number;
+  cpuRatio: number;
+  cpuUsed: number;
+  memoryTotal: number;
+  memoryAllocated: number;
+  memoryUsed: number;
+  memoryRatio: number;
+  guests: number;
+  forecastDays: number | null;
+  over: string[];
+};
+
+export type StorageCapacity = {
+  key: string;
+  name: string;
+  node: string;
+  shared: boolean;
+  total: number;
+  used: number;
+  allocated: number;
+  ratio: number;
+  forecastDays: number | null;
+  over: boolean;
+};
+
+export type Capacity = {
+  nodes: NodeCapacity[];
+  storage: StorageCapacity[];
+  rightSizing: {
+    vmid: number;
+    name: string;
+    node: string;
+    cpus: number;
+    memory: number;
+    cpuAverage: number;
+    memoryAverage: number;
+    suggestCpus: number;
+    suggestMemory: number;
+    samples: number;
+  }[];
+  settings: MonitorSettings;
+};
+
+export type Fit = {
+  fits: boolean;
+  warnings: string[];
+  node: NodeCapacity;
+  storage: StorageCapacity | null;
+};
+
+export type Costs = {
+  month: string;
+  currency: string;
+  rule: string;
+  groupBy: string;
+  nodes: {
+    node: string;
+    cost: number;
+    allocated: number;
+    unallocated: number;
+  }[];
+  guests: {
+    vmid: number;
+    name: string;
+    node: string;
+    group: string;
+    share: number;
+    cost: number;
+    idle: boolean;
+    oversized: boolean;
+  }[];
+  groups: { group: string; cost: number; guests: number }[];
+  total: number;
+  unallocated: number;
+  missing: string[];
+  note: string;
+};
+
+/** Chart is a guest metrics chart: PromQL per legend. */
+export type Chart = {
+  id: string;
+  title: string;
+  unit: string;
+  exprs: [string, string][];
+};
+
+export function guestCharts(cluster: string, vmid: number): Chart[] {
+  const m = (n: string) =>
+    `wmi_proxmox_guest_${n}{cluster_id="${cluster}",vmid="${vmid}"}`;
+  return [
+    {
+      id: "cpu",
+      title: "CPU",
+      unit: "percentunit",
+      exprs: [["CPU", m("cpu_ratio")]],
+    },
+    {
+      id: "memory",
+      title: "Memory",
+      unit: "bytes",
+      exprs: [
+        ["Used", m("memory_used_bytes")],
+        ["Total", m("memory_total_bytes")],
+      ],
+    },
+    {
+      id: "network",
+      title: "Network",
+      unit: "Bps",
+      exprs: [
+        ["In", m("net_in_bytes_per_second")],
+        ["Out", m("net_out_bytes_per_second")],
+      ],
+    },
+    {
+      id: "disk",
+      title: "Disk Throughput",
+      unit: "Bps",
+      exprs: [
+        ["Read", m("disk_read_bytes_per_second")],
+        ["Write", m("disk_write_bytes_per_second")],
+      ],
+    },
+  ];
+}

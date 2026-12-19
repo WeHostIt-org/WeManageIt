@@ -22,6 +22,10 @@ func TestClassify(t *testing.T) {
 		"checkout.anything":       Automation,
 		"iac.plan":                None,
 		"iac.apply":               Deploys,
+		"crowdsec.hub.change":     Other,
+		"crowdsec.hub.upgrade":    Updates,
+		"crowdsec.config.change":  Other,
+		"crowdsec.restore":        Restores,
 		"something.unknown":       Other,
 	} {
 		if got := Classify(kind); got != want {
@@ -30,10 +34,16 @@ func TestClassify(t *testing.T) {
 	}
 	// Proxmox Backup Server changes keep the retired plugin's class, so
 	// freezes and overrides written for either kind hold both.
+	if !Classified("proxmox.provisioning.create") || !Classified("proxmox.provisioning.adopt") || !Classified("proxmox.provisioning.template") ||
+		!Classified("proxmox.provision") || !Classified("proxmox.template") || !Classified("proxmox.snapshot-cleanup") ||
+		Classify("proxmox.node-upgrade") != Updates || !Classified("proxmox.access.token") || !Classified("proxmox.cluster.options") ||
+		!Classified("proxmox.backupjob.save") || Classify("proxmox.backupjob.run") != None || Classify("proxmox.host-backup") != None {
+		t.Fatal("provisioning kinds are not classified")
+	}
 	if Classify("proxmox.pbs.startGc") != Classify("plugin.wemanageit.pbs.startGc") || !Classified("proxmox.pbs.forgetSnapshot") || !Classified("plugin.wemanageit.pbs.forgetSnapshot") {
 		t.Fatal("Proxmox Backup Server kinds")
 	}
-	if !Classified("compose.deploy") || !Classified("checkout.x") || Classified("something.unknown") {
+	if !Classified("compose.deploy") || !Classified("checkout.x") || !Classified("crowdsec.config.change") || Classified("something.unknown") {
 		t.Fatal("Classified")
 	}
 }

@@ -1055,7 +1055,7 @@ func (e apiError) Error() string { return e.msg }
 func personOnly(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") ||
-		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || strings.HasPrefix(p, "/api/proxmox-pbs") || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
+		strings.HasPrefix(p, "/api/iac/") || strings.HasPrefix(p, "/api/work/") || strings.HasPrefix(p, "/api/proxmox-pbs") || p == "/api/proxmox-provisioning/bootstrap" || (strings.HasPrefix(p, "/api/proxmox/") && strings.HasSuffix(p, "/break-glass")) || (strings.HasPrefix(p, "/api/remote/") && !remoteAIMay(p)) || strings.HasPrefix(p, "/api/docs/live") ||
 		(strings.HasPrefix(p, "/api/docs/pages/") && (strings.HasSuffix(p, "/runbook") || strings.HasSuffix(p, "/publish") || strings.HasSuffix(p, "/unpublish"))) ||
 		(strings.HasPrefix(p, "/api/docs/spaces/") && (strings.HasSuffix(p, "/site") || strings.HasSuffix(p, "/site/verify"))) ||
 		strings.HasPrefix(p, "/api/ai/")
@@ -1085,6 +1085,7 @@ func sessionPath(path string) bool {
 	p, _, _ := strings.Cut(path, "?")
 	return strings.HasPrefix(p, "/api/terminals") || strings.HasSuffix(p, "/exec") || strings.Contains(p, "/kubernetes/exec/") ||
 		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/")) ||
+		(strings.HasPrefix(p, "/api/proxmox/") && strings.HasSuffix(p, "/console")) ||
 		remoteSessionPath(p)
 }
 

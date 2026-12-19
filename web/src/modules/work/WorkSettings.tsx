@@ -26,6 +26,10 @@ import {
   type Status,
   type WorkSettings as Settings,
 } from "./model";
+import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
+import { AbsencesPanel, TeamsPanel } from "./Teams";
+import { ImportsPanel } from "./Imports";
+import { Workflows } from "./Workflows";
 import "./work.css";
 
 /** WorkSettings: the tenant's Work settings, issue types, statuses, link
@@ -48,7 +52,7 @@ export default function WorkSettings() {
         helpDoc="work"
         eyebrow="WORK"
         title="Work Settings"
-        description="Issue types, statuses, link types, custom fields and screens every Work project uses."
+        description="Issue types, statuses, link types, custom fields, screens and workflows every Work project uses."
       />
       <ErrorBox error={error} />
       {!settings ? (
@@ -65,6 +69,13 @@ export default function WorkSettings() {
             { id: "links", label: "Link Types" },
             { id: "fields", label: "Custom Fields" },
             { id: "screens", label: "Screens" },
+            { id: "workflows", label: "Workflows" },
+            { id: "calendars", label: "SLA Calendars" },
+            { id: "customers", label: "Customers" },
+            { id: "canned", label: "Canned Responses" },
+            { id: "teams", label: "Teams" },
+            { id: "absences", label: "Absences" },
+            { id: "imports", label: "Imports" },
           ]}
         >
           {!admin && (
@@ -80,6 +91,13 @@ export default function WorkSettings() {
           {tab === "links" && <LinkTypes admin={admin} />}
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
+          {tab === "workflows" && <Workflows admin={admin} />}
+          {tab === "calendars" && <SLACalendars admin={admin} />}
+          {tab === "customers" && <CustomersPanel admin={admin} />}
+          {tab === "canned" && <CannedResponses />}
+          {tab === "teams" && <TeamsPanel admin={admin} />}
+          {tab === "absences" && <AbsencesPanel admin={admin} />}
+          {tab === "imports" && <ImportsPanel admin={admin} />}
         </Tabs>
       )}
     </div>
@@ -98,6 +116,7 @@ function General({
   const [form, setForm] = useState({
     ...settings,
     types: settings.attachmentTypes.join(" "),
+    panels: (settings.panelPlugins ?? []).join(" "),
   });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -113,10 +132,21 @@ function General({
           .split(/[\s,.]+/)
           .filter(Boolean),
         maxLevel: Number(form.maxLevel),
+        absenceVisibility: form.absenceVisibility,
+        importKeepDays: Number(form.importKeepDays),
+        aiInternalComments: form.aiInternalComments,
+        panelPlugins: form.panels
+          .toLowerCase()
+          .split(/[\s,]+/)
+          .filter(Boolean),
         version: settings.version,
       });
       onSaved(s);
-      setForm({ ...s, types: s.attachmentTypes.join(" ") });
+      setForm({
+        ...s,
+        types: s.attachmentTypes.join(" "),
+        panels: (s.panelPlugins ?? []).join(" "),
+      });
       setSaved("Settings saved.");
     } catch (e) {
       setError(message(e));
@@ -166,7 +196,65 @@ function General({
               }
             />
           </Field>
+          <Field
+            label="Who Sees Absence Dates"
+            hint="Others see only capacity numbers, without names. Notes stay with the person and administrators."
+          >
+            <select
+              value={form.absenceVisibility}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  absenceVisibility: e.target
+                    .value as Settings["absenceVisibility"],
+                })
+              }
+            >
+              <option value="team">Team And Administrators</option>
+              <option value="everyone">Everyone</option>
+            </select>
+          </Field>
+          <Field
+            label="Keep Import Sources (Days)"
+            hint="1 to 365. After this, an import's stored copy of its source is dropped; the issues stay."
+          >
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={form.importKeepDays}
+              onChange={(e) =>
+                setForm({ ...form, importKeepDays: Number(e.target.value) })
+              }
+            />
+          </Field>
         </div>
+        <Field
+          label="Plugins With Issue Panels"
+          hint="Plugin IDs separated by spaces. Only these plugins show a panel on issues, and only in projects whose plugin panel switch is on. A panel reads issue keys, summaries, types, statuses and labels."
+        >
+          <input
+            value={form.panels}
+            maxLength={2000}
+            spellCheck={false}
+            onChange={(e) => setForm({ ...form, panels: e.target.value })}
+          />
+        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.aiInternalComments}
+            onChange={(e) =>
+              setForm({ ...form, aiInternalComments: e.target.checked })
+            }
+          />
+          Let Cloud Models Read Internal Comments
+        </label>
+        <p className="help-text">
+          AI helpers on issues always send internal comments to local models.
+          Tick this to send them to cloud models too; otherwise cloud models see
+          only public comments.
+        </p>
         <Field
           label="File Types Issues May Hold"
           hint="Extensions separated by spaces. Pages, scripts and programs are never allowed, whatever this says."

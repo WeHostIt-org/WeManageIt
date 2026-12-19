@@ -13,7 +13,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Form | `trigger.form` | Trigger | Serves a form at `/form/<path>` and starts a run for each submission. | [form.md](form.md) |
 | Chat | `trigger.chat` | Trigger | Serves a chat at `/chat/<path>` and in a widget, and starts a run for each message. | [chat-trigger.md](chat-trigger.md) |
 | Notification Event | `trigger.notify` | Trigger | Starts a run when a notification route's Run Flow step names the Flow, with the event as its item. | [notification-event.md](notification-event.md) |
-| WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook or approval event happens. | [wemanageit-event.md](wemanageit-event.md) |
+| WeManageIt Event | `trigger.wmi` | Trigger | Starts a run when an incident, alert, Stack, Procedure, Runbook, approval or Work event happens. | [wemanageit-event.md](wemanageit-event.md) |
 | Postgres Trigger | `trigger.postgres` | Trigger | Starts a run for each NOTIFY on PostgreSQL channels, through LISTEN on a PostgreSQL Connection Resource. | [postgres-trigger.md](postgres-trigger.md) |
 | Redis Trigger | `trigger.redis` | Trigger | Starts a run for each message published on Redis or Valkey channels. | [redis-trigger.md](redis-trigger.md) |
 | Kafka Trigger | `trigger.kafka` | Trigger | Starts a run for each record on Kafka topics, read as a consumer group, committing each once its run is queued. | [kafka-trigger.md](kafka-trigger.md) |
@@ -71,6 +71,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
 | Run Command on Server | `wmi.server.command` | WeManageIt | Runs a one-line command on agent-managed Servers, after an Approval. | [run-command-on-server.md](run-command-on-server.md) |
 | Incident | `wmi.incident` | WeManageIt | Creates, updates, moves along, reads or lists incidents. | [incident.md](incident.md) |
+| Work Issue | `wmi.work` | WeManageIt | Creates, updates, moves along, comments on, links, assigns, reads, searches or bulk-changes Work issues. | [work-issue.md](work-issue.md) |
 | Send Alert | `wmi.alert` | WeManageIt | Sends an alert through the routing rules or to chosen Alerters, or resolves one it raised. | [send-alert.md](send-alert.md) |
 | Wait for Approval | `core.approval` | WeManageIt | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |
 | Start Runbook | `wmi.runbook` | WeManageIt | Starts a Runbook run for people to work through. | [start-runbook.md](start-runbook.md) |

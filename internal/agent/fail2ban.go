@@ -81,70 +81,92 @@ func (c *Client) fail2banRunner(ctx context.Context) (run f2bRun, mode, state, m
 // why there is none.
 func (c *Client) toolRunner(ctx context.Context, binary, image, product string, max int) (run f2bRun, mode, state, message string) {
 	if root := c.config.HostRoot; root != "" && hostBinary(root, binary) {
-		return func(ctx context.Context, args ...string) (string, int, error) {
-			argv := append([]string{binary}, args...)
-			if root != "/" {
-				argv = append([]string{"chroot", root}, argv...)
-			}
-			start := c.osCommand
-			if start == nil {
-				start = exec.CommandContext
-			}
-			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			defer cancel()
-			cmd := start(ctx, argv[0], argv[1:]...)
-			platform.IsolateCommand(cmd)
-			base := cmd.Env
-			if base == nil {
-				base = os.Environ()
-			}
-			cmd.Env = append(base, "LANG=C", "LC_ALL=C")
-			out := &capped{max: max}
-			cmd.Stdout, cmd.Stderr = out, out
-			cmd.WaitDelay = 5 * time.Second
-			err := cmd.Run()
-			var exit *exec.ExitError
-			if errors.As(err, &exit) {
-				return out.buf.String(), exit.ExitCode(), nil
-			}
-			if err != nil {
-				return out.buf.String(), -1, err
-			}
-			return out.buf.String(), 0, nil
-		}, "host", "", ""
+		return c.hostTool(root, binary, max), "host", "", ""
 	}
-	if c.docker != nil {
-		var list []struct {
-			ID    string `json:"Id"`
-			Image string
-			Names []string
-		}
-		if err := c.dockerJSON(ctx, "GET", "/containers/json", nil, &list); err == nil {
-			for _, ct := range list {
-				if !strings.Contains(strings.ToLower(ct.Image), image) {
-					continue
-				}
-				id, name := ct.ID, ct.ID
-				if len(name) > 12 {
-					name = name[:12]
-				}
-				if len(ct.Names) > 0 {
-					name = strings.TrimPrefix(ct.Names[0], "/")
-				}
-				return func(ctx context.Context, args ...string) (string, int, error) {
-					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-					defer cancel()
-					out := &capped{max: max}
-					code, err := c.dockerExec(ctx, id, append([]string{binary}, args...), []string{"LANG=C", "LC_ALL=C"}, out)
-					return out.buf.String(), code, err
-				}, "container:" + name, "", ""
-			}
-		}
+	if id, name, ok := c.toolContainer(ctx, image); ok {
+		return c.containerTool(id, binary, max), "container:" + name, "", ""
 	}
 	if c.config.HostRoot == "" {
 		return nil, "", agentprotocol.Fail2banUnavailable, "Start the agent with -host-root to read " + product + " on the host"
 	}
 	return nil, "", agentprotocol.Fail2banNotInstalled, product + " is not installed on this Server"
+}
+
+// hostTool runs a fixed program on the host (chrooted into root unless it
+// is /), its arguments each their own, never through a shell.
+func (c *Client) hostTool(root, binary string, max int) f2bRun {
+	return func(ctx context.Context, args ...string) (string, int, error) {
+		argv := append([]string{binary}, args...)
+		if root != "/" {
+			argv = append([]string{"chroot", root}, argv...)
+		}
+		start := c.osCommand
+		if start == nil {
+			start = exec.CommandContext
+		}
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		cmd := start(ctx, argv[0], argv[1:]...)
+		platform.IsolateCommand(cmd)
+		base := cmd.Env
+		if base == nil {
+			base = os.Environ()
+		}
+		cmd.Env = append(base, "LANG=C", "LC_ALL=C")
+		out := &capped{max: max}
+		cmd.Stdout, cmd.Stderr = out, out
+		cmd.WaitDelay = 5 * time.Second
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return out.buf.String(), exit.ExitCode(), nil
+		}
+		if err != nil {
+			return out.buf.String(), -1, err
+		}
+		return out.buf.String(), 0, nil
+	}
+}
+
+// toolContainer finds the first running container whose image name
+// contains image.
+func (c *Client) toolContainer(ctx context.Context, image string) (id, name string, ok bool) {
+	if c.docker == nil {
+		return "", "", false
+	}
+	var list []struct {
+		ID    string `json:"Id"`
+		Image string
+		Names []string
+	}
+	if err := c.dockerJSON(ctx, "GET", "/containers/json", nil, &list); err != nil {
+		return "", "", false
+	}
+	for _, ct := range list {
+		if !strings.Contains(strings.ToLower(ct.Image), image) {
+			continue
+		}
+		id, name = ct.ID, ct.ID
+		if len(name) > 12 {
+			name = name[:12]
+		}
+		if len(ct.Names) > 0 {
+			name = strings.TrimPrefix(ct.Names[0], "/")
+		}
+		return id, name, true
+	}
+	return "", "", false
+}
+
+// containerTool runs a fixed program inside a container.
+func (c *Client) containerTool(id, binary string, max int) f2bRun {
+	return func(ctx context.Context, args ...string) (string, int, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		out := &capped{max: max}
+		code, err := c.dockerExec(ctx, id, append([]string{binary}, args...), []string{"LANG=C", "LC_ALL=C"}, out)
+		return out.buf.String(), code, err
+	}
 }
 
 // fail2banLocation is the host's time zone, which fail2ban-client prints

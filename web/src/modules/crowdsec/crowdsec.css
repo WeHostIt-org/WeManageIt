@@ -1,0 +1,66 @@
+/* CrowdSec hub and configuration management (Manage.tsx). */
+.crowdsec-manage .cs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8) var(--space-12);
+}
+.crowdsec-manage .cs-toolbar select {
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.crowdsec-manage .cs-toolbar input[type="search"],
+.crowdsec-manage .cs-toolbar input:not([type]) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.crowdsec-manage .cs-facts {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+}
+.crowdsec-manage .cs-facts dt {
+  color: var(--muted);
+}
+.crowdsec-manage .cs-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.crowdsec-manage .cs-file {
+  border-top: 1px solid var(--divider);
+  padding: var(--space-8) 0;
+}
+.crowdsec-manage .cs-file summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cs-code {
+  margin: var(--space-8) 0;
+  padding: var(--space-8);
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  background: var(--panel-raised);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+}
+.crowdsec-manage td code,
+.cs-plan td code {
+  overflow-wrap: anywhere;
+}
+.cs-plan details {
+  margin: var(--space-8) 0;
+}
+.cs-plan details summary {
+  overflow-wrap: anywhere;
+}
+.cs-list {
+  margin: var(--space-8) 0;
+  padding-left: var(--space-16);
+}

@@ -21,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Integration is an inbound endpoint other systems send events to:
@@ -246,6 +248,10 @@ type inboundEvent struct {
 type InboundAccepted struct {
 	Status    string   `json:"status"`
 	DedupKeys []string `json:"dedupKeys"`
+	// Duplicates are events that repeat the last one processed for their
+	// deduplication key within the duplicate window (Performance settings):
+	// answered, not queued again. "duplicate" is the status when all are.
+	Duplicates int `json:"duplicates,omitempty"`
 }
 
 func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
@@ -280,13 +286,39 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if !inboundLimit.take(id, m.now(), len(events)) {
-		platform.Error(w, 429, "At most 60 events a minute per integration")
+	// An alert storm repeats the same events: an event identical to the
+	// last one processed for its deduplication key within the duplicate
+	// window is answered without queueing it again. Only the latest event
+	// per key is remembered, so a trigger after a resolve is always queued.
+	owner := tenant.Of(ctx)
+	out := InboundAccepted{Status: "queued", DedupKeys: []string{}}
+	type mark struct{ key, digest string }
+	var fresh []inboundEvent
+	var marks []mark
+	for _, e := range events {
+		raw, _ := json.Marshal(e)
+		sum := sha256.Sum256(raw)
+		mk := mark{id + ":" + e.DedupKey, base64.RawURLEncoding.EncodeToString(sum[:])}
+		out.DedupKeys = append(out.DedupKeys, e.DedupKey)
+		if _, dup := m.Limits.Duplicate(ctx, owner, "alert", mk.key, mk.digest); dup {
+			out.Duplicates++
+			continue
+		}
+		fresh, marks = append(fresh, e), append(marks, mk)
+	}
+	if len(fresh) == 0 {
+		out.Status = "duplicate"
+		platform.JSON(w, 202, out)
 		return
 	}
-	out := InboundAccepted{Status: "queued", DedupKeys: []string{}}
+	if !inboundLimit.take(id, m.now(), len(fresh)) || m.Limits.Over(ctx, owner, perfcache.LimitWebhook, "incidents:"+id, len(fresh)) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many events for this integration; try again in a minute")
+		return
+	}
+	refs := make([]int64, len(fresh))
 	err = m.tx(ctx, func(tx pgx.Tx) error {
-		for _, e := range events {
+		for i, e := range fresh {
 			details, _ := json.Marshal(e.Details)
 			links, _ := json.Marshal(e.Links)
 			var ref int64
@@ -294,17 +326,22 @@ func (m *Module) receiveEvents(w http.ResponseWriter, r *http.Request) {
 				id, e.DedupKey, e.Action, e.Summary, e.Severity, e.Source, details, links).Scan(&ref); err != nil {
 				return err
 			}
+			refs[i] = ref
 			if _, err := tx.Exec(ctx, `INSERT INTO incident_signal_queue(kind,ref,event) VALUES('event',$1,$2)`, strconv.FormatInt(ref, 10), map[string]string{"trigger": "open", "acknowledge": "acknowledge", "resolve": "resolve"}[e.Action]); err != nil {
 				return err
 			}
-			out.DedupKeys = append(out.DedupKeys, e.DedupKey)
 		}
-		_, err := tx.Exec(ctx, `UPDATE incident_integrations SET last_event_at=now(),events_total=events_total+$2,last_error='' WHERE id::text=$1`, id, len(events))
+		_, err := tx.Exec(ctx, `UPDATE incident_integrations SET last_event_at=now(),events_total=events_total+$2,last_error='' WHERE id::text=$1`, id, len(fresh))
 		return err
 	})
 	if err != nil {
 		platform.Error(w, 500, "Could not queue the events")
 		return
+	}
+	// Each mark carries its row's ID, so one committed late never replaces
+	// a newer event's mark.
+	for i, mk := range marks {
+		m.Limits.Delivered(ctx, owner, "alert", mk.key, refs[i], mk.digest, "queued")
 	}
 	m.signal()
 	platform.JSON(w, 202, out)

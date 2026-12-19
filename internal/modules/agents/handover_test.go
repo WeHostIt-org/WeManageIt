@@ -340,16 +340,33 @@ func TestHandoverMatrix(t *testing.T) {
 
 		t.Run(g.String()+"/core restart", func(t *testing.T) {
 			s.t, s.runs = t, map[string]int{}
-			done := runOp(m, s.identity.ID, project("core"))
-			waitQueued(t, m, s.identity.ID)
-			task := s.poll(time.Second)
-			// Core restarts: what it had in memory is gone.
-			m.mu.Lock()
-			p := m.tasks[task.ID]
-			delete(m.tasks, task.ID)
-			m.mu.Unlock()
-			p.fail(fmt.Errorf("Core restarted"))
-			<-done
+			// On a busy machine the task can end on its own (its hand-over
+			// runs out) before Core "restarts"; then there is nothing to
+			// restart away, so the case is tried again with a new task.
+			var task agentprotocol.Task
+			for attempt := 1; ; attempt++ {
+				done := runOp(m, s.identity.ID, project("core"))
+				waitQueued(t, m, s.identity.ID)
+				task = s.poll(10 * time.Second)
+				if task.ID == "" {
+					t.Fatal("no task offered within 10 seconds")
+				}
+				// Core restarts: what it had in memory is gone.
+				m.mu.Lock()
+				p := m.tasks[task.ID]
+				delete(m.tasks, task.ID)
+				m.mu.Unlock()
+				if p != nil {
+					p.fail(fmt.Errorf("Core restarted"))
+					<-done
+					break
+				}
+				o := <-done
+				if attempt == 5 {
+					t.Fatalf("the task ended before Core could restart, 5 times; last outcome %+v", o)
+				}
+				t.Logf("the task ended before Core could restart (%+v); trying again", o)
+			}
 			if s.take(task) && g == safe {
 				t.Fatal("a safe agent ran a task Core no longer had")
 			}

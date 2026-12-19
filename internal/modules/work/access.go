@@ -16,7 +16,7 @@ import (
 // Permissions are what a person may do in a project. Browse is needed for
 // everything else: without it the project and its issues do not exist for
 // them.
-var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "administer"}
+var Permissions = []string{"browse", "create", "edit", "assign", "transition", "comment", "delete", "watchers", "sprints", "administer"}
 
 func knownPermission(p string) bool { return slices.Contains(Permissions, p) }
 
@@ -29,6 +29,10 @@ type Viewer struct {
 	Admin  bool
 	Role   string
 	Groups map[string]bool
+	// Limited is an account confined to its own surface (a customer, a
+	// Share User or a guest): it holds no project rights, only what the
+	// service desk portal gives it.
+	Limited bool
 }
 
 // Rule is one entry of a project's rights: a principal (everyone signed
@@ -78,7 +82,7 @@ func (c Can) List() []string {
 //     permission without browse is none (browse comes first).
 func Evaluate(v Viewer, leadID string, rules []Rule) Can {
 	can := Can{}
-	if v.UserID == "" {
+	if v.UserID == "" || v.Limited {
 		return can
 	}
 	if v.Admin || (leadID != "" && leadID == v.UserID) {
@@ -116,7 +120,16 @@ func (m *Module) viewer(r *http.Request) Viewer {
 
 func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
 	v := Viewer{UserID: u.ID, Name: u.Username, Admin: u.Role == "admin", Role: u.Role, Groups: map[string]bool{}}
+	if a := platform.Automation(ctx); a != "" {
+		// History and comments name the automation next to the person.
+		v.Name += " via " + a
+	}
 	if u.ID == "" {
+		return v
+	}
+	var kind string
+	if m.DB.QueryRow(ctx, `SELECT COALESCE(to_jsonb(u)->>'kind','person') FROM users u WHERE u.id::text=$1`, u.ID).Scan(&kind) != nil || kind == "customer" || kind == "share" || kind == "guest" {
+		v.Limited, v.Admin = true, false
 		return v
 	}
 	rows, err := m.DB.Query(ctx, `SELECT group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(ctx), u.ID)

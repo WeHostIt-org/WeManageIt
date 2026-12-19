@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // invitationLifetime is how long an invitation can be accepted.
@@ -103,6 +104,7 @@ func (m *Module) members(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) setMember(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if _, ok := m.require(w, r, access.Manage); !ok {
 		return
 	}
@@ -125,6 +127,7 @@ func (m *Module) setMember(w http.ResponseWriter, r *http.Request) {
 
 // removeMember removes a member; members can also leave on their own.
 func (m *Module) removeMember(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	self := r.PathValue("user") == platform.CurrentUser(r).ID
 	if _, ok := m.require(w, r, func(a access) bool { return self || a.Manage() }); !ok {
 		return
@@ -228,6 +231,7 @@ func (m *Module) invitations(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) answer(w http.ResponseWriter, r *http.Request, accept bool) {
+	defer perfcache.AccessChanged(r.Context())
 	u := platform.CurrentUser(r)
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {

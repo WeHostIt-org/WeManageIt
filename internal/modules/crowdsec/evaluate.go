@@ -241,10 +241,29 @@ func (m *Module) evaluateServer(ctx context.Context, t target, prevState string,
 		Details: map[string]string{"machines": strings.Join(stale, ", ")}}); err != nil {
 		return err
 	}
-	var updates []string
+	var updates, heldUpdates []string
+	held := m.holds(ctx, t.ID)
 	for _, h := range st.Hub {
-		if h.UpdateAvailable {
+		switch {
+		case h.UpdateAvailable && held[h.Kind+":"+h.Name]:
+			heldUpdates = append(heldUpdates, h.Name)
+		case h.UpdateAvailable:
 			updates = append(updates, h.Name)
+		}
+	}
+	// Held items with updates are told apart, so a hold is not forgotten.
+	key = "crowdsec:held:" + t.ID
+	if len(heldUpdates) == 0 {
+		m.resolve(ctx, key, "No held hub item has an update")
+	} else {
+		sort.Strings(heldUpdates)
+		if len(heldUpdates) > 20 {
+			heldUpdates = append(heldUpdates[:20:20], "and more")
+		}
+		if err := m.raise(ctx, alerts.Event{Key: key, Type: alerts.CrowdSecHeldUpdates, Level: "info", EnvironmentID: t.ID, ResourceKind: "environment", ResourceID: t.ID, ResourceName: t.Name,
+			Title:   fmt.Sprintf("Held CrowdSec hub items on %s have updates", t.Name),
+			Message: "These are held against upgrades and have updates: " + strings.Join(heldUpdates, ", ") + ". Let them go or renew the hold from the Server's CrowdSec tab."}); err != nil {
+			return err
 		}
 	}
 	key = "crowdsec:hub:" + t.ID

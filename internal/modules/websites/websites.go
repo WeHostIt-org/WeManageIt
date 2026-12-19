@@ -21,6 +21,7 @@ import (
 
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 type Module struct {
@@ -536,6 +537,7 @@ func (m *Module) members(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) saveMembers(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}

@@ -23,7 +23,15 @@ func fakeProxmox(t *testing.T, token string, extra ...func(w http.ResponseWriter
 		mu.Lock()
 		seen = append(seen, r.URL.Path)
 		mu.Unlock()
-		if r.Header.Get("Authorization") != "PVEAPIToken="+token {
+		// token may list several, separated by |; one ending in * is a prefix.
+		ok := false
+		for _, t := range strings.Split(token, "|") {
+			got := strings.TrimPrefix(r.Header.Get("Authorization"), "PVEAPIToken=")
+			if got == t || strings.HasSuffix(t, "*") && strings.HasPrefix(got, strings.TrimSuffix(t, "*")) {
+				ok = true
+			}
+		}
+		if !ok {
 			http.Error(w, `{"data":null}`, 401)
 			return
 		}

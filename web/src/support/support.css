@@ -1,0 +1,148 @@
+/* The service desk's customer portal (docs/WORK.md, Service Desk). It
+   shares the File Share page's shell (fileshare.css). */
+
+.sd-main {
+  max-width: 56rem;
+}
+.sd-main h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Text people and other systems wrote: kept as written, wrapped. */
+.sd-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sd-description {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-16);
+}
+.sd-form {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 40rem;
+}
+.sd-form .primary,
+.sd-reply .primary {
+  justify-self: start;
+}
+.sd-articles {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  padding: var(--space-8) var(--space-16);
+}
+.sd-articles h3 {
+  margin: var(--space-8) 0;
+  font-size: 1rem;
+}
+.sd-articles ul,
+.sd-requests,
+.sd-files,
+.sd-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.sd-articles li {
+  overflow-wrap: anywhere;
+}
+.sd-requests li {
+  display: grid;
+  gap: 0.2rem;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.sd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  margin: 0;
+}
+.sd-key {
+  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--secondary);
+}
+.sd-status {
+  display: inline-flex;
+  border-radius: 5px;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.sd-status.sd-in_progress {
+  background: var(--cyan);
+  color: var(--canvas);
+}
+.sd-status.sd-done {
+  background: var(--status-good);
+  color: var(--canvas);
+}
+.sd-thread li {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-8) var(--space-16);
+  background: var(--panel);
+  display: grid;
+  gap: 0.3rem;
+}
+.sd-thread li.sd-agent {
+  border-left: 3px solid var(--cyan);
+}
+.sd-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  font-weight: 600;
+}
+.sd-who .muted {
+  font-weight: 400;
+}
+.sd-reply,
+.sd-rate {
+  display: grid;
+  gap: var(--space-8);
+}
+.sd-checks,
+.sd-stars {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+.sd-checks legend,
+.sd-stars legend {
+  font-weight: 600;
+  padding: 0 0 var(--space-8);
+  width: 100%;
+}
+.sd-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.sd-scope button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.sd-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  margin-top: var(--space-16);
+}
+.sd-article {
+  display: grid;
+  gap: var(--space-16);
+}

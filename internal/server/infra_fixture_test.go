@@ -157,6 +157,13 @@ type infraFixture struct {
 
 func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixture {
 	t.Helper()
+	return newInfraFixtureWith(t, name, engine, Options{StartLeaderLater: true})
+}
+
+// newInfraFixtureWith is newInfraFixture with Core's options, such as a
+// Valkey.
+func newInfraFixtureWith(t *testing.T, name string, engine http.Handler, opts Options) *infraFixture {
+	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
@@ -185,7 +192,7 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	}
 	t.Cleanup(db.Close)
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{9}, 32))
-	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

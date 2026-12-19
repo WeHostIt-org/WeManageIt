@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/shared"
 )
 
 const schema = `
@@ -189,7 +190,10 @@ func (m *Module) flush(ctx context.Context) {
 	for i, l := range lines {
 		at[i], src[i], lvl[i], msg[i] = l.At, l.Source, l.Level, l.Message
 	}
-	_, _ = m.DB.Exec(c, `INSERT INTO service_logs(at,source,level,message) SELECT * FROM unnest($1::timestamptz[],$2::text[],$3::text[],$4::text[])`, at, src, lvl, msg)
+	if _, err := m.DB.Exec(c, `INSERT INTO service_logs(at,source,level,message) SELECT * FROM unnest($1::timestamptz[],$2::text[],$3::text[],$4::text[])`, at, src, lvl, msg); err == nil {
+		// Tails on every Core read the new lines now (docs/PERFORMANCE.md).
+		shared.Wake("service_logs")
+	}
 }
 
 // Settings are how long service logs are kept.

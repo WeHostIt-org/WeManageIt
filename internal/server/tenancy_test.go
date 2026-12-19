@@ -83,6 +83,8 @@ func TestTenancyInventory(t *testing.T) {
 			t.Errorf("tenancy.Registry adopts %s, which Core no longer creates", name)
 		}
 	}
+	// The count docs/TENANCY.md gives for the schema a full Core creates.
+	t.Logf("Core creates %d tables", len(present))
 	if len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("tables skipped: %v", app.Tenancy.Report.Skipped)
 	}

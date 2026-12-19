@@ -46,6 +46,10 @@ func Entry(r *http.Request, action, resource, outcome string, details any) Audit
 		flag.Store(true)
 	}
 	u := CurrentUser(r)
+	if a := Automation(r.Context()); a != "" {
+		// Done by an automation as the person: both are named.
+		u.Username += " via " + a
+	}
 	return AuditEntry{Actor: u.Username, ActorID: u.ID, Action: action, Resource: resource, Outcome: outcome, Address: ClientAddress(r), Details: details}
 }
 

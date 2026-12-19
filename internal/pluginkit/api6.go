@@ -726,7 +726,7 @@ func (m *Manifest) coreRuns() map[string]string {
 	if c == nil {
 		return out
 	}
-	for _, p := range []*Panel{c.ContainerPanel, c.IdentityTab} {
+	for _, p := range []*Panel{c.ContainerPanel, c.IdentityTab, c.WorkIssuePanel} {
 		if p != nil {
 			add(p.Source, "a panel")
 		}

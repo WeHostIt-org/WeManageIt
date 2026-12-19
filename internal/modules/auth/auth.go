@@ -16,6 +16,7 @@ import (
 	"time"
 	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/version"
 )
 
@@ -24,6 +25,14 @@ type Module struct {
 	Vault        *platform.Vault
 	SetupToken   string
 	SecureCookie bool
+	// Perf, when set, keeps people's permissions (groups, rights, role
+	// assignments, resource permissions) for a few seconds, replaced by
+	// every change to them (docs/PERFORMANCE.md). Sessions, account state,
+	// elevations and step-up are always read from PostgreSQL.
+	// Limits counts API key requests for every Core (docs/PERFORMANCE.md);
+	// nil counts nothing.
+	Limits *perfcache.Limiter
+	Perf   *perfcache.Layer
 	// Edition is the edition Core runs, which GET /api/auth/status names
 	// before sign-in (the zero value is the full edition).
 	Edition edition.Edition
@@ -380,7 +389,7 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	}
 	policy := m.securityPolicy(r.Context())
 	life := time.Duration(policy.SessionHours) * time.Hour
-	if kind == "share" && life > ShareLifetime {
+	if (kind == "share" || kind == "customer") && life > ShareLifetime {
 		life = ShareLifetime
 	}
 	provider, _ := r.Context().Value(viaProvider{}).(string)

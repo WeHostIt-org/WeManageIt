@@ -3,7 +3,9 @@ package work
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,6 +20,8 @@ import (
 var (
 	Priorities  = []string{"highest", "high", "medium", "low", "lowest"}
 	Resolutions = []string{"done", "wont_do", "duplicate", "cannot_reproduce"}
+	// Sizes are T-shirt estimates, smallest first.
+	Sizes = []string{"xs", "s", "m", "l", "xl", "xxl"}
 )
 
 // IssueRow is an issue in a list.
@@ -40,6 +44,10 @@ type IssueRow struct {
 	Labels         []string   `json:"labels"`
 	DueDate        *string    `json:"dueDate"`
 	ParentID       string     `json:"parentId"`
+	StoryPoints    *float64   `json:"storyPoints"`
+	Size           string     `json:"size"`
+	SprintID       string     `json:"sprintId"`
+	Rank           string     `json:"rank"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
@@ -48,10 +56,18 @@ type IssueRow struct {
 // Issue is one issue with every field the caller may see.
 type Issue struct {
 	IssueRow
-	ProjectKey         string                     `json:"projectKey"`
-	Description        string                     `json:"description"`
-	ReporterID         string                     `json:"reporterId"`
-	ReporterName       string                     `json:"reporterName"`
+	ProjectKey string `json:"projectKey"`
+	// RequestTypeID names the service desk request type of a request
+	// raised on the portal; empty for other issues.
+	RequestTypeID string `json:"requestTypeId"`
+	// StartDate is when work on the issue is planned to start (the
+	// timeline); empty when not planned.
+	StartDate    string `json:"startDate"`
+	Description  string `json:"description"`
+	ReporterID   string `json:"reporterId"`
+	ReporterName string `json:"reporterName"`
+	// ReporterCustomer marks a reporter who is a customer.
+	ReporterCustomer   bool                       `json:"reporterCustomer"`
 	ComponentIDs       []string                   `json:"componentIds"`
 	FixVersionIDs      []string                   `json:"fixVersionIds"`
 	AffectedVersionIDs []string                   `json:"affectedVersionIds"`
@@ -90,8 +106,9 @@ type IssueInput struct {
 }
 
 // IssueUpdate changes the fields it names, from the issue's current
-// revision. An empty dueDate, assigneeId or parentId clears it; an
-// estimate of -1 clears it; a null custom field value clears it.
+// revision. An empty dueDate, assigneeId, parentId or size clears it; an
+// estimate or storyPoints of -1 clears it; a null custom field value
+// clears it.
 type IssueUpdate struct {
 	Revision           int                        `json:"revision"`
 	TypeID             *string                    `json:"typeId"`
@@ -105,17 +122,25 @@ type IssueUpdate struct {
 	FixVersionIDs      *[]string                  `json:"fixVersionIds"`
 	AffectedVersionIDs *[]string                  `json:"affectedVersionIds"`
 	DueDate            *string                    `json:"dueDate"`
+	StartDate          *string                    `json:"startDate"`
 	OriginalEstimate   *int                       `json:"originalEstimate"`
 	RemainingEstimate  *int                       `json:"remainingEstimate"`
 	ParentID           *string                    `json:"parentId"`
+	StoryPoints        *float64                   `json:"storyPoints"`
+	Size               *string                    `json:"size"`
 	Fields             map[string]json.RawMessage `json:"fields"`
 }
 
-// TransitionInput moves an issue to a status.
+// TransitionInput uses a transition: transition is its ID; statusId
+// instead picks the first usable transition to that status. fields are
+// custom field values to set with it, comment an internal comment.
 type TransitionInput struct {
-	StatusID   string `json:"statusId"`
-	Resolution string `json:"resolution"`
-	Revision   int    `json:"revision"`
+	Transition string                     `json:"transition"`
+	StatusID   string                     `json:"statusId"`
+	Resolution string                     `json:"resolution"`
+	Revision   int                        `json:"revision"`
+	Fields     map[string]json.RawMessage `json:"fields"`
+	Comment    string                     `json:"comment"`
 }
 
 // IssuePage is a page of issues.
@@ -144,14 +169,15 @@ type MyWork struct {
 }
 
 const rowColumns = `i.id::text,i.key,i.project_id::text,i.summary,i.type_id::text,t.name,t.icon,t.level,i.status_id::text,s.name,s.category,i.resolution,i.priority,
- i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.created_at,i.updated_at,i.deleted_at`
+ i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.story_points::float8,i.size,COALESCE(i.sprint_id::text,''),i.rank,
+ i.created_at,i.updated_at,i.deleted_at`
 
 const rowJoins = ` FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
 
 func scanRow(row pgx.Row) (IssueRow, error) {
 	var x IssueRow
 	err := row.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeID, &x.TypeName, &x.TypeIcon, &x.TypeLevel, &x.StatusID, &x.StatusName, &x.StatusCategory,
-		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
+		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
 	if x.Labels == nil {
 		x.Labels = []string{}
 	}
@@ -262,7 +288,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	// The caller's projects are named in the query itself: issues of other
 	// projects are never read for them.
 	args := []any{tenantOf(ctx), ids}
-	cond := []string{"i.tenant_id=$1", "i.project_id::text=ANY($2)"}
+	cond := []string{"i.tenant_id=$1", "i.project_id=ANY($2::uuid[])"}
 	add := func(c string, a any) {
 		args = append(args, a)
 		cond = append(cond, strings.ReplaceAll(c, "?", "$"+strconv.Itoa(len(args))))
@@ -344,12 +370,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	var is Issue
 	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
- COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at`+
+ COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
-		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
+		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.ReporterCustomer)
 	if err != nil {
 		return is, err
 	}
@@ -427,6 +454,8 @@ type checked struct {
 	dueDate                                   *string
 	originalEstimate, remainingEstimate       *int
 	parentID                                  *string
+	// portal says the request came from the portal: its text mentions no one.
+	portal bool
 }
 
 func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (IssueType, error) {
@@ -498,12 +527,22 @@ func checkLabels(labels []string) ([]string, error) {
 	return labels, nil
 }
 
+// Dates in Work fall between these years.
+const (
+	minYear = 1970
+	maxYear = 2200
+)
+
 func checkDate(d *string) (*string, error) {
 	if d == nil || *d == "" {
 		return nil, nil
 	}
-	if _, err := time.Parse("2006-01-02", *d); err != nil {
+	t, err := time.Parse("2006-01-02", *d)
+	if err != nil {
 		return nil, refuse(400, "Dates are written 2006-01-02")
+	}
+	if t.Year() < minYear || t.Year() > maxYear {
+		return nil, refuse(400, "Dates are between 1970 and 2200")
 	}
 	return d, nil
 }
@@ -527,9 +566,11 @@ func (m *Module) assignable(ctx context.Context, p projectRow, id string) (strin
 	if !ok {
 		return "", refuse(400, "The assignee is not a person here")
 	}
-	var role string
-	_ = m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1`, id).Scan(&role)
-	pv := m.viewerOf(ctx, platform.User{ID: id, Username: name, Role: role})
+	pu, ok := m.principal(ctx, id)
+	if !ok {
+		return "", refuse(400, "The assignee is not a person here")
+	}
+	pv := m.viewerOf(ctx, pu)
 	if !Evaluate(pv, p.LeadID, p.rules)["browse"] {
 		return "", refuse(400, "The assignee may not browse this project")
 	}
@@ -647,26 +688,37 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	statuses, err := m.statuses(ctx)
+	id, _, err := m.insertIssue(ctx, r, v, p, c, values, nil)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	start := ""
-	for _, s := range statuses {
-		if !s.Archived && s.Category == "todo" {
-			start = s.ID
-			break
-		}
+	x, p, can, err := m.issue(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
 	}
-	if start == "" {
-		for _, s := range statuses {
-			if !s.Archived {
-				start = s.ID
-				break
-			}
-		}
+	is, err := m.load(ctx, v, x, p, can)
+	if err != nil {
+		fail(w, err, "Issue")
+		return
 	}
+	platform.JSON(w, 201, is)
+}
+
+// insertIssue creates a checked issue reported by v, in its workflow's
+// first status, then notifies and emits its events. extra, if set, runs in
+// the same transaction.
+func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p projectRow, c checked, values map[string]*stored, extra func(tx pgx.Tx, id string) error) (string, string, error) {
+	wf, err := workflowOf(ctx, m.DB, p.ID, c.typeID)
+	if err != nil {
+		return "", "", err
+	}
+	def, err := definition(ctx, m.DB, wf)
+	if err != nil || def.Initial == "" {
+		return "", "", errors.Join(err, refuse(409, "The workflow has no first status"))
+	}
+	start := def.Initial
 	id := platform.ID()
 	var key string
 	t := tenantOf(ctx)
@@ -678,11 +730,11 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		key = p.Key + "-" + strconv.FormatInt(number, 10)
 		if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,description,status_id,priority,reporter_id,reporter_name,assignee_id,assignee_name,
- labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,search)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,
+ labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,search)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,
  setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
 			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, v.UserID, v.Name, c.assigneeID, c.assigneeName,
-			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID); err != nil {
+			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf); err != nil {
 			return err
 		}
 		for fid, s := range values {
@@ -702,29 +754,32 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		if err := historyTx(ctx, tx, id, v, "created", "", key); err != nil {
 			return err
 		}
+		if err := enteredTx(ctx, tx, id, p.ID, "", start); err != nil {
+			return err
+		}
+		if err := rankLastTx(ctx, tx, p.ID, id); err != nil {
+			return err
+		}
+		if extra != nil {
+			if err := extra(tx, id); err != nil {
+				return err
+			}
+		}
 		return platform.AuditTx(ctx, tx, r, "work.issue.create", key, "success", nil, map[string]any{"summary": c.summary, "type": c.typeName, "fields": len(values)})
 	})
 	if err != nil {
-		fail(w, err, "Issue")
-		return
+		return "", "", err
 	}
 	var notices []Notice
 	if c.assigneeID != "" && c.assigneeID != v.UserID {
-		notices = append(notices, Notice{UserID: c.assigneeID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
+		notices = append(notices, Notice{UserID: c.assigneeID, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + key, Body: c.summary, Link: "#work/" + key})
 	}
-	notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	if !c.portal {
+		notices = append(notices, noticesOf(m.mentions(ctx, c.description, v, key, c.summary))...)
+	}
 	m.send(ctx, p, notices)
-	x, p, can, err := m.issue(ctx, v, id)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	is, err := m.load(ctx, v, x, p, can)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	platform.JSON(w, 201, is)
+	m.activity(ctx, p, id, "created", v.UserID, v.Name)
+	return id, key, nil
 }
 
 func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in IssueInput) (checked, error) {
@@ -827,7 +882,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	onlyAssign := in.AssigneeID != nil && in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.ReporterID == nil && in.Labels == nil &&
 		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.DueDate == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
-		in.ParentID == nil && len(in.Fields) == 0
+		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && len(in.Fields) == 0
 	if !onlyAssign && !can["edit"] && !(len(in.Fields) > 0 && can["administer"]) {
 		platform.Error(w, 403, "You may not edit issues in this project")
 		return
@@ -858,6 +913,37 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		if ty.Level != cur.TypeLevel {
 			platform.Error(w, 400, "An issue changes only to a type at the same level")
 			return
+		}
+		// A type that follows another workflow moves the issue into it:
+		// that is for project administrators, and never under a waiting
+		// approval.
+		var curWF *string
+		if err := m.DB.QueryRow(ctx, `SELECT workflow_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&curWF); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		nextWF, err := workflowOf(ctx, m.DB, p.ID, ty.ID)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		was := ""
+		if curWF != nil {
+			was = *curWF
+		} else {
+			was, _ = workflowOf(ctx, m.DB, p.ID, cur.TypeID)
+		}
+		if was != nextWF {
+			if !can["administer"] {
+				platform.Error(w, 403, "That type follows another workflow; only project administrators change to it")
+				return
+			}
+			var waiting bool
+			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_pending_transitions WHERE tenant_id=$1 AND issue_id::text=$2 AND state IN ('waiting','applying'))`, tenantOf(ctx), x.id).Scan(&waiting)
+			if waiting {
+				platform.Error(w, 409, "A status change of this issue waits for an approval; withdraw it first")
+				return
+			}
 		}
 		typeID = ty.ID
 		set("type_id", ty.ID)
@@ -951,14 +1037,37 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			changes = append(changes, change{list.what, strings.Join(list.cur, ", "), strings.Join(ids, ", ")})
 		}
 	}
+	newStart, newDue := cur.StartDate, deref(cur.DueDate)
+	if in.StartDate != nil {
+		s, err := checkDate(in.StartDate)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		newStart = deref(s)
+		if newStart != cur.StartDate {
+			set("start_date", s)
+			changes = append(changes, change{"startDate", cur.StartDate, newStart})
+		}
+	}
 	if in.DueDate != nil {
 		d, err := checkDate(in.DueDate)
 		if err != nil {
 			fail(w, err, "Issue")
 			return
 		}
+		newDue = deref(d)
+	}
+	if newStart != "" && newDue != "" && newStart > newDue {
+		platform.Error(w, 400, "The start date is after the due date")
+		return
+	}
+	if in.DueDate != nil {
+		d, _ := checkDate(in.DueDate)
 		if deref(d) != deref(cur.DueDate) {
 			set("due_date", d)
+			// A new due date may breach again.
+			sets = append(sets, "due_breached_at=NULL")
 			changes = append(changes, change{"dueDate", deref(cur.DueDate), deref(d)})
 		}
 	}
@@ -997,6 +1106,29 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 			set("parent_id", parent)
 			changes = append(changes, change{"parent", cur.ParentID, deref(parent)})
 		}
+	}
+	if in.StoryPoints != nil {
+		var pts *float64
+		if *in.StoryPoints != -1 {
+			if *in.StoryPoints < 0 || *in.StoryPoints > 10000 {
+				platform.Error(w, 400, "storyPoints is 0 to 10000, or -1 to clear it")
+				return
+			}
+			n := math.Round(*in.StoryPoints*100) / 100
+			pts = &n
+		}
+		if floatString(pts) != floatString(cur.StoryPoints) {
+			set("story_points", pts)
+			changes = append(changes, change{"storyPoints", floatString(cur.StoryPoints), floatString(pts)})
+		}
+	}
+	if in.Size != nil && *in.Size != cur.Size {
+		if !slices.Contains(Sizes, *in.Size) && *in.Size != "" {
+			platform.Error(w, 400, "size must be one of "+strings.Join(Sizes, ", ")+", or empty")
+			return
+		}
+		set("size", *in.Size)
+		changes = append(changes, change{"size", cur.Size, *in.Size})
 	}
 	values, fields, err := m.fieldValues(ctx, r, p, typeID, can, in.Fields, false)
 	if err != nil {
@@ -1085,6 +1217,17 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// A changed estimate of an issue in a started sprint changes the
+		// sprint's remaining work.
+		if err := estimateChangedTx(ctx, tx, x.id, cur); err != nil {
+			return err
+		}
+		// A new type may follow another workflow.
+		if typeID != cur.TypeID {
+			if err := placeTx(ctx, tx, v, x.id); err != nil {
+				return err
+			}
+		}
 		for _, c := range changes {
 			if err := historyTx(ctx, tx, x.id, v, c.field, c.from, c.to); err != nil {
 				return err
@@ -1102,7 +1245,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	var notices []Notice
 	if newAssignee != "" && newAssignee != v.UserID {
-		notices = append(notices, Notice{UserID: newAssignee, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
+		notices = append(notices, Notice{UserID: newAssignee, Kind: "assigned", ActorID: v.UserID, Title: "Assigned To You: " + x.key, Body: summary, Link: "#work/" + x.key})
 	}
 	if newMentions != "" {
 		old := map[string]bool{}
@@ -1116,6 +1259,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.send(ctx, p, notices)
+	m.activity(ctx, p, x.id, "updated", v.UserID, v.Name)
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
@@ -1124,6 +1268,13 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func floatString(n *float64) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*n, 'f', -1, 64)
 }
 
 func intString(n *int) string {
@@ -1145,87 +1296,6 @@ func (m *Module) respondIssue(w http.ResponseWriter, ctx context.Context, v View
 		return
 	}
 	platform.JSON(w, status, is)
-}
-
-func (m *Module) transitionIssue(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	v := m.viewer(r)
-	x, p, can, err := m.issue(ctx, v, r.PathValue("issue"))
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	if err := writable(x, p); err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	if !can["transition"] {
-		platform.Error(w, 403, "You may not change the status of issues in this project")
-		return
-	}
-	var in TransitionInput
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	statuses, err := m.statuses(ctx)
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	var to, from Status
-	for _, s := range statuses {
-		if s.ID == in.StatusID && !s.Archived {
-			to = s
-		}
-		if s.ID == x.statusID {
-			from = s
-		}
-	}
-	if to.ID == "" {
-		platform.Error(w, 400, "Unknown status")
-		return
-	}
-	if in.Resolution != "" && !slices.Contains(Resolutions, in.Resolution) {
-		platform.Error(w, 400, "resolution must be one of "+strings.Join(Resolutions, ", "))
-		return
-	}
-	resolution := ""
-	if to.Category == "done" {
-		resolution = in.Resolution
-		if resolution == "" {
-			resolution = "done"
-		}
-	}
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var oldRes string
-		if err := tx.QueryRow(ctx, `SELECT resolution FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, tenantOf(ctx), x.id).Scan(&oldRes); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE work_issues SET status_id=$4,resolution=$5,resolved_at=CASE WHEN $5='' THEN NULL ELSE COALESCE(resolved_at,now()) END,revision=revision+1,updated_at=now()
- WHERE tenant_id=$1 AND id::text=$2 AND revision=$3 AND deleted_at IS NULL`, tenantOf(ctx), x.id, in.Revision, to.ID, resolution)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return refuse(409, "Someone changed this issue; reload it and try again")
-		}
-		if from.ID != to.ID {
-			if err := historyTx(ctx, tx, x.id, v, "status", from.Name, to.Name); err != nil {
-				return err
-			}
-		}
-		if oldRes != resolution {
-			if err := historyTx(ctx, tx, x.id, v, "resolution", oldRes, resolution); err != nil {
-				return err
-			}
-		}
-		return platform.AuditTx(ctx, tx, r, "work.issue.transition", x.key, "success", map[string]string{"status": from.Name}, map[string]string{"status": to.Name, "resolution": resolution})
-	})
-	if err != nil {
-		fail(w, err, "Issue")
-		return
-	}
-	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
 func (m *Module) deleteIssue(w http.ResponseWriter, r *http.Request)  { m.trashIssue(w, r, true) }
@@ -1276,6 +1346,26 @@ func (m *Module) trashIssue(w http.ResponseWriter, r *http.Request, del bool) {
 		}
 		if err != nil {
 			return err
+		}
+		// A trashed issue leaves its started sprint's scope; restored, it
+		// comes back (sprint reports and burndown follow).
+		if sid := activeSprintOf(ctx, tx, x.id); sid != "" {
+			e, err := readMeasures(ctx, tx, x.id)
+			if err != nil {
+				return err
+			}
+			if err := sprintEventTx(ctx, tx, sid, x.id, map[bool]string{true: "removed", false: "added"}[del], e); err != nil {
+				return err
+			}
+			var done bool
+			if err := tx.QueryRow(ctx, `SELECT st.category='done' FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2`, tenantOf(ctx), x.id).Scan(&done); err != nil {
+				return err
+			}
+			if !del && done {
+				if err := sprintEventTx(ctx, tx, sid, x.id, "done", e); err != nil {
+					return err
+				}
+			}
 		}
 		action := map[bool]string{true: "work.issue.delete", false: "work.issue.restore"}[del]
 		if err := historyTx(ctx, tx, x.id, v, map[bool]string{true: "trash", false: "restored"}[del], "", ""); err != nil {
@@ -1364,7 +1454,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 	}
 	t := tenantOf(ctx)
 	var out MyWork
-	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL`
+	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL`
 	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
@@ -1374,7 +1464,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Recent, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` JOIN work_recent rc ON rc.issue_id=i.id AND rc.tenant_id=i.tenant_id AND rc.user_id=$3
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
 	}

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 
 	"wemanageit/internal/platform/tenant"
 )
@@ -248,5 +250,44 @@ func TestDomainHosts(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("%s %s %s: %d, want %d", c.host, c.method, c.path, rec.Code, c.want)
 		}
+	}
+}
+
+// TestDomainLimitCountsWorkOnly: on a tenant's domain, sign-in attempts
+// count against the per-address limit; reads of the page and brand do not,
+// and a session cookie does not exempt an attempt.
+func TestDomainLimitCountsWorkOnly(t *testing.T) {
+	s := perfcache.Defaults()
+	s.DomainPerMinute = 2
+	m := &Module{Limits: &perfcache.Limiter{Settings: func() perfcache.Settings { return s }}}
+	m.domains.hosts = map[string]tenant.ID{"panel.example.com": 2}
+	m.domains.at = time.Now()
+	mux := http.NewServeMux()
+	for _, p := range []string{"/", "GET /api/tenancy/brand", "POST /api/auth/login"} {
+		mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	}
+	h := m.DomainHosts(mux, func(r *http.Request) string { _, p := mux.Handler(r); return p })
+	send := func(method, path string, cookie bool) int {
+		req := httptest.NewRequest(method, path, nil)
+		req.Host = "panel.example.com"
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: platform.SessionCookie, Value: "made-up"})
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for range 5 {
+		if code := send("GET", "/api/tenancy/brand", false); code != 200 {
+			t.Fatalf("a read of the brand was limited: %d", code)
+		}
+	}
+	send("POST", "/api/auth/login", false)
+	send("POST", "/api/auth/login", true)
+	if code := send("POST", "/api/auth/login", true); code != 429 {
+		t.Fatalf("the third sign-in attempt a minute: %d", code)
+	}
+	if code := send("GET", "/", false); code != 200 {
+		t.Fatalf("the page was limited with the attempts: %d", code)
 	}
 }

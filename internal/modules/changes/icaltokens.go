@@ -132,16 +132,23 @@ func (m *Module) myToken(w http.ResponseWriter, r *http.Request) {
 
 // createToken makes your feed token, revoking the one you had (regenerate).
 func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	if u.ID == "" {
 		platform.Error(w, 401, "Sign in first")
 		return
 	}
+	t, token, err := m.makeToken(r.Context(), r, u)
+	if err != nil {
+		platform.Error(w, 500, "Could not make the calendar subscription")
+		return
+	}
+	platform.JSON(w, 201, ICalTokenCreated{ICalToken: t, Token: token, URL: m.feedBase(r) + "/api/changes/calendar.ics?token=" + url.QueryEscape(token)})
+}
+
+func (m *Module) makeToken(ctx context.Context, r *http.Request, u platform.User) (ICalToken, string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		platform.Error(w, 500, "Could not make a token")
-		return
+		return ICalToken{}, "", err
 	}
 	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(token))
@@ -160,11 +167,25 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		}
 		return platform.AuditTx(ctx, tx, r, action, t.ID, "success", nil, map[string]string{"user": u.Username, "hint": t.Hint})
 	})
-	if err != nil {
-		platform.Error(w, 500, "Could not make the calendar subscription")
-		return
+	return t, token, err
+}
+
+// MakeFeedToken makes the signed-in person's calendar feed token for
+// another feed (Work's), replacing the one they had for every feed.
+func (m *Module) MakeFeedToken(ctx context.Context, r *http.Request) (string, error) {
+	u := platform.CurrentUser(r)
+	if u.ID == "" {
+		return "", errFeedToken
 	}
-	platform.JSON(w, 201, ICalTokenCreated{ICalToken: t, Token: token, URL: m.feedBase(r) + "/api/changes/calendar.ics?token=" + url.QueryEscape(token)})
+	_, token, err := m.makeToken(ctx, r, u)
+	return token, err
+}
+
+// FeedTokenActive says whether a person has a live calendar feed token.
+func (m *Module) FeedTokenActive(ctx context.Context, userID string) (bool, error) {
+	var ok bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM change_ical_tokens WHERE user_id::text=$1 AND revoked_at IS NULL)`, userID).Scan(&ok)
+	return ok, err
 }
 
 // feedBase is the public address of WeManageIt, or the one the request
@@ -355,3 +376,50 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Disposition", `inline; filename="change-calendar.ics"`)
 	_, _ = w.Write(body)
 }
+
+// ErrFeedLimited says a feed token was read too often; Wait is how long
+// until it may be read again.
+type ErrFeedLimited struct{ Wait time.Duration }
+
+// RetryAfter is how long until the token may be read again.
+func (e ErrFeedLimited) RetryAfter() time.Duration { return e.Wait }
+
+func (e ErrFeedLimited) Error() string {
+	return "This calendar address was read too often; try again later"
+}
+
+// errFeedToken is a token that is not valid, revoked, or whose owner may
+// no longer read.
+var errFeedToken = errors.New("This calendar address is not valid or was revoked")
+
+// FeedOwner names the person a calendar feed token belongs to, spending
+// one of the token's reads, as the Change Calendar feed does. Other
+// calendar feeds (Work's) take the same tokens, so a person keeps one
+// subscription secret. It fails with ErrFeedLimited when the token was
+// read too often, and with a plain error for any token that is not live.
+func (m *Module) FeedOwner(ctx context.Context, token string) (string, error) {
+	if !strings.HasPrefix(token, tokenPrefix) || len(token) > 100 {
+		return "", errFeedToken
+	}
+	sum := sha256.Sum256([]byte(token))
+	var id, userID string
+	var used *time.Time
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,user_id::text,last_used_at FROM change_ical_tokens WHERE digest=$1 AND revoked_at IS NULL`, sum[:]).Scan(&id, &userID, &used); err != nil {
+		return "", errFeedToken
+	}
+	now := m.now()
+	if ok, wait := m.feedLimits.allow(id, now); !ok {
+		return "", ErrFeedLimited{Wait: wait}
+	}
+	if used == nil || now.Sub(*used) > time.Minute {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE change_ical_tokens SET last_used_at=$2 WHERE id::text=$1`, id, now)
+	}
+	return userID, nil
+}
+
+// ICalText escapes an iCalendar TEXT value; ICalLine ends and folds a
+// content line. Other calendar feeds write with them.
+func ICalText(s string) string { return text(s) }
+
+// ICalLine ends a content line with CRLF, folded at 75 octets.
+func ICalLine(s string) string { return fold(s) }

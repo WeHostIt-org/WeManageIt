@@ -3735,6 +3735,277 @@ impl Client {
         self.call("DELETE", &crate::path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", &[("id", id), ("vmid", vmid), ("snapshot", snapshot)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read Proxmox guest-management settings.
+    ///
+    /// A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.
+    ///
+    /// `GET /api/proxmox-guests/settings` · requires administrator.
+    pub async fn read_proxmox_guest_management_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-guests/settings", query, None).await
+    }
+
+    /// Save Proxmox guest-management settings.
+    ///
+    /// version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. Never raised by rights or delegation.
+    ///
+    /// `PUT /api/proxmox-guests/settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestSettings` in the OpenAPI contract.
+    pub async fn save_proxmox_guest_management_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/proxmox-guests/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Decide a request to turn the second administrator off.
+    ///
+    /// Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox-guests/settings/approver-off` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxApproverDecision` in the OpenAPI contract.
+    pub async fn decide_request_to_turn_second_administrator_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-guests/settings/approver-off", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Proxmox guest from scratch.
+    ///
+    /// A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/guests` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCreateGuestInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_proxmox_guest_from_scratch<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox guest's configuration.
+    ///
+    /// Settings with pending changes, which need a restart, disks, protection and the digest to edit against. Secret values (cloud-init password) are never returned.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+    pub async fn read_proxmox_guest_s_configuration(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/config", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Change a Proxmox guest's configuration.
+    ///
+    /// set and delete a listed setting each (CPU, memory, ballooning, disks, NICs, boot, CD/ISO, cloud-init, tags, description, start on boot, agent, protection; containers: resources, mount points, features, DNS). Refused when Proxmox's digest changed. Detaching or deleting a disk needs confirm, a recent sign-in and the Change Calendar. One operation at a time per guest.
+    ///
+    /// `PUT /api/proxmox/{id}/guests/{vmid}/config` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfigInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn change_proxmox_guest_s_configuration<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/guests/{vmid}/config", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Grow a Proxmox guest disk.
+    ///
+    /// size is the new size or +increment in G; disks only grow.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/disks/resize` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDiskInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn grow_proxmox_guest_disk<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/disks/resize", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a Proxmox guest disk to other storage.
+    ///
+    /// storage is the target storage, on the guest's node.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/disks/move` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDiskInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn move_proxmox_guest_disk_to_other_storage<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/disks/move", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Clone a Proxmox guest or template.
+    ///
+    /// Full or linked clone to a node and storage; the next free ID when none is given. Needs the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/clone` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCloneInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn clone_proxmox_guest_or_template<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/clone", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Convert a Proxmox guest to a template.
+    ///
+    /// The guest must be stopped; confirm is its name. A template becomes a guest again only by cloning it.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/convert` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConvertInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn convert_proxmox_guest_to_template<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/convert", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Proxmox guest.
+    ///
+    /// confirm is the guest's name; it must be stopped and not protected. Needs a recent sign-in and the Change Calendar. With a second administrator on, answers 202 with status approval until another administrator decides. Never raised by rights or delegation.
+    ///
+    /// `DELETE /api/proxmox/{id}/guests/{vmid}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDeleteInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn delete_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/guests/{vmid}", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject a waiting Proxmox operation.
+    ///
+    /// Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/operations/{operation}/decision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDecision` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn approve_or_reject_waiting_proxmox_operation<B: Serialize + ?Sized>(&self, id: &str, operation: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/operations/{operation}/decision", &[("id", id), ("operation", operation)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox tasks.
+    ///
+    /// Every node's recent tasks, newest first; node, vmid and errors=1 filter.
+    ///
+    /// `GET /api/proxmox/{id}/tasks` · requires administrator.
+    pub async fn list_proxmox_tasks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/tasks", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox task's log.
+    ///
+    /// node and upid name the task.
+    ///
+    /// `GET /api/proxmox/{id}/tasks/log` · requires administrator.
+    pub async fn read_proxmox_task_s_log(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/tasks/log", &[("id", id)]), query, None).await
+    }
+
+    /// List a Proxmox cluster's snapshots.
+    ///
+    /// Every guest's snapshots with age, kind (update, manual or other), chain length, whether retention removes it and why it is kept, and recent clean-ups.
+    ///
+    /// `GET /api/proxmox/{id}/snapshots` · requires administrator.
+    pub async fn list_proxmox_cluster_s_snapshots(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/snapshots", &[("id", id)]), query, None).await
+    }
+
+    /// Clean up Proxmox snapshots.
+    ///
+    /// dryRun previews what retention removes. Otherwise confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Protected snapshots, named ones and those after a rollback not yet reviewed are kept; each deletion is recorded.
+    ///
+    /// `POST /api/proxmox/{id}/snapshots/cleanup` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotCleanup` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn clean_up_proxmox_snapshots<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/snapshots/cleanup", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark a snapshot kept after a rollback as reviewed.
+    ///
+    /// After this, retention may remove it.
+    ///
+    /// `POST /api/proxmox/{id}/snapshots/review` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSnapshotReview` in the OpenAPI contract.
+    pub async fn mark_snapshot_kept_after_rollback_as_reviewed<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/snapshots/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Open a Proxmox guest console.
+    ///
+    /// Opens Proxmox's terminal through Core (the token never reaches the browser), or the host agent's pct enter or qm terminal when path is agent or Proxmox refuses and the fallback is on. The answer is a terminal session to attach to and says which path is in use. Needs a recent sign-in; audited as proxmox.console.open. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/console` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConsoleInput` in the OpenAPI contract.
+    pub async fn open_proxmox_guest_console<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/console", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's start order.
+    ///
+    /// Guests in start order with start on boot, order, delays and dependencies, and nodes in maintenance.
+    ///
+    /// `GET /api/proxmox/{id}/start-order` · requires administrator.
+    pub async fn read_proxmox_cluster_s_start_order(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/start-order", &[("id", id)]), query, None).await
+    }
+
+    /// Set a Proxmox guest's start order and dependencies.
+    ///
+    /// Writes start on boot and startup to Proxmox; dependencies (another guest, waiting 10 to 3600 seconds) stay in WeManageIt. A cycle is refused.
+    ///
+    /// `PUT /api/proxmox/{id}/guests/{vmid}/start-order` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStartInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn set_proxmox_guest_s_start_order_and_dependencies<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/guests/{vmid}/start-order", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Plan a Proxmox node reboot.
+    ///
+    /// dryRun answers the plan: checks, guests to shut down and start in order. Otherwise confirm is the node's name; needs a recent sign-in, the Change Calendar (or a reason of 10 characters or more) and a second administrator; problems found need a reason. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/reboot` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRebootInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn plan_proxmox_node_reboot<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/reboot", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List what refers to a Proxmox guest.
+    ///
+    /// Each connected source's items, and the sources not connected.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+    pub async fn list_what_refers_to_proxmox_guest(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/decommission", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Decommission a Proxmox guest.
+    ///
+    /// Deletes the guest with every check of DELETE, then removes the items listed in remove and records each result. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/decommission` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDecommissionInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn decommission_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/decommission", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List records whose Proxmox guest is gone.
+    ///
+    /// From each source with an orphan scan.
+    ///
+    /// `GET /api/proxmox/{id}/orphans` · requires administrator.
+    pub async fn list_records_whose_proxmox_guest_is_gone(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/orphans", &[("id", id)]), query, None).await
+    }
+
+    /// Clean up reviewed orphans.
+    ///
+    /// confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Only what the scan still finds is removed. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/orphans/cleanup` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxOrphanCleanup` in the OpenAPI contract.
+    pub async fn clean_up_reviewed_orphans<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/orphans/cleanup", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox backups.
     ///
     /// Backups on the cluster's backup storages, newest first, with Proxmox Backup Server's verification and WeManageIt's last successful verification, and WeManageIt's 50 latest backup, restore and verification records. errors lists storages that could not be read.
@@ -3953,6 +4224,1053 @@ impl Client {
     /// `GET /api/proxmox/{id}/pbs-protection` · requires administrator.
     pub async fn read_which_guests_backup_server_protects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/proxmox/{id}/pbs-protection", &[("id", id)]), query, None).await
+    }
+
+    /// Read Proxmox provisioning settings.
+    ///
+    /// The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.
+    ///
+    /// `GET /api/proxmox-provisioning/settings` · requires administrator.
+    pub async fn read_proxmox_provisioning_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/settings", query, None).await
+    }
+
+    /// Update Proxmox provisioning settings.
+    ///
+    /// Current version required. Audited as proxmox.provisioning.settings.
+    ///
+    /// `PUT /api/proxmox-provisioning/settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProvisionSettings` in the OpenAPI contract.
+    pub async fn update_proxmox_provisioning_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/proxmox-provisioning/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the provisioning Step Library.
+    ///
+    /// Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.
+    ///
+    /// `GET /api/proxmox-provisioning/steps` · requires administrator.
+    pub async fn list_provisioning_step_library(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/steps", query, None).await
+    }
+
+    /// Add a provisioning step.
+    ///
+    /// Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.
+    ///
+    /// `POST /api/proxmox-provisioning/steps` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStep` in the OpenAPI contract.
+    pub async fn add_provisioning_step<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/steps", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a provisioning step.
+    ///
+    /// Current version required and a recent sign-in. An empty secret keeps the saved one.
+    ///
+    /// `PUT /api/proxmox-provisioning/steps/{step}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStep` in the OpenAPI contract.
+    pub async fn update_provisioning_step<B: Serialize + ?Sized>(&self, step: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/steps/{step}", &[("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a provisioning step.
+    ///
+    /// 409 while a profile uses it.
+    ///
+    /// `DELETE /api/proxmox-provisioning/steps/{step}` · requires administrator.
+    pub async fn remove_provisioning_step(&self, step: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/steps/{step}", &[("step", step)]), &[], None).await
+    }
+
+    /// List blank provisioning step templates.
+    ///
+    /// Starting points for custom steps, with placeholders and nothing filled in.
+    ///
+    /// `GET /api/proxmox-provisioning/step-templates` · requires administrator.
+    pub async fn list_blank_provisioning_step_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/step-templates", query, None).await
+    }
+
+    /// List provisioning profiles.
+    ///
+    /// Each profile, its steps in order, its variables (secret values left out) and its version.
+    ///
+    /// `GET /api/proxmox-provisioning/profiles` · requires administrator.
+    pub async fn list_provisioning_profiles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/profiles", query, None).await
+    }
+
+    /// Add a provisioning profile.
+    ///
+    /// Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn add_provisioning_profile<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/profiles", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a provisioning profile.
+    ///
+    /// Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.
+    ///
+    /// `PUT /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn update_provisioning_profile<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/profiles/{profile}", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a provisioning profile.
+    ///
+    /// Its versions are kept for the record.
+    ///
+    /// `DELETE /api/proxmox-provisioning/profiles/{profile}` · requires administrator.
+    pub async fn remove_provisioning_profile(&self, profile: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/profiles/{profile}", &[("profile", profile)]), &[], None).await
+    }
+
+    /// List a provisioning profile's versions.
+    ///
+    /// Newest first, with who saved each and when.
+    ///
+    /// `GET /api/proxmox-provisioning/profiles/{profile}/versions` · requires administrator.
+    pub async fn list_provisioning_profile_s_versions(&self, profile: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/profiles/{profile}/versions", &[("profile", profile)]), query, None).await
+    }
+
+    /// Compare a provisioning profile with a change.
+    ///
+    /// Line by line, as YAML, secrets masked; nothing is saved.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles/{profile}/diff` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfile` in the OpenAPI contract.
+    pub async fn compare_provisioning_profile_with_change<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/profiles/{profile}/diff", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Dry-run a provisioning profile.
+    ///
+    /// Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.
+    ///
+    /// `POST /api/proxmox-provisioning/profiles/{profile}/dry-run` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDryRunInput` in the OpenAPI contract.
+    pub async fn dry_run_provisioning_profile<B: Serialize + ?Sized>(&self, profile: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/profiles/{profile}/dry-run", &[("profile", profile)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a provisioning profile.
+    ///
+    /// Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.
+    ///
+    /// `POST /api/proxmox-provisioning/import` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxProfileImport` in the OpenAPI contract.
+    pub async fn import_provisioning_profile<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a bootstrap script for a server.
+    ///
+    /// A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.
+    ///
+    /// `POST /api/proxmox-provisioning/bootstrap` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBootstrapInput` in the OpenAPI contract.
+    pub async fn make_bootstrap_script_for_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/bootstrap", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a bootstrap's progress.
+    ///
+    /// Whether the script was fetched and each step it reported.
+    ///
+    /// `GET /api/proxmox-provisioning/bootstrap/{token}` · requires administrator.
+    pub async fn read_bootstrap_s_progress(&self, token: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/bootstrap/{token}", &[("token", token)]), query, None).await
+    }
+
+    /// List guest networks.
+    ///
+    /// The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.
+    ///
+    /// `GET /api/proxmox-provisioning/networks` · requires administrator.
+    pub async fn list_guest_networks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/proxmox-provisioning/networks", query, None).await
+    }
+
+    /// Add a guest network.
+    ///
+    /// Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.
+    ///
+    /// `POST /api/proxmox-provisioning/networks` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestNetwork` in the OpenAPI contract.
+    pub async fn add_guest_network<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/proxmox-provisioning/networks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a guest network.
+    ///
+    /// Current version required; refused when a recorded address would fall outside it.
+    ///
+    /// `PUT /api/proxmox-provisioning/networks/{network}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGuestNetwork` in the OpenAPI contract.
+    pub async fn update_guest_network<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox-provisioning/networks/{network}", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a guest network.
+    ///
+    /// 409 while addresses are recorded in it.
+    ///
+    /// `DELETE /api/proxmox-provisioning/networks/{network}` · requires administrator.
+    pub async fn remove_guest_network(&self, network: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/networks/{network}", &[("network", network)]), &[], None).await
+    }
+
+    /// List a guest network's addresses.
+    ///
+    /// Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.
+    ///
+    /// `GET /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+    pub async fn list_guest_network_s_addresses(&self, network: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses", &[("network", network)]), query, None).await
+    }
+
+    /// Record a guest address.
+    ///
+    /// A given address, or the next free one from a pool; 409 when it is taken or reserved.
+    ///
+    /// `POST /api/proxmox-provisioning/networks/{network}/addresses` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxAddressInput` in the OpenAPI contract.
+    pub async fn record_guest_address<B: Serialize + ?Sized>(&self, network: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses", &[("network", network)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release a guest address.
+    ///
+    /// `DELETE /api/proxmox-provisioning/networks/{network}/addresses/{address}` · requires administrator.
+    pub async fn release_guest_address(&self, network: &str, address: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox-provisioning/networks/{network}/addresses/{address}", &[("network", network), ("address", address)]), &[], None).await
+    }
+
+    /// Create a Proxmox guest from a profile.
+    ///
+    /// dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+    ///
+    /// `POST /api/proxmox/{id}/provision` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCreateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_proxmox_guest_from_profile<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/provision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox guest creations.
+    ///
+    /// The 50 latest, newest first, with each step's result.
+    ///
+    /// `GET /api/proxmox/{id}/provisions` · requires administrator.
+    pub async fn list_proxmox_guest_creations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/provisions", &[("id", id)]), query, None).await
+    }
+
+    /// List Proxmox templates.
+    ///
+    /// Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.
+    ///
+    /// `GET /api/proxmox/{id}/templates` · requires administrator.
+    pub async fn list_proxmox_templates(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/templates", &[("id", id)]), query, None).await
+    }
+
+    /// Build a Proxmox template.
+    ///
+    /// Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.
+    ///
+    /// `POST /api/proxmox/{id}/templates` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxTemplateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn build_proxmox_template<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/templates", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox guest's onboarding checklist.
+    ///
+    /// Its profile, each step's check as last reported, and drift.
+    ///
+    /// `GET /api/proxmox/{id}/guests/{vmid}/onboarding` · requires administrator.
+    pub async fn read_proxmox_guest_s_onboarding_checklist(&self, id: &str, vmid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/guests/{vmid}/onboarding", &[("id", id), ("vmid", vmid)]), query, None).await
+    }
+
+    /// Adopt a Proxmox guest.
+    ///
+    /// dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/adopt` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxAdoptInput` in the OpenAPI contract.
+    pub async fn adopt_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/adopt", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox node's storage.
+    ///
+    /// Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/storage` · requires administrator.
+    pub async fn list_proxmox_node_s_storage(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/storage", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// List a Proxmox storage's content.
+    ///
+    /// ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+    pub async fn list_proxmox_storage_s_content(&self, id: &str, node: &str, storage: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", &[("id", id), ("node", node), ("storage", storage)]), query, None).await
+    }
+
+    /// Download a file to Proxmox storage from a URL.
+    ///
+    /// Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/download` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxDownloadInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn download_file_to_proxmox_storage_from_u_r_l<B: Serialize + ?Sized>(&self, id: &str, node: &str, storage: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/download", &[("id", id), ("node", node), ("storage", storage)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Upload a file to Proxmox storage.
+    ///
+    /// The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/upload` · requires administrator.
+    pub async fn upload_file_to_proxmox_storage(&self, id: &str, node: &str, storage: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload", &[("id", id), ("node", node), ("storage", storage)]), &[], None).await
+    }
+
+    /// Delete a file from Proxmox storage.
+    ///
+    /// Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.
+    ///
+    /// `DELETE /api/proxmox/{id}/nodes/{node}/storage/{storage}/content` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxContentDelete` in the OpenAPI contract.
+    pub async fn delete_file_from_proxmox_storage<B: Serialize + ?Sized>(&self, id: &str, node: &str, storage: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", &[("id", id), ("node", node), ("storage", storage)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox storage definitions.
+    ///
+    /// The cluster's storage definitions with type, content, nodes and target; secrets are never returned.
+    ///
+    /// `GET /api/proxmox/{id}/storage-definitions` · requires administrator.
+    pub async fn list_proxmox_storage_definitions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/storage-definitions", &[("id", id)]), query, None).await
+    }
+
+    /// Add a Proxmox storage definition.
+    ///
+    /// Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.
+    ///
+    /// `POST /api/proxmox/{id}/storage-definitions` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxStorageInput` in the OpenAPI contract.
+    pub async fn add_proxmox_storage_definition<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/storage-definitions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox storage definition.
+    ///
+    /// Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.
+    ///
+    /// `DELETE /api/proxmox/{id}/storage-definitions/{storage}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRemoveStorage` in the OpenAPI contract.
+    pub async fn remove_proxmox_storage_definition<B: Serialize + ?Sized>(&self, id: &str, storage: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/storage-definitions/{storage}", &[("id", id), ("storage", storage)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox node's network.
+    ///
+    /// Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+    pub async fn read_proxmox_node_s_network(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/network", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Add a Proxmox node interface.
+    ///
+    /// A bridge, bond or VLAN, staged as a pending change until applied.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/network` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxInterfaceInput` in the OpenAPI contract.
+    pub async fn add_proxmox_node_interface<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/network", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Proxmox node interface.
+    ///
+    /// Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.
+    ///
+    /// `PUT /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxInterfaceInput` in the OpenAPI contract.
+    pub async fn change_proxmox_node_interface<B: Serialize + ?Sized>(&self, id: &str, node: &str, iface: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/nodes/{node}/network/{iface}", &[("id", id), ("node", node), ("iface", iface)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox node interface.
+    ///
+    /// Typed confirmation; staged until applied. Refused for the management path's interface.
+    ///
+    /// `DELETE /api/proxmox/{id}/nodes/{node}/network/{iface}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNetworkConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_node_interface<B: Serialize + ?Sized>(&self, id: &str, node: &str, iface: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/nodes/{node}/network/{iface}", &[("id", id), ("node", node), ("iface", iface)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a Proxmox node's pending network changes.
+    ///
+    /// Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/network/apply` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNetworkConfirm` in the OpenAPI contract.
+    pub async fn apply_proxmox_node_s_pending_network_changes<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/network/apply", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revert a Proxmox node's pending network changes.
+    ///
+    /// Drops every pending change on the node.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/network/revert` · requires administrator.
+    pub async fn revert_proxmox_node_s_pending_network_changes(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/network/revert", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Check a Proxmox node's outbound NAT.
+    ///
+    /// IP forwarding and masquerade rules, read through the agent of the Server set for the node.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/nat` · requires administrator.
+    pub async fn check_proxmox_node_s_outbound_n_a_t(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/nat", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Read Proxmox SDN.
+    ///
+    /// Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.
+    ///
+    /// `GET /api/proxmox/{id}/sdn` · requires administrator.
+    pub async fn read_proxmox_s_d_n(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/sdn", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Proxmox Simple zone for internal guests.
+    ///
+    /// A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.
+    ///
+    /// `POST /api/proxmox/{id}/sdn/simple` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxSimpleNetwork` in the OpenAPI contract.
+    pub async fn create_proxmox_simple_zone_for_internal_guests<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/sdn/simple", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply Proxmox SDN.
+    ///
+    /// Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/sdn/apply` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNetworkConfirm` in the OpenAPI contract.
+    pub async fn apply_proxmox_s_d_n<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/sdn/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox firewall level.
+    ///
+    /// ?scope=datacenter, node:<node>, guest:<vmid> or group:<name>: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.
+    ///
+    /// `GET /api/proxmox/{id}/firewall` · requires administrator.
+    pub async fn read_proxmox_firewall_level(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/firewall", &[("id", id)]), query, None).await
+    }
+
+    /// Change the Proxmox firewall.
+    ///
+    /// Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+    ///
+    /// `POST /api/proxmox/{id}/firewall/change` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxFirewallChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn change_proxmox_firewall<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/firewall/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Proxmox backup jobs.
+    ///
+    /// The cluster's scheduled vzdump jobs: schedule, selection, mode, storage, retention and notes template.
+    ///
+    /// `GET /api/proxmox/{id}/backup-jobs` · requires administrator.
+    pub async fn list_proxmox_backup_jobs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/backup-jobs", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Proxmox backup job.
+    ///
+    /// Change Calendar checked; audited as proxmox.backupjob.save.
+    ///
+    /// `POST /api/proxmox/{id}/backup-jobs` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBackupJob` in the OpenAPI contract.
+    pub async fn create_proxmox_backup_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/backup-jobs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Proxmox backup job.
+    ///
+    /// Change Calendar checked.
+    ///
+    /// `PUT /api/proxmox/{id}/backup-jobs/{job}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBackupJob` in the OpenAPI contract.
+    pub async fn change_proxmox_backup_job<B: Serialize + ?Sized>(&self, id: &str, job: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/backup-jobs/{job}", &[("id", id), ("job", job)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox backup job.
+    ///
+    /// Type the job's ID; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/backup-jobs/{job}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_backup_job<B: Serialize + ?Sized>(&self, id: &str, job: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/backup-jobs/{job}", &[("id", id), ("job", job)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a Proxmox backup job now.
+    ///
+    /// Runs vzdump on each node with the job's selection, as an execution with Proxmox's task logs.
+    ///
+    /// `POST /api/proxmox/{id}/backup-jobs/{job}/run` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_proxmox_backup_job_now(&self, id: &str, job: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/backup-jobs/{job}/run", &[("id", id), ("job", job)]), &[], None).await
+    }
+
+    /// Read a Proxmox node's updates.
+    ///
+    /// Packages with updates, whether a reboot is needed after them, and when the list was refreshed.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/apt` · requires administrator.
+    pub async fn read_proxmox_node_s_updates(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/apt", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Refresh a Proxmox node's package lists.
+    ///
+    /// Starts apt update on the node.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/apt/refresh` · requires administrator.
+    pub async fn refresh_proxmox_node_s_package_lists(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/apt/refresh", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Upgrade a Proxmox node.
+    ///
+    /// Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/apt/upgrade` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUpgradeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn upgrade_proxmox_node<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/apt/upgrade", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox node's services.
+    ///
+    /// The node's Proxmox services and their state.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/services` · requires administrator.
+    pub async fn list_proxmox_node_s_services(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/services", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Start, stop or restart a Proxmox node service.
+    ///
+    /// Stopping or restarting a service the cluster needs (pve-cluster, corosync, pveproxy, pvedaemon, SSH, networking) needs the service typed and a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/services/{service}/{action}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn start_stop_or_restart_proxmox_node_service<B: Serialize + ?Sized>(&self, id: &str, node: &str, service: &str, action: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/services/{service}/{action}", &[("id", id), ("node", node), ("service", service), ("action", action)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox node's system log.
+    ///
+    /// ?start, ?limit (up to 500) and ?since.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/syslog` · requires administrator.
+    pub async fn read_proxmox_node_s_system_log(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/syslog", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// List a Proxmox node's disks.
+    ///
+    /// Disks with health and wear, ZFS pools and LVM volume groups.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/disks` · requires administrator.
+    pub async fn list_proxmox_node_s_disks(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/disks", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Read a Proxmox disk's SMART data.
+    ///
+    /// ?disk=/dev/sda.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/disks/smart` · requires administrator.
+    pub async fn read_proxmox_disk_s_s_m_a_r_t_data(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/disks/smart", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// List a Proxmox node's certificates.
+    ///
+    /// Subject, issuer, expiry, fingerprint and names.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/certificates` · requires administrator.
+    pub async fn list_proxmox_node_s_certificates(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/certificates", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Upload a Proxmox node certificate.
+    ///
+    /// The key goes to Proxmox and is not kept; needs a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/certificates/custom` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCertificateUpload` in the OpenAPI contract.
+    pub async fn upload_proxmox_node_certificate<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/certificates/custom", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Order a Proxmox node certificate with ACME.
+    ///
+    /// Uses the ACME account and domains set on the node.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/certificates/acme` · requires administrator.
+    pub async fn order_proxmox_node_certificate_with_a_c_m_e(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/certificates/acme", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Read a Proxmox node's DNS and time.
+    ///
+    /// Search domain, DNS servers and time zone.
+    ///
+    /// `GET /api/proxmox/{id}/nodes/{node}/system` · requires administrator.
+    pub async fn read_proxmox_node_s_d_n_s_and_time(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/nodes/{node}/system", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Change a Proxmox node's DNS and time.
+    ///
+    /// Change Calendar checked.
+    ///
+    /// `PUT /api/proxmox/{id}/nodes/{node}/system` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNodeSystem` in the OpenAPI contract.
+    pub async fn change_proxmox_node_s_d_n_s_and_time<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/nodes/{node}/system", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reboot or shut down a Proxmox node.
+    ///
+    /// Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
+    ///
+    /// `POST /api/proxmox/{id}/nodes/{node}/power` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNodePowerInput` in the OpenAPI contract.
+    pub async fn reboot_or_shut_down_proxmox_node<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/nodes/{node}/power", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a Proxmox node's pinned identity.
+    ///
+    /// After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/nodes/{node}/identity` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn forget_proxmox_node_s_pinned_identity<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/nodes/{node}/identity", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's administration.
+    ///
+    /// HA groups and resources, replication jobs, pools, resource mappings, datacenter options and join information.
+    ///
+    /// `GET /api/proxmox/{id}/cluster-admin` · requires administrator.
+    pub async fn read_proxmox_cluster_s_administration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/cluster-admin", &[("id", id)]), query, None).await
+    }
+
+    /// Add a Proxmox HA group, HA resource, replication job or pool.
+    ///
+    /// kind is ha-group, ha-resource, replication or pool. Change Calendar checked.
+    ///
+    /// `POST /api/proxmox/{id}/cluster-admin/{kind}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxClusterItem` in the OpenAPI contract.
+    pub async fn add_proxmox_h_a_group_h_a_resource_replication_job_or_pool<B: Serialize + ?Sized>(&self, id: &str, kind: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/cluster-admin/{kind}", &[("id", id), ("kind", kind)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox HA group, HA resource, replication job or pool.
+    ///
+    /// Type the name; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/cluster-admin/{kind}/{name}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_h_a_group_h_a_resource_replication_job_or_pool<B: Serialize + ?Sized>(&self, id: &str, kind: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/cluster-admin/{kind}/{name}", &[("id", id), ("kind", kind), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change Proxmox datacenter options.
+    ///
+    /// Only the options listed in the documentation; needs a recent sign-in.
+    ///
+    /// `PUT /api/proxmox/{id}/cluster-admin/options` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxClusterOptions` in the OpenAPI contract.
+    pub async fn change_proxmox_datacenter_options<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/cluster-admin/options", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Proxmox users, groups, roles, ACLs, realms and tokens.
+    ///
+    /// Tokens are flagged when they never expire, have expired, belong to root, carry the user's full rights or hold a wide role.
+    ///
+    /// `GET /api/proxmox/{id}/access` · requires administrator.
+    pub async fn read_proxmox_users_groups_roles_a_c_ls_realms_and_tokens(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// Add a Proxmox user.
+    ///
+    /// No password is set here; the user signs in through their realm.
+    ///
+    /// `POST /api/proxmox/{id}/access/users` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUserInput` in the OpenAPI contract.
+    pub async fn add_proxmox_user<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/access/users", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Proxmox user.
+    ///
+    /// Change Calendar checked.
+    ///
+    /// `PUT /api/proxmox/{id}/access/users/{user}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxUserInput` in the OpenAPI contract.
+    pub async fn change_proxmox_user<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/access/users/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox user.
+    ///
+    /// Type the user's ID; needs a recent sign-in. WeManageIt's own user is refused.
+    ///
+    /// `DELETE /api/proxmox/{id}/access/users/{user}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_user<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/access/users/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a Proxmox group.
+    ///
+    /// Change Calendar checked.
+    ///
+    /// `POST /api/proxmox/{id}/access/groups` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxGroupInput` in the OpenAPI contract.
+    pub async fn add_proxmox_group<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/access/groups", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Proxmox group.
+    ///
+    /// Type the group's name; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/access/groups/{group}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_group<B: Serialize + ?Sized>(&self, id: &str, group: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/access/groups/{group}", &[("id", id), ("group", group)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Grant or remove a Proxmox permission.
+    ///
+    /// A role on a path for a user, group or token; needs a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/access/acl` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxACLChange` in the OpenAPI contract.
+    pub async fn grant_or_remove_proxmox_permission<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/access/acl", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Proxmox API token.
+    ///
+    /// The secret is shown once and never kept; needs a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/access/users/{user}/tokens` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxTokenInput` in the OpenAPI contract.
+    pub async fn create_proxmox_a_p_i_token<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/access/users/{user}/tokens", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a Proxmox API token.
+    ///
+    /// Type the token's ID; needs a recent sign-in. WeManageIt's own token is refused.
+    ///
+    /// `DELETE /api/proxmox/{id}/access/users/{user}/tokens/{token}` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn revoke_proxmox_a_p_i_token<B: Serialize + ?Sized>(&self, id: &str, user: &str, token: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/access/users/{user}/tokens/{token}", &[("id", id), ("user", user), ("token", token)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate WeManageIt's Proxmox token.
+    ///
+    /// Creates a new token with the old one's permissions, tests it, swaps the sealed secret and revokes the old token. Type the current token's ID; needs a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/rotate-token` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRotateInput` in the OpenAPI contract.
+    pub async fn rotate_we_manage_it_s_proxmox_token<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/rotate-token", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's administration settings.
+    ///
+    /// Host configuration capture, Git copy, restore drills, token rotation reminders and sign-in events.
+    ///
+    /// `GET /api/proxmox/{id}/admin-settings` · requires administrator.
+    pub async fn read_proxmox_cluster_s_administration_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/admin-settings", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Proxmox cluster's administration settings.
+    ///
+    /// Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
+    ///
+    /// `PUT /api/proxmox/{id}/admin-settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxAdminSettings` in the OpenAPI contract.
+    pub async fn change_proxmox_cluster_s_administration_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/admin-settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a Proxmox cluster's settings history.
+    ///
+    /// The last 100 versions of the administration settings, newest first.
+    ///
+    /// `GET /api/proxmox/{id}/admin-settings/history` · requires administrator.
+    pub async fn list_proxmox_cluster_s_settings_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/admin-settings/history", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox cluster's monitoring settings.
+    ///
+    /// Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.
+    ///
+    /// `GET /api/proxmox/{id}/monitor-settings` · requires administrator.
+    pub async fn read_proxmox_cluster_s_monitoring_settings(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/monitor-settings", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Proxmox cluster's monitoring settings.
+    ///
+    /// Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.
+    ///
+    /// `PUT /api/proxmox/{id}/monitor-settings` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxMonitorSettings` in the OpenAPI contract.
+    pub async fn change_proxmox_cluster_s_monitoring_settings<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/proxmox/{id}/monitor-settings", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Proxmox cluster's node checks.
+    ///
+    /// Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.
+    ///
+    /// `GET /api/proxmox/{id}/node-facts` · requires administrator.
+    pub async fn read_proxmox_cluster_s_node_checks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/node-facts", &[("id", id)]), query, None).await
+    }
+
+    /// Check a Proxmox cluster's nodes now.
+    ///
+    /// Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.
+    ///
+    /// `POST /api/proxmox/{id}/node-facts` · requires administrator.
+    pub async fn check_proxmox_cluster_s_nodes_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/node-facts", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Proxmox cluster's capacity.
+    ///
+    /// Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
+    ///
+    /// `GET /api/proxmox/{id}/capacity` · requires administrator.
+    pub async fn read_proxmox_cluster_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/capacity", &[("id", id)]), query, None).await
+    }
+
+    /// Check whether a guest fits on a node.
+    ///
+    /// node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.
+    ///
+    /// `GET /api/proxmox/{id}/fit` · requires administrator.
+    pub async fn check_whether_guest_fits_on_node(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/fit", &[("id", id)]), query, None).await
+    }
+
+    /// Read a Proxmox cluster's costs.
+    ///
+    /// month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.
+    ///
+    /// `GET /api/proxmox/{id}/costs` · requires administrator.
+    pub async fn read_proxmox_cluster_s_costs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/costs", &[("id", id)]), query, None).await
+    }
+
+    /// List Proxmox host configuration backups.
+    ///
+    /// Encrypted captures per node, nodes not covered, drift against the live host and restore drills.
+    ///
+    /// `GET /api/proxmox/{id}/host-backups` · requires administrator.
+    pub async fn list_proxmox_host_configuration_backups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/host-backups", &[("id", id)]), query, None).await
+    }
+
+    /// Capture a Proxmox node's configuration now.
+    ///
+    /// Through the node's Server agent; kept encrypted, with a secret-free Git copy when a repository is set.
+    ///
+    /// `POST /api/proxmox/{id}/host-backups/{node}` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn capture_proxmox_node_s_configuration_now(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/host-backups/{node}", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// Read a file of a Proxmox host configuration backup.
+    ///
+    /// Administrator, recent sign-in and a written reason of at least 10 characters; audited. Without file, lists the files.
+    ///
+    /// `POST /api/proxmox/{id}/host-backups/{backup}/reveal` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxRevealInput` in the OpenAPI contract.
+    pub async fn read_file_of_proxmox_host_configuration_backup<B: Serialize + ?Sized>(&self, id: &str, backup: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/host-backups/{backup}/reveal", &[("id", id), ("backup", backup)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run a restore drill now.
+    ///
+    /// Restores a guest backup to a temporary guest, checks it and removes it.
+    ///
+    /// `POST /api/proxmox/{id}/host-backups/{backup}/drill` · requires administrator.
+    pub async fn run_restore_drill_now(&self, id: &str, backup: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/host-backups/{backup}/drill", &[("id", id), ("backup", backup)]), &[], None).await
+    }
+
+    /// Draft a Proxmox node rebuild runbook.
+    ///
+    /// Steps to reinstall and restore the node from the backup, for POST /api/runbooks.
+    ///
+    /// `GET /api/proxmox/{id}/host-backups/{backup}/runbook` · requires administrator.
+    pub async fn draft_proxmox_node_rebuild_runbook(&self, id: &str, backup: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/host-backups/{backup}/runbook", &[("id", id), ("backup", backup)]), query, None).await
+    }
+
+    /// Read the Proxmox notification webhook.
+    ///
+    /// Whether the webhook is installed, the types it sends, deliveries, rejected requests and recent notifications.
+    ///
+    /// `GET /api/proxmox/{id}/notifications` · requires administrator.
+    pub async fn read_proxmox_notification_webhook(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/notifications", &[("id", id)]), query, None).await
+    }
+
+    /// Install the Proxmox notification webhook.
+    ///
+    /// Creates a webhook target and a matcher on the cluster that post to Core with a secret WeManageIt keeps sealed. Needs Core's address under Provisioning settings and a recent sign-in.
+    ///
+    /// `POST /api/proxmox/{id}/notifications` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxNotificationInput` in the OpenAPI contract.
+    pub async fn install_proxmox_notification_webhook<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/notifications", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove the Proxmox notification webhook.
+    ///
+    /// Type the cluster's name; needs a recent sign-in.
+    ///
+    /// `DELETE /api/proxmox/{id}/notifications` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxConfirm` in the OpenAPI contract.
+    pub async fn remove_proxmox_notification_webhook<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/proxmox/{id}/notifications", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List unmanaged Proxmox guests.
+    ///
+    /// Guests (not templates) that no profile created or adopted.
+    ///
+    /// `GET /api/proxmox/{id}/unmanaged` · requires administrator.
+    pub async fn list_unmanaged_proxmox_guests(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/proxmox/{id}/unmanaged", &[("id", id)]), query, None).await
+    }
+
+    /// Reveal a Proxmox guest's break-glass password.
+    ///
+    /// Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
+    ///
+    /// `POST /api/proxmox/{id}/guests/{vmid}/break-glass` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxBreakGlassInput` in the OpenAPI contract.
+    pub async fn reveal_proxmox_guest_s_break_glass_password<B: Serialize + ?Sized>(&self, id: &str, vmid: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/guests/{vmid}/break-glass", &[("id", id), ("vmid", vmid)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Check pending package updates.
@@ -4188,6 +5506,66 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn make_cloudflare_change<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/firewall/cloudflare/changes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Network Paths.
+    ///
+    /// For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound) with when an acceptance ends and whether the finding is stale. A proxy route counts only for sockets the outside cannot reach directly. Guests' outbound paths by bridge, bond, OVS, SDN VNet or masquerade. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+    ///
+    /// `GET /api/firewall/paths` · requires any role.
+    pub async fn read_network_paths(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/paths", query, None).await
+    }
+
+    /// Read Network Paths settings.
+    ///
+    /// Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).
+    ///
+    /// `GET /api/firewall/paths/settings` · requires administrator.
+    pub async fn read_network_paths_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/paths/settings", query, None).await
+    }
+
+    /// Change Network Paths settings.
+    ///
+    /// Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. Audited as firewall.paths.settings.
+    ///
+    /// `PUT /api/firewall/paths/settings` · requires administrator.
+    ///
+    /// Body schema: `FirewallPathSettings` in the OpenAPI contract.
+    pub async fn change_network_paths_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/firewall/paths/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Declare a service's intended path.
+    ///
+    /// Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.
+    ///
+    /// `POST /api/firewall/paths/intents` · requires any role.
+    ///
+    /// Body schema: `FirewallPathIntent` in the OpenAPI contract.
+    pub async fn declare_service_s_intended_path<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/paths/intents", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a declared intent.
+    ///
+    /// Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.
+    ///
+    /// `DELETE /api/firewall/paths/intents/{id}` · requires any role.
+    pub async fn remove_declared_intent(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/paths/intents/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Accept or reopen a Network Paths finding.
+    ///
+    /// Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.
+    ///
+    /// `POST /api/firewall/paths/findings/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallPathReview` in the OpenAPI contract.
+    pub async fn accept_or_reopen_network_paths_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/paths/findings/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read the exposure map.
@@ -5164,6 +6542,73 @@ impl Client {
         self.call("PUT", "/api/detections/retention", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List behaviour findings.
+    ///
+    /// Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions and detector groups are shown to administrators only. lastRun is the last pass on any Core (running while one is under way). Timing- and volume-only findings are medium at most unless other evidence agrees (capped).
+    ///
+    /// `GET /api/detections/behaviour` · requires any role.
+    pub async fn list_behaviour_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/behaviour", query, None).await
+    }
+
+    /// Read the behaviour detector settings.
+    ///
+    /// Window, baseline days, alert severity, each detector on or off for every Server or for environment groups, and the exclusion list.
+    ///
+    /// `GET /api/detections/behaviour/settings` · requires administrator.
+    pub async fn read_behaviour_detector_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/behaviour/settings", query, None).await
+    }
+
+    /// Save the behaviour detector settings.
+    ///
+    /// windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most; ranges shorter than /8 (IPv4) or /16 (IPv6) and whole public suffixes need confirmBroad true; groups must exist; falsePositiveDays 1-365 (default 60). Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.
+    ///
+    /// `PUT /api/detections/behaviour/settings` · requires administrator.
+    ///
+    /// Body schema: `BehaviourSettings` in the OpenAPI contract.
+    pub async fn save_behaviour_detector_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/detections/behaviour/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a behaviour finding.
+    ///
+    /// The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses (subject, peer, summary and key) are cut to their network and the evidence is dropped.
+    ///
+    /// `GET /api/detections/behaviour/{id}` · requires any role.
+    pub async fn read_behaviour_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/behaviour/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Export a behaviour finding.
+    ///
+    /// format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column). Audited (detections.behaviour.export).
+    ///
+    /// `GET /api/detections/behaviour/{id}/export` · requires any role.
+    pub async fn export_behaviour_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/behaviour/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Review a behaviour finding.
+    ///
+    /// Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again for falsePositiveDays, or until its severity rises; a reviewed finding seen again later opens again and alerts. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).
+    ///
+    /// `POST /api/detections/behaviour/{id}/close` · requires any role.
+    ///
+    /// Body schema: `BehaviourReview` in the OpenAPI contract.
+    pub async fn review_behaviour_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/detections/behaviour/{id}/close", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Replay a Server's flows.
+    ///
+    /// Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read. Takes one of the person's hunt slots (429 when none is free) and stops after 20 seconds (504).
+    ///
+    /// `GET /api/hunt/flow-replay` · requires any role.
+    pub async fn replay_server_s_flows(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/hunt/flow-replay", query, None).await
+    }
+
     /// Read the File Integrity overview.
     ///
     /// Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
@@ -5806,7 +7251,7 @@ impl Client {
 
     /// Ask for a CrowdSec change.
     ///
-    /// Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+    /// Reviewed changes on this Server: allowlist-add (needs a comment; a range of /16 or wider, /32 for IPv6, needs acknowledgeBroad) and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first; refused while items are held), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
     ///
     /// `POST /api/environments/{id}/crowdsec/changes` · requires administrator.
     ///
@@ -5825,6 +7270,105 @@ impl Client {
     /// Body schema: `CrowdSecBouncerInput` in the OpenAPI contract.
     pub async fn add_crowd_sec_bouncer<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/crowdsec/bouncers", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Register a CrowdSec machine again.
+    ///
+    /// Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/machines` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecBouncerInput` in the OpenAPI contract.
+    pub async fn register_crowd_sec_machine_again<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/machines", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Server's CrowdSec configuration.
+    ///
+    /// Administrators in their own right in a browser session only: API keys, AI clients and roles raised through delegation are refused (403). Read live through the agent and not kept: the hub catalog with installed versions, updates and local changes, the managed configuration files with every secret masked (comments dropped, aliases resolved, addresses with credentials, paths or queries and connection strings masked whatever their key, notification files as keys only; credential files are never read out and their fingerprints are not returned), AppSec, what each bouncer can enforce, connectivity of the Local and online APIs, held items and health findings.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/config` · requires administrator.
+    pub async fn read_server_s_crowd_sec_configuration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/config", &[("id", id)]), query, None).await
+    }
+
+    /// Make a CrowdSec plan.
+    ///
+    /// Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/plans` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecPlanInput` in the OpenAPI contract.
+    pub async fn make_crowd_sec_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/plans", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a CrowdSec plan.
+    ///
+    /// The plan as it was reviewed, with its state: open, expired, applied or stale, and the request applying it.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/plans/{plan}` · requires administrator.
+    pub async fn read_crowd_sec_plan(&self, id: &str, plan: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/plans/{plan}", &[("id", id), ("plan", plan)]), query, None).await
+    }
+
+    /// Apply a CrowdSec plan.
+    ///
+    /// Needs a recent browser sign-in (API keys and AI clients are refused), the plan's hash (409 when it is not the plan reviewed), the Server's name typed back, forceTainted when the plan overwrites local changes, and the Change Calendar (kinds crowdsec.hub.upgrade for plans that only upgrade, crowdsec.hub.change, crowdsec.config.change, crowdsec.restore). The plan's hash is worked out again from what is stored. Only one plan runs per Server; a plan waiting for approval holds that place until it expires, and a run Core lost holds it until the agent reports that no change runs. When the approval comes, the plan's expiry and the Change Calendar are checked again. CrowdSec's state is read again: when it changed, the plan is stale (409) and a new one is needed. Waits for a second administrator when the settings ask. On the Server a backup is taken, CrowdSec tests its configuration before reloading, and a failed test or health check puts everything back. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/plans/{plan}/apply` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecPlanApply` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_crowd_sec_plan<B: Serialize + ?Sized>(&self, id: &str, plan: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/plans/{plan}/apply", &[("id", id), ("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a CrowdSec plan.
+    ///
+    /// Cancels a plan that is open, waiting for approval or queued: its requester or an administrator. A running plan cannot be cancelled (409). Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/plans/{plan}/cancel` · requires .
+    pub async fn cancel_crowd_sec_plan(&self, id: &str, plan: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/plans/{plan}/cancel", &[("id", id), ("plan", plan)]), &[], None).await
+    }
+
+    /// Hold a CrowdSec hub item.
+    ///
+    /// Browser session only. hold true keeps an item out of upgrades made from WeManageIt and out of hub update alerts for the settings' hold days (30 by default), and renews a hold; false lets it go. Update Hub leaves out held items and the collections that include one. CrowdSec's own automatic upgrades are not affected. Audited.
+    ///
+    /// `PUT /api/environments/{id}/crowdsec/hub/holds` · requires administrator.
+    ///
+    /// Body schema: `CrowdSecHoldInput` in the OpenAPI contract.
+    pub async fn hold_crowd_sec_hub_item<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/crowdsec/hub/holds", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List CrowdSec registrations.
+    ///
+    /// Bouncers and machines this Server's Local API had in the last 90 days, those it no longer has first, for registering them again after a loss.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/registrations` · requires administrator.
+    pub async fn list_crowd_sec_registrations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/registrations", &[("id", id)]), query, None).await
+    }
+
+    /// List CrowdSec backups.
+    ///
+    /// Backups of this Server's CrowdSec, newest first: what each holds and why it was taken. Contents stay sealed in the vault, bound to the Server and the tenant; nothing in them is returned.
+    ///
+    /// `GET /api/environments/{id}/crowdsec/backups` · requires administrator.
+    pub async fn list_crowd_sec_backups(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/crowdsec/backups", &[("id", id)]), query, None).await
+    }
+
+    /// Back up a Server's CrowdSec.
+    ///
+    /// Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once. Older backups past the setting's count are removed. Audited.
+    ///
+    /// `POST /api/environments/{id}/crowdsec/backups` · requires administrator.
+    pub async fn back_up_server_s_crowd_sec(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/crowdsec/backups", &[("id", id)]), &[], None).await
     }
 
     /// Read the fleet's CrowdSec.
@@ -5947,7 +7491,7 @@ impl Client {
 
     /// Read the CrowdSec settings.
     ///
-    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents.
     ///
     /// `GET /api/crowdsec/settings` · requires administrator.
     pub async fn read_crowd_sec_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -15005,7 +16549,7 @@ impl Client {
 
     /// Change the Work settings.
     ///
-    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+    /// Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited.
     ///
     /// `PUT /api/work/settings` · requires any role.
     ///
@@ -15358,7 +16902,7 @@ impl Client {
 
     /// Change an issue's status.
     ///
-    /// Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+    /// Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
     ///
     /// `POST /api/work/issues/{issue}/transition` · requires any role.
     ///
@@ -15416,7 +16960,7 @@ impl Client {
 
     /// Edit a comment.
     ///
-    /// The author with comment permission, or a project administrator. Audited.
+    /// The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.
     ///
     /// `PUT /api/work/comments/{id}` · requires any role.
     ///
@@ -15624,6 +17168,1466 @@ impl Client {
     /// `GET /api/work/issues/{issue}/infrastructure` · requires any role.
     pub async fn read_issue_s_infrastructure_panel(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/work/issues/{issue}/infrastructure", &[("issue", issue)]), query, None).await
+    }
+
+    /// List an issue's transitions.
+    ///
+    /// Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:<id>, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.
+    ///
+    /// `GET /api/work/issues/{issue}/transitions` · requires any role.
+    pub async fn list_issue_s_transitions(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/transitions", &[("issue", issue)]), query, None).await
+    }
+
+    /// Withdraw a waiting status change.
+    ///
+    /// The person who asked or a project administrator. Closes its approval.
+    ///
+    /// `POST /api/work/pending/{id}/cancel` · requires any role.
+    pub async fn withdraw_waiting_status_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/pending/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// List workflows.
+    ///
+    /// Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+    ///
+    /// `GET /api/work/workflows` · requires any role.
+    pub async fn list_workflows(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/workflows", query, None).await
+    }
+
+    /// Create a workflow.
+    ///
+    /// Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+    ///
+    /// `POST /api/work/workflows` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn create_workflow<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/workflows", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a workflow.
+    ///
+    /// Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+    ///
+    /// `GET /api/work/workflows/{id}` · requires administrator.
+    pub async fn read_workflow(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a workflow's name or archive it.
+    ///
+    /// Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+    ///
+    /// `PUT /api/work/workflows/{id}` · requires administrator.
+    ///
+    /// Body schema: `WorkWorkflowInput` in the OpenAPI contract.
+    pub async fn change_workflow_s_name_or_archive_it<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save a workflow's draft.
+    ///
+    /// Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+    ///
+    /// `PUT /api/work/workflows/{id}/draft` · requires administrator.
+    ///
+    /// Body schema: `WorkDraftInput` in the OpenAPI contract.
+    pub async fn save_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/workflows/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a workflow's draft.
+    ///
+    /// Administrators. Only for a workflow already published.
+    ///
+    /// `POST /api/work/workflows/{id}/discard` · requires administrator.
+    pub async fn discard_workflow_s_draft(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/discard", &[("id", id)]), &[], None).await
+    }
+
+    /// Publish a workflow's draft.
+    ///
+    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+    ///
+    /// `POST /api/work/workflows/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `WorkPublishInput` in the OpenAPI contract.
+    pub async fn publish_workflow_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Simulate a path through a workflow.
+    ///
+    /// Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+    ///
+    /// `POST /api/work/workflows/{id}/simulate` · requires administrator.
+    ///
+    /// Body schema: `WorkSimulateInput` in the OpenAPI contract.
+    pub async fn simulate_path_through_workflow<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/workflows/{id}/simulate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a workflow as YAML.
+    ///
+    /// Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+    ///
+    /// `GET /api/work/workflows/{id}/yaml` · requires administrator.
+    pub async fn export_workflow_as_y_a_m_l(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}/yaml", &[("id", id)]), query, None).await
+    }
+
+    /// Import a workflow from YAML.
+    ///
+    /// Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.
+    ///
+    /// `POST /api/work/workflows/import` · requires administrator.
+    ///
+    /// Body schema: `WorkConfigYAML` in the OpenAPI contract.
+    pub async fn import_workflow_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/workflows/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a project's configuration as YAML.
+    ///
+    /// Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.
+    ///
+    /// `GET /api/work/projects/{project}/config` · requires any role.
+    pub async fn export_project_s_configuration_as_y_a_m_l(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/config", &[("project", project)]), query, None).await
+    }
+
+    /// Make a project from YAML.
+    ///
+    /// People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).
+    ///
+    /// `POST /api/work/projects/import` · requires any role.
+    ///
+    /// Body schema: `WorkConfigYAML` in the OpenAPI contract.
+    pub async fn make_project_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/projects/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Draw a plugin's issue panel.
+    ///
+    /// Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none; 403 unless an administrator granted the plugin a panel in Work Settings and the project shows plugin panels. Limited per person and plugin.
+    ///
+    /// `POST /api/work/issues/{issue}/plugin-panels/{plugin}` · requires any role.
+    ///
+    /// Body schema: `WorkIssuePanelInput` in the OpenAPI contract.
+    pub async fn draw_plugin_s_issue_panel<B: Serialize + ?Sized>(&self, issue: &str, plugin: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/plugin-panels/{plugin}", &[("issue", issue), ("plugin", plugin)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run an AI helper on an issue.
+    ///
+    /// Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
+    ///
+    /// `POST /api/work/issues/{issue}/ai` · requires any role.
+    ///
+    /// Body schema: `WorkAIHelperInput` in the OpenAPI contract.
+    pub async fn run_a_i_helper_on_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/ai", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List possible duplicates of an issue.
+    ///
+    /// Browse permission on the issue. Up to 10 open issues in projects the caller may browse whose text is close to the issue's summary, by full-text rank; no AI model is used.
+    ///
+    /// `GET /api/work/issues/{issue}/duplicates` · requires any role.
+    pub async fn list_possible_duplicates_of_issue(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/duplicates", &[("issue", issue)]), query, None).await
+    }
+
+    /// List the AI helpers allowed on an issue.
+    ///
+    /// Browse permission on the issue. The helpers the caller may run there (summary, suggest, reply, explain): their issue rights and the AI permission engine both allow them. No model is called; empty when AI is off or inside tenants.
+    ///
+    /// `GET /api/work/issues/{issue}/ai` · requires any role.
+    pub async fn list_a_i_helpers_allowed_on_issue(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/ai", &[("issue", issue)]), query, None).await
+    }
+
+    /// Say whether a conversation may become an issue draft.
+    ///
+    /// Browse permission on project (a key or ID). helpers holds thread when the caller may create issues there and the AI permission engine allows proposals.
+    ///
+    /// `GET /api/work/ai/thread` · requires any role.
+    pub async fn say_whether_conversation_may_become_issue_draft(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/ai/thread", query, None).await
+    }
+
+    /// Turn a conversation into an issue draft.
+    ///
+    /// Create permission in the project. Sends the pasted conversation (at most 20,000 characters) to the AI assistant's provider under its permissions, redaction and budgets, and returns a summary and description to review; nothing is created. Limited per person. Audited as work.ai.thread.
+    ///
+    /// `POST /api/work/ai/thread` · requires any role.
+    ///
+    /// Body schema: `WorkAIThreadInput` in the OpenAPI contract.
+    pub async fn turn_conversation_into_issue_draft<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/ai/thread", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an issue's plugin panels.
+    ///
+    /// Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.
+    ///
+    /// `GET /api/work/issues/{issue}/plugin-panels` · requires any role.
+    pub async fn list_issue_s_plugin_panels(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/plugin-panels", &[("issue", issue)]), query, None).await
+    }
+
+    /// Read a project's plugin panel switch.
+    ///
+    /// Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.
+    ///
+    /// `GET /api/work/projects/{project}/plugin-panels` · requires any role.
+    pub async fn read_project_s_plugin_panel_switch(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/plugin-panels", &[("project", project)]), query, None).await
+    }
+
+    /// Set a project's plugin panel switch.
+    ///
+    /// Project administrators. mode is default, on or off. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/plugin-panels` · requires any role.
+    ///
+    /// Body schema: `WorkPluginPanels` in the OpenAPI contract.
+    pub async fn set_project_s_plugin_panel_switch<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/plugin-panels", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a workflow as Markdown.
+    ///
+    /// Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+    ///
+    /// `GET /api/work/workflows/{id}/export` · requires administrator.
+    pub async fn export_workflow_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/workflows/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Read a project's workflows.
+    ///
+    /// Browse permission. default, and the issue types with their own workflow.
+    ///
+    /// `GET /api/work/projects/{project}/workflows` · requires any role.
+    pub async fn read_project_s_workflows(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), query, None).await
+    }
+
+    /// Choose a project's workflows.
+    ///
+    /// Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+    ///
+    /// `PUT /api/work/projects/{project}/workflows` · requires any role.
+    ///
+    /// Body schema: `WorkProjectWorkflows` in the OpenAPI contract.
+    pub async fn choose_project_s_workflows<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/workflows", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List boards.
+    ///
+    /// The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+    ///
+    /// `GET /api/work/boards` · requires any role.
+    pub async fn list_boards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/boards", query, None).await
+    }
+
+    /// Create a board.
+    ///
+    /// Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+    ///
+    /// `POST /api/work/boards` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn create_board<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/boards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board.
+    ///
+    /// Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+    ///
+    /// `GET /api/work/boards/{id}` · requires any role.
+    pub async fn read_board(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a board.
+    ///
+    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/boards/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkBoardInput` in the OpenAPI contract.
+    pub async fn change_board<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/boards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's cards.
+    ///
+    /// Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+    ///
+    /// `GET /api/work/boards/{id}/cards` · requires any role.
+    pub async fn read_board_s_cards(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/cards", &[("id", id)]), query, None).await
+    }
+
+    /// Move a card.
+    ///
+    /// Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+    ///
+    /// `POST /api/work/boards/{id}/move` · requires any role.
+    ///
+    /// Body schema: `WorkMoveInput` in the OpenAPI contract.
+    pub async fn move_card<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a board's sprints.
+    ///
+    /// Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+    ///
+    /// `GET /api/work/boards/{id}/sprints` · requires any role.
+    pub async fn list_board_s_sprints(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), query, None).await
+    }
+
+    /// Create a sprint.
+    ///
+    /// Manage Sprints permission (or project administrators), scrum boards only.
+    ///
+    /// `POST /api/work/boards/{id}/sprints` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn create_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/boards/{id}/sprints", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a board's backlog.
+    ///
+    /// Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+    ///
+    /// `GET /api/work/boards/{id}/backlog` · requires any role.
+    pub async fn read_board_s_backlog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/backlog", &[("id", id)]), query, None).await
+    }
+
+    /// Read a board report.
+    ///
+    /// Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+    ///
+    /// `GET /api/work/boards/{id}/reports/{kind}` · requires any role.
+    pub async fn read_board_report(&self, id: &str, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/boards/{id}/reports/{kind}", &[("id", id), ("kind", kind)]), query, None).await
+    }
+
+    /// Read a sprint.
+    ///
+    /// Browse permission. An active sprint comes with its report so far.
+    ///
+    /// `GET /api/work/sprints/{id}` · requires any role.
+    pub async fn read_sprint(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/sprints/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a sprint.
+    ///
+    /// Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/sprints/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn change_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start a sprint.
+    ///
+    /// Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+    ///
+    /// `POST /api/work/sprints/{id}/start` · requires any role.
+    ///
+    /// Body schema: `WorkSprintInput` in the OpenAPI contract.
+    pub async fn start_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/start", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Complete a sprint.
+    ///
+    /// Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+    ///
+    /// `POST /api/work/sprints/{id}/complete` · requires any role.
+    ///
+    /// Body schema: `WorkSprintComplete` in the OpenAPI contract.
+    pub async fn complete_sprint<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/complete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add issues to a sprint or take them out.
+    ///
+    /// Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
+    ///
+    /// `POST /api/work/sprints/{id}/issues` · requires any role.
+    ///
+    /// Body schema: `WorkSprintIssues` in the OpenAPI contract.
+    pub async fn add_issues_to_sprint_or_take_them_out<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/sprints/{id}/issues", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Write a sprint retrospective.
+    ///
+    /// Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+    ///
+    /// `PUT /api/work/sprints/{id}/retro` · requires any role.
+    ///
+    /// Body schema: `WorkRetroInput` in the OpenAPI contract.
+    pub async fn write_sprint_retrospective<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sprints/{id}/retro", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rank an issue.
+    ///
+    /// Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
+    ///
+    /// `POST /api/work/issues/{issue}/rank` · requires any role.
+    ///
+    /// Body schema: `WorkRankInput` in the OpenAPI contract.
+    pub async fn rank_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/rank", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search issues with WQL.
+    ///
+    /// wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+    ///
+    /// `GET /api/work/search` · requires any role.
+    pub async fn search_issues_with_w_q_l(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/search", query, None).await
+    }
+
+    /// Search issues with WQL (body).
+    ///
+    /// As GET, for long queries.
+    ///
+    /// `POST /api/work/search` · requires any role.
+    ///
+    /// Body schema: `WorkSearchInput` in the OpenAPI contract.
+    pub async fn search_issues_with_w_q_l_body<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/search", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a search.
+    ///
+    /// format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+    ///
+    /// `GET /api/work/search/export` · requires any role.
+    pub async fn export_search(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/search/export", query, None).await
+    }
+
+    /// Suggest what comes next in a query.
+    ///
+    /// q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+    ///
+    /// `GET /api/work/wql/suggest` · requires any role.
+    pub async fn suggest_what_comes_next_in_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/wql/suggest", query, None).await
+    }
+
+    /// Find issues for Ctrl+K.
+    ///
+    /// q (a key or words, two characters or more). At most 8 issues the caller may browse.
+    ///
+    /// `GET /api/work/quick` · requires any role.
+    pub async fn find_issues_for_ctrl_k(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/quick", query, None).await
+    }
+
+    /// Change issues in bulk.
+    ///
+    /// keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+    ///
+    /// `POST /api/work/bulk` · requires any role.
+    ///
+    /// Body schema: `WorkBulkInput` in the OpenAPI contract.
+    pub async fn change_issues_in_bulk<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/bulk", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's notification rules.
+    ///
+    /// Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+    ///
+    /// `GET /api/work/projects/{project}/notifications` · requires any role.
+    pub async fn read_project_s_notification_rules(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/notifications", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's notification rules.
+    ///
+    /// Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+    ///
+    /// `PUT /api/work/projects/{project}/notifications` · requires any role.
+    ///
+    /// Body schema: `WorkNotifyRulesInput` in the OpenAPI contract.
+    pub async fn change_project_s_notification_rules<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/notifications", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's alert intake.
+    ///
+    /// Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+    ///
+    /// `GET /api/work/projects/{project}/alert-intake` · requires any role.
+    pub async fn read_project_s_alert_intake(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/alert-intake", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's alert intake.
+    ///
+    /// Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+    ///
+    /// `PUT /api/work/projects/{project}/alert-intake` · requires any role.
+    ///
+    /// Body schema: `WorkAlertIntake` in the OpenAPI contract.
+    pub async fn change_project_s_alert_intake<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/alert-intake", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a project's webhooks.
+    ///
+    /// Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+    ///
+    /// `GET /api/work/projects/{project}/hooks` · requires any role.
+    pub async fn list_project_s_webhooks(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/hooks", &[("project", project)]), query, None).await
+    }
+
+    /// Add a webhook.
+    ///
+    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+    ///
+    /// `POST /api/work/projects/{project}/hooks` · requires any role.
+    ///
+    /// Body schema: `WorkHookInput` in the OpenAPI contract.
+    pub async fn add_webhook<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/hooks", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a webhook.
+    ///
+    /// Project administrators. rotate makes a new secret, answered once. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/hooks/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkHookInput` in the OpenAPI contract.
+    pub async fn change_webhook<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/hooks/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a webhook.
+    ///
+    /// Project administrators. Audited as work.hook.delete.
+    ///
+    /// `DELETE /api/work/projects/{project}/hooks/{id}` · requires any role.
+    pub async fn remove_webhook(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/hooks/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// Read a project's email in.
+    ///
+    /// Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
+    ///
+    /// `GET /api/work/projects/{project}/email-in` · requires any role.
+    pub async fn read_project_s_email_in(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/email-in", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's email in.
+    ///
+    /// Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
+    ///
+    /// `PUT /api/work/projects/{project}/email-in` · requires any role.
+    ///
+    /// Body schema: `WorkEmailIn` in the OpenAPI contract.
+    pub async fn change_project_s_email_in<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/email-in", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take an email into a project.
+    ///
+    /// Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
+    ///
+    /// `POST /api/work/projects/{project}/email` · requires any role.
+    ///
+    /// Body schema: `WorkEmailMessage` in the OpenAPI contract.
+    pub async fn take_email_into_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/email", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's service desk.
+    ///
+    /// Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.
+    ///
+    /// `GET /api/work/projects/{project}/desk` · requires any role.
+    pub async fn read_project_s_service_desk(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/desk", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's service desk.
+    ///
+    /// Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update.
+    ///
+    /// `PUT /api/work/projects/{project}/desk` · requires any role.
+    ///
+    /// Body schema: `WorkDesk` in the OpenAPI contract.
+    pub async fn change_project_s_service_desk<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/desk", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who may use a desk.
+    ///
+    /// Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.
+    ///
+    /// `GET /api/work/projects/{project}/desk-access` · requires any role.
+    pub async fn list_who_may_use_desk(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/desk-access", &[("project", project)]), query, None).await
+    }
+
+    /// Set who may use a desk.
+    ///
+    /// Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.
+    ///
+    /// `PUT /api/work/projects/{project}/desk-access` · requires any role.
+    ///
+    /// Body schema: `WorkDeskAccessList` in the OpenAPI contract.
+    pub async fn set_who_may_use_desk<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/desk-access", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a desk's request types.
+    ///
+    /// Browse permission. Hidden ones too; the portal shows only the others.
+    ///
+    /// `GET /api/work/projects/{project}/request-types` · requires any role.
+    pub async fn list_desk_s_request_types(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/request-types", &[("project", project)]), query, None).await
+    }
+
+    /// Add a request type.
+    ///
+    /// Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/request-types` · requires any role.
+    ///
+    /// Body schema: `WorkRequestType` in the OpenAPI contract.
+    pub async fn add_request_type<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/request-types", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a request type.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/request-types/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkRequestType` in the OpenAPI contract.
+    pub async fn change_request_type<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/request-types/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a request type.
+    ///
+    /// Project administrators. 409 while requests use it: hide it instead. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/request-types/{id}` · requires any role.
+    pub async fn remove_request_type(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/request-types/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// List a desk's queues.
+    ///
+    /// Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.
+    ///
+    /// `GET /api/work/projects/{project}/queues` · requires any role.
+    pub async fn list_desk_s_queues(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/queues", &[("project", project)]), query, None).await
+    }
+
+    /// Add a queue.
+    ///
+    /// Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/queues` · requires any role.
+    ///
+    /// Body schema: `WorkQueue` in the OpenAPI contract.
+    pub async fn add_queue<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/queues", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a queue.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/queues/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkQueue` in the OpenAPI contract.
+    pub async fn change_queue<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/queues/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a queue.
+    ///
+    /// Project administrators. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/queues/{id}` · requires any role.
+    pub async fn remove_queue(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/queues/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// List a desk's SLAs.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/projects/{project}/slas` · requires any role.
+    pub async fn list_desk_s_s_l_as(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/slas", &[("project", project)]), query, None).await
+    }
+
+    /// Add an SLA.
+    ///
+    /// Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/slas` · requires any role.
+    ///
+    /// Body schema: `WorkSLA` in the OpenAPI contract.
+    pub async fn add_s_l_a<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/slas", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an SLA.
+    ///
+    /// Project administrators. Running timers keep the time they counted. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/slas/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSLA` in the OpenAPI contract.
+    pub async fn change_s_l_a<B: Serialize + ?Sized>(&self, project: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/slas/{id}", &[("project", project), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an SLA.
+    ///
+    /// Project administrators. Its timers go with it. Audited.
+    ///
+    /// `DELETE /api/work/projects/{project}/slas/{id}` · requires any role.
+    pub async fn remove_s_l_a(&self, project: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/slas/{id}", &[("project", project), ("id", id)]), &[], None).await
+    }
+
+    /// Read SLA states of issues.
+    ///
+    /// Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.
+    ///
+    /// `GET /api/work/projects/{project}/sla-status` · requires any role.
+    pub async fn read_s_l_a_states_of_issues(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/sla-status", &[("project", project)]), query, None).await
+    }
+
+    /// Report a desk's SLAs.
+    ///
+    /// Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.
+    ///
+    /// `GET /api/work/projects/{project}/sla-report` · requires any role.
+    pub async fn report_desk_s_s_l_as(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/sla-report", &[("project", project)]), query, None).await
+    }
+
+    /// Read knowledge base feedback.
+    ///
+    /// Browse permission. How many customers found each article helpful or not, at most 50.
+    ///
+    /// `GET /api/work/projects/{project}/kb-feedback` · requires any role.
+    pub async fn read_knowledge_base_feedback(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/kb-feedback", &[("project", project)]), query, None).await
+    }
+
+    /// Read an issue's SLAs.
+    ///
+    /// Browse permission.
+    ///
+    /// `GET /api/work/issues/{issue}/sla` · requires any role.
+    pub async fn read_issue_s_s_l_as(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/sla", &[("issue", issue)]), query, None).await
+    }
+
+    /// Read a request's customer.
+    ///
+    /// Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.
+    ///
+    /// `GET /api/work/issues/{issue}/customer` · requires any role.
+    pub async fn read_request_s_customer(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/customer", &[("issue", issue)]), query, None).await
+    }
+
+    /// Draft an article from a request.
+    ///
+    /// Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.
+    ///
+    /// `POST /api/work/issues/{issue}/article` · requires any role.
+    pub async fn draft_article_from_request(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/article", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Show a file on the portal.
+    ///
+    /// Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+    ///
+    /// `PUT /api/work/attachments/{id}/portal` · requires any role.
+    ///
+    /// Body schema: `WorkPortalFileInput` in the OpenAPI contract.
+    pub async fn show_file_on_portal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/attachments/{id}/portal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List SLA calendars.
+    ///
+    /// Staff (not customers). Working hours per weekday in a time zone, and holidays.
+    ///
+    /// `GET /api/work/sla-calendars` · requires any role.
+    pub async fn list_s_l_a_calendars(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/sla-calendars", query, None).await
+    }
+
+    /// Add an SLA calendar.
+    ///
+    /// Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.
+    ///
+    /// `POST /api/work/sla-calendars` · requires any role.
+    ///
+    /// Body schema: `WorkSLACalendar` in the OpenAPI contract.
+    pub async fn add_s_l_a_calendar<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/sla-calendars", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an SLA calendar.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `PUT /api/work/sla-calendars/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSLACalendar` in the OpenAPI contract.
+    pub async fn change_s_l_a_calendar<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/sla-calendars/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List canned responses.
+    ///
+    /// Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.
+    ///
+    /// `GET /api/work/canned` · requires any role.
+    pub async fn list_canned_responses(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/canned", query, None).await
+    }
+
+    /// Add a canned response.
+    ///
+    /// Staff. Shared ones belong to a desk the caller administers. At most 200 each.
+    ///
+    /// `POST /api/work/canned` · requires any role.
+    ///
+    /// Body schema: `WorkCanned` in the OpenAPI contract.
+    pub async fn add_canned_response<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/canned", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a canned response.
+    ///
+    /// The owner only.
+    ///
+    /// `PUT /api/work/canned/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkCanned` in the OpenAPI contract.
+    pub async fn change_canned_response<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/canned/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a canned response.
+    ///
+    /// The owner only.
+    ///
+    /// `DELETE /api/work/canned/{id}` · requires any role.
+    pub async fn remove_canned_response(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/canned/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List customers' organisations.
+    ///
+    /// Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.
+    ///
+    /// `GET /api/work/orgs` · requires any role.
+    pub async fn list_customers_organisations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/orgs", query, None).await
+    }
+
+    /// Add an organisation.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `POST /api/work/orgs` · requires any role.
+    ///
+    /// Body schema: `WorkOrg` in the OpenAPI contract.
+    pub async fn add_organisation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/orgs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a person to an organisation.
+    ///
+    /// Instance administrators. Members see the requests shared with the organisation. Audited.
+    ///
+    /// `PUT /api/work/orgs/{id}/members/{user}` · requires any role.
+    pub async fn add_person_to_organisation(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/orgs/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// Remove a person from an organisation.
+    ///
+    /// Instance administrators. Audited.
+    ///
+    /// `DELETE /api/work/orgs/{id}/members/{user}` · requires any role.
+    pub async fn remove_person_from_organisation(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/orgs/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// List customer accounts.
+    ///
+    /// Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.
+    ///
+    /// `GET /api/work/customers` · requires any role.
+    pub async fn list_customer_accounts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/customers", query, None).await
+    }
+
+    /// Read the work timeline.
+    ///
+    /// Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+    ///
+    /// `GET /api/work/timeline` · requires any role.
+    pub async fn read_work_timeline(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/timeline", query, None).await
+    }
+
+    /// Reschedule an issue.
+    ///
+    /// Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+    ///
+    /// `PUT /api/work/issues/{issue}/schedule` · requires any role.
+    ///
+    /// Body schema: `WorkScheduleInput` in the OpenAPI contract.
+    pub async fn reschedule_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}/schedule", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List teams.
+    ///
+    /// Staff. Teams with their members and weekly hours; archived=true includes archived teams.
+    ///
+    /// `GET /api/work/teams` · requires any role.
+    pub async fn list_teams(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/teams", query, None).await
+    }
+
+    /// Add a team.
+    ///
+    /// Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.
+    ///
+    /// `POST /api/work/teams` · requires any role.
+    ///
+    /// Body schema: `WorkTeamInput` in the OpenAPI contract.
+    pub async fn add_team<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/teams", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a team.
+    ///
+    /// Instance administrators. Archive a team instead of removing it. Audited as work.team.update.
+    ///
+    /// `PUT /api/work/teams/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkTeamInput` in the OpenAPI contract.
+    pub async fn change_team<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/teams/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a team's capacity.
+    ///
+    /// Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is left out. Members whose absences the caller may not see are shown without a name. Limited per person.
+    ///
+    /// `GET /api/work/teams/{id}/capacity` · requires any role.
+    pub async fn read_team_s_capacity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/teams/{id}/capacity", &[("id", id)]), query, None).await
+    }
+
+    /// List absences.
+    ///
+    /// Staff. Absences between from and to; user narrows to one person. Only absences the caller may see by the absenceVisibility setting are listed; notes are shown to the person and administrators only. Limited per person.
+    ///
+    /// `GET /api/work/absences` · requires any role.
+    pub async fn list_absences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/absences", query, None).await
+    }
+
+    /// Add an absence.
+    ///
+    /// The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.
+    ///
+    /// `POST /api/work/absences` · requires any role.
+    ///
+    /// Body schema: `WorkAbsenceInput` in the OpenAPI contract.
+    pub async fn add_absence<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/absences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an absence.
+    ///
+    /// The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.
+    ///
+    /// `DELETE /api/work/absences/{id}` · requires any role.
+    pub async fn remove_absence(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/absences/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List plans.
+    ///
+    /// Staff. Plans the caller owns, and shared plans that hold a project they may browse (administrators: every shared plan); a plan that is not shared is its owner's alone. archived=true includes archived ones. Limited per person.
+    ///
+    /// `GET /api/work/plans` · requires any role.
+    pub async fn list_plans_2(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/plans", query, None).await
+    }
+
+    /// Add a plan.
+    ///
+    /// Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. At most 200 a person. Audited as work.plan.create.
+    ///
+    /// `POST /api/work/plans` · requires any role.
+    ///
+    /// Body schema: `WorkPlanInput` in the OpenAPI contract.
+    pub async fn add_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a plan.
+    ///
+    /// Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+    ///
+    /// `GET /api/work/plans/{id}` · requires any role.
+    pub async fn read_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a plan.
+    ///
+    /// Its owner or an instance administrator. Audited as work.plan.update.
+    ///
+    /// `PUT /api/work/plans/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkPlanInput` in the OpenAPI contract.
+    pub async fn change_plan_2<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a scenario.
+    ///
+    /// Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.
+    ///
+    /// `POST /api/work/plans/{id}/scenarios` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioInput` in the OpenAPI contract.
+    pub async fn add_scenario<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rename a scenario.
+    ///
+    /// Its owner, or an instance administrator when the plan is shared. Only the name changes; the moves stay. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/scenarios/{scenario}` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioInput` in the OpenAPI contract.
+    pub async fn rename_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/scenarios/{scenario}", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move an issue in a scenario.
+    ///
+    /// Sets one issue's dates in the scenario (YYYY-MM-DD, 1970 to 2200); an empty side is left as the issue has it, and both empty removes the move. The issue must be in the plan's projects and browsable by the caller. Keeps the issue's revision, so applying later skips it if it changed. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}` · requires any role.
+    ///
+    /// Body schema: `WorkScenarioMove` in the OpenAPI contract.
+    pub async fn move_issue_in_scenario<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", &[("id", id), ("scenario", scenario), ("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an issue's move from a scenario.
+    ///
+    /// As moving it. Audited.
+    ///
+    /// `DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}` · requires any role.
+    pub async fn remove_issue_s_move_from_scenario(&self, id: &str, scenario: &str, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", &[("id", id), ("scenario", scenario), ("issue", issue)]), &[], None).await
+    }
+
+    /// Archive a scenario.
+    ///
+    /// Its owner or an instance administrator. The scenario is archived, not erased. Audited.
+    ///
+    /// `DELETE /api/work/plans/{id}/scenarios/{scenario}` · requires any role.
+    pub async fn archive_scenario(&self, id: &str, scenario: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/plans/{id}/scenarios/{scenario}", &[("id", id), ("scenario", scenario)]), &[], None).await
+    }
+
+    /// Apply a scenario's dates.
+    ///
+    /// confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited.
+    ///
+    /// `POST /api/work/plans/{id}/scenarios/{scenario}/apply` · requires any role.
+    ///
+    /// Body schema: `WorkApplyInput` in the OpenAPI contract.
+    pub async fn apply_scenario_s_dates<B: Serialize + ?Sized>(&self, id: &str, scenario: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/scenarios/{scenario}/apply", &[("id", id), ("scenario", scenario)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List imports.
+    ///
+    /// Work administrators. The newest 100 imports of the organisation, without their mapping details.
+    ///
+    /// `GET /api/work/imports` · requires any role.
+    pub async fn list_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/imports", query, None).await
+    }
+
+    /// Upload an export to import.
+    ///
+    /// Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.
+    ///
+    /// `POST /api/work/imports/upload` · requires any role.
+    ///
+    /// Body schema: `WorkImportFile` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn upload_export_to_import<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/imports/upload", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import from GitLab.
+    ///
+    /// Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed; loopback, link-local, cloud metadata and Core's own addresses are always refused, and private ranges unless allowPrivate is set (audited). The remote's replies are reported as classes, never echoed. Audited.
+    ///
+    /// `POST /api/work/imports/gitlab` · requires any role.
+    ///
+    /// Body schema: `WorkImportGitLabInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_from_git_lab<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/imports/gitlab", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Find where an imported issue went.
+    ///
+    /// from is an old issue address or key. Returns the Work key of the newest import of it the caller may browse (404 otherwise). With go=1 it redirects the browser to the issue. Limited per person.
+    ///
+    /// `GET /api/work/imports/resolve` · requires any role.
+    pub async fn find_where_imported_issue_went(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/imports/resolve", query, None).await
+    }
+
+    /// Read an import.
+    ///
+    /// Work administrators. The state, progress, mapping and the report of the last check or run.
+    ///
+    /// `GET /api/work/imports/{id}` · requires any role.
+    pub async fn read_import(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/imports/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Check an import (dry run).
+    ///
+    /// Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+    ///
+    /// `POST /api/work/imports/{id}/check` · requires any role.
+    ///
+    /// Body schema: `WorkImportMapping` in the OpenAPI contract.
+    pub async fn check_import_dry_run<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/check", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Run an import.
+    ///
+    /// Work administrators, after a check. Creates the issues in the background as the caller, one transaction each, holding a lease and a heartbeat per item; running a stopped import again skips items already imported. Parents follow the hierarchy rules; skipped ones are reported. Attachments are copied afterwards, one at a time, under the Work Settings size limit. Imported comments are internal and written by the caller, marked with the source author. Audited as work.import.run and work.import.finish.
+    ///
+    /// `POST /api/work/imports/{id}/run` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Close an import.
+    ///
+    /// Work administrators. Cancels an import (a running one stops at its next item), or drops a finished one's stored data and token; issues it made stay. Audited.
+    ///
+    /// `POST /api/work/imports/{id}/close` · requires any role.
+    pub async fn close_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/imports/{id}/close", &[("id", id)]), &[], None).await
+    }
+
+    /// Read whether you have a calendar address.
+    ///
+    /// Staff. The address is the one the Change Calendar uses too.
+    ///
+    /// `GET /api/work/ical-token` · requires any role.
+    pub async fn read_whether_you_have_calendar_address(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/ical-token", query, None).await
+    }
+
+    /// Make your calendar address.
+    ///
+    /// Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited.
+    ///
+    /// `POST /api/work/ical-token` · requires any role.
+    pub async fn make_your_calendar_address(&self) -> Result<Value> {
+        self.call("POST", "/api/work/ical-token", &[], None).await
+    }
+
+    /// Add a risk to a plan.
+    ///
+    /// Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.
+    ///
+    /// `POST /api/work/plans/{id}/risks` · requires any role.
+    ///
+    /// Body schema: `WorkRiskInput` in the OpenAPI contract.
+    pub async fn add_risk_to_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/risks", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a plan's risk.
+    ///
+    /// Its owner or an instance administrator. Audited.
+    ///
+    /// `PUT /api/work/plans/{id}/risks/{risk}` · requires any role.
+    ///
+    /// Body schema: `WorkRiskInput` in the OpenAPI contract.
+    pub async fn change_plan_s_risk<B: Serialize + ?Sized>(&self, id: &str, risk: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/plans/{id}/risks/{risk}", &[("id", id), ("risk", risk)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List goals.
+    ///
+    /// Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.
+    ///
+    /// `GET /api/work/goals` · requires any role.
+    pub async fn list_goals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/goals", query, None).await
+    }
+
+    /// Add a goal.
+    ///
+    /// Staff. Linked issues must be ones the caller may browse. At most 500 a person. Audited as work.goal.create.
+    ///
+    /// `POST /api/work/goals` · requires any role.
+    ///
+    /// Body schema: `WorkGoalInput` in the OpenAPI contract.
+    pub async fn add_goal<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/goals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a goal.
+    ///
+    /// Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.
+    ///
+    /// `PUT /api/work/goals/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkGoalInput` in the OpenAPI contract.
+    pub async fn change_goal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/goals/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the work calendar.
+    ///
+    /// Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).
+    ///
+    /// `GET /api/work/calendar` · requires any role.
+    pub async fn read_work_calendar(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/calendar", query, None).await
+    }
+
+    /// Send a customer a new set-up link.
+    ///
+    /// Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.
+    ///
+    /// `POST /api/work/customers/{id}/setup` · requires any role.
+    pub async fn send_customer_new_set_up_link(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/customers/{id}/setup", &[("id", id)]), &[], None).await
+    }
+
+    /// Create a customer account.
+    ///
+    /// Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.
+    ///
+    /// `POST /api/work/customers` · requires any role.
+    ///
+    /// Body schema: `WorkCustomerInput` in the OpenAPI contract.
+    pub async fn create_customer_account<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/customers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a version's release notes.
+    ///
+    /// Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+    ///
+    /// `GET /api/work/versions/{id}/notes` · requires any role.
+    pub async fn read_version_s_release_notes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/versions/{id}/notes", &[("id", id)]), query, None).await
+    }
+
+    /// Mute or unmute a project.
+    ///
+    /// Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/mute` · requires any role.
+    ///
+    /// Body schema: `WorkMuteInput` in the OpenAPI contract.
+    pub async fn mute_or_unmute_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/mute", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List saved filters.
+    ///
+    /// The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+    ///
+    /// `GET /api/work/filters` · requires any role.
+    pub async fn list_saved_filters(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/filters", query, None).await
+    }
+
+    /// Save a filter.
+    ///
+    /// name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+    ///
+    /// `POST /api/work/filters` · requires any role.
+    ///
+    /// Body schema: `WorkFilterInput` in the OpenAPI contract.
+    pub async fn save_filter<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/filters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a saved filter.
+    ///
+    /// The owner and those it is shared with; 404 for others.
+    ///
+    /// `GET /api/work/filters/{id}` · requires any role.
+    pub async fn read_saved_filter(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/filters/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a saved filter.
+    ///
+    /// The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+    ///
+    /// `PUT /api/work/filters/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkFilterInput` in the OpenAPI contract.
+    pub async fn change_saved_filter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/filters/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved filter.
+    ///
+    /// The owner only. Its subscriptions end.
+    ///
+    /// `DELETE /api/work/filters/{id}` · requires any role.
+    pub async fn remove_saved_filter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/filters/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Subscribe to a saved filter.
+    ///
+    /// every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+    ///
+    /// `PUT /api/work/filters/{id}/subscription` · requires any role.
+    ///
+    /// Body schema: `WorkSubscriptionInput` in the OpenAPI contract.
+    pub async fn subscribe_to_saved_filter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/filters/{id}/subscription", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Unsubscribe from a saved filter.
+    ///
+    /// `DELETE /api/work/filters/{id}/subscription` · requires any role.
+    pub async fn unsubscribe_from_saved_filter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/filters/{id}/subscription", &[("id", id)]), &[], None).await
+    }
+
+    /// List dashboards.
+    ///
+    /// The caller's own dashboards and those shared with them.
+    ///
+    /// `GET /api/work/dashboards` · requires any role.
+    pub async fn list_dashboards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/dashboards", query, None).await
+    }
+
+    /// Create a dashboard.
+    ///
+    /// name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+    ///
+    /// `POST /api/work/dashboards` · requires any role.
+    ///
+    /// Body schema: `WorkDashboardInput` in the OpenAPI contract.
+    pub async fn create_dashboard_2<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/dashboards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dashboard.
+    ///
+    /// The owner and those it is shared with; 404 for others.
+    ///
+    /// `GET /api/work/dashboards/{id}` · requires any role.
+    pub async fn read_dashboard_2(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a dashboard.
+    ///
+    /// The owner only. version required, 409 when it changed.
+    ///
+    /// `PUT /api/work/dashboards/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkDashboardInput` in the OpenAPI contract.
+    pub async fn change_dashboard<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a dashboard.
+    ///
+    /// The owner only.
+    ///
+    /// `DELETE /api/work/dashboards/{id}` · requires any role.
+    pub async fn remove_dashboard(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/dashboards/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a gadget's data.
+    ///
+    /// Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+    ///
+    /// `GET /api/work/dashboards/{id}/gadgets/{gadget}` · requires any role.
+    pub async fn read_gadget_s_data(&self, id: &str, gadget: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/dashboards/{id}/gadgets/{gadget}", &[("id", id), ("gadget", gadget)]), query, None).await
     }
 
     /// List Runbook runs.
@@ -15921,6 +18925,15 @@ impl Client {
     /// `GET /api/flows/languages` · requires administrator.
     pub async fn list_flow_step_languages(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/flows/languages", query, None).await
+    }
+
+    /// List Work automation rules.
+    ///
+    /// Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+    ///
+    /// `GET /api/flows/work-rules` · requires administrator.
+    pub async fn list_work_automation_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/work-rules", query, None).await
     }
 
     /// Summarize Flow insights.
@@ -17113,6 +20126,35 @@ impl Client {
     /// `POST /api/opentelemetry/test` · requires administrator.
     pub async fn send_test_trace_and_log(&self) -> Result<Value> {
         self.call("POST", "/api/opentelemetry/test", &[], None).await
+    }
+
+    /// Read performance settings.
+    ///
+    /// The performance layer on Valkey (docs/PERFORMANCE.md): whether it is on, how long answers from other systems are kept for pages per kind (proxmox, registry, versions, cloud, dns; seconds, 0 reads live), how often agents' last-seen times and usage samples are written to PostgreSQL in batches (0 writes each at once), whether live Server state is served from Valkey, and the cache's share of Valkey's memory.
+    ///
+    /// `GET /api/performance/settings` · requires administrator.
+    pub async fn read_performance_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/performance/settings", query, None).await
+    }
+
+    /// Change performance settings.
+    ///
+    /// Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90, apiKeyPerMinute, webhookPerMinute and domainPerMinute 0–1000000 (0 is no limit), duplicateSeconds 0–600. Current version required (409 otherwise). Audited.
+    ///
+    /// `PUT /api/performance/settings` · requires administrator.
+    ///
+    /// Body schema: `PerformanceSettingsInput` in the OpenAPI contract.
+    pub async fn change_performance_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/performance/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read performance status.
+    ///
+    /// How Core reaches Valkey (password and TLS, whether the cache has its own instance; never the address or password), the cache Valkey's memory and policy, and this Core's counters since it started: cache hits and live reads per kind, refreshes, Valkey errors and refusals, values rejected for not opening under their key, last-seen times and samples batched or written at once, and the last batched write.
+    ///
+    /// `GET /api/performance/status` · requires administrator.
+    pub async fn read_performance_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/performance/status", query, None).await
     }
 
     /// Read Prometheus metrics settings.
@@ -19246,7 +22288,7 @@ impl Client {
     /// The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
     ///
     /// `GET /api/imports` · requires administrator.
-    pub async fn list_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn list_imports_2(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/imports", query, None).await
     }
 

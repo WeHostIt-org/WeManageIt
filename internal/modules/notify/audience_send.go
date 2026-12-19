@@ -68,123 +68,134 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 		}
 	}
 	for _, sid := range subs {
-		sub, err := m.subscriber(ctx, q, sid)
-		if err != nil || sub.DeletedAt != nil {
-			continue
-		}
-		prefs, err := preferences(ctx, q, sub)
-		if err != nil {
+		if err := m.sendSubscriber(ctx, q, tx, s, e, run, now, dry, window, message, add, sid, oncall[sid], silencer, inboxLink(e.ID)); err != nil {
 			return err
 		}
-		row := prefs.rowFor(e.Type)
-		if !s.Required && levelRank[e.Severity] < levelRank[row.MinLevel] {
-			add(s, "suppressed", fmt.Sprintf("%s gets %s and above", sub.Name, row.MinLevel))
-			continue
+	}
+	return nil
+}
+
+// sendSubscriber delivers a Send step (or a personal notice) to one
+// subscriber, as their preferences say; link is where their inbox entry
+// leads.
+func (m *Module) sendSubscriber(ctx context.Context, q queryer, tx pgx.Tx, s Step, e Event, run *Run, now time.Time, dry bool, window time.Duration,
+	message func(kind string) alerts.Notification, add func(Step, string, string), sid string, oncall bool, silencer *sections.Silencer, link string) error {
+	sub, err := m.subscriber(ctx, q, sid)
+	if err != nil || sub.DeletedAt != nil {
+		return nil
+	}
+	prefs, err := preferences(ctx, q, sub)
+	if err != nil {
+		return err
+	}
+	row := prefs.rowFor(e.Type)
+	if !s.Required && levelRank[e.Severity] < levelRank[row.MinLevel] {
+		add(s, "suppressed", fmt.Sprintf("%s gets %s and above", sub.Name, row.MinLevel))
+		return nil
+	}
+	if !s.Required && prefs.MutedUntil != nil && prefs.MutedUntil.After(now) {
+		add(s, "suppressed", sub.Name+" muted notifications until "+prefs.MutedUntil.Format(time.RFC3339))
+		return nil
+	}
+	if !s.Required && !oncall && sub.Kind == "user" && silencer.Silenced(ctx, sub.UserID, e.Type, e.Severity) {
+		add(s, "suppressed", sub.Name+" does not see "+sections.ForEvent(e.Type)+"; only critical events reach them there")
+		return nil
+	}
+	var contacts []alerts.ContactRef
+	if m.Contacts != nil {
+		if contacts, err = m.Contacts.Reachable(ctx, sub.UserID, map[bool]string{true: sub.ID}[sub.Kind == "external"]); err != nil {
+			return err
 		}
-		if !s.Required && prefs.MutedUntil != nil && prefs.MutedUntil.After(now) {
-			add(s, "suppressed", sub.Name+" muted notifications until "+prefs.MutedUntil.Format(time.RFC3339))
-			continue
+	}
+	rows, err := q.Query(ctx, `SELECT contact_method_id::text FROM notify_unsubscribes WHERE subscriber_id=$1 AND event_type IN ('*',$2)`, sub.ID, e.Type)
+	if err != nil {
+		return err
+	}
+	unsubscribed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	targets := []target{}
+	for _, c := range contacts {
+		if slices.Contains(row.Formats, formatOfContact(c.Kind)) && !slices.Contains(unsubscribed, c.ID) {
+			targets = append(targets, target{sub: sub, contact: c})
 		}
-		if !s.Required && !oncall[sid] && sub.Kind == "user" && silencer.Silenced(ctx, sub.UserID, e.Type, e.Severity) {
-			add(s, "suppressed", sub.Name+" does not see "+sections.ForEvent(e.Type)+"; only critical events reach them there")
-			continue
+	}
+	inbox := sub.Kind == "user" && slices.Contains(row.Formats, "inbox")
+	if len(targets) == 0 && !inbox {
+		add(s, "skipped", sub.Name+" has no verified contact method for "+strings.Join(row.Formats, ", "))
+		return nil
+	}
+	// The inbox is quiet, so it is neither held nor collected.
+	if inbox {
+		n := message("inbox")
+		title, body := n.Title, n.Body
+		if title == "" {
+			title = n.Alert.Title
 		}
-		var contacts []alerts.ContactRef
-		if m.Contacts != nil {
-			if contacts, err = m.Contacts.Reachable(ctx, sub.UserID, map[bool]string{true: sub.ID}[sub.Kind == "external"]); err != nil {
+		if body == "" {
+			body = n.Alert.Message
+		}
+		if dry {
+			add(s, "would-send", "Would send to "+sub.Name+" · Inbox")
+		} else {
+			where := run.Route
+			if e.Source != "" {
+				where = e.Source + " · " + run.Route
+			}
+			if err := m.Channels.AddInbox(ctx, tx, alerts.InboxEntry{UserID: sub.UserID, EventID: e.ID, Title: title, Body: body,
+				Link: link, Severity: e.Severity, Context: where}); err != nil {
+				return err
+			}
+			add(s, "sent", "Sent to "+sub.Name+" · Inbox")
+		}
+	}
+	hold, reason, until := false, "", time.Time{}
+	if e.Severity != "critical" && prefs.QuietHours != nil {
+		qh := prefs.QuietHours
+		if quiet, end := quietUntil(Step{Timezone: qh.Timezone, Days: qh.Days, Start: qh.Start, End: qh.End}, now); quiet {
+			hold, reason, until = true, "quiet", end
+		}
+	}
+	for _, t := range targets {
+		n := message(t.contact.Kind)
+		if sub.Kind == "external" {
+			n.FromName = m.senderName(ctx)
+			if link := m.unsubscribeLink(ctx, sub.ID, t.contact.ID); link != "" {
+				n.Links = append(n.Links, alerts.Link{Kind: "unsubscribe", Label: "Unsubscribe", URL: link})
+			}
+		}
+		why, at := reason, until
+		if !hold && e.Severity != "critical" && ((row.Digest != "" && row.Digest != "off") || window > 0) {
+			why = "digest"
+			if at, err = m.digestRelease(ctx, q, sub, prefs, t.contact.ID, row.Digest, window, now); err != nil {
 				return err
 			}
 		}
-		rows, err := q.Query(ctx, `SELECT contact_method_id::text FROM notify_unsubscribes WHERE subscriber_id=$1 AND event_type IN ('*',$2)`, sub.ID, e.Type)
-		if err != nil {
-			return err
-		}
-		unsubscribed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		targets := []target{}
-		for _, c := range contacts {
-			if slices.Contains(row.Formats, formatOfContact(c.Kind)) && !slices.Contains(unsubscribed, c.ID) {
-				targets = append(targets, target{sub: sub, contact: c})
-			}
-		}
-		inbox := sub.Kind == "user" && slices.Contains(row.Formats, "inbox")
-		if len(targets) == 0 && !inbox {
-			add(s, "skipped", sub.Name+" has no verified contact method for "+strings.Join(row.Formats, ", "))
-			continue
-		}
-		// The inbox is quiet, so it is neither held nor collected.
-		if inbox {
-			n := message("inbox")
-			title, body := n.Title, n.Body
-			if title == "" {
-				title = n.Alert.Title
-			}
-			if body == "" {
-				body = n.Alert.Message
-			}
-			if dry {
-				add(s, "would-send", "Would send to "+sub.Name+" · Inbox")
-			} else {
-				where := run.Route
-				if e.Source != "" {
-					where = e.Source + " · " + run.Route
-				}
-				if err := m.Channels.AddInbox(ctx, tx, alerts.InboxEntry{UserID: sub.UserID, EventID: e.ID, Title: title, Body: body,
-					Link: inboxLink(e.ID), Severity: e.Severity, Context: where}); err != nil {
-					return err
-				}
-				add(s, "sent", "Sent to "+sub.Name+" · Inbox")
-			}
-		}
-		hold, reason, until := false, "", time.Time{}
-		if e.Severity != "critical" && prefs.QuietHours != nil {
-			qh := prefs.QuietHours
-			if quiet, end := quietUntil(Step{Timezone: qh.Timezone, Days: qh.Days, Start: qh.Start, End: qh.End}, now); quiet {
-				hold, reason, until = true, "quiet", end
-			}
-		}
-		for _, t := range targets {
-			n := message(t.contact.Kind)
-			if sub.Kind == "external" {
-				n.FromName = m.senderName(ctx)
-				if link := m.unsubscribeLink(ctx, sub.ID, t.contact.ID); link != "" {
-					n.Links = append(n.Links, alerts.Link{Kind: "unsubscribe", Label: "Unsubscribe", URL: link})
-				}
-			}
-			why, at := reason, until
-			if !hold && e.Severity != "critical" && ((row.Digest != "" && row.Digest != "off") || window > 0) {
-				why = "digest"
-				if at, err = m.digestRelease(ctx, q, sub, prefs, t.contact.ID, row.Digest, window, now); err != nil {
-					return err
-				}
-			}
-			switch {
-			case dry && why == "quiet":
-				add(s, "would-hold", "Would hold for "+t.name()+" until "+at.Format(time.RFC3339)+" (quiet hours)")
-			case dry && why == "digest":
-				add(s, "would-hold", "Would add to "+t.name()+"'s digest, sent "+at.Format(time.RFC3339))
-			case dry:
-				add(s, "would-send", "Would send to "+t.name())
-			case why != "":
-				raw, _ := json.Marshal(n)
-				if _, err := tx.Exec(ctx, `INSERT INTO notify_held(subscriber_id,contact_method_id,event_id,run_id,step_id,reason,release_at,notification,target_name,target_kind)
+		switch {
+		case dry && why == "quiet":
+			add(s, "would-hold", "Would hold for "+t.name()+" until "+at.Format(time.RFC3339)+" (quiet hours)")
+		case dry && why == "digest":
+			add(s, "would-hold", "Would add to "+t.name()+"'s digest, sent "+at.Format(time.RFC3339))
+		case dry:
+			add(s, "would-send", "Would send to "+t.name())
+		case why != "":
+			raw, _ := json.Marshal(n)
+			if _, err := tx.Exec(ctx, `INSERT INTO notify_held(subscriber_id,contact_method_id,event_id,run_id,step_id,reason,release_at,notification,target_name,target_kind)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, sub.ID, t.contact.ID, e.ID, run.ID, s.ID, why, at, raw, t.name(), t.contact.Kind); err != nil {
-					return err
-				}
-				if why == "quiet" {
-					add(s, "held", "Held for "+t.name()+" until "+at.Format(time.RFC3339)+" (quiet hours)")
-				} else {
-					add(s, "held", "Added to "+t.name()+"'s digest, sent "+at.Format(time.RFC3339))
-				}
-			default:
-				if err := m.Channels.QueueEvent(ctx, tx, alerts.EventDelivery{EventID: e.ID, RunID: run.ID, StepID: s.ID, ContactMethodID: t.contact.ID,
-					SubscriberID: sub.ID, Target: t.name(), TargetKind: t.contact.Kind, Notification: n}); err != nil {
-					return err
-				}
-				add(s, "sent", "Queued for "+t.name())
+				return err
 			}
+			if why == "quiet" {
+				add(s, "held", "Held for "+t.name()+" until "+at.Format(time.RFC3339)+" (quiet hours)")
+			} else {
+				add(s, "held", "Added to "+t.name()+"'s digest, sent "+at.Format(time.RFC3339))
+			}
+		default:
+			if err := m.Channels.QueueEvent(ctx, tx, alerts.EventDelivery{EventID: e.ID, RunID: run.ID, StepID: s.ID, ContactMethodID: t.contact.ID,
+				SubscriberID: sub.ID, Target: t.name(), TargetKind: t.contact.Kind, Notification: n}); err != nil {
+				return err
+			}
+			add(s, "sent", "Queued for "+t.name())
 		}
 	}
 	return nil

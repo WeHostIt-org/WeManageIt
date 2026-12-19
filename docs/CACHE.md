@@ -103,6 +103,8 @@ A typical Server with 30 containers, 30 images, 20 volumes and 10 networks takes
 
 Servers with hundreds of containers count for several. Valkey's `INFO memory` (`used_memory_human`) shows the real figure, and **Infrastructure → Databases** shows it for Core's Valkey. Raise the limit before it is reached. With Compose, set `VALKEY_MEMORY` (such as `512mb`) and run `docker compose up -d valkey`. Restarting Valkey empties the cache, which costs one live read per Server.
 
+Cached answers from other systems, batched writes and live Server state ([PERFORMANCE.md](PERFORMANCE.md)) share this Valkey. Core stops writing cached answers above their share of `maxmemory`, so they never crowd out the state cache, rate limits or batched writes, and they can have a Valkey of their own that evicts (`VALKEY_CACHE_URL`).
+
 ## Security
 
 - **Permissions** are checked on every request before cached state is used, exactly as on live data. In resource mode, a user without read on the Server gets the same 403 or 404 whether or not the state is cached. The cache never holds a response rendered for one person.
@@ -140,7 +142,7 @@ Core's Valkey also takes the place of the Valkey add-on, which is retired ([ADDO
 
 ## Client
 
-Core talks to Valkey with its own small RESP client (`internal/platform/valkey`, under 500 lines with its connection pool). It covers the commands Core uses: `AUTH`, `SELECT`, `GET`, `SET` with `PX`/`NX`, `DEL`, `PUBLISH`, `SUBSCRIBE` and `INFO`. This avoids a new dependency for a handful of commands. It was already used for the shared state and has a fake server for tests (`valkeytest`).
+Core talks to Valkey with its own small RESP client (`internal/platform/valkey`, under 500 lines with its connection pool). It covers the commands Core uses: `AUTH`, `SELECT`, `GET`, `SET` with `PX`/`NX`, `DEL`, `PUBLISH`, `SUBSCRIBE` and `INFO`, and `MGET` and `SCAN` for the performance layer. This avoids a new dependency for a handful of commands. It was already used for the shared state and has a fake server for tests (`valkeytest`).
 
 ## Measured
 

@@ -470,6 +470,13 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 		note("Backed up: %s.", b.Consistency)
 	case "restore":
+		// Restores, clones, creates and drills take guest IDs one at a
+		// time per cluster.
+		release, lerr := m.vmidLock(ctx, integration)
+		if lerr != nil {
+			return lerr
+		}
+		defer release()
 		if b.TargetVMID == 0 {
 			var next number
 			if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {
@@ -478,7 +485,7 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 			b.TargetVMID = int(next)
 		}
 		note("Restoring %s to %s %d on %s (%s).", b.VolID, b.Type, b.TargetVMID, b.Storage, b.Mode)
-		if err = m.restoreTo(ctx, c, b, strings.HasPrefix(b.Mode, "overwrite"), poll, out); err != nil {
+		if _, err = m.restoreTo(ctx, c, b, strings.HasPrefix(b.Mode, "overwrite"), poll, out); err != nil {
 			return err
 		}
 		if strings.HasSuffix(b.Mode, "+start") {
@@ -493,13 +500,33 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 		note("Restored to %s %d.", b.Type, b.TargetVMID)
 	case "verify":
-		var next number
-		if err = c.Get(ctx, "/cluster/nextid", &next); err != nil {
+		// The temporary guest takes an ID from the drill range, under the
+		// cluster's guest ID lock, and is marked as this drill's; only a
+		// guest this run's own restore made, with the mark still in its
+		// live configuration, is ever removed.
+		release, lerr := m.vmidLock(ctx, integration)
+		if lerr != nil {
+			return lerr
+		}
+		defer release()
+		set := m.adminSettings(ctx, integration)
+		if b.TargetVMID, err = drillVMID(ctx, c, set.DrillVMIDStart, set.DrillVMIDEnd); err != nil {
 			return err
 		}
-		b.TargetVMID = int(next)
+		marker := drillMarker(j.Record)
 		note("Verifying %s by restoring it to a temporary %s %d on %s.", b.VolID, b.Type, b.TargetVMID, b.Storage)
-		rerr := m.restoreTo(ctx, c, b, false, poll, out)
+		posted, rerr := m.restoreTo(ctx, c, b, false, poll, out)
+		marked := false
+		if posted {
+			if merr := c.Put(context.WithoutCancel(ctx), fmt.Sprintf("/nodes/%s/%s/%d/config", node, b.Type, b.TargetVMID), url.Values{"description": {marker}}, nil); merr != nil {
+				note("Could not mark the temporary guest %d: %v.", b.TargetVMID, merr)
+				if rerr == nil {
+					rerr = errors.New("the restored guest could not be marked")
+				}
+			} else {
+				marked = true
+			}
+		}
 		if rerr == nil {
 			var config map[string]any
 			if cerr := c.Get(ctx, fmt.Sprintf("/nodes/%s/%s/%d/config", node, b.Type, b.TargetVMID), &config); cerr != nil || len(config) == 0 {
@@ -518,16 +545,19 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 				}
 			}
 		}
-		// The temporary guest is removed whatever happened.
-		var upid string
-		cleanup := c.do(context.WithoutCancel(ctx), "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", node, b.Type, b.TargetVMID), nil, &upid)
-		if cleanup == nil && upid != "" {
-			cleanup = c.task(context.WithoutCancel(ctx), b.Node, upid, 30*time.Minute, poll)
-		}
-		if cleanup != nil {
-			note("Removing the temporary guest %d failed: %v. Remove it in Proxmox.", b.TargetVMID, cleanup)
-		} else {
-			note("Removed the temporary guest %d.", b.TargetVMID)
+		// The temporary guest is removed whatever happened, but only when
+		// this run's restore made it and it still carries this run's mark.
+		switch {
+		case !posted:
+			note("Nothing was restored, so nothing is removed.")
+		case !marked:
+			note("The temporary guest %d is not marked as this drill's, so it is left in place. Check it and remove it in Proxmox.", b.TargetVMID)
+		default:
+			if cleanup := m.removeMarked(context.WithoutCancel(ctx), c, b.Node, b.Type, b.TargetVMID, marker, poll); cleanup != nil {
+				note("Removing the temporary guest %d failed: %v. Remove it in Proxmox.", b.TargetVMID, cleanup)
+			} else {
+				note("Removed the temporary guest %d.", b.TargetVMID)
+			}
 		}
 		if rerr != nil {
 			return errors.New("Not verified: " + rerr.Error())
@@ -538,8 +568,10 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 	return nil
 }
 
-// restoreTo restores an archive as guest TargetVMID.
-func (m *Module) restoreTo(ctx context.Context, c *Client, b BackupRecord, overwrite bool, poll time.Duration, out io.Writer) error {
+// restoreTo restores an archive as guest TargetVMID. posted says whether
+// Proxmox accepted this restore and started a task: only then may anything
+// it made be cleaned up.
+func (m *Module) restoreTo(ctx context.Context, c *Client, b BackupRecord, overwrite bool, poll time.Duration, out io.Writer) (posted bool, err error) {
 	form := url.Values{"vmid": {strconv.Itoa(b.TargetVMID)}, "storage": {b.Storage}}
 	path := "/nodes/" + url.PathEscape(b.Node) + "/" + b.Type
 	if b.Type == "lxc" {
@@ -555,12 +587,94 @@ func (m *Module) restoreTo(ctx context.Context, c *Client, b BackupRecord, overw
 	}
 	var upid string
 	if err := c.Post(ctx, path, form, &upid); err != nil {
-		return errors.New("The restore failed: " + err.Error())
+		return false, errors.New("The restore failed: " + err.Error())
+	}
+	if !strings.HasPrefix(upid, "UPID:") {
+		return false, errors.New("The restore failed: Proxmox started no task")
 	}
 	terr := c.task(ctx, b.Node, upid, 12*time.Hour, poll)
 	fmt.Fprintln(out, c.taskLog(ctx, b.Node, upid))
 	if terr != nil {
-		return errors.New("The restore failed: " + terr.Error())
+		return true, errors.New("The restore failed: " + terr.Error())
+	}
+	return true, nil
+}
+
+// drillMarker is the description a drill's temporary guest carries.
+func drillMarker(record string) string { return "wmi-drill-" + record }
+
+// removeMarked deletes a drill's temporary guest after reading its live
+// configuration again: a guest without the mark is never removed.
+func (m *Module) removeMarked(ctx context.Context, c *Client, node, typ string, vmid int, marker string, poll time.Duration) error {
+	var config map[string]any
+	if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/%s/%d/config", url.PathEscape(node), typ, vmid), &config); err != nil {
+		return errors.New("could not read it again: " + err.Error())
+	}
+	if d, _ := config["description"].(string); strings.TrimSpace(d) != marker {
+		return errors.New("it no longer carries this drill's mark, so it was left in place")
+	}
+	var upid string
+	err := c.change(ctx, "DELETE", fmt.Sprintf("/nodes/%s/%s/%d?purge=1&destroy-unreferenced-disks=1", url.PathEscape(node), typ, vmid), nil, &upid)
+	if err == nil && upid != "" {
+		err = c.task(ctx, node, upid, 30*time.Minute, poll)
+	}
+	return err
+}
+
+// drillVMID finds a free guest ID in the drill range from the cluster's
+// live list.
+func drillVMID(ctx context.Context, c *Client, start, end int) (int, error) {
+	if start < 100 || end < start || end > 999999999 {
+		return 0, errors.New("Set a drill guest ID range under Administration, Settings")
+	}
+	var list []struct {
+		VMID number `json:"vmid"`
+	}
+	if err := c.Get(ctx, "/cluster/resources?type=vm", &list); err != nil {
+		return 0, errors.New("Could not read the guest IDs in use: " + err.Error())
+	}
+	used := map[int]bool{}
+	for _, g := range list {
+		used[int(g.VMID)] = true
+	}
+	for id := start; id <= end; id++ {
+		if !used[id] {
+			return id, nil
+		}
+	}
+	return 0, errors.New("The drill guest ID range is full")
+}
+
+// vmidFree checks a guest ID is free in the cluster's live list.
+func vmidFree(ctx context.Context, c *Client, vmid int) error {
+	var list []struct {
+		VMID number `json:"vmid"`
+	}
+	if err := c.Get(ctx, "/cluster/resources?type=vm", &list); err != nil {
+		return errors.New("Could not read the guest IDs in use: " + err.Error())
+	}
+	for _, g := range list {
+		if int(g.VMID) == vmid {
+			return fmt.Errorf("Guest ID %d was taken in the meantime; nothing was made", vmid)
+		}
 	}
 	return nil
+}
+
+// vmidLock serialises taking guest IDs per cluster: restores, clones,
+// creates and drills hold it while they choose an ID and make the guest.
+func (m *Module) vmidLock(ctx context.Context, cluster string) (func(), error) {
+	conn, err := m.DB.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	const key = `hashtext(current_schema() || ':wmi.proxmox.vmid:' || $1)`
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(`+key+`)`, cluster); err != nil {
+		conn.Release()
+		return nil, errors.New("Could not wait for other guest changes: " + err.Error())
+	}
+	return func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(`+key+`)`, cluster)
+		conn.Release()
+	}, nil
 }

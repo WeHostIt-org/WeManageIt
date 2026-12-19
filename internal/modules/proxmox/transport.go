@@ -39,6 +39,18 @@ func sharedTransport(owner, address, fingerprint, failure string) *http.Transpor
 		}
 		o.t.CloseIdleConnections()
 	}
+	tlsConfig := pinnedTLS(fingerprint, failure)
+	// Every connection passes the outbound address guard: the address an
+	// administrator typed may be private, cloud metadata never.
+	t := &http.Transport{TLSClientConfig: tlsConfig, DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext,
+		MaxIdleConnsPerHost: 4, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 15 * time.Second}
+	transports.byOwner[owner] = ownedTransport{key: key, t: t}
+	return t
+}
+
+// pinnedTLS trusts a pinned certificate (SHA-256 of its DER), or the
+// system's authorities when fingerprint is empty.
+func pinnedTLS(fingerprint, failure string) *tls.Config {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if fingerprint != "" {
 		// A self-signed server is trusted by its pinned certificate alone.
@@ -54,12 +66,7 @@ func sharedTransport(owner, address, fingerprint, failure string) *http.Transpor
 			return nil
 		}
 	}
-	// Every connection passes the outbound address guard: the address an
-	// administrator typed may be private, cloud metadata never.
-	t := &http.Transport{TLSClientConfig: tlsConfig, DialContext: probe.GuardedDialer(true, 10*time.Second).DialContext,
-		MaxIdleConnsPerHost: 4, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 15 * time.Second}
-	transports.byOwner[owner] = ownedTransport{key: key, t: t}
-	return t
+	return tlsConfig
 }
 
 // forgetTransport closes a removed server's connections.

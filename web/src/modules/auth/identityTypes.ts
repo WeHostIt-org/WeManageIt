@@ -21,6 +21,8 @@ export type ProviderPolicy = {
   maxAuthAgeMinutes: number;
   reauthHours: number;
   guests?: boolean;
+  /** customers makes new sign-ins customers of the Work service desk. */
+  customers?: boolean;
   usernameClaim?: string;
   emailClaim?: string;
   syncProfile?: boolean;

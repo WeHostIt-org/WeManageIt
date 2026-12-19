@@ -20,8 +20,11 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { DocsMarkdown } from "../docs/render";
+import { IssuePanels } from "../marketplace/Contributions";
+import { AIHelpers, draftText } from "./AIHelpers";
 import {
   can,
+  deskApi,
   duration,
   emojiNames,
   emojis,
@@ -31,7 +34,12 @@ import {
   priorities,
   priorityLabels,
   resolutionLabels,
+  sizeLabels,
+  systemFieldLabels,
   workApi,
+  type AvailableTransition,
+  type Principal,
+  type Transitions,
   type Attachment,
   type Change,
   type Comment,
@@ -47,6 +55,7 @@ import {
   type Worklog,
 } from "./model";
 import { CreateIssue } from "./Issues";
+import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import {
   CustomInput,
   customText,
@@ -71,6 +80,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   const [editing, setEditing] = useState(false);
   const [child, setChild] = useState(false);
   const [tab, setTab] = useState("comments");
+  // draft is an AI reply draft for the comment box, with a counter so the
+  // same text can be placed twice.
+  const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
   const path = "/work/issues/" + enc(issueKey);
   const load = () =>
     api<Issue>(path)
@@ -171,8 +183,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             {writable && can(issue, "transition") && (
               <Transition
                 issue={issue}
-                statuses={statuses}
-                onDone={setIssue}
+                fields={fields}
+                people={people}
+                onDone={() => void load()}
                 onError={setError}
               />
             )}
@@ -291,7 +304,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             ]}
           >
             {tab === "comments" && (
-              <Comments issue={issue} writable={writable} />
+              <Comments
+                issue={issue}
+                writable={writable}
+                draft={draft}
+                onDraftUsed={() => setDraft(null)}
+              />
             )}
             {tab === "history" && <History issue={issue} fields={fields} />}
             {tab === "worklog" && (
@@ -312,8 +330,15 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 ],
                 ["Priority", priorityLabels[issue.priority] ?? issue.priority],
                 ["Assignee", issue.assigneeName || "Unassigned"],
-                ["Reporter", issue.reporterName],
+                [
+                  "Reporter",
+                  <>
+                    {issue.reporterName}
+                    {issue.reporterCustomer && <Badge>Customer</Badge>}
+                  </>,
+                ],
                 ["Labels", issue.labels.join(", ")],
+                ["Start", issue.startDate ?? ""],
                 ["Due", issue.dueDate ?? ""],
                 [
                   "Parent",
@@ -325,6 +350,8 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                     ""
                   ),
                 ],
+                ["Story Points", issue.storyPoints ?? ""],
+                ["Size", sizeLabels[issue.size ?? ""] ?? ""],
                 ["Estimate", duration(issue.originalEstimate)],
                 ["Remaining", duration(issue.remainingEstimate)],
                 ["Logged", duration(issue.timeSpent)],
@@ -332,9 +359,20 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
               ]}
             />
           </Panel>
+          <RequestPanel issue={issue} />
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />
+          <AIHelpers
+            issue={issue}
+            writable={writable}
+            onDraft={(text) => {
+              setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 }));
+              setTab("comments");
+            }}
+            onSaved={() => load()}
+          />
+          <IssuePanels issueKey={issue.key} />
         </div>
       </div>
       {editing && (
@@ -367,83 +405,183 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   );
 }
 
+/** Transition offers the workflow's transitions the person may use now,
+ * asks for what they need (a resolution, missing fields, a note for an
+ * approval), and shows a status change waiting for an approval. */
 function Transition({
   issue,
-  statuses,
+  fields,
+  people,
   onDone,
   onError,
 }: {
   issue: Issue;
-  statuses: Status[];
-  onDone: (i: Issue) => void;
+  fields: WorkField[];
+  people: Principal[];
+  onDone: () => void;
   onError: (e: string) => void;
 }) {
-  const [to, setTo] = useState<Status | null>(null);
+  const [data, setData] = useState<Transitions | null>(null);
+  const [chosen, setChosen] = useState<AvailableTransition | null>(null);
   const [resolution, setResolution] = useState("done");
-  async function move(s: Status, res = "") {
+  const [comment, setComment] = useState("");
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const base = `/work/issues/${enc(issue.key)}`;
+  const refresh = () =>
+    api<Transitions>(base + "/transitions")
+      .then(setData)
+      .catch((e) => onError(message(e)));
+  // A transition waiting for an approval changes no revision, so refresh
+  // after each change made here too.
+  useEffect(() => {
+    void refresh();
+  }, [issue.key, issue.revision]);
+  async function move(t: AvailableTransition) {
     onError("");
     try {
-      onDone(
-        await api<Issue>(`/work/issues/${enc(issue.key)}/transition`, "POST", {
-          statusId: s.id,
-          resolution: res,
-          revision: issue.revision,
-        }),
-      );
-      setTo(null);
+      await api(base + "/transition", "POST", {
+        transition: t.id,
+        resolution: t.toCategory === "done" ? resolution : "",
+        revision: issue.revision,
+        comment,
+        fields: values,
+      });
+      setChosen(null);
+      setComment("");
+      setValues({});
+      await refresh();
+      onDone();
     } catch (e) {
       onError(message(e));
     }
   }
+  async function withdraw(id: string) {
+    onError("");
+    try {
+      await api(`/work/pending/${enc(id)}/cancel`, "POST");
+      await refresh();
+      onDone();
+    } catch (e) {
+      onError(message(e));
+    }
+  }
+  if (!data) return null;
+  const pending = data.pending[0];
+  if (pending)
+    return (
+      <div className="work-pending" role="status">
+        <Badge tone="warn">Waiting for Approval</Badge>
+        <span>
+          {pending.transitionName}, asked by {pending.requestedName}
+        </span>
+        <a className="button" href="#Approvals">
+          Open Approvals
+        </a>
+        <Button onClick={() => withdraw(pending.id)}>Withdraw</Button>
+      </div>
+    );
+  if (data.transitions.length === 0) return null;
+  const customMissing = (t: AvailableTransition) =>
+    t.missing
+      .filter((m) => m.startsWith("cf:"))
+      .map((m) => fields.find((f) => "cf:" + f.id === m))
+      .filter((f): f is WorkField => !!f);
+  // A field the person may not see comes as "unavailable", never named.
+  const hiddenMissing = (t: AvailableTransition) =>
+    t.missing.includes("unavailable");
+  const systemMissing = (t: AvailableTransition) =>
+    t.missing
+      .filter((m) => !m.startsWith("cf:") && m !== "unavailable")
+      .map((m) => systemFieldLabels[m] ?? m);
   return (
     <>
       <select
         className="work-status-select"
-        aria-label="Status"
-        value={issue.statusId}
+        aria-label="Change Status"
+        value=""
         onChange={(e) => {
-          const s = statuses.find((x) => x.id === e.target.value);
-          if (!s) return;
-          if (s.category === "done") setTo(s);
-          else void move(s);
+          const t = data.transitions.find((x) => x.id === e.target.value);
+          if (!t) return;
+          if (t.toCategory === "done" || t.approval || t.missing.length > 0)
+            setChosen(t);
+          else void move(t);
         }}
       >
-        {statuses
-          .filter((s) => !s.archived || s.id === issue.statusId)
-          .map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
+        <option value="">{issue.statusName}: Change Status</option>
+        {data.transitions.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name === t.toName ? t.name : `${t.name} (${t.toName})`}
+          </option>
+        ))}
       </select>
-      {to && (
-        <Modal title={`Move to ${to.name}`} onClose={() => setTo(null)}>
-          <Field label="Resolution">
-            <select
-              value={resolution}
-              onChange={(e) => setResolution(e.target.value)}
-            >
-              {Object.entries(resolutionLabels).map(([id, l]) => (
-                <option key={id} value={id}>
-                  {l}
-                </option>
+      {chosen && (
+        <Modal title={chosen.name} onClose={() => setChosen(null)}>
+          {hiddenMissing(chosen) ? (
+            <p className="help-text">
+              This change needs a field that is not available to you. Ask a
+              project administrator.
+            </p>
+          ) : systemMissing(chosen).length > 0 ? (
+            <p>
+              Fill in {systemMissing(chosen).join(", ")} first: choose Edit,
+              then try again.
+            </p>
+          ) : (
+            <>
+              {chosen.approval && (
+                <p>
+                  This change waits for an approval. It happens when someone
+                  approves it in Approvals.
+                </p>
+              )}
+              {chosen.toCategory === "done" && (
+                <Field label="Resolution">
+                  <select
+                    value={resolution}
+                    onChange={(e) => setResolution(e.target.value)}
+                  >
+                    {Object.entries(resolutionLabels).map(([id, l]) => (
+                      <option key={id} value={id}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {customMissing(chosen).map((f) => (
+                <Field key={f.id} label={f.name}>
+                  <CustomInput
+                    field={f}
+                    value={values[f.id]}
+                    people={people}
+                    onChange={(v) => setValues({ ...values, [f.id]: v })}
+                  />
+                </Field>
               ))}
-            </select>
-          </Field>
+              <Field label="Comment">
+                <textarea
+                  rows={3}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
           <div className="form-actions">
-            <button type="button" onClick={() => setTo(null)}>
+            <button type="button" onClick={() => setChosen(null)}>
               Cancel
             </button>
-            <Button className="primary" onClick={() => move(to, resolution)}>
-              Move to {to.name}
-            </Button>
+            {systemMissing(chosen).length === 0 && !hiddenMissing(chosen) && (
+              <Button className="primary" onClick={() => move(chosen)}>
+                {chosen.approval ? "Ask for Approval" : chosen.name}
+              </Button>
+            )}
           </div>
         </Modal>
       )}
     </>
   );
 }
-
 function EditIssue({
   issue,
   fields,
@@ -464,9 +602,12 @@ function EditIssue({
     assigneeId: issue.assigneeId,
     labels: issue.labels.join(" "),
     dueDate: issue.dueDate ?? "",
+    startDate: issue.startDate ?? "",
     estimate: duration(issue.originalEstimate),
     remaining: duration(issue.remainingEstimate),
     parentId: issue.parent?.key ?? "",
+    points: issue.storyPoints == null ? "" : String(issue.storyPoints),
+    size: issue.size ?? "",
   });
   const [values, setValues] = useState<Record<string, unknown>>({
     ...(issue.fields ?? {}),
@@ -489,6 +630,8 @@ function EditIssue({
     if (form.assigneeId !== issue.assigneeId) body.assigneeId = form.assigneeId;
     const labels = form.labels.split(/[\s,]+/).filter(Boolean);
     if (labels.join(" ") !== issue.labels.join(" ")) body.labels = labels;
+    if (form.startDate !== (issue.startDate ?? ""))
+      body.startDate = form.startDate;
     if (form.dueDate !== (issue.dueDate ?? "")) body.dueDate = form.dueDate;
     if (form.parentId !== (issue.parent?.key ?? ""))
       body.parentId = form.parentId;
@@ -504,6 +647,18 @@ function EditIssue({
       }
       body[k] = n;
     }
+    if (
+      form.points !==
+      (issue.storyPoints == null ? "" : String(issue.storyPoints))
+    ) {
+      const n = form.points.trim() === "" ? -1 : Number(form.points);
+      if (!Number.isFinite(n) || (n < 0 && n !== -1) || n > 10000) {
+        setError("Story points are a number from 0 to 10,000.");
+        return;
+      }
+      body.storyPoints = n;
+    }
+    if (form.size !== (issue.size ?? "")) body.size = form.size;
     const changed: Record<string, unknown> = {};
     for (const f of editable)
       if (
@@ -513,7 +668,12 @@ function EditIssue({
         changed[f.id] = values[f.id] ?? null;
     if (Object.keys(changed).length) body.fields = changed;
     try {
-      onSaved(await api<Issue>(`/work/issues/${enc(issue.key)}`, "PUT", body));
+      const saved = await api<Issue>(
+        `/work/issues/${enc(issue.key)}`,
+        "PUT",
+        body,
+      );
+      onSaved(saved);
     } catch (e) {
       setError(message(e));
     }
@@ -567,10 +727,22 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, labels: e.target.value })}
           />
         </Field>
+        <Field
+          label="Start Date"
+          hint="When work is planned to start, for the timeline."
+        >
+          <input
+            type="date"
+            value={form.startDate}
+            max={form.dueDate || undefined}
+            onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+          />
+        </Field>
         <Field label="Due Date">
           <input
             type="date"
             value={form.dueDate}
+            min={form.startDate || undefined}
             onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
           />
         </Field>
@@ -583,6 +755,27 @@ function EditIssue({
               setForm({ ...form, parentId: e.target.value.toUpperCase() })
             }
           />
+        </Field>
+        <Field label="Story Points">
+          <input
+            inputMode="decimal"
+            value={form.points}
+            maxLength={8}
+            onChange={(e) => setForm({ ...form, points: e.target.value })}
+          />
+        </Field>
+        <Field label="Size">
+          <select
+            value={form.size}
+            onChange={(e) => setForm({ ...form, size: e.target.value })}
+          >
+            <option value="">None</option>
+            {Object.entries(sizeLabels).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Estimate" hint="Such as 2h 30m or 1d.">
           <input
@@ -634,11 +827,36 @@ function EditIssue({
   );
 }
 
-function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
+function Comments({
+  issue,
+  writable,
+  draft,
+  onDraftUsed,
+}: {
+  issue: Issue;
+  writable: boolean;
+  draft?: { text: string; n: number } | null;
+  onDraftUsed?: () => void;
+}) {
   const [list, setList] = useState<Comment[] | null>(null);
   const [body, setBody] = useState("");
+  // An AI reply draft lands in the box as internal, for the person to
+  // read and change before adding it.
+  useEffect(() => {
+    const text = draftText(draft);
+    if (text !== null) {
+      setBody(text);
+      setVisibility("internal");
+      // Used once: the draft is cleared so it never comes back over what
+      // the person writes.
+      onDraftUsed?.();
+    }
+  }, [draft]);
   const [visibility, setVisibility] = useState("internal");
   const [editing, setEditing] = useState<Comment | null>(null);
+  // confirming asks before a public comment reaches a request's customer.
+  const [confirming, setConfirming] = useState(false);
+  const request = !!issue.requestTypeId;
   const [error, setError] = useState("");
   const path = `/work/issues/${enc(issue.key)}/comments`;
   const load = () =>
@@ -670,6 +888,7 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
           <article key={c.id} className="work-comment">
             <div className="work-comment-head">
               <strong>{c.authorName}</strong>
+              {c.customer && <Badge>Customer</Badge>}
               <Ago at={c.createdAt} />
               {c.editedAt && <span className="work-muted">(edited)</span>}
               {c.visibility === "public" && <Badge>Public</Badge>}
@@ -765,31 +984,80 @@ function Comments({ issue, writable }: { issue: Issue; writable: boolean }) {
               onChange={(e) => setBody(e.target.value)}
             />
           </Field>
+          {request && (
+            <CannedPicker
+              project={issue.projectKey}
+              onPick={(b) => setBody(body.trim() ? body + "\n\n" + b : b)}
+            />
+          )}
           <Field
             label="Visible To"
-            hint="Public comments will also show to customers once a service desk is set up."
+            hint={
+              request
+                ? "Public comments are sent to the customer on the support portal."
+                : "Public comments will also show to customers once a service desk is set up."
+            }
           >
             <select
               value={visibility}
               onChange={(e) => setVisibility(e.target.value)}
             >
               <option value="internal">Your Team (Internal)</option>
-              <option value="public">Everyone on the Issue (Public)</option>
+              <option value="public">
+                {request
+                  ? "The Customer Too (Public)"
+                  : "Everyone on the Issue (Public)"}
+              </option>
             </select>
           </Field>
+          {request && visibility === "public" && (
+            <p className="work-note">Customers will see this comment.</p>
+          )}
           <div>
             <Button
               className="primary"
               disabled={!body.trim()}
               onClick={async () => {
+                if (request && visibility === "public") {
+                  setConfirming(true);
+                  return;
+                }
                 if (await run(() => api(path, "POST", { body, visibility })))
                   setBody("");
               }}
             >
-              Add Comment
+              {request && visibility === "public"
+                ? "Reply to Customer"
+                : "Add Comment"}
             </Button>
           </div>
         </div>
+      )}
+      {confirming && (
+        <Modal
+          title="Reply to the Customer?"
+          onClose={() => setConfirming(false)}
+        >
+          <p>
+            Customers will see this comment on the support portal, and the
+            person who raised the request is told by email.
+          </p>
+          <div className="work-actions">
+            <button type="button" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <Button
+              className="primary"
+              onClick={async () => {
+                setConfirming(false);
+                if (await run(() => api(path, "POST", { body, visibility })))
+                  setBody("");
+              }}
+            >
+              Send Reply
+            </Button>
+          </div>
+        </Modal>
       )}
       <ErrorBox error={error} />
     </div>
@@ -810,6 +1078,7 @@ const fieldNames: Record<string, string> = {
   fixVersions: "Fix versions",
   affectedVersions: "Affected versions",
   dueDate: "Due date",
+  startDate: "Start date",
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
   parent: "Parent",
@@ -1144,6 +1413,27 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
               <span className="work-muted">
                 {bytes(a.size)} · {a.createdByName}
               </span>
+              {issue.requestTypeId && writable && can(issue, "edit") && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!a.portal}
+                    onChange={async (e) => {
+                      setError("");
+                      try {
+                        await deskApi.portalFile(a.id, e.target.checked);
+                        await load();
+                      } catch (err) {
+                        setError(message(err));
+                      }
+                    }}
+                  />
+                  Show On Portal
+                </label>
+              )}
+              {issue.requestTypeId && !writable && a.portal && (
+                <Badge>On Portal</Badge>
+              )}
               {writable && can(issue, "edit") && (
                 <Button
                   aria-label={`Remove ${a.name}`}

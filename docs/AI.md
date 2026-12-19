@@ -185,6 +185,10 @@ Pick a workspace or page to see each capability's decision and the rule that mad
 
 Administrators export the rules as a JSON definition and import one on another instance. Import adds and changes rules; it does not remove others. An import is applied whole or not at all.
 
+## Helpers
+
+Other areas ask the AI provider for one-shot answers that never call tools: [Work's AI helpers](WORK.md#ai-helpers) summarise a ticket, suggest an assignee and component, draft a reply, explain an alert and turn a thread into an issue draft. Each call is a permission question for the node and capability it names (the Issues node under Work, with explain or propose), then uses the person's assistant provider and key, the provider policy, redaction, budgets and usage like the assistant. The answer is text for the person to use; nothing is changed by it.
+
 ## Usage
 
 The Usage page moved here from Automation. Its Workspace tab is the workspace's AI use, limits and prices, as described in [AI in Flows](FLOWS-AI.md#the-ai-usage-page). Its People tab, for administrators and Manage AI holders, shows each person's calls, tokens and cost this month.

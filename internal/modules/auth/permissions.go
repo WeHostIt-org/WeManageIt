@@ -148,7 +148,7 @@ var Rights = []Right{
 	{Name: "identity.admin", Label: "Identity administration", Description: "Users, groups, permissions, role templates, providers, mappings, invitations, reviews and sessions. It never makes someone an administrator or super administrator, and never grants rights its holder does not have.",
 		match: []string{"* /api/authentication/*", "* /api/users*", "* /api/iam/*", "!PUT /api/authentication/policy", "!PUT /api/authentication/settings", "!PUT /api/iam/settings", "!PUT /api/iam/users/{id}/super-admin"}},
 	{Name: "infrastructure.admin", Label: "Infrastructure administration", Description: "Servers, agents, enrollment keys, hosts and their updates, clusters, Docker Swarms, Proxmox, registries, monitoring, fleets and certificates.",
-		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/swarms*", "* /api/proxmox*", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/aci*"}},
+		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/swarms*", "* /api/proxmox", "* /api/proxmox/*", "* /api/proxmox-update*", "!* /api/proxmox/{id}/provision", "!* /api/proxmox/{id}/provisions", "!* /api/proxmox/{id}/templates", "!* /api/proxmox/{id}/guests/{vmid}/adopt", "!* /api/proxmox/{id}/guests/{vmid}/break-glass", "!* /api/proxmox/{id}/guests/{vmid}/onboarding", "!* /api/proxmox/{id}/unmanaged", "!* /api/proxmox/{id}/pbs-protection", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/aci*"}},
 	{Name: "deployment.operate", Label: "Deployment operations", Description: "Read and run stacks, containers, builds, checkouts, repositories and Procedures: deploy, start, stop, restart, pull, build and run, without changing their definitions.",
 		match: []string{"GET /api/stacks", "GET /api/stacks/status", "GET /api/stacks/{id}/services", "GET /api/stacks/{id}/logs", "GET /api/stacks/{id}/git", "POST /api/stacks/{id}/{action}",
 			"GET /api/environments", "GET /api/environments/{id}/health", "GET /api/environments/{id}/stats", "GET /api/environments/{id}/containers*", "!GET /api/environments/{id}/containers/{container}/definition",
@@ -199,8 +199,9 @@ var Rights = []Right{
 	{Name: "cases.work", Label: "Security cases", Description: "Open security Cases and work on the Cases its holder can see: change them, add evidence from the Servers it may read, notes, tasks and files, assign, share, merge and link Incidents. It never shows a Case tied to a Server its holder may not read unless the Case is assigned or shared to them, and any ban from a Case still needs the CrowdSec or Fail2ban rights.",
 		match: []string{"POST /api/cases", "PATCH /api/cases/{id}", "POST /api/cases/{id}/items", "POST /api/cases/{id}/items/{item}/done", "POST /api/cases/{id}/uploads",
 			"PUT /api/cases/{id}/sharing", "POST /api/cases/{id}/merge", "PUT /api/cases/{id}/incident", "POST /api/cases/{id}/responses"}},
-	{Name: "firewall.exposure", Label: "Exposure review", Description: "Declare the ports each Server is expected to expose, and acknowledge, suppress, assign or reopen exposure findings, on the Servers its holder may run things on. It changes nothing in any firewall.",
-		match: []string{"PUT /api/environments/{id}/firewall/expected", "PUT /api/firewall/exposure/findings/{id}"}},
+	{Name: "firewall.exposure", Label: "Exposure review", Description: "Declare the ports each Server is expected to expose, and acknowledge, suppress, assign or reopen exposure findings, on the Servers its holder may run things on, and declare Network Paths intents and accept or reopen their findings on the Servers its holder may change. It changes nothing in any firewall.",
+		match: []string{"PUT /api/environments/{id}/firewall/expected", "PUT /api/firewall/exposure/findings/{id}",
+			"POST /api/firewall/paths/intents", "DELETE /api/firewall/paths/intents/{id}", "POST /api/firewall/paths/findings/{id}"}},
 	{Name: "firewall.scan", Label: "External exposure scans", Description: "Preview, start and stop external scans of the public addresses Core verified as the Servers' own, from the vantage point Server, on Servers its holder may run things on. Scans stay off until an administrator turns them on, need a recent sign-in, and follow the approval policy and the change calendar.",
 		match: []string{"POST /api/firewall/exposure/scans/preview", "POST /api/firewall/exposure/scans", "POST /api/firewall/exposure/scans/{id}/stop"}},
 	{Name: "firewall.rules", Label: "Firewall rule changes", Description: "Create and change rule sets, bind them to Servers, preview and apply them, keep or roll back a change, and adopt what a Server has, on Servers its holder may run things on. Only WeManageIt's own nftables table is written; changes stay off until an administrator turns them on, need a recent sign-in, follow the approval policy and the change calendar, and are rolled back by the agent unless confirmed in time.",
@@ -486,6 +487,7 @@ func (m *Module) getAccessSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) saveAccessSettings(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -692,6 +694,7 @@ func principalError(w http.ResponseWriter, err error) {
 }
 
 func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -753,6 +756,7 @@ func (m *Module) grantPermission(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) revokePermission(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -924,6 +928,7 @@ func grantsAdministration(rights []string) bool {
 }
 
 func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -1020,6 +1025,7 @@ func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) removeRole(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -1091,6 +1097,7 @@ func (m *Module) unassignRole(w http.ResponseWriter, r *http.Request) {
 // administration or the authentication policy are handed out only by
 // super administrators.
 func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, in AssignmentInput, add bool) {
+	defer m.accessChanged(r.Context())
 	ctx := r.Context()
 	actor := platform.CurrentUser(r)
 	tx, err := m.DB.Begin(ctx)

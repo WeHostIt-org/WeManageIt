@@ -12,6 +12,7 @@ with the details.
 | Part | What it does | Reads |
 | --- | --- | --- |
 | [Detections](DETECTIONS.md) | Rules that turn records into hits, each hit an alert | Security events, traffic, the audit trail, file changes and logs |
+| [Behaviour detectors](SECURITY-BEHAVIOUR.md) | Patterns over hours: beaconing, odd DNS, scanning, unusual outbound volume, sign-in attacks, compared with each Server's baseline | Flows, DNS records from the IDS add-ons and WeManageIt's sign-ins; log files offline |
 | [File Integrity](FILE-INTEGRITY.md) | Watches files, users, groups, kernel modules and privileged containers on Servers for change | The agent on each Server where it is on |
 | [Cases](CASES.md) | Investigations: hits, alerts, findings and notes gathered under one title, with an owner and a timeline | What people add |
 | [Assessments](ASSESSMENTS.md) | Checks a Server's configuration against packs of checks and scores it | The agent on each Server where it is on |
@@ -46,8 +47,10 @@ with the details.
 | Weekly security digest | Off | Security Reports → Settings |
 | Ban actions on Cases | Off | Cases → Settings |
 | Traffic as a detection source | Off on every Server | Firewall → Traffic |
+| Noisy behaviour detectors (rare top-level domains, new sign-in sources, privilege use) | Off | Detections → Behaviour → Behaviour Settings |
 
-On by default: the detection engine (with no rule enabled it does nothing), Hunt for everyone who can sign in, Cases
+On by default: the detection engine (with no rule enabled it does nothing), the quieter behaviour detectors (they raise
+alerts from medium findings and never block), Hunt for everyone who can sign in, Cases
 for those with the **Security cases** right, and the digest to download.
 
 ## Who sees what

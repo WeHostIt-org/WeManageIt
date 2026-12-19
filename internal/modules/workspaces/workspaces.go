@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // Colors are the accents a workspace can use, named after theme tokens.
@@ -112,6 +113,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
+	defer perfcache.AccessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}

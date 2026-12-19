@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -56,6 +57,31 @@ type ChangeInput struct {
 	Comment      string `json:"comment"`
 	ExpiresHours int    `json:"expiresHours"`
 	Confirm      string `json:"confirm"`
+	// AcknowledgeBroad confirms allowing a very broad range (a /16 or
+	// wider for IPv4, a /32 or wider for IPv6).
+	AcknowledgeBroad bool `json:"acknowledgeBroad"`
+}
+
+// broadRange reports a range so wide that allowing it needs a second
+// look.
+// unmapPrefix turns an IPv4-mapped IPv6 address or range into the IPv4
+// one it names, so the broad-range check sees it as IPv4; a mapped range
+// wider than the whole IPv4 space is refused.
+func unmapPrefix(p netip.Prefix) (netip.Prefix, bool) {
+	if !p.Addr().Is4In6() {
+		return p, true
+	}
+	if p.Bits() < 96 {
+		return p, false
+	}
+	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96).Masked(), true
+}
+
+func broadRange(v4 bool, bits int) bool {
+	if v4 {
+		return bits <= 16
+	}
+	return bits <= 32
 }
 
 // Step is one change a request makes on a Server or connection.
@@ -133,7 +159,10 @@ func normalizeAction(op string, in *ActionInput) error {
 		if err != nil {
 			return refuse(400, "Give a range such as 203.0.113.0/24")
 		}
-		p = p.Masked()
+		var ok bool
+		if p, ok = unmapPrefix(p.Masked()); !ok {
+			return refuse(400, "Give IPv4 ranges in IPv4 form, such as 203.0.113.0/24")
+		}
 		if (p.Addr().Is4() && p.Bits() < 8) || (p.Addr().Is6() && p.Bits() < 16) {
 			return refuse(400, "A range is at most a /8 (IPv4) or a /16 (IPv6)")
 		}
@@ -192,6 +221,12 @@ type submission struct {
 	steps   []Step
 	sources int
 	s       Settings
+	// plan applies a reviewed hub or configuration plan (params carry it).
+	plan   bool
+	params map[string]any
+	label  string
+	// expires is when the plan expires.
+	expires time.Time
 }
 
 // prepare checks a Ban or Unban and plans its steps. The requester's own
@@ -315,6 +350,12 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if sub.in.DecisionID > 0 {
 		params["decisionId"] = sub.in.DecisionID
 	}
+	if sub.plan {
+		for k, v := range sub.params {
+			params[k] = v
+		}
+		action = "crowdsec.plan.apply"
+	}
 	req := Request{ID: platform.ID(), Op: sub.op, Scope: scope, Value: value, Params: params, Steps: sub.steps, State: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -328,6 +369,19 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests WHERE state IN ('approval','queued','running') AND op=$1 AND value=$2 AND COALESCE(params->>'name','')=$3)`,
 		sub.op, value, changeName(sub)).Scan(&open); err != nil {
 		return req, err
+	}
+	if !open && sub.plan && len(sub.steps) == 1 {
+		// One plan at a time per Server: a second would be made against a
+		// state the first changes.
+		// A plan waiting for approval holds the lock only until the plan
+		// expires; a run Core never heard the end of holds it until the
+		// agent reports that no change runs (unsettled, see readConfig).
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests q WHERE q.op='plan-apply' AND q.params->>'server'=$1
+ AND (q.state IN ('queued','running') OR q.params->>'unsettled'='true'
+  OR (q.state='approval' AND NOT EXISTS(SELECT 1 FROM crowdsec_plans p WHERE p.id::text=q.params->>'plan' AND p.expires_at < $2))))`, sub.steps[0].ID, m.now()).Scan(&open)
+		if err != nil {
+			return req, err
+		}
 	}
 	if open {
 		return req, refuse(409, "A request for this is already waiting or running; wait for it to finish")
@@ -346,6 +400,12 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	if sub.change != nil {
 		held = sub.s.ReviewChanges
 	}
+	noSelf, roles := sub.s.Approval.NoSelfApproval, []string{"admin", "operator"}
+	if sub.plan {
+		// The second approver of a hub or configuration plan is another
+		// administrator.
+		held, noSelf, roles = sub.s.ConfigApproval, true, []string{"admin"}
+	}
 	if held && m.OpenApproval != nil {
 		where := fmt.Sprintf("%d places", len(sub.steps))
 		if len(sub.steps) == 1 {
@@ -355,11 +415,14 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 		if sub.change != nil && sub.change.Name != "" && sub.op != "allowlist-add" && sub.op != "allowlist-remove" {
 			what = opLabel(sub.op) + " " + sub.change.Name
 		}
+		if sub.plan {
+			what = sub.label
+		}
 		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: firstNonEmpty(sub.s.Approval.Workspace, workspaces.DefaultID), Kind: ApprovalKind, RunID: req.ID, Key: "request",
 			SourceID: req.ID, SourceName: "CrowdSec", Title: fmt.Sprintf("CrowdSec: %s on %s", what, where),
 			Description:  fmt.Sprintf("%s asks to %s on %s.", u.Username, strings.ToLower(what), where),
-			DisallowSelf: sub.s.Approval.NoSelfApproval, Groups: sub.s.Approval.Groups, Roles: []string{"admin", "operator"},
-			Timeout: time.Duration(sub.s.Approval.ExpiresHours) * time.Hour, StartedBy: u})
+			DisallowSelf: noSelf, Groups: sub.s.Approval.Groups, Roles: roles,
+			Timeout: approvalTimeout(sub, m.now()), StartedBy: u})
 		if err != nil {
 			return req, refuse(400, err.Error())
 		}
@@ -388,6 +451,18 @@ func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (
 	return req, nil
 }
 
+// approvalTimeout is how long an approval waits: the settings' expiry,
+// and for a plan no longer than the plan itself lasts.
+func approvalTimeout(sub *submission, now time.Time) time.Duration {
+	d := time.Duration(sub.s.Approval.ExpiresHours) * time.Hour
+	if sub.plan && !sub.expires.IsZero() {
+		if left := sub.expires.Sub(now); left < d {
+			d = max(left, time.Minute)
+		}
+	}
+	return d
+}
+
 // changeName is what a reviewed change names: an allowlist, bouncer or
 // machine; empty for Ban and Unban.
 func changeName(sub *submission) string {
@@ -399,7 +474,7 @@ func changeName(sub *submission) string {
 
 func opLabel(op string) string {
 	return map[string]string{"ban": "Ban", "unban": "Unban", "allowlist-add": "Allow", "allowlist-remove": "Stop allowing", "hub-upgrade": "Update the hub",
-		"bouncer-delete": "Remove bouncer", "machine-delete": "Remove machine"}[op]
+		"bouncer-delete": "Remove bouncer", "machine-delete": "Remove machine", "plan-apply": "Apply plan"}[op]
 }
 
 func publishRequest(ctx context.Context, tx pgx.Tx, steps []Step) error {
@@ -419,7 +494,9 @@ func (m *Module) launch(id string) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		// A plan's run is the longest (backup, apply and putting back);
+		// other requests are bounded by requestTimeout in execute.
+		ctx, cancel := context.WithTimeout(context.Background(), planRunTimeout)
 		defer cancel()
 		_ = m.execute(ctx, id)
 	}()
@@ -468,7 +545,8 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 
 var changeOps = map[string]bool{"allowlist-add": true, "allowlist-remove": true, "hub-upgrade": true, "bouncer-delete": true, "machine-delete": true}
 
-var objectName = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,128}$`)
+// objectName is a bouncer, machine or allowlist name: never a flag.
+var objectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}$`)
 
 // serverChange asks for a reviewed change on one Server (administrators).
 func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
@@ -509,6 +587,11 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Give an address or a range")
 			return
 		}
+		var ok bool
+		if p, ok = unmapPrefix(p); !ok {
+			platform.Error(w, 400, "Give IPv4 ranges in IPv4 form, such as 203.0.113.0/24")
+			return
+		}
 		if p.IsSingleIP() {
 			in.Value = p.Addr().String()
 		} else {
@@ -518,8 +601,21 @@ func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "The comment is one line of up to 200 characters; entries expire within 10 years")
 			return
 		}
+		if in.Op == "allowlist-add" {
+			// A record of why, and a broad range only when confirmed.
+			if in.Comment == "" {
+				platform.Error(w, 400, "Say why this address or range is allowed")
+				return
+			}
+			if broadRange(p.Addr().Is4(), p.Bits()) && !in.AcknowledgeBroad {
+				platform.Error(w, 400, "This range is very broad: CrowdSec would never act on any address in it. Confirm the broad range to allow it")
+				return
+			}
+		}
 		want = in.Value
 	case "hub-upgrade":
+		// Held items are left out when it runs (and collections that
+		// include one): one hold blocks only itself.
 		want, in.Name, in.Value = name, "", ""
 		if m.ChangeGate != nil {
 			if err := m.ChangeGate(ctx, u, "crowdsec.hub.upgrade", "CrowdSec hub update on "+name, []string{env}); err != nil {
@@ -615,6 +711,20 @@ func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 201, NewBouncer{Name: in.Name, Key: res.Secret})
 }
 
+// ApprovalPermit decides who may answer a CrowdSec approval beyond what
+// the approval names: a person in their own right, never an AI client or
+// a role raised by delegation. (Approving also needs a recent browser
+// sign-in, which API keys never have: the kind asks for step-up.)
+func (m *Module) ApprovalPermit(ctx context.Context, _ approvals.Approval, _ platform.User) (bool, string) {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false, "AI clients cannot answer CrowdSec approvals"
+	}
+	if d, ok := platform.DelegationFrom(ctx); (ok && d.Role != "admin") || platform.RaisedWithoutGrant(ctx) {
+		return false, "Answering CrowdSec approvals needs the role in your own right, not through delegation"
+	}
+	return true, ""
+}
+
 // ApprovalResolved runs an approved request, or closes a rejected,
 // expired or cancelled one.
 func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
@@ -640,12 +750,17 @@ func (m *Module) execute(ctx context.Context, id string) error {
 	if err != nil || tag.RowsAffected() == 0 {
 		return errors.New("The CrowdSec request is not waiting to run")
 	}
-	var op, scope, value, actor, name string
+	var op, scope, value, actor, name, role string
 	var rawSteps, rawParams []byte
-	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name FROM crowdsec_requests WHERE id::text=$1`, id).
-		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name,requested_by_role FROM crowdsec_requests WHERE id::text=$1`, id).
+		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name, &role); err != nil {
 		return errors.New("The CrowdSec request is gone")
 	}
+	if op == "plan-apply" {
+		return m.executePlan(ctx, id, value, rawSteps, rawParams, actor, name, role)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
 	var steps []Step
 	var params map[string]any
 	if err := json.Unmarshal(rawSteps, &steps); err != nil {
@@ -682,7 +797,18 @@ func (m *Module) execute(ctx context.Context, id string) error {
 			agent, err = m.agentOf(ctx, s.ID)
 			if err == nil {
 				var res agentprotocol.CrowdSecActionResult
-				res, err = m.Act(ctx, agent, in)
+				act := in
+				if op == "hub-upgrade" {
+					// Held items, as they are when it runs, are left out.
+					for k := range m.holds(ctx, s.ID) {
+						act.Except = append(act.Except, k)
+					}
+					sort.Strings(act.Except)
+				}
+				res, err = m.Act(ctx, agent, act)
+				if err == nil && res.OK && res.Output != "" {
+					s.Message = clip(res.Output, 500)
+				}
 				if err == nil && !res.OK {
 					err = errors.New(res.Message)
 				}

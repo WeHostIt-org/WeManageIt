@@ -194,6 +194,7 @@ func (m *Module) rotateConnector(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) removeConnector(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -750,6 +751,7 @@ func (u scimUser) input() scimUserInput {
 // scimWriteUser runs a PUT or PATCH: read builds the new state from the
 // old; everything applies in one transaction or not at all.
 func (m *Module) scimWriteUser(w http.ResponseWriter, r *http.Request, read func(scimUser, *scimUserInput) (int, string, error)) {
+	defer m.accessChanged(r.Context())
 	c, ok := m.connector(w, r)
 	if !ok {
 		return
@@ -808,6 +810,7 @@ func (m *Module) scimWriteUser(w http.ResponseWriter, r *http.Request, read func
 // scimDeleteUser deprovisions the account (suspend or offboard) and
 // stops the connector managing it; the account and its history stay.
 func (m *Module) scimDeleteUser(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	c, ok := m.connector(w, r)
 	if !ok {
 		return
@@ -1154,6 +1157,7 @@ func memberIDs(in scimGroupInput) []string {
 }
 
 func (m *Module) scimCreateGroup(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	c, ok := m.connector(w, r)
 	if !ok {
 		return
@@ -1202,6 +1206,7 @@ func (m *Module) scimCreateGroup(w http.ResponseWriter, r *http.Request) {
 
 // scimWriteGroup runs a PUT or PATCH on a group in one transaction.
 func (m *Module) scimWriteGroup(w http.ResponseWriter, r *http.Request, patch bool) {
+	defer m.accessChanged(r.Context())
 	c, ok := m.connector(w, r)
 	if !ok {
 		return
@@ -1336,6 +1341,7 @@ func (m *Module) scimPatchGroup(w http.ResponseWriter, r *http.Request) { m.scim
 // scimDeleteGroup removes a group the connector created, with its
 // memberships, permissions and role assignments.
 func (m *Module) scimDeleteGroup(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	c, ok := m.connector(w, r)
 	if !ok {
 		return

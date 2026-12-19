@@ -167,6 +167,8 @@ WeSecureIt includes [Hunt](HUNTING.md) over security events, traffic, the audit 
 queries, pivots, exports and rules made from hunts; the ATT&CK **Coverage** tab of [Detections](DETECTIONS.md#coverage);
 and the [security digest](SECURITY-REPORTS.md), downloaded or sent to the Alerters. [Secret Scanning](SECRET-SCANNING.md)
 reads Observe's logs, which WeSecureIt does not keep, so its page says the scanner is not available there.
+The [behaviour detectors](SECURITY-BEHAVIOUR.md) run there too, over flows, DNS records from the IDS add-ons and
+sign-ins, with Flow Replay in Hunt and the offline `wmi security hunt`.
 
 Detections' [Retention](DETECTIONS.md#retention) tab and the read-only [`wmi security`](CLI.md) commands work in
 WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the

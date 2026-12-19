@@ -122,6 +122,85 @@ func valkeyOptions() (valkey.Options, error) {
 	return o, nil
 }
 
+// valkeyCacheOptions reads an optional separate Valkey for the performance
+// layer's cached answers and live state (docs/PERFORMANCE.md), which may
+// evict them (allkeys-lru), from the environment:
+//
+//	VALKEY_CACHE_URL            valkey://[user:password@]host:port[/db], or valkeys:// (rediss://) for TLS
+//	VALKEY_CACHE_PASSWORD_FILE  a file holding the password, when the URL has none
+//	VALKEY_CACHE_TLS_CA_FILE    an authority to verify it with instead of the system's
+//
+// It returns nil when VALKEY_CACHE_URL is not set: the cache then shares
+// Core's Valkey. A cache instance must have a password, since what it holds
+// decides what pages show.
+func valkeyCacheOptions() (*valkey.Options, error) {
+	raw := os.Getenv("VALKEY_CACHE_URL")
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, errors.New("VALKEY_CACHE_URL is not a valid URL")
+	}
+	var o valkey.Options
+	useTLS := false
+	switch u.Scheme {
+	case "valkey", "redis":
+	case "valkeys", "rediss":
+		useTLS = true
+	default:
+		return nil, errors.New("VALKEY_CACHE_URL must start with valkey://, valkeys://, redis:// or rediss://")
+	}
+	o.Address = u.Host
+	if u.Port() == "" {
+		o.Address = net.JoinHostPort(u.Hostname(), "6379")
+	}
+	if host, port, err := net.SplitHostPort(o.Address); err != nil || host == "" || port == "" {
+		return nil, errors.New("VALKEY_CACHE_URL must name host:port")
+	}
+	if u.User != nil {
+		o.Username = u.User.Username()
+		o.Password, _ = u.User.Password()
+		if _, set := u.User.Password(); !set {
+			o.Username, o.Password = "", u.User.Username()
+		}
+	}
+	if db := strings.Trim(u.Path, "/"); db != "" {
+		n, err := strconv.Atoi(db)
+		if err != nil || n < 0 || n > 15 {
+			return nil, errors.New("VALKEY_CACHE_URL's database must be a number from 0 to 15")
+		}
+		o.Database = n
+	}
+	if file := os.Getenv("VALKEY_CACHE_PASSWORD_FILE"); file != "" && o.Password == "" {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("Core cannot read VALKEY_CACHE_PASSWORD_FILE %s: %w", file, err)
+		}
+		o.Password = strings.TrimSpace(string(b))
+	}
+	if o.Password == "" {
+		return nil, errors.New("The cache Valkey in VALKEY_CACHE_URL needs a password: put it in the URL or in VALKEY_CACHE_PASSWORD_FILE")
+	}
+	if ca := os.Getenv("VALKEY_CACHE_TLS_CA_FILE"); ca != "" {
+		if !useTLS {
+			return nil, errors.New("VALKEY_CACHE_TLS_CA_FILE is set but VALKEY_CACHE_URL does not use valkeys://")
+		}
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return nil, fmt.Errorf("Core cannot read VALKEY_CACHE_TLS_CA_FILE %s: %w", ca, err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("VALKEY_CACHE_TLS_CA_FILE %s holds no certificate", ca)
+		}
+		o.TLS = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
+	} else if useTLS {
+		o.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	return &o, nil
+}
+
 // connectValkey checks that Valkey answers, retrying for up to wait (it
 // may be starting beside Core).
 func connectValkey(o valkey.Options, wait time.Duration) error {

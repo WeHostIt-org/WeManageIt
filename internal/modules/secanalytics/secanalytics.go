@@ -100,7 +100,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema}
+var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema, behaviourSchema, behaviourSchema2}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -164,7 +164,9 @@ type Module struct {
 	state    map[string]*sourceState
 	engine   EngineState
 	settings cachedSettings
-	running  sync.Mutex
+	// behaviour is the behaviour detectors' last pass and next run.
+	behaviour behaviourState
+	running   sync.Mutex
 	// scanning holds the Servers being scanned on this Core.
 	scanning sync.Map
 	// assessing holds the Servers being assessed on this Core.
@@ -215,10 +217,17 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	// The starter pack is per tenant: its key is unique within a tenant.
 	// Checked on every start (like jobs), so a database whose tenancy was
 	// rolled back gets the column and the index again.
-	for _, table := range []string{"sec_rules", "sec_rule_versions"} {
+	for _, table := range []string{"sec_rules", "sec_rule_versions", "sec_behaviour_findings"} {
 		if err = tenancy.Own(ctx, tx, table); err != nil {
 			return nil, err
 		}
+	}
+	// A behaviour finding's key is unique within a tenant.
+	if _, err = tx.Exec(ctx, `DROP INDEX IF EXISTS sec_behaviour_findings_key`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS sec_behaviour_findings_tenant_key ON sec_behaviour_findings(tenant_id, key)`); err != nil {
+		return nil, err
 	}
 	if _, err = tx.Exec(ctx, `ALTER TABLE sec_rules DROP CONSTRAINT IF EXISTS sec_rules_starter_key_key`); err != nil {
 		return nil, err
@@ -273,6 +282,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerHunt(mux)
 	m.registerSecrets(mux)
 	m.registerReports(mux)
+	m.registerBehaviour(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -399,6 +409,7 @@ func (m *Module) Run(ctx context.Context) {
 		if m.Assess != nil {
 			m.assessDue(ctx)
 		}
+		m.behaviourDue(ctx)
 		if now.Sub(secretsAt) >= time.Minute {
 			secretsAt = now
 			if err := m.ScanSecretsOnce(ctx); err != nil && ctx.Err() == nil {
@@ -458,6 +469,10 @@ func (m *Module) Upkeep(ctx context.Context) error {
 	}
 	if err := m.secretUpkeep(ctx, p); err != nil {
 		return err
+	}
+	// The behaviour findings' upkeep never holds back the steps after it.
+	if err := m.behaviourUpkeep(ctx, p.fullIP, p.detections); err != nil {
+		slog.WarnContext(ctx, "Behaviour detectors: upkeep did not finish", "error", err)
 	}
 	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_assess_history WHERE day < $1::date`, now.Add(-p.assessHistory).Format("2006-01-02")); err != nil {
 		return err
