@@ -1864,6 +1864,8 @@ export type TenantNewInvitation = { acceptedBy: string; createdAt: string; creat
 export type TenantNode = { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; };
 export type TenantNodeInput = { confirm?: string; mode: string; share?: boolean; tenantId?: number | null; version: number; };
 export type TenantNodeSaved = { node: { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; }; remaining: string[] | null; };
+export type TenantNodeShare = { changedAt: string | null; changedBy: string; containers: number | null; disk: number | null; memory: number | null; milliCpus: number | null; tenantId: number; tenantName: string; version: number; };
+export type TenantNodeShares = { mode: string; server: string; shares: ({ changedAt: string | null; changedBy: string; containers: number | null; disk: number | null; memory: number | null; milliCpus: number | null; tenantId: number; tenantName: string; version: number; })[] | null; };
 export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
 export type TenantOnboarding = { dismissed: boolean; done: boolean; steps: ({ done: boolean; key: string; label: string; section: string; })[] | null; };
 export type TenantOnboardingInput = { dismissed: boolean; };
@@ -1882,6 +1884,7 @@ export type TenantRoleInput = { role: string; };
 export type TenantSections = { catalog: ({ billing: boolean; fixed: boolean; key: string; label: string; managers: boolean; })[] | null; roles: Record<string, string[] | null> | null; visible: string[] | null; };
 export type TenantSectionsInput = { roles?: Record<string, string[] | null> | null; };
 export type TenantServer = { id: string; mode: string; name: string; online: boolean; ready: boolean; };
+export type TenantShareInput = { containers?: number | null; disk?: number | null; memory?: number | null; milliCpus?: number | null; version: number; };
 export type TenantStack = { definition: string; id: string; name: string; serverId: string; serverName: string; services: string[] | null; updated: string; version: number; };
 export type TenantStackInput = { definition: string; name?: string; serverId?: string; version?: number; };
 export type TenantSupportGrant = { expiresAt: string; id: string; reason: string; };
@@ -2615,6 +2618,18 @@ export interface Operations {
    * `PUT /api/tenancy/nodes/{id}` · requires administrator.
    */
   offerServerToTenants(id: string, body: TenantNodeInput): Promise<TenantNodeSaved>;
+  /**
+   * List a shared server's tenant shares.
+   * Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.
+   * `GET /api/tenancy/nodes/{id}/shares` · requires administrator.
+   */
+  listSharedServerSTenantShares(id: string, query?: Query): Promise<TenantNodeShares>;
+  /**
+   * Set a tenant's share of a shared server.
+   * Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.
+   * `PUT /api/tenancy/nodes/{id}/shares/{tenant}` · requires administrator.
+   */
+  setTenantSShareOfSharedServer(id: string, tenant: string, body: TenantShareInput): Promise<TenantNodeShare>;
   /**
    * List plans.
    * Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, "Plans, quotas and usage"). Plans hold limits only, never prices.
@@ -19769,6 +19784,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listShareUserSignInProviders: ["GET","/api/share-users/providers",[],false],
   listShareUsers: ["GET","/api/share-users",[],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
+  listSharedServerSTenantShares: ["GET","/api/tenancy/nodes/{id}/shares",["id"],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listShifts: ["GET","/api/oncall/schedules/{id}/shifts",["id"],false],
   listSilences: ["GET","/api/observe/silences",[],false],
@@ -20954,6 +20970,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setSpaceSRights: ["PUT","/api/docs/spaces/{space}/permissions",["space"],true],
   setTenantSBillingReferences: ["PUT","/api/tenants/{id}/billing",["id"],true],
   setTenantSPlanAndLimits: ["PUT","/api/tenants/{id}/quota",["id"],true],
+  setTenantSShareOfSharedServer: ["PUT","/api/tenancy/nodes/{id}/shares/{tenant}",["id","tenant"],true],
   setUpSSHCertificatesOnServer: ["POST","/api/servers/{id}/ssh",["id"],false],
   setWhereScriptsRun: ["PUT","/api/actions/placement",[],true],
   setWhoMayUseDesk: ["PUT","/api/work/projects/{project}/desk-access",["project"],true],

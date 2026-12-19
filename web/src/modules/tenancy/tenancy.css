@@ -498,3 +498,10 @@
 .billing-actions .help-text {
   margin: 0 0 var(--space-8);
 }
+/* The share fields of a shared server (stage 8): two columns where there
+   is room, one on phones. */
+.tenancy-share-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 0 var(--space-16);
+}

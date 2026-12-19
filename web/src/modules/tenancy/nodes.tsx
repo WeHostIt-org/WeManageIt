@@ -6,9 +6,11 @@ import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
-import { Status, type Tone } from "../../components/workspace";
+import { bytes, Status, type Tone } from "../../components/workspace";
 import type {
   NodeMode,
+  NodeShare,
+  NodeShares,
   TenantNode,
   TenantNodeSaved,
   TenantRecord,
@@ -30,7 +32,8 @@ export function NodesPanel({ tenants }: { tenants: TenantRecord[] }) {
   const [nodes, setNodes] = useState<TenantNode[] | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [editing, setEditing] = useState<TenantNode | null>(null);
+    [editing, setEditing] = useState<TenantNode | null>(null),
+    [sharing, setSharing] = useState<TenantNode | null>(null);
   const load = () =>
     api<TenantNode[]>("/tenancy/nodes")
       .then(setNodes)
@@ -111,12 +114,31 @@ export function NodesPanel({ tenants }: { tenants: TenantRecord[] }) {
                     >
                       Change Offer
                     </button>
+                    {n.mode === "shared" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotice("");
+                          setSharing(n);
+                        }}
+                        aria-label={`Tenant shares of ${n.name}`}
+                      >
+                        Tenant Shares
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </TableWrap>
+      )}
+      {sharing && (
+        <SharesDialog
+          node={sharing}
+          tenants={tenants.filter((t) => t.status !== "archived")}
+          onClose={() => setSharing(null)}
+        />
       )}
       {editing && (
         <OfferDialog
@@ -299,6 +321,209 @@ function OfferDialog({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/** shareText says one kind of a share, or "No share". */
+function shareText(s: NodeShare | undefined) {
+  if (!s) return "No share";
+  const parts = [
+    s.containers !== null && `${s.containers} containers`,
+    s.memory !== null && `${bytes(s.memory)} memory`,
+    s.milliCpus !== null && `${s.milliCpus / 1000} CPUs`,
+    s.disk !== null && `${bytes(s.disk)} disk`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : "No share";
+}
+
+const mib = 1 << 20;
+
+/** SharesDialog sets each tenant's share of a shared server. */
+function SharesDialog({
+  node,
+  tenants,
+  onClose,
+}: {
+  node: TenantNode;
+  tenants: TenantRecord[];
+  onClose: () => void;
+}) {
+  const errs = useFormErrors();
+  const [data, setData] = useState<NodeShares | null>(null),
+    [error, setError] = useState(""),
+    [saved, setSaved] = useState(""),
+    [busy, setBusy] = useState(false),
+    [tenant, setTenant] = useState(""),
+    [form, setForm] = useState({
+      containers: "",
+      memory: "",
+      cpus: "",
+      disk: "",
+    });
+  const base = `/tenancy/nodes/${node.id}/shares`;
+  useEffect(() => {
+    api<NodeShares>(base)
+      .then(setData)
+      .catch((e) => setError(message(e)));
+  }, [base]);
+  const current = data?.shares.find((s) => String(s.tenantId) === tenant);
+  function pick(id: string) {
+    setTenant(id);
+    setSaved("");
+    const s = data?.shares.find((x) => String(x.tenantId) === id);
+    const n = (v: number | null | undefined, d = 1) =>
+      v === null || v === undefined ? "" : String(v / d);
+    setForm({
+      containers: n(s?.containers),
+      memory: n(s?.memory, mib),
+      cpus: n(s?.milliCpus, 1000),
+      disk: n(s?.disk, mib),
+    });
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    const num = (v: string, times = 1) =>
+      v.trim() === "" ? null : Math.round(Number(v) * times);
+    try {
+      const s = await api<NodeShare>(`${base}/${tenant}`, "PUT", {
+        containers: num(form.containers),
+        memory: num(form.memory, mib),
+        milliCpus: num(form.cpus, 1000),
+        disk: num(form.disk, mib),
+        version: current?.version ?? 0,
+      });
+      setData((d) =>
+        d
+          ? {
+              ...d,
+              shares: [
+                ...d.shares.filter((x) => x.tenantId !== s.tenantId),
+                s,
+              ].sort((a, b) => a.tenantName.localeCompare(b.tenantName)),
+            }
+          : d,
+      );
+      setSaved(`Saved ${s.tenantName}'s share.`);
+    } catch (err) {
+      errs.fail(err, {
+        containers: ["containers"],
+        memory: ["memory"],
+        cpus: ["milliCpus"],
+        disk: ["disk"],
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const field = (
+    key: keyof typeof form,
+    label: string,
+    hint: string,
+    step: string,
+  ) => (
+    <Field label={label} hint={hint} keepHint {...errs.field(key)}>
+      <input
+        name={key}
+        type="number"
+        min="0"
+        step={step}
+        inputMode="decimal"
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+      />
+    </Field>
+  );
+  return (
+    <Modal title={`Tenant Shares of ${node.name}`} onClose={onClose}>
+      <p className="help-text">
+        A share is the most a tenant may take on this server. Its plan&apos;s
+        limit per server still applies, and the lower of the two wins. What a
+        tenant leaves unused is not lent to the others. Leave a field empty for
+        no share of that kind.
+      </p>
+      <ErrorBox error={error} />
+      {data === null ? (
+        !error && <p aria-busy="true">Loading…</p>
+      ) : (
+        <>
+          <TableWrap label="Shares">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tenant</th>
+                  <th scope="col">Share</th>
+                  <th scope="col">Changed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tenants.map((t) => {
+                  const s = data.shares.find((x) => x.tenantId === t.id);
+                  return (
+                    <tr key={t.id}>
+                      <td>{t.name}</td>
+                      <td>{shareText(s)}</td>
+                      <td>
+                        {s?.changedAt ? formatDateTime(s.changedAt) : "Never"}
+                        {s?.changedBy && (
+                          <div className="muted">{s.changedBy}</div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+          <form onSubmit={submit} ref={errs.formRef}>
+            <ErrorBox error={errs.error} stay />
+            {saved && (
+              <div className="success" role="status">
+                {saved}
+              </div>
+            )}
+            <Field label="Tenant">
+              <select
+                name="tenant"
+                required
+                value={tenant}
+                onChange={(e) => pick(e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a Tenant
+                </option>
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {tenant && (
+              <div className="tenancy-share-fields">
+                {field("containers", "Containers", "At most 10000.", "1")}
+                {field("memory", "Memory (MiB)", "Sum of memory limits.", "1")}
+                {field(
+                  "cpus",
+                  "CPUs",
+                  "Sum of CPU limits, such as 1.5.",
+                  "0.001",
+                )}
+                {field("disk", "Disk (MiB)", "Containers and volumes.", "1")}
+              </div>
+            )}
+            <div className="form-actions">
+              <button type="button" onClick={onClose}>
+                Close
+              </button>
+              <button className="primary" disabled={busy || !tenant}>
+                Save Share
+              </button>
+            </div>
+          </form>
+        </>
+      )}
     </Modal>
   );
 }

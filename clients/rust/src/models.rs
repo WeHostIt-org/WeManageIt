@@ -87772,6 +87772,65 @@ pub struct TenantNodeSavedNode {
     pub version: i64,
 }
 
+/// `TenantNodeShare` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantNodeShare {
+    #[serde(rename = "changedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "changedBy")]
+    pub changed_by: ::std::string::String,
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<i64>,
+    #[serde(rename = "disk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disk: ::std::option::Option<i64>,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<i64>,
+    #[serde(rename = "milliCpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub milli_cpus: ::std::option::Option<i64>,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "tenantName")]
+    pub tenant_name: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantNodeShares` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantNodeShares {
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "shares", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shares: ::std::option::Option<::std::vec::Vec<TenantNodeSharesSharesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantNodeSharesSharesItem {
+    #[serde(rename = "changedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "changedBy")]
+    pub changed_by: ::std::string::String,
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<i64>,
+    #[serde(rename = "disk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disk: ::std::option::Option<i64>,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<i64>,
+    #[serde(rename = "milliCpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub milli_cpus: ::std::option::Option<i64>,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "tenantName")]
+    pub tenant_name: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 /// `TenantOffer` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -88234,6 +88293,22 @@ pub struct TenantServer {
     pub online: bool,
     #[serde(rename = "ready")]
     pub ready: bool,
+}
+
+/// `TenantShareInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantShareInput {
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<i64>,
+    #[serde(rename = "disk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disk: ::std::option::Option<i64>,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<i64>,
+    #[serde(rename = "milliCpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub milli_cpus: ::std::option::Option<i64>,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `TenantStack` in the OpenAPI contract.

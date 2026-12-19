@@ -61,6 +61,11 @@ func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, nee
 	if err != nil {
 		return release, err
 	}
+	// On a shared server, the tenant's share there narrows its caps
+	// (shares.go).
+	if caps, err = m.shareOf(ctx, t, server, caps); err != nil {
+		return release, err
+	}
 	if caps.none() {
 		return release, nil
 	}

@@ -920,6 +920,35 @@
     "Status": 200
   },
   {
+    "Name": "listSharedServerSTenantShares",
+    "Method": "GET",
+    "Path": "/api/tenancy/nodes/{id}/shares",
+    "Title": "List a shared server's tenant shares",
+    "Note": "Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantNodeShares",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setTenantSShareOfSharedServer",
+    "Method": "PUT",
+    "Path": "/api/tenancy/nodes/{id}/shares/{tenant}",
+    "Title": "Set a tenant's share of a shared server",
+    "Note": "Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.",
+    "Access": "admin",
+    "Input": "TenantShareInput",
+    "Output": "TenantNodeShare",
+    "Params": [
+      "id",
+      "tenant"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPlans",
     "Method": "GET",
     "Path": "/api/tenancy/plans",

@@ -139,6 +139,10 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, domainCheckColumns); err != nil {
 		return err
 	}
+	// Shares of shared servers (stage 8, shares.go).
+	if _, err := tx.Exec(ctx, sharesTable); err != nil {
+		return err
+	}
 	// The quota limit lookup the triggers and the gate call (quota.go),
 	// replaced on every start so it follows the code.
 	var schema string

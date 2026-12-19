@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 201 | 59 |
+| Platform | 202 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1616** | **317** |
+| **Total** | **1617** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2067,6 +2067,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2956 — Internationalised tenant domains and names that look like the platform's own address wait for the platform's approval before they map.
 - [x] WMI-2957 — The Billing role inside a tenant also reads the tenant's servers, logs and metrics, read-only.
 - [x] WMI-2958 — A tenant's accent colours links only; focus rings, checked controls, tabs and buttons keep the platform's colours.
+- [x] WMI-2959 — Per-tenant shares of a shared server (containers, memory, CPUs, disk), set by the platform, applied as the lower of the plan's limit and the share, with unused share never lent to other tenants.
 
 #### Work management
 

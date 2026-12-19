@@ -361,6 +361,25 @@ export type TenantNode = {
 };
 export type TenantNodeSaved = { node: TenantNode; remaining: string[] };
 
+/** NodeShare is a tenant's share of a shared server
+ * (internal/tenancy/shares.go); null is no share of that kind. */
+export type NodeShare = {
+  tenantId: number;
+  tenantName: string;
+  containers: number | null;
+  memory: number | null;
+  milliCpus: number | null;
+  disk: number | null;
+  version: number;
+  changedAt: string | null;
+  changedBy: string;
+};
+export type NodeShares = {
+  server: string;
+  mode: NodeMode;
+  shares: NodeShare[];
+};
+
 /** BillingSettings is the billing integration (internal/tenancy/billing.go).
  * The signing secret itself is never returned after it is made. */
 export type BillingSettings = {

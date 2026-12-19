@@ -652,6 +652,25 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/tenancy/nodes/{id}", {"id": id}), None, body)
 
+    def list_shared_server_s_tenant_shares(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a shared server's tenant shares.
+
+        Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.
+
+        ``GET /api/tenancy/nodes/{id}/shares`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenancy/nodes/{id}/shares", {"id": id}), query, None)
+
+    def set_tenant_s_share_of_shared_server(self, id: str, tenant: str, body: Any) -> Any:
+        """Set a tenant's share of a shared server.
+
+        Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.
+
+        ``PUT /api/tenancy/nodes/{id}/shares/{tenant}`` · requires administrator.
+        Body schema: ``TenantShareInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenancy/nodes/{id}/shares/{tenant}", {"id": id, "tenant": tenant}), None, body)
+
     def list_plans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List plans.
 

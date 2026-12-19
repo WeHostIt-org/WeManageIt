@@ -729,6 +729,39 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	}
 	setCaps(map[string]any{"container_disk": map[string]any{"hard": 1 << 30}})
 	f.expect(ann, "POST", base, map[string]any{"name": "roomy", "image": "busybox:1.36", "memoryMb": 8, "cpus": 0.01, "pids": 1}, nil, 201, "")
+	// Shares of the shared server (stage 8): the lower of the plan's cap and
+	// the tenant's share applies, and bravo, without a share, is not held.
+	shares := "/api/tenancy/nodes/" + server + "/shares"
+	setCaps(map[string]any{"containers": map[string]any{"hard": 50}})
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": -1, "version": 0}, nil, 400, "containers is 0 to 10000, or empty for no share")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, 1), map[string]any{"containers": 2, "version": 0}, nil, 404, "Tenant not found")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": 2, "memory": 1 << 30, "version": 0}, nil, 200, "")
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"containers": 2, "version": 0}, nil, 409, "This share changed since you opened it; reload and try again")
+	body = f.expect(ann, "POST", base, extra, nil, 409, "")
+	if !strings.Contains(string(body), `"kind":"containers"`) || !strings.Contains(string(body), "limit of 2 containers") {
+		t.Fatalf("the share's containers cap: %s", body)
+	}
+	var listed struct {
+		Mode   string
+		Shares []struct {
+			TenantID   int64
+			Containers *int64
+			Memory     *int64
+			Version    int
+		}
+	}
+	f.decode(f.expect(f.admin, "GET", shares, nil, nil, 200, ""), &listed)
+	if listed.Mode != "shared" || len(listed.Shares) != 1 || listed.Shares[0].TenantID != alphaID || *listed.Shares[0].Containers != 2 || listed.Shares[0].Version != 1 {
+		t.Fatalf("shares: %+v", listed)
+	}
+	f.expect(ann, "GET", shares, nil, nil, 404, "")
+	f.expect(ann, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"version": 1}, nil, 404, "")
+	// Clearing every value ends the share's effect; the row stays.
+	f.expect(f.admin, "PUT", fmt.Sprintf("%s/%d", shares, alphaID), map[string]any{"version": 1}, nil, 200, "")
+	var shareRows int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM tenant_node_shares WHERE environment_id=$1::uuid AND containers IS NULL`, server).Scan(&shareRows); err != nil || shareRows != 1 {
+		t.Fatalf("the cleared share: %d %v", shareRows, err)
+	}
 	setCaps(map[string]any{})
 	if got := f.expect(ann, "GET", "/api/tenant/usage", nil, nil, 200, ""); strings.Contains(string(got), "container_memory") {
 		t.Fatalf("per-server caps on the usage page: %s", got)

@@ -39,6 +39,8 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// Servers offered to tenants: shared or dedicated (TN5).
 	private.HandleFunc("GET /api/tenancy/nodes", m.ListNodes)
 	private.HandleFunc("PUT /api/tenancy/nodes/{id}", m.PutNode)
+	private.HandleFunc("GET /api/tenancy/nodes/{id}/shares", m.ListShares)
+	private.HandleFunc("PUT /api/tenancy/nodes/{id}/shares/{tenant}", m.PutShare)
 	// Plans, quotas and usage: platform staff with tenants.quotas.
 	private.HandleFunc("GET /api/tenancy/plans", m.ListPlans)
 	private.HandleFunc("POST /api/tenancy/plans", m.CreatePlan)
