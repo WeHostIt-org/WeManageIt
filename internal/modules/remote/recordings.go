@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -344,7 +345,8 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := m.followed(s.TerminalID)
-	if !s.Live || m.Watch == nil || rec == nil {
+	graphical := terminals.Graphical(s.Protocol)
+	if !s.Live || m.Watch == nil || (rec == nil && !graphical) {
 		platform.Error(w, 409, "The session has ended")
 		return
 	}
@@ -383,6 +385,17 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 	feed := func() (terminals.WatchFeed, error) {
 		if err := m.watchStart(who.ID); err != nil {
 			return terminals.WatchFeed{}, err
+		}
+		if graphical {
+			// A desktop is watched by joining it read only at the gateway,
+			// which sends the whole screen first.
+			d, err := m.watchDesktop(context.WithoutCancel(ctx), s.TerminalID)
+			if err != nil {
+				m.watchDone(who.ID)
+				return terminals.WatchFeed{}, err
+			}
+			var once sync.Once
+			return terminals.WatchFeed{Desktop: d, Stop: func() { once.Do(func() { d.Close(); m.watchDone(who.ID) }) }}, nil
 		}
 		f, err := rec.watch(who.ID)
 		if err != nil {

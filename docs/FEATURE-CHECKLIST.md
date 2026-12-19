@@ -1807,6 +1807,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1613 — Teleport sessions shown on the Sessions page for platform administrators, opening in Teleport's player; importing Teleport recordings is not feasible, as they stay in Teleport's own format and storage.
 - [x] WMI-1614 — `wmi remote` CLI (sessions, end, shared typing, files, forwards, Teleport) and MCP read tools for sessions and requests; no MCP tool opens, joins or ends a session or reads a recording's content, and no setting enables it.
 - [x] WMI-1610 — Wake-on-LAN through an agent on the same network: a connection's MAC address, Wake Host and `wmi remote wake` with the same access as opening it, the packet sent by an agent with -jump to its own private networks' broadcast addresses only, one Wake every 30 seconds, audited.
+- [x] WMI-2143 — Watching a live graphical session read only, like a terminal: the watcher joins the running desktop at the gateway with guacd's read-only setting and no Credential, Core passes only frame acknowledgements from the watcher, and the same Watch access, limits and audit apply.
 - [x] WMI-2382 — Access policies can close connections while a change freeze covers their Server, ending open sessions; break-glass still opens them.
 - [x] WMI-2383 — AI act tool to ask for Remote Access, approved by the person and then answered by the connection's approvers; never break-glass.
 - [x] WMI-2384 — Remote Access edition mapping and the licences of what it runs, in the editions guide.
@@ -2609,7 +2610,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Remote Access: RA4**
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
-- [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
 
 ### Status
 

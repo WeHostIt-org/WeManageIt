@@ -134,6 +134,8 @@ type Module struct {
 	liveMu   sync.Mutex
 	live     map[string]*recording
 	watchers map[string]int
+	// desktops are the graphical sessions this Core runs, for watchers.
+	desktops map[string]liveDesktop
 }
 
 func (m *Module) coreID() string {
