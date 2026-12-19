@@ -82,6 +82,10 @@ type Approval struct {
 	Approvers string `json:"approvers,omitempty"`
 	When      string `json:"when,omitempty"`
 	Expires   string `json:"expires,omitempty"`
+	// Hide names input keys whose values the approval's description shows
+	// as dots, such as a typed confirmation that repeats a person's email
+	// (API 15). The approval still binds the exact input by its digest.
+	Hide []string `json:"hide,omitempty"`
 }
 
 // UnmarshalJSON takes "required" for {approvers: admins}, or the object.

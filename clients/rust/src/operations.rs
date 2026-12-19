@@ -3176,7 +3176,7 @@ impl Client {
 
     /// Save a plugin's connection.
     ///
-    /// values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+    /// values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
     ///
     /// `PUT /api/plugins/{id}/connection` · requires administrator.
     ///
@@ -3247,7 +3247,7 @@ impl Client {
 
     /// Add a plugin connection.
     ///
-    /// name is unique for the plugin. values are the manifest's connection fields. Audited.
+    /// name is unique for the plugin. values are the manifest's connection fields. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
     ///
     /// `POST /api/plugins/{id}/connections` · requires administrator.
     ///
@@ -3258,7 +3258,7 @@ impl Client {
 
     /// Change a plugin connection.
     ///
-    /// Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.
+    /// Current revision required; a blank secret keeps the saved one. Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
     ///
     /// `PUT /api/plugins/{id}/connections/{conn}` · requires administrator.
     ///

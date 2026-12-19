@@ -1180,7 +1180,7 @@ Limits an administrator should know: Deno's deny list takes IPv4 ranges only, so
 }
 ```
 
-- **`rights`**: up to 16 rights of the plugin's own. Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
+- **`rights`**: up to 16 rights of the plugin's own (32 from API 15). Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
 - **`right`**: whoever calls the handler must hold that right, as well as the role the call needs on the connection. A workspace member with the right may call it on their workspace's connections, never on others.
 - **`enabledBy`**: a boolean connection field that must be on. It is off until someone who manages the connection turns it on (an instance administrator, or for a workspace's connection, that workspace's administrators), so each kind of action stays off on each connection until someone chooses it. Core reads it from the saved connection, which a plugin cannot change, and Activity records who turned it on.
 - **`change`**: Core asks the Change Calendar before the handler runs, with the action and the audited inputs as the label. A freeze or a change window refuses it. In an edition without the Change Calendar there is nothing to ask.
@@ -1269,11 +1269,12 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
 ```
 
 - **`right`**, **`enabledBy`** and **`change`** on an operation mean what they mean on a handler, checked for the run's owner: whom the run acts as (who started it, or whoever last saved the Flow for its own triggers; see [Flows](FLOWS.md)). Core checks them before the operation asks for its Approval, so a run its owner could not do is refused before anyone is asked, and again when the handler runs, since a switch, a right or a freeze may change while the Approval waits. The Change Calendar hears `plugin.<plugin>.<node>.<operation>`.
-- A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, after a recent sign-in), and a trigger, webhook or poll never runs it by itself.
+- A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, signed in to the app as themselves), and a trigger, webhook or poll never runs it by itself.
 - It runs a `node` handler that nothing else names (no other operation, `optionsFrom` or trigger), since Core finds the guards by the handler, and its node takes only the plugin's own connection (`"types": ["connection"]`), whose switch Core reads. Its node handler is refused when run any other way.
 - The node handler's run is audited as `plugin.node` with the Flow, node and run; refusals are too.
 - The Change Calendar hears a Flow's change as an automation's, so a freeze on automatic changes holds it, as it holds WeManageIt's own Flow nodes.
 - An operation may name its own `approval` (`"required"`, or `{ "approvers": "admins" | "workspace-admins" | "group:<name>", "expires": "24h" }` without `when`), for a change the plugin's page sends only after another person approved it. A Flow then asks those approvers instead of the node's Approvers setting, and whoever started the run never approves it, whatever the node's Not Whoever Started setting says. A write operation with an `approval` is approved on every run too.
+- Who may approve: anyone who may answer the Flow's Approvals (the node's Approvers setting, or the operation's own `approval`), signed in to the app as themselves (see [Approvals](APPROVALS.md#rules-for-every-approval)). The approver does not need the plugin's right: the right is checked for the run's owner, whom the run acts as. Each guarded node asks for its own Approval, so a Flow with two guarded nodes asks twice.
 - An Approval of a plugin operation is bound to every item the node runs with, as evaluated when it asked: it names each of the first 20 items' parameters (a long or multi-line value is cut, with a hash of the whole) and a hash of all items' parameters and JSON. If the run resumes with anything different, the node stops instead of running. Each pass of a loop asks again.
 - An update that takes a `right`, `enabledBy`, `change` or `approval` off a Flow operation asks for more than the installed version (its grants name `unguarded:node:<node>/<operation>:right`, `:switch`, `:change` or `:approval`), so it is installed only after an administrator allows it, and the update review lists the check it drops.
 
@@ -1311,6 +1312,28 @@ A panel shows only after an administrator adds the plugin to **Plugins With Issu
 
 Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
 
+
+## More rights, console ports and guarded settings (API 15)
+
+`"api": 15` adds five things.
+
+- **Up to 32 rights**, so a plugin can give each kind of change its own right (tag sync, templates, plans) instead of sharing one.
+- **Console ports per connection.** A console's `portsField` names a text field of the connection that lists, comma separated, which of the console's declared `ports` this connection may use. Core refuses any other port on a host other than the connection's own addresses, even one the plugin declares, and refuses to save a list naming a port the plugin does not declare. An administrator therefore opens only the ports each panel's nodes use.
+
+  ```json
+  "consoles": [{ "id": "server", "label": "Console", "open": "openConsole", "right": "console", "enabledBy": "allowConsole",
+                 "ports": [443, 8080, 8443], "portsField": "consolePorts" }]
+  ```
+
+- **Guarded settings.** A connection field's `guards` names write handlers whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need:
+  - the connection's name typed (**Type the Connection Name to Confirm**: an existing connection's saved name, not a new one) and a recent sign-in, always;
+  - another administrator's approval when one of the handlers it names needs an approval, given in the app with a recent sign-in like every plugin approval. Core keeps the change, sealed, opens an Approval that shows the field before and after, and saves exactly that change when someone else approves it. If the connection or the plugin changed meanwhile, or a check a save runs no longer passes for the person who asked, nothing is saved and the request says so. The approval is the strictest of the handlers' own: Core administrators when one of them asks for administrators, the groups they name, and the shortest wait; a workspace's administrators approve only when every one of those handlers allows them.
+
+  A change to an existing connection's guarded field is saved on its own: saving it together with another field, a switch or a new name is refused, so the approver sees the whole change. A secret typed again, which a new address needs, may go with it: the approval says it was set, never its value. A new connection's approval lists its other settings, secrets as set but not shown. Values are shown in full in a code block they cannot close; a change too large to show in full is refused. Changes to other fields save as before. A secret field cannot be guarded, since nobody could see what changes.
+
+- **The caller's own email.** A guarded write handler (one with a `right`) may set `"callerEmail": true` to get the calling person's own address in `ctx.caller.email`, such as for a test email that may go only to them. No other handler gets it, and installing or updating to a version that asks for it lists `caller-email:<handler>` for consent; the Marketplace's review says which actions get your address. It is given only for a person's own call from the page or the API, or a call approved for them, which uses the address of the person who asked; a Flow, a schedule, a hook or a run Core makes itself is refused. A person with no address on their account gets none. Core does not record whether an address was verified, so the address is whatever the account has.
+
+- **Inputs an approval hides.** A handler's `approval` may list `"hide": ["confirmEmail"]`: the approver sees those input values as dots, such as a typed confirmation that repeats a person's email. Each key must be a text field marked `"confirms": true` on an action or form of that handler, never an audited key, and never every input of an action, so the approver still sees what runs. The approval still binds the exact input by its digest, and values whose names look like secrets are hidden as before.
 ## API
 | Route | Does |
 | --- | --- |

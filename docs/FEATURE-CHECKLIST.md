@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 427 | 23 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 181 | 51 |
+| Git, GitOps and integrations | 187 | 51 |
 | Backup & recovery | 134 | 8 |
 | Security & access | 238 | 31 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 185 | 61 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1582** | **319** |
+| **Total** | **1588** | **319** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1198,6 +1198,12 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1904 — Plugin API 10: a Core-held credential per API path (such as a panel's administration and user keys on one host), credentials sent only over the address's scheme and port and never through a redirect, and private addresses reached only while an administrator turns on the connection's private network switch. See [PLUGINS.md](PLUGINS.md#credentials-per-path-and-private-addresses-api-10).
 - [x] WMI-1905 — Plugin API 11: guarded actions with the plugin's own rights, a connection switch that turns each kind of action on, Change Calendar checks, inputs audited by Core, bulk caps, typed confirmation, step-up and approval, enforced by Core on every call to a guarded handler. See [PLUGINS.md](PLUGINS.md#guarded-actions-api-11).
 - [x] WMI-1906 — Plugin API 12: live consoles relayed through Core, so the browser gets plain lines and never the service's token, and guarded Flow node operations under the same guards. See [PLUGINS.md](PLUGINS.md#live-consoles-api-12).
+- [x] WMI-2900 — Plugin API 15: up to 32 rights of a plugin's own, so each kind of change can have its own right.
+- [x] WMI-2901 — Console ports chosen per connection among the ports a plugin declares; Core refuses any other port.
+- [x] WMI-2902 — Guarded connection settings: changing a setting that decides what guarded actions send needs the connection's name typed, a recent sign-in and, where one of those actions needs an approval, another administrator's approval of exactly that change.
+- [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
+- [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
+- [x] WMI-2905 — A plugin action's approval can hide chosen inputs, such as a typed email, from the approver while still binding the exact input.
 
 #### Pterodactyl plugin
 

@@ -66,7 +66,8 @@ import {
   sourceLabels,
   hostLabels,
 } from "./types";
-import { droppedNodeChecks, nodeGrants, nodeUnguarded } from "./nodegrants";
+import { droppedNodeChecks } from "./nodegrants";
+import { callerEmailHandlers, grants, unguarded } from "./grants";
 import { LandsIn } from "./Preview";
 import {
   AddonDetail,
@@ -1475,82 +1476,6 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
   );
 }
 
-// grants lists what a plugin may do, one key each, as Core does
-// (pluginkit.Manifest.Grants): an update that adds one is installed only
-// with the administrator's consent, which installing sends.
-function grants(m: Manifest) {
-  const out: string[] = [];
-  for (const o of m.permissions?.operations ?? []) out.push(`operation:${o}`);
-  for (const h of m.host ?? []) out.push(`host:${h}`);
-  for (const e of m.egress ?? []) out.push(`egress:${e}`);
-  for (const h of m.hooks ?? []) {
-    out.push(`hook:${h.id}`);
-    if (h.authorization) out.push(`hook:${h.id}:authorization`);
-    for (const g of h.host ?? []) out.push(`hook:${h.id}:host:${g}`);
-    if (h.actAs) out.push(`hook:${h.id}:actAs:${h.actAs}`);
-  }
-  // API 6 (pluginkit grants6 and grantsCore).
-  const six = m as Manifest & {
-    connection: {
-      auth?: { host: string; type: string; path?: string }[];
-      scopes?: unknown;
-      share?: { kind: string; fields: Record<string, string> };
-    };
-    contributes?: {
-      assets?: unknown;
-      costs?: unknown;
-      provisioners?: { id: string }[];
-      imports?: { id: string }[];
-      complianceFacts?: { family: string }[];
-      complianceChecks?: unknown[];
-    };
-  };
-  for (const a of six.connection.auth ?? [])
-    out.push(`auth:${a.host}${a.path ?? ""}:${a.type}`);
-  if (six.connection.scopes) out.push("scopes");
-  for (const [name, h] of Object.entries(m.handlers))
-    if ((h as { approval?: unknown }).approval) out.push(`approval:${name}`);
-  const c = six.contributes;
-  if (c?.assets) out.push("assets");
-  if (c?.costs) out.push("costs");
-  for (const p of c?.provisioners ?? []) out.push(`provisioner:${p.id}`);
-  for (const x of c?.imports ?? []) out.push(`import:${x.id}`);
-  const share = six.connection.share;
-  if (share)
-    for (const [target, source] of Object.entries(share.fields))
-      out.push(`share:${share.kind}:${target}=${source}`);
-  for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
-  if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
-  out.push(...unguarded(m));
-  // API 7 (pluginkit grants7): credential types and Flow node changes.
-  out.push(...nodeGrants(m));
-  // API 12 (pluginkit grants12): a console reaches the connection's own
-  // address, or a host its plugin names on a port it declares; a Flow
-  // operation names the guards it goes without.
-  if (m.api >= 12)
-    for (const c of m.consoles ?? []) {
-      out.push(`console:${c.id}`);
-      for (const p of c.ports ?? []) out.push(`console:${c.id}:port:${p}`);
-    }
-  out.push(...nodeUnguarded(m));
-  return out.sort();
-}
-
-// unguarded names the guards each action of an API 11 plugin goes
-// without, as Core does (pluginkit grants11), so an update that drops one
-// needs consent.
-function unguarded(m: Manifest) {
-  const out: string[] = [];
-  if (m.api < 11) return out;
-  for (const [name, h] of Object.entries(m.handlers)) {
-    if (h.mode !== "write" && h.mode !== "job") continue;
-    if (!h.right) out.push(`unguarded:${name}:right`);
-    if (!h.enabledBy) out.push(`unguarded:${name}:switch`);
-    if (!h.change) out.push(`unguarded:${name}:change`);
-  }
-  return out;
-}
-
 // changes lists what an update adds to what an administrator already
 // allowed: WeManageIt operations, hosts, actions and setup fields.
 function changes(
@@ -1588,6 +1513,12 @@ function changes(
     }
   }
   out.push(...droppedNodeChecks(next, prev));
+  const emailed = new Set(callerEmailHandlers(prev));
+  for (const name of callerEmailHandlers(next))
+    if (!emailed.has(name))
+      out.push(
+        `Gets the email address of whoever runs ${next.handlers[name].label ?? name}`,
+      );
   const consoles = new Map((prev.consoles ?? []).map((c) => [c.id, c]));
   for (const c of next.consoles ?? []) {
     const was = consoles.get(c.id);
@@ -1774,6 +1705,15 @@ function Review({
               ? `${writes(m)} action${writes(m) === 1 ? "" : "s"} that can change things in the systems it reaches.`
               : "It only reads."}
           </p>
+          {callerEmailHandlers(m).length > 0 && (
+            <p>
+              Gets your email address when you run{" "}
+              {callerEmailHandlers(m)
+                .map((n) => m.handlers[n].label ?? n)
+                .join(", ")}
+              , such as to send a test email only to you.
+            </p>
+          )}
         </section>
         <section aria-labelledby="review-reach">
           <h3 id="review-reach">It Can Reach</h3>

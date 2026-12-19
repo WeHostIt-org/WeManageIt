@@ -297,6 +297,19 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	inv, _ := invocationFrom(ctx)
 	inv.Tier, inv.Mode = p.Tier, h.Mode
+	if h.CallerEmail && p.Manifest.API >= 15 {
+		// The person's own address, for this handler only (API 15), and
+		// only for a person's own call (or one approved for them, which
+		// uses the requester's address): never for a Flow, a schedule, a
+		// hook or a run Core makes itself, which have nobody at the
+		// keyboard. Core does not record whether an address was verified.
+		if inv.Caller == nil || inv.Caller.ID == "" || !inv.Guarded || inv.Purpose != "" || inv.Hook != nil || inv.ForCore || inv.Install {
+			return Result{Error: fmt.Sprintf("%s runs only when a person calls it, since it uses their own email address", handler)}, nil
+		}
+		c := *inv.Caller
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(email,'') FROM users WHERE id::text=$1`, c.ID).Scan(&c.Email)
+		inv.Caller = &c
+	}
 	if err := m.placeRun(ctx, &p, &inv); err != nil {
 		return Result{}, err
 	}
@@ -679,6 +692,9 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 type ConnectionInput struct {
 	Values   map[string]string `json:"values"`
 	Revision int               `json:"revision"`
+	// Confirmed is the connection's name typed, which a change to a
+	// guarded field needs (API 15).
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
@@ -695,19 +711,12 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	err = secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
-	var values map[string]string
-	if err == nil {
-		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
-	}
-	if err == nil {
-		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
-	}
-	if err == nil {
-		err = checkRoutes(&p.Manifest, values)
-	}
+	values, err := m.checkConnectionValues(r.Context(), &p, in.Values, old, "", false)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if m.guardFields(w, r, &p, p.Manifest.Name, in.Confirmed, old, heldConnection{Revision: in.Revision, Values: values}) {
 		return
 	}
 	raw, _ := json.Marshal(values)
