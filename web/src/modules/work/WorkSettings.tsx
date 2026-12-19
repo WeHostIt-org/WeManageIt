@@ -235,36 +235,38 @@ function General({
             />
           </Field>
         </div>
-        <Field
-          label="Plugins With Issue Panels"
-          hint="Plugin IDs separated by spaces. Only these plugins show a panel on issues, and only in projects whose plugin panel switch is on. A panel reads issue keys, summaries, types, statuses and labels."
-        >
-          <input
-            value={form.panels}
-            maxLength={2000}
-            spellCheck={false}
-            onChange={(e) => setForm({ ...form, panels: e.target.value })}
-          />
-        </Field>
-        {grantKinds.map((k) => (
+        <div className="work-form">
           <Field
-            key={k.key}
-            label={k.label}
-            hint={
-              k.hint +
-              " Plugin IDs separated by spaces; used only in projects whose plugin switch is on."
-            }
+            label="Plugins With Issue Panels"
+            hint="Plugin IDs separated by spaces. Only these plugins show a panel on issues, and only in projects whose plugin panel switch is on. A panel reads issue keys, summaries, types, statuses and labels."
           >
             <input
-              value={grants[k.key]}
+              value={form.panels}
               maxLength={2000}
               spellCheck={false}
-              onChange={(e) =>
-                setGrants({ ...grants, [k.key]: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, panels: e.target.value })}
             />
           </Field>
-        ))}
+          {grantKinds.map((k) => (
+            <Field
+              key={k.key}
+              label={k.label}
+              hint={
+                k.hint +
+                " Plugin IDs separated by spaces; used only in projects whose plugin switch is on."
+              }
+            >
+              <input
+                value={grants[k.key]}
+                maxLength={2000}
+                spellCheck={false}
+                onChange={(e) =>
+                  setGrants({ ...grants, [k.key]: e.target.value })
+                }
+              />
+            </Field>
+          ))}
+        </div>
         <label className="check">
           <input
             type="checkbox"

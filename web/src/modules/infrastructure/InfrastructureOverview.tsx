@@ -388,7 +388,11 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
       ) : data.servers.length === 0 ? (
         <Empty
           title="No Servers Yet"
-          action={<a href={pageHash("Servers")}>Add a Server</a>}
+          action={
+            <a className="button" href={pageHash("Servers")}>
+              Add a Server
+            </a>
+          }
         >
           No Server is enrolled with the WeManageIt agent.
         </Empty>

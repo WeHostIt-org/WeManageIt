@@ -1,6 +1,6 @@
 // The Knowledge store's indexing status and Index Again
 // (docs/AI-ASSISTANT.md, Knowledge Store). Administrators only.
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { formatDateTime } from "../../lib/datetime";
@@ -57,35 +57,39 @@ export function KnowledgeStatus({ canEdit }: { canEdit: boolean }) {
       <ErrorBox error={error} />
       {s && (
         <>
-          <dl className="ai-knowledge">
-            <dt>Status</dt>
-            <dd role="status">
-              {!s.on
-                ? "Off"
-                : s.state === "running"
-                  ? "Indexing…"
-                  : s.state === "failed"
-                    ? `Failed: ${s.error}`
-                    : s.state === "done"
-                      ? "Indexed"
-                      : "Not indexed yet"}
-            </dd>
-            <dt>Embedder</dt>
-            <dd>{s.embedder === "local" ? "Built in" : s.embedder}</dd>
+          <dl className="facts">
+            <div>
+              <dt>Status</dt>
+              <dd role="status">
+                {!s.on
+                  ? "Off"
+                  : s.state === "running"
+                    ? "Indexing…"
+                    : s.state === "failed"
+                      ? `Failed: ${s.error}`
+                      : s.state === "done"
+                        ? "Indexed"
+                        : "Not indexed yet"}
+              </dd>
+            </div>
+            <div>
+              <dt>Embedder</dt>
+              <dd>{s.embedder === "local" ? "Built in" : s.embedder}</dd>
+            </div>
             {s.finishedAt && (
-              <>
+              <div>
                 <dt>Last Indexed</dt>
                 <dd>
                   {formatDateTime(s.finishedAt)}
                   {s.by ? ` by ${s.by}` : ""}
                 </dd>
-              </>
+              </div>
             )}
             {Object.keys(sourceLabels).map((k) => (
-              <Fragment key={k}>
+              <div key={k}>
                 <dt>{sourceLabels[k]}</dt>
                 <dd>{s.stored[k] ?? 0} passages</dd>
-              </Fragment>
+              </div>
             ))}
           </dl>
           <div className="form-actions">
