@@ -282,12 +282,13 @@ func TestHostScriptTimeout(t *testing.T) {
 	started := time.Now()
 	// The timeout counts from when the interpreter is started, so "start"
 	// is printed only if the shell gets that far in time: on a loaded
-	// machine starting it can take over a second, hence 3.
-	events, err := runHostScript(t, c, agentprotocol.HostScript{Script: "echo start\nsleep 30\necho never\n", TimeoutSeconds: 3})
+	// machine starting it can take several seconds (3 was not always
+	// enough under the race detector on a shared runner), hence 8.
+	events, err := runHostScript(t, c, agentprotocol.HostScript{Script: "echo start\nsleep 60\necho never\n", TimeoutSeconds: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(started) > 20*time.Second {
+	if time.Since(started) > 30*time.Second {
 		t.Fatalf("took %s", time.Since(started))
 	}
 	last := events[len(events)-1]
