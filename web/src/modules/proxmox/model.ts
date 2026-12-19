@@ -469,6 +469,8 @@ export type GuestSettings = {
   oldAlert: boolean;
   oldDays: number;
   chainAlert: number;
+  // Alert when a Guest's snapshots use this percent of a storage; 0 is off.
+  snapshotShare: number;
   consoleFallback: boolean;
   proxmoxConsole: boolean;
   orphanAlert: boolean;

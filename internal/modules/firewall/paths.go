@@ -538,6 +538,41 @@ func (m *Module) DeclareIntent(ctx context.Context, by, byID, env, proto string,
 	return nil
 }
 
+// WithdrawIntent removes an intent another module's step declared, for a
+// service (env/proto/port) or a whole Server (port 0), when it still says
+// what that step declared: an intent someone changed since is theirs and
+// stays: only a row whose intent, note and updated_by are still exactly
+// what declaredBy declared with note goes. It reports whether one was
+// removed. The caller checked the person's rights, and that nothing else
+// it knows of still declares the same. Audited as
+// firewall.paths.intent.remove, by the person.
+func (m *Module) WithdrawIntent(ctx context.Context, by, byID, env, proto string, port int, intent, note, declaredBy string) (bool, error) {
+	if !intents[intent] || !uuidLike(env) {
+		return false, errors.New("Invalid intent")
+	}
+	scope, target := "server", strings.ToLower(env)
+	if port > 0 {
+		if proto != "tcp" && proto != "udp" || port > 65535 {
+			return false, errors.New("Invalid service")
+		}
+		scope, target = "service", serviceTarget(strings.ToLower(env), proto, port)
+	}
+	var before Intent
+	err := m.DB.QueryRow(ctx, `DELETE FROM fw_path_intents WHERE scope=$1 AND target=$2 AND intent=$3 AND note=$4 AND updated_by=$5 RETURNING scope,target,intent,note`,
+		scope, target, intent, clip(strings.TrimSpace(note), 200), declaredBy).
+		Scan(&before.Scope, &before.Target, &before.Intent, &before.Note)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: by, ActorID: byID, Action: "firewall.paths.intent.remove", Resource: scope + ":" + target, Outcome: "success",
+		Details: map[string]any{"before": before, "after": nil}})
+	m.kickPaths()
+	return true, nil
+}
+
 func (m *Module) deleteIntent(w http.ResponseWriter, r *http.Request) {
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	if !m.mayReview(ctx, u) {

@@ -11,10 +11,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 430 | 23 |
+| Infrastructure | 438 | 19 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
-| Backup & recovery | 134 | 8 |
+| Backup & recovery | 135 | 8 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 192 | 59 |
+| Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1607** | **317** |
+| **Total** | **1617** | **313** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -627,6 +627,14 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2646 — Expose through the proxy on each Proxmox guest and in the create wizard: internal only by default, private behind the proxy's sign-in and groups, or public with a reason, published through a connected reverse proxy plugin with the rights of Proxmox, Network Paths and the proxy checked, the tunnel pickup shown, and the intent recorded in Network Paths.
 - [x] WMI-2647 — An outbound path per provisioning profile, with a Network Paths finding when a guest's way out differs from its profile.
 - [x] WMI-2652 — Change or remove a Proxmox guest's exposure: the proxy updates its resource in place or removes it, failed removals alert, exposures follow the guest's identity and are removed when the guest is gone, and queued requests expire after configurable hours.
+- [x] WMI-2975 — Removing a Proxmox guest's exposure withdraws the Network Paths intent it recorded, and deleting a guest through WeManageIt marks and removes its exposures at once instead of waiting for the orphan scan.
+- [x] WMI-2627 — Alert when a guest's snapshots use a large share of a storage: a percentage under Guest Settings, measured on ZFS and LVM-thin storage by each node Server's agent without changing anything.
+- [x] WMI-2616 — Add a guest made by the create wizard to a Proxmox backup job as part of the creation (a job for every guest covers it already; a pool job gets a warning); its Server is linked by the inventory once it enrols.
+- [x] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
+- [x] WMI-2618 — A Flow step (Create Proxmox Guest, after an Approval, internal only) and MCP read tools (plan a guest, list creations) for Proxmox provisioning.
+- [x] WMI-2971 — Proxmox firewall screens for editing a rule (every field, typed confirmation), security groups (add, open as a level, delete when empty), IP sets (add, entries in and out, delete) and aliases (add, change address with typed confirmation, delete) at the datacenter and each guest.
+- [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
+- [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
 
 ### Automation
 
@@ -1440,6 +1448,7 @@ Lives in the plugins repository.
 - [x] WMI-2600 — Proxmox Backup Server built into the Proxmox area again, on Backup & Recovery → Proxmox Backup Server: every operation of the retired plugin under its name (datastores, snapshots, file downloads, jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, subscription, the server and an API console), read-only until Allow changes, typed confirmation for what removes something, a recent sign-in for access, remotes, power and the console, the Change Calendar, and Activity as `proxmox.pbs.<operation>`.
 - [x] WMI-2601 — The retired plugin's connections and the servers saved before it carried over under the same IDs when Core starts, with their token, fingerprint, Allow changes, agent, webhook secret and the events already seen; nothing of the plugin is deleted, and a page notice and `/api/proxmox-pbs-migration` say what waits.
 - [x] WMI-2602 — The retired plugin's Flow steps, events, Plugin event triggers, alert names and webhook address keep working once the plugin is removed, answered by Core.
+- [x] WMI-2974 — The official catalog retires the Proxmox Backup Server plugin (Retired: Built into Core): listed only while installed, no new installs, its last version kept for updates and uninstalling, its source moved aside rather than deleted.
 - [x] WMI-2603 — Proxmox Backup Server health every five minutes (failed jobs and backups, full or unavailable datastores, expiring certificate) and its notifications webhook, each condition alerting once and resolving when it clears.
 - [x] WMI-2604 — Which guests a cluster's linked Proxmox Backup Servers protect, with their snapshot count and latest backup, on the cluster's Backups tab.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
@@ -2004,6 +2013,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [High availability](HIGH-AVAILABILITY.md)
 
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-2970 — A Core that starts while another one serves retries its modules' table setup when it deadlocks with that Core's work, instead of failing to start.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
 #### Quick Access
@@ -2295,10 +2305,6 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
-- [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
-- [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
-- [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
-- [ ] WMI-2627 — Alert when a guest's snapshots use a large share of a storage.
 
 ### Automation
 

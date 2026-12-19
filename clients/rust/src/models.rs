@@ -6699,6 +6699,8 @@ pub struct Approval {
     pub started_by: ::std::string::String,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
+    #[serde(rename = "stepUp")]
+    pub step_up: bool,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "urls", skip_serializing_if = "::std::option::Option::is_none")]
@@ -69864,6 +69866,8 @@ pub struct ProxmoxCreateGuestInput {
 pub struct ProxmoxCreateInput {
     #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
     pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "backupJob", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_job: ::std::option::Option<::std::string::String>,
     #[serde(rename = "bridge", skip_serializing_if = "::std::option::Option::is_none")]
     pub bridge: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cidr", skip_serializing_if = "::std::option::Option::is_none")]
@@ -69964,6 +69968,8 @@ pub struct ProxmoxCreatePlan {
     pub actions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "address")]
     pub address: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
     #[serde(rename = "gateway")]
     pub gateway: ::std::string::String,
     #[serde(rename = "kind")]
@@ -69972,12 +69978,16 @@ pub struct ProxmoxCreatePlan {
     pub missing: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "nameTaken")]
+    pub name_taken: bool,
     #[serde(rename = "node")]
     pub node: ::std::string::String,
     #[serde(rename = "script")]
     pub script: ::std::string::String,
     #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
     pub steps: ::std::option::Option<::std::vec::Vec<ProxmoxCreatePlanStepsItem>>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
     pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
@@ -70755,6 +70765,8 @@ pub struct ProxmoxGuestSettings {
     pub orphan_alert: ::std::option::Option<bool>,
     #[serde(rename = "proxmoxConsole", skip_serializing_if = "::std::option::Option::is_none")]
     pub proxmox_console: ::std::option::Option<bool>,
+    #[serde(rename = "snapshotShare", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshot_share: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
 }

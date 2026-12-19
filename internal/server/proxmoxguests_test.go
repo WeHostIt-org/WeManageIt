@@ -40,6 +40,10 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	calls := []string{}
 	tasks := 0
 	partial := false
+	// atDelete reads, when Proxmox is asked to delete guest 101, what its
+	// exposure is then (stage 8 review L1: they go first).
+	var atDelete func() string
+	exposureAtDelete := ""
 	data := func(w http.ResponseWriter, v any) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	pve, _ := fakeProxmox(t, "wemanageit@pve!ops=pve-secret", func(w http.ResponseWriter, r *http.Request) bool {
 		p := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -61,6 +65,9 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		case strings.HasSuffix(p, "/status/current"):
 			data(w, `{"status":"stopped"}`)
 		case r.Method == "DELETE" && strings.HasPrefix(p, "/nodes/pve2/lxc/101"):
+			if atDelete != nil {
+				exposureAtDelete = atDelete()
+			}
 			tasks++
 			data(w, fmt.Sprintf(`"UPID:pve2:0000%04X:00000001:00000001:vzdestroy:101:root@pam:"`, tasks))
 		case strings.HasSuffix(p, "/snapshot"):
@@ -257,6 +264,15 @@ func TestProxmoxGuestManagement(t *testing.T) {
 		t.Fatal("approver still on")
 	}
 	f.app.Proxmox.DB.Exec(f.ctx, `INSERT INTO proxmox_breakglass(id,integration_id,vmid,guest,secret,created_at) VALUES(gen_random_uuid(),$1,101,'db','sealed',now())`, cluster)
+	exposureID := ""
+	if err := f.app.Proxmox.DB.QueryRow(f.ctx, `INSERT INTO proxmox_exposures(id,integration_id,vmid,guest,mode,state,intent,created_by) VALUES(gen_random_uuid(),$1,101,'db','internal','done','waiting','inc-admin') RETURNING id::text`, cluster).Scan(&exposureID); err != nil {
+		t.Fatal(err)
+	}
+	atDelete = func() string {
+		var s string
+		f.app.Proxmox.DB.QueryRow(context.Background(), `SELECT state FROM proxmox_exposures WHERE id::text=$1`, exposureID).Scan(&s)
+		return s
+	}
 	f.decode(f.call(admin, "POST", base+"/guests/101/decommission", map[string]any{"confirm": "db", "remove": []string{check.Items[0].Key}}, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "succeeded" {
 		t.Fatalf("decommission %+v", j)
@@ -266,6 +282,11 @@ func TestProxmoxGuestManagement(t *testing.T) {
 	if left != 0 {
 		t.Fatalf("%d records left after the decommission", left)
 	}
+	mu.Lock()
+	if exposureAtDelete != "removed" {
+		t.Fatalf("the guest was deleted while its exposure was %q", exposureAtDelete)
+	}
+	mu.Unlock()
 	mu.Lock()
 	joined = strings.Join(calls, "\n")
 	mu.Unlock()

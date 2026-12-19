@@ -32,7 +32,7 @@ import {
 import { GuestUpdates } from "./GuestUpdates";
 import { FirewallPanel, NetworkPanel, StoragePanel } from "./Infrastructure";
 import { GuestBackups } from "./GuestBackups";
-import { AdminPanel } from "./Admin";
+import { AdminPanel, NotificationsOverview } from "./Admin";
 import { CapacityPanel, CostsPanel, MonitoringPanel } from "./Capacity";
 import { Provisioning } from "./provisioning/Provisioning";
 import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
@@ -96,6 +96,7 @@ export default function Proxmox({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [tab, setTab] = useState("overview"),
+    [adminSection, setAdminSection] = useState("backup-jobs"),
     [guest, setGuest] = useState<number | null>(null),
     [filters, setFilters] = useState<GuestFilters>(noFilters);
   async function load() {
@@ -328,7 +329,10 @@ export default function Proxmox({
             { id: "admin", label: "Administration" },
           ]}
           active={tab}
-          onChange={setTab}
+          onChange={(t) => {
+            setTab(t);
+            setAdminSection("backup-jobs");
+          }}
         >
           {tab === "overview" && (
             <>
@@ -384,6 +388,13 @@ export default function Proxmox({
                     "."}
               </p>
               <NodesTable inventory={inventory} overview={overview} />
+              <NotificationsOverview
+                cluster={selected}
+                onOpen={() => {
+                  setAdminSection("notifications");
+                  setTab("admin");
+                }}
+              />
               {status && status.ha.resources.length > 0 && (
                 <Panel title="High Availability" flush meta={status.ha.manager}>
                   <div
@@ -684,6 +695,7 @@ export default function Proxmox({
               cluster={selected}
               clusterName={current.name}
               inventory={inventory}
+              section={adminSection}
             />
           )}
         </Tabs>

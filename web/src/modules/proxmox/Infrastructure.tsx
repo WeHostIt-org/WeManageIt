@@ -15,6 +15,7 @@ import {
   storageTone,
   type ContentItem,
   type FirewallLevel,
+  type FirewallRule,
   type Inventory,
   type NATStatus,
   type NodeNetwork,
@@ -55,7 +56,7 @@ export function TypedConfirm({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
         {children}
-        <Field label={`Type ${name} to confirm`}>
+        <Field label={`Type ${name} to Confirm`}>
           <input
             value={typed}
             autoComplete="off"
@@ -798,6 +799,8 @@ export function NetworkPanel({
                       {i.type}
                       {i.vlanId ? ` · VLAN ${i.vlanId}` : ""}
                       {i.bondMode ? ` · ${i.bondMode}` : ""}
+                      {i.vlanAware ? " · VLAN aware" : ""}
+                      {i.mtu ? ` · MTU ${i.mtu}` : ""}
                       {i.comments ? ` · ${i.comments}` : ""}
                     </small>
                   </td>
@@ -1020,6 +1023,8 @@ function InterfaceDialog({
       bondMode: current?.bondMode ?? "active-backup",
       vlanId: current?.vlanId ?? 0,
       vlanDevice: current?.vlanDevice ?? "",
+      vlanAware: current?.vlanAware ?? false,
+      mtu: current?.mtu ? String(current.mtu) : "",
       comments: current?.comments ?? "",
     }),
     [risk, setRisk] = useState(""),
@@ -1031,6 +1036,10 @@ function InterfaceDialog({
       ...form,
       ports: form.ports.split(/\s+/).filter(Boolean),
       vlanId: Number(form.vlanId) || 0,
+      // An empty MTU keeps what the interface has; VLAN awareness is a
+      // bridge's setting only.
+      mtu: Number(form.mtu) || 0,
+      vlanAware: form.type === "bridge" ? form.vlanAware : undefined,
       riskConfirm: risk.trim(),
     };
     try {
@@ -1130,6 +1139,29 @@ function InterfaceDialog({
               />
             </Field>
           </>
+        )}
+        <Field
+          label="MTU"
+          hint="1280 to 65520; empty keeps the current value, Proxmox's default is 1500."
+        >
+          <input
+            type="number"
+            min={1280}
+            max={65520}
+            value={form.mtu}
+            placeholder="1500"
+            onChange={(e) => set({ mtu: e.target.value })}
+          />
+        </Field>
+        {form.type === "bridge" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.vlanAware}
+              onChange={(e) => set({ vlanAware: e.target.checked })}
+            />
+            VLAN Aware
+          </label>
         )}
         <Field label="Comment">
           <input
@@ -1274,7 +1306,9 @@ export function FirewallPanel({
     [groups, setGroups] = useState<string[]>([]),
     [enabling, setEnabling] = useState<boolean | null>(null),
     [addingRule, setAddingRule] = useState(false),
+    [editing, setEditing] = useState<FirewallRule | null>(null),
     [deleting, setDeleting] = useState<number | null>(null),
+    [setChange, setSetChange] = useState<SetChange | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const base = `/proxmox/${cluster}/firewall`;
@@ -1402,6 +1436,7 @@ export function FirewallPanel({
                         <RowMenu
                           label={`Actions for rule ${r.pos}`}
                           actions={[
+                            { label: "Edit", onSelect: () => setEditing(r) },
                             {
                               label: "Delete",
                               danger: true,
@@ -1430,21 +1465,60 @@ export function FirewallPanel({
           </>
         )}
       </Panel>
-      {level && (level.ipsets.length > 0 || level.aliases.length > 0) && (
-        <Panel title="IP Sets and Aliases" meta={scopeLabel(scope)}>
-          <ul className="px-list">
-            {level.ipsets.map((s) => (
-              <li key={s.name}>
-                <strong>+{s.name}</strong>: {s.entries.join(", ") || "empty"}
-              </li>
-            ))}
-            {level.aliases.map((a) => (
-              <li key={a.name}>
-                <strong>{a.name}</strong>: {a.cidr}
-              </li>
-            ))}
-          </ul>
-        </Panel>
+      {level && scope === "datacenter" && (
+        <GroupsPanel
+          groups={level.groups}
+          onOpen={setScope}
+          onChange={setSetChange}
+        />
+      )}
+      {level && scope.startsWith("group:") && level.rules.length === 0 && (
+        <div className="form-actions px-filters">
+          <button
+            type="button"
+            className="danger"
+            onClick={() =>
+              setSetChange({ op: "delete-group", name: scope.slice(6) })
+            }
+          >
+            Delete Security Group
+          </button>
+        </div>
+      )}
+      {level && (scope === "datacenter" || scope.startsWith("guest:")) && (
+        <SetsPanel
+          scope={scope}
+          ipsets={level.ipsets}
+          aliases={level.aliases}
+          onChange={setSetChange}
+        />
+      )}
+      {setChange && (
+        <SetChangeDialog
+          change={setChange}
+          scope={scope}
+          confirm={scopeConfirm(scope, clusterName)}
+          onClose={() => setSetChange(null)}
+          onSubmit={async (body) => {
+            const { op, name } = setChange;
+            if (op === "add-group") {
+              // A new group is named against the datacenter it joins.
+              const j = await api<Job>(`${base}/change`, "POST", {
+                scope: `group:${name || body.name}`,
+                digest: level?.digest,
+                op,
+                comment: body.comment,
+              });
+              setJob(j.id);
+            } else if (op === "delete-group") {
+              await change({ op, confirm: body.confirm });
+            } else {
+              await change({ op, name: name || body.name, ...body });
+            }
+            setSetChange(null);
+            if (op === "delete-group") setScope("datacenter");
+          }}
+        />
       )}
       {enabling !== null && level && (
         <EnableDialog
@@ -1467,6 +1541,24 @@ export function FirewallPanel({
           onSubmit={async (rule, typed) => {
             await change({ op: "add-rule", rule, confirm: typed || undefined });
             setAddingRule(false);
+          }}
+        />
+      )}
+      {editing && (
+        <RuleDialog
+          scope={scope}
+          groups={groups}
+          initial={editing}
+          confirm={scopeConfirm(scope, clusterName)}
+          onClose={() => setEditing(null)}
+          onSubmit={async (rule, typed) => {
+            await change({
+              op: "update-rule",
+              pos: editing.pos,
+              rule,
+              confirm: typed,
+            });
+            setEditing(null);
           }}
         />
       )}
@@ -1637,7 +1729,7 @@ function EnableDialog({
             back unless WeManageIt still reaches the cluster afterwards.
           </p>
         )}
-        <Field label={`Type ${confirm} to confirm`}>
+        <Field label={`Type ${confirm} to Confirm`}>
           <input
             value={typed}
             autoComplete="off"
@@ -1662,37 +1754,47 @@ function EnableDialog({
   );
 }
 
+// RuleDialog adds a rule, or edits one when initial is given: an edit
+// writes every field, so a field left empty is removed from the rule.
 function RuleDialog({
   scope,
   groups,
+  initial,
   confirm,
   onClose,
   onSubmit,
 }: {
   scope: string;
   groups: string[];
+  initial?: FirewallRule;
   confirm: string;
   onClose: () => void;
   onSubmit: (rule: Record<string, unknown>, typed: string) => Promise<void>;
 }) {
   const [rule, setRule] = useState({
-      type: "in",
-      action: "ACCEPT",
-      macro: "",
-      proto: "tcp",
-      dport: "",
-      source: "",
-      dest: "",
-      comment: "",
-      log: "",
-      enable: true,
+      type: initial?.type ?? "in",
+      action: initial?.action ?? "ACCEPT",
+      macro: initial?.macro ?? "",
+      proto: initial ? (initial.proto ?? "") : "tcp",
+      dport: initial?.dport ?? "",
+      sport: initial?.sport ?? "",
+      iface: initial?.iface ?? "",
+      source: initial?.source ?? "",
+      dest: initial?.dest ?? "",
+      comment: initial?.comment ?? "",
+      log: initial?.log ?? "",
+      enable: initial?.enable ?? true,
     }),
     [typed, setTyped] = useState(""),
     [error, setError] = useState("");
   const set = (p: Partial<typeof rule>) => setRule({ ...rule, ...p });
-  // An inbound DROP or REJECT can cut access, so it needs the level typed.
+  // An inbound DROP or REJECT can cut access, so it needs the level typed;
+  // so does every edit, which can turn an allow into a block.
   const blocking =
-    rule.type === "in" && (rule.action === "DROP" || rule.action === "REJECT");
+    !!initial ||
+    (rule.type === "in" &&
+      (rule.action === "DROP" || rule.action === "REJECT"));
+  const verb = initial ? "Save Rule" : "Add Rule";
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
@@ -1702,7 +1804,11 @@ function RuleDialog({
     }
   }
   return (
-    <Modal title="Add Rule" onClose={onClose} wide>
+    <Modal
+      title={initial ? `Edit Rule ${initial.pos}` : "Add Rule"}
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit} className="px-form">
         <Field label="Direction">
           <select
@@ -1760,6 +1866,19 @@ function RuleDialog({
                 onChange={(e) => set({ dport: e.target.value })}
               />
             </Field>
+            <Field label="Source Ports">
+              <input
+                value={rule.sport}
+                onChange={(e) => set({ sport: e.target.value })}
+              />
+            </Field>
+            <Field label="Interface">
+              <input
+                value={rule.iface}
+                placeholder="net0"
+                onChange={(e) => set({ iface: e.target.value })}
+              />
+            </Field>
             <Field label="Source">
               <input
                 value={rule.source}
@@ -1803,11 +1922,11 @@ function RuleDialog({
         {blocking && (
           <>
             <p>
-              An inbound {rule.action} rule can cut off SSH, the web interface
-              or a Guest that runs Core or a proxy. It is checked against the
-              allow rules first and needs a recent sign-in.
+              {initial
+                ? "A changed rule can cut off SSH, the web interface or a Guest that runs Core or a proxy. It is checked against the allow rules first and needs a recent sign-in."
+                : `An inbound ${rule.action} rule can cut off SSH, the web interface or a Guest that runs Core or a proxy. It is checked against the allow rules first and needs a recent sign-in.`}
             </p>
-            <Field label={`Type ${confirm} to confirm`}>
+            <Field label={`Type ${confirm} to Confirm`}>
               <input value={typed} onChange={(e) => setTyped(e.target.value)} />
             </Field>
           </>
@@ -1818,7 +1937,391 @@ function RuleDialog({
             Cancel
           </button>
           <button type="submit" disabled={blocking && typed.trim() !== confirm}>
-            Add Rule
+            {verb}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// SetChange is a change to a security group, an IP set or an alias. name
+// is set when it acts on one that exists.
+type SetChange = {
+  op:
+    | "add-group"
+    | "delete-group"
+    | "add-ipset"
+    | "delete-ipset"
+    | "add-ipset-entry"
+    | "delete-ipset-entry"
+    | "add-alias"
+    | "update-alias"
+    | "delete-alias";
+  name?: string;
+  value?: string;
+  comment?: string;
+};
+
+// GroupsPanel lists the datacenter's security groups: each opens as a
+// level of its own, where its rules are kept.
+function GroupsPanel({
+  groups,
+  onOpen,
+  onChange,
+}: {
+  groups: string[];
+  onOpen: (scope: string) => void;
+  onChange: (c: SetChange) => void;
+}) {
+  return (
+    <Panel
+      title="Security Groups"
+      meta={`${groups.length}`}
+      flush
+      action={
+        <button type="button" onClick={() => onChange({ op: "add-group" })}>
+          Add Security Group
+        </button>
+      }
+    >
+      <div className="table-scroll" tabIndex={0}>
+        <table aria-label="Security groups">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => (
+              <tr key={g}>
+                <td>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => onOpen(`group:${g}`)}
+                  >
+                    {g}
+                  </button>
+                </td>
+                <td className="row-actions">
+                  <RowMenu
+                    label={`Actions for security group ${g}`}
+                    actions={[
+                      {
+                        label: "Open Rules",
+                        onSelect: () => onOpen(`group:${g}`),
+                      },
+                    ]}
+                  />
+                </td>
+              </tr>
+            ))}
+            {groups.length === 0 && (
+              <tr>
+                <td colSpan={2} className="muted">
+                  No security groups. A group keeps rules several nodes or
+                  guests use with one Security Group rule.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+// SetsPanel lists the IP sets and aliases of the datacenter or a guest.
+function SetsPanel({
+  scope,
+  ipsets,
+  aliases,
+  onChange,
+}: {
+  scope: string;
+  ipsets: FirewallLevel["ipsets"];
+  aliases: FirewallLevel["aliases"];
+  onChange: (c: SetChange) => void;
+}) {
+  return (
+    <>
+      <Panel
+        title="IP Sets"
+        meta={scopeLabel(scope)}
+        flush
+        action={
+          <button type="button" onClick={() => onChange({ op: "add-ipset" })}>
+            Add IP Set
+          </button>
+        }
+      >
+        <div className="table-scroll" tabIndex={0}>
+          <table aria-label={`IP sets of ${scopeLabel(scope)}`}>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Entries</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {ipsets.map((s) => (
+                <tr key={s.name}>
+                  <td>
+                    <strong>+{s.name}</strong>
+                    {s.comment && <small>{s.comment}</small>}
+                  </td>
+                  <td className="px-wrap">
+                    {s.entries.length === 0 && (
+                      <span className="muted">Empty</span>
+                    )}
+                    {s.entries.map((e) => (
+                      <Badge key={e}>{e}</Badge>
+                    ))}
+                  </td>
+                  <td className="row-actions">
+                    <RowMenu
+                      label={`Actions for IP set ${s.name}`}
+                      actions={[
+                        {
+                          label: "Add Entry",
+                          onSelect: () =>
+                            onChange({ op: "add-ipset-entry", name: s.name }),
+                        },
+                        ...s.entries.map((e) => ({
+                          label: `Remove ${e}`,
+                          danger: true,
+                          onSelect: () =>
+                            onChange({
+                              op: "delete-ipset-entry" as const,
+                              name: s.name,
+                              value: e,
+                            }),
+                        })),
+                        {
+                          label: "Delete",
+                          danger: true,
+                          onSelect: () =>
+                            onChange({ op: "delete-ipset", name: s.name }),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              ))}
+              {ipsets.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    No IP sets. A rule names one as +name in its source or
+                    destination.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel
+        title="Aliases"
+        meta={scopeLabel(scope)}
+        flush
+        action={
+          <button type="button" onClick={() => onChange({ op: "add-alias" })}>
+            Add Alias
+          </button>
+        }
+      >
+        <div className="table-scroll" tabIndex={0}>
+          <table aria-label={`Aliases of ${scopeLabel(scope)}`}>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Address</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {aliases.map((a) => (
+                <tr key={a.name}>
+                  <td>
+                    <strong>{a.name}</strong>
+                    {a.comment && <small>{a.comment}</small>}
+                  </td>
+                  <td>{a.cidr}</td>
+                  <td className="row-actions">
+                    <RowMenu
+                      label={`Actions for alias ${a.name}`}
+                      actions={[
+                        {
+                          label: "Change Address",
+                          onSelect: () =>
+                            onChange({
+                              op: "update-alias",
+                              name: a.name,
+                              value: a.cidr,
+                              comment: a.comment,
+                            }),
+                        },
+                        {
+                          label: "Delete",
+                          danger: true,
+                          onSelect: () =>
+                            onChange({ op: "delete-alias", name: a.name }),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              ))}
+              {aliases.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="muted">
+                    No aliases. An alias names an address for rules to use.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+const setTitles: Record<SetChange["op"], string> = {
+  "add-group": "Add Security Group",
+  "delete-group": "Delete Security Group",
+  "add-ipset": "Add IP Set",
+  "delete-ipset": "Delete IP Set",
+  "add-ipset-entry": "Add Entry",
+  "delete-ipset-entry": "Remove Entry",
+  "add-alias": "Add Alias",
+  "update-alias": "Change Alias",
+  "delete-alias": "Delete Alias",
+};
+
+// SetChangeDialog asks for what a group, IP set or alias change needs; a
+// removal needs the level typed, as Core does.
+function SetChangeDialog({
+  change,
+  scope,
+  confirm,
+  onClose,
+  onSubmit,
+}: {
+  change: SetChange;
+  scope: string;
+  confirm: string;
+  onClose: () => void;
+  onSubmit: (body: Record<string, string>) => Promise<void>;
+}) {
+  const removing = change.op.startsWith("delete-");
+  // Rules follow a changed alias at once, so it is confirmed as a removal.
+  const typing = removing || change.op === "update-alias";
+  const named = !!change.name;
+  const editingAlias = change.op === "update-alias";
+  const needsValue =
+    change.op === "add-ipset-entry" ||
+    change.op === "add-alias" ||
+    editingAlias;
+  const [name, setName] = useState(""),
+    [value, setValue] = useState(change.value ?? ""),
+    [comment, setComment] = useState(change.comment ?? ""),
+    [typed, setTyped] = useState(""),
+    [error, setError] = useState("");
+  const title = setTitles[change.op];
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const body: Record<string, string> = {};
+      if (!named) body.name = name.trim();
+      if (needsValue || change.op === "delete-ipset-entry")
+        body.value = value.trim();
+      if (comment.trim()) body.comment = comment.trim();
+      if (typing) body.confirm = typed.trim();
+      await onSubmit(body);
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={submit} className="px-form">
+        {named ? (
+          <p>
+            {change.op === "delete-group"
+              ? `Security group ${change.name} has no rules left and is removed from the datacenter.`
+              : change.op === "delete-ipset-entry"
+                ? `${change.value} is removed from IP set +${change.name} of ${scopeLabel(scope)}.`
+                : change.op === "delete-ipset"
+                  ? `IP set +${change.name} is removed from ${scopeLabel(scope)}. Proxmox refuses while a rule still uses it, or while it has entries.`
+                  : change.op === "delete-alias"
+                    ? `Alias ${change.name} is removed from ${scopeLabel(scope)}. Proxmox refuses while a rule still uses it.`
+                    : change.op === "add-ipset-entry"
+                      ? `A new entry for IP set +${change.name} of ${scopeLabel(scope)}.`
+                      : `Alias ${change.name} of ${scopeLabel(scope)} gets a new address.`}
+          </p>
+        ) : (
+          <Field label="Name">
+            <input
+              value={name}
+              required
+              autoComplete="off"
+              placeholder={change.op === "add-group" ? "web" : "admins"}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+        )}
+        {needsValue && (
+          <Field
+            label={
+              change.op === "add-ipset-entry" ? "Address or Network" : "Address"
+            }
+            hint={
+              change.op === "add-ipset-entry"
+                ? "Start with ! to exclude it from the set."
+                : undefined
+            }
+          >
+            <input
+              value={value}
+              required
+              autoComplete="off"
+              placeholder="10.0.0.0/24"
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </Field>
+        )}
+        {!removing && (
+          <Field label="Comment">
+            <input
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+          </Field>
+        )}
+        {typing && (
+          <Field label={`Type ${confirm} to Confirm`}>
+            <input
+              value={typed}
+              autoComplete="off"
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </Field>
+        )}
+        <ErrorBox error={error} />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={removing ? "danger" : "primary"}
+            disabled={typing && typed.trim() !== confirm}
+          >
+            {editingAlias ? "Save Alias" : title}
           </button>
         </div>
       </form>

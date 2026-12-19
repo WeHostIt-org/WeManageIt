@@ -938,6 +938,11 @@ export function GuestSettingsPanel() {
         {check("oldAlert", "Alert on snapshots older than a limit")}
         {s.oldAlert && num("oldDays", "Limit (Days)")}
         {num("chainAlert", "Alert on Chains Longer Than", "0 turns it off.")}
+        {num(
+          "snapshotShare",
+          "Alert When a Guest's Snapshots Use (% of a Storage)",
+          "Measured on ZFS and LVM-thin storage by the node Server's agent, about hourly. 0 turns it off.",
+        )}
         {check("orphanAlert", "Alert when the orphan scan finds records")}
       </Panel>
       <Panel title="Expose">
