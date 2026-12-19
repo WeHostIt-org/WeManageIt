@@ -368,6 +368,41 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9300"); i != "private" {
 		t.Fatalf("an intent someone changed was withdrawn (%q, %+v)", i, e2)
 	}
+	// An intent that waited is recorded by Core's loop under the guest's
+	// operation lock, and never over one someone declared in the meantime.
+	waitingIntent := func(host string, port int) string {
+		var id string
+		if err := db.QueryRow(ctx, `INSERT INTO proxmox_exposures(id,integration_id,vmid,guest,mode,plugin,connection,hostname,proto,port,auth_provider,groups,state,intent,created_by,created_by_id,expires_at)
+ VALUES(gen_random_uuid(),$1,100,'web','private','example.proxy','',$2,'tcp',$3,'sso','["ops"]','done','waiting','inc-admin',$4,now()+interval '1 day') RETURNING id::text`, cluster, host, port, adminID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	exposureIntent := func(id string) string {
+		var i string
+		db.QueryRow(ctx, `SELECT intent FROM proxmox_exposures WHERE id::text=$1`, id).Scan(&i)
+		return i
+	}
+	w4 := waitingIntent("w4.example.com", 9400)
+	db.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,status,requested_by,created_at)
+ VALUES(gen_random_uuid(),$1,'pve1',100,'qemu','web','power','running','admin',now())`, cluster)
+	f.app.Proxmox.ExposeDue(ctx)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9400"); i != "" || exposureIntent(w4) != "waiting" {
+		t.Fatalf("an intent was recorded past the guest's lock: %q, %s", i, exposureIntent(w4))
+	}
+	db.Exec(ctx, `UPDATE proxmox_operations SET status='succeeded' WHERE vmid=100 AND action='power' AND status='running'`)
+	f.app.Proxmox.ExposeDue(ctx)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9400"); i != "private" || exposureIntent(w4) != "recorded" {
+		t.Fatalf("the waiting intent: %q, %s", i, exposureIntent(w4))
+	}
+	w5 := waitingIntent("w5.example.com", 9500)
+	db.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES(gen_random_uuid(),'service',$1,'public','Declared meanwhile','someone',now())`, strings.ToLower(f.env)+"/tcp/9500")
+	f.app.Proxmox.ExposeDue(ctx)
+	var declaredBy string
+	db.QueryRow(ctx, `SELECT updated_by FROM fw_path_intents WHERE scope='service' AND target=$1`, strings.ToLower(f.env)+"/tcp/9500").Scan(&declaredBy)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9500"); i != "public" || declaredBy != "someone" || exposureIntent(w5) != "kept" {
+		t.Fatalf("an intent declared meanwhile was replaced: %q by %q, %s", i, declaredBy, exposureIntent(w5))
+	}
 	f.decode(f.call(admin, "DELETE", base+"/"+e.ID, nil, 200), &e)
 	if e.Intent != "withdrawn" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "" {
 		t.Fatalf("removed but intent %q (%+v)", intentOf("service", strings.ToLower(f.env)+"/tcp/9100"), e)

@@ -123,7 +123,7 @@ type Module struct {
 	PublishCall   func(ctx context.Context, plugin, conn, which string, args map[string]any) (json.RawMessage, error)
 	HoldsRight    func(ctx context.Context, userID, right string) bool
 	MayDeclare    func(ctx context.Context, u platform.User, env string) bool
-	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error
+	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) (bool, error)
 	// ActiveUser is a person as they are now (false when not active), for
 	// requests applied later; PublicURL is WeManageIt's own address, never
 	// a name to publish. exposeScan is when exposures were last checked

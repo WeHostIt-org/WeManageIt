@@ -500,42 +500,54 @@ func (m *Module) MayDeclare(ctx context.Context, u platform.User, env string) bo
 // DeclareIntent records an intent another module's step chose, for a
 // service (env/proto/port) or a whole Server (port 0). The caller checked
 // MayDeclare when the person asked. keep leaves an intent someone already
-// declared as it is (an internal default never overwrites a choice).
-// Audited as firewall.paths.intent, by the person who asked.
-func (m *Module) DeclareIntent(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error {
+// declared as it is (an internal default never overwrites a choice, nor
+// does a step applied after the person asked). It reports whether the
+// intent now says exactly what was declared, by whom and with what note:
+// false when keep left someone else's in place. Audited as
+// firewall.paths.intent, by the person who asked.
+func (m *Module) DeclareIntent(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) (bool, error) {
 	if !intents[intent] || !uuidLike(env) {
-		return errors.New("Invalid intent")
+		return false, errors.New("Invalid intent")
 	}
 	scope, target := "server", strings.ToLower(env)
 	if port > 0 {
 		if proto != "tcp" && proto != "udp" || port > 65535 {
-			return errors.New("Invalid service")
+			return false, errors.New("Invalid service")
 		}
 		scope, target = "service", serviceTarget(strings.ToLower(env), proto, port)
 	}
 	var n int
 	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_path_intents`).Scan(&n); err != nil {
-		return err
-	}
-	var before Intent
-	exists := m.DB.QueryRow(ctx, `SELECT intent,note FROM fw_path_intents WHERE scope=$1 AND target=$2`, scope, target).Scan(&before.Intent, &before.Note) == nil
-	if exists && keep {
-		return nil
-	}
-	if !exists && n >= maxIntents {
-		return fmt.Errorf("at most %d intents", maxIntents)
+		return false, err
 	}
 	note = clip(strings.TrimSpace(note), 200)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())
- ON CONFLICT(tenant_id,scope,target) DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`,
-		uuid.NewString(), scope, target, intent, note, by); err != nil {
-		return err
+	var before Intent
+	var beforeBy string
+	exists := m.DB.QueryRow(ctx, `SELECT intent,note,updated_by FROM fw_path_intents WHERE scope=$1 AND target=$2`, scope, target).Scan(&before.Intent, &before.Note, &beforeBy) == nil
+	if exists && keep {
+		return before.Intent == intent && before.Note == note && beforeBy == by, nil
+	}
+	if !exists && n >= maxIntents {
+		return false, fmt.Errorf("at most %d intents", maxIntents)
+	}
+	conflict := `DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`
+	if keep {
+		// One declared since the check above stays too.
+		conflict = `DO NOTHING`
+	}
+	tag, err := m.DB.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())
+ ON CONFLICT(tenant_id,scope,target) `+conflict, uuid.NewString(), scope, target, intent, note, by)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
 	}
 	after := Intent{Scope: scope, Target: target, Intent: intent, Note: note}
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: by, ActorID: byID, Action: "firewall.paths.intent", Resource: scope + ":" + target, Outcome: "success",
 		Details: map[string]any{"before": before, "after": after}})
 	m.kickPaths()
-	return nil
+	return true, nil
 }
 
 // WithdrawIntent removes an intent another module's step declared, for a

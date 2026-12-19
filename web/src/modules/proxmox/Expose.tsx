@@ -377,7 +377,9 @@ export function GuestExpose({
                             ? "Not recorded: the guest changed, or the person who asked may no longer declare it"
                             : e.intent === "withdrawn"
                               ? "Intent withdrawn"
-                              : "Recorded once the guest is a Server"}
+                              : e.intent === "kept"
+                                ? "Not recorded: someone declared another intent first, which stays"
+                                : "Recorded once the guest is a Server"}
                     </td>
                     <td>
                       {mayRemove(e.state) && (

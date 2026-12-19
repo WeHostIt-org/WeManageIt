@@ -104,7 +104,8 @@ type ExposeInput struct {
 // waiting, applying, done, unknown (the proxy may hold a resource: check
 // it there), failed, expired, orphaned (the guest is gone and removing its
 // resource failed) or removed. Intent is waiting, recorded, not-a-server
-// or refused.
+// refused, kept (someone declared another intent before it could be
+// recorded; theirs stays) or withdrawn.
 type Exposure struct {
 	ID           string     `json:"id"`
 	VMID         int        `json:"vmid"`
@@ -846,9 +847,16 @@ func (m *Module) applyExposure(ctx context.Context, id string, live bool) Exposu
 			if e.Mode == "internal" {
 				port = 0
 			}
-			// An internal default never replaces an intent someone declared.
-			if err := m.DeclareIntent(ctx, e.CreatedBy, x.byID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal"); err == nil {
+			// An internal default never replaces an intent someone declared,
+			// and neither does a request applied after the person asked:
+			// an intent someone declared since then is theirs.
+			recorded, err := m.DeclareIntent(ctx, e.CreatedBy, x.byID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal" || !live)
+			switch {
+			case err != nil:
+			case recorded || live:
 				e.Intent = "recorded"
+			default:
+				e.Intent = "kept"
 			}
 		}
 	}
@@ -1037,7 +1045,9 @@ func (m *Module) removeExposure(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	m.unlockGuest(ctx, op, true)
+	// The lock is held until the exposure is marked removed and its intent
+	// withdrawn, so Core's loop never records that intent in between.
+	defer m.unlockGuest(ctx, op, true)
 	e.State, e.Detail = "removed", "Removed by "+u.Username
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='removed',detail=$2,updated_at=$3 WHERE id::text=$1`, e.ID, e.Detail, m.now())
 	m.exposeAlert(ctx, x.cluster, e, "Removed", false)
@@ -1188,7 +1198,7 @@ func (m *Module) changeExposure(w http.ResponseWriter, r *http.Request) {
 			port = 0
 		}
 		// As when exposing, an internal default never replaces a choice.
-		if err := m.DeclareIntent(ctx, u.Username, u.ID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal"); err == nil {
+		if _, err := m.DeclareIntent(ctx, u.Username, u.ID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal"); err == nil {
 			e.Intent = "recorded"
 		}
 	}
@@ -1266,8 +1276,12 @@ func (m *Module) ExposeDue(ctx context.Context) {
 	}
 	rows.Close()
 	for _, d := range list {
-		if d.state != "waiting" {
-			m.applyExposure(ctx, d.id, false)
+		// Recording an intent that waited, as publishing, holds the
+		// guest's operation lock, so a removal or change in progress
+		// finishes first; applyExposure reads the exposure again under it.
+		// Until the guest is a Server there is nothing to record, and no
+		// operation is shown for it.
+		if d.state != "waiting" && m.servers(ctx, d.cluster)[strconv.Itoa(d.vmid)].ID == "" {
 			continue
 		}
 		g, err := m.guestOf(ctx, d.cluster, d.vmid)
