@@ -159,8 +159,19 @@ func savedIdentity(t *testing.T, core, coreCA string, legacy bool) string {
 	return file
 }
 
+// trustClients are the clients trustClient made, whose trust problem
+// reports may still be under way.
+var trustClients []*Client
+
 func trustClient(t *testing.T, core, state string, public testCA, systemRoots bool) *Client {
 	t.Helper()
+	// A report still being sent reads the package's agent settings
+	// (agentprotocol.Sign), which New writes: let earlier clients' reports
+	// end first.
+	for _, earlier := range trustClients {
+		earlier.reports.Wait()
+	}
+	trustClients = nil
 	c, err := New(Config{Core: core, StateFile: state, Socket: filepath.Join(t.TempDir(), "docker.sock"), SystemRoots: systemRoots})
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +182,8 @@ func trustClient(t *testing.T, core, state string, public testCA, systemRoots bo
 		return pool, nil
 	}
 	c.http.Transport.(*http.Transport).DisableKeepAlives = true
+	trustClients = append(trustClients, c)
+	t.Cleanup(c.reports.Wait)
 	return c
 }
 
