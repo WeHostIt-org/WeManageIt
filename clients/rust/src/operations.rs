@@ -16402,7 +16402,7 @@ impl Client {
 
     /// Import from a Git repository or the Wiki.js API.
     ///
-    /// Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+    /// Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it; history true brings each new page's newest 25 earlier versions, leaving out versions that look like they hold a secret). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
     ///
     /// `POST /api/docs/imports` · requires any role.
     ///

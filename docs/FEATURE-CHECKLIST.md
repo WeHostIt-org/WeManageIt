@@ -2855,6 +2855,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
 - [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
 - [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-3000 — Wiki.js page history brought through the API as each new page's earlier versions, with authors and dates, links pointed at the imported pages and versions holding what looks like a secret left out.
 - [x] WMI-2464 — Docs notifications sent by background work after commit, each recipient decided as the request gate would (tenant role, membership, groups), watchers paged through whole and comments to a watcher batched.
 - [x] WMI-2465 — Comment edits keep their earlier text for page administrators, deletions show who deleted, and comment, mention and Page Health limits are kept in the database across Core nodes.
 

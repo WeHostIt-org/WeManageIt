@@ -22653,6 +22653,8 @@ pub struct DocsHealthReportOwnerlessItem {
 pub struct DocsImportInput {
     #[serde(rename = "credentialId", skip_serializing_if = "::std::option::Option::is_none")]
     pub credential_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "history", skip_serializing_if = "::std::option::Option::is_none")]
+    pub history: ::std::option::Option<bool>,
     #[serde(rename = "locale", skip_serializing_if = "::std::option::Option::is_none")]
     pub locale: ::std::option::Option<::std::string::String>,
     #[serde(rename = "repositoryId", skip_serializing_if = "::std::option::Option::is_none")]

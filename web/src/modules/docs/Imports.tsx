@@ -237,6 +237,7 @@ function NewImport({
   const [workspaceId, setWorkspaceId] = useState("");
   const [credentialId, setCredentialId] = useState("");
   const [url, setUrl] = useState("");
+  const [history, setHistory] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const creds = useCredentials(workspaceId);
@@ -275,6 +276,7 @@ function NewImport({
           url,
           workspaceId,
           credentialId,
+          history: source === "api" && history,
         });
       }
       onStarted(job);
@@ -382,6 +384,19 @@ function NewImport({
               ))}
             </select>
           </Field>
+          <label className="docs-radio">
+            <input
+              type="checkbox"
+              checked={history}
+              onChange={(e) => setHistory(e.target.checked)}
+            />{" "}
+            Bring Earlier Versions
+          </label>
+          <p className="muted">
+            New pages get up to 25 of their newest earlier versions from the
+            wiki in their History. Versions that look like they hold a secret
+            are left out.
+          </p>
         </>
       )}
       {source !== "api" && (

@@ -45636,6 +45636,9 @@
           "credentialId": {
             "type": "string"
           },
+          "history": {
+            "type": "boolean"
+          },
           "locale": {
             "type": "string"
           },
@@ -284862,7 +284865,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.",
+        "description": "Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it; history true brings each new page's newest 25 earlier versions, leaving out versions that look like they hold a secret). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.",
         "operationId": "post_api_docs_imports",
         "parameters": [
           {

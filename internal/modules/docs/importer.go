@@ -63,6 +63,8 @@ type ImportInput struct {
 	URL          string `json:"url"`
 	WorkspaceID  string `json:"workspaceId"`
 	CredentialID string `json:"credentialId"`
+	// History brings each new page's earlier versions (API only).
+	History bool `json:"history"`
 }
 
 // importOptions are kept with the job.
@@ -73,6 +75,7 @@ type importOptions struct {
 	URL          string `json:"url,omitempty"`
 	WorkspaceID  string `json:"workspaceId,omitempty"`
 	CredentialID string `json:"credentialId,omitempty"`
+	History      bool   `json:"history,omitempty"`
 }
 
 // ImportCounts sum up an import.
@@ -150,6 +153,8 @@ type itemMeta struct {
 	Published   bool     `json:"published"`
 	// Folder marks a page made to hold the pages under it.
 	Folder bool `json:"folder,omitempty"`
+	// History is the page's earlier versions in the wiki, oldest first.
+	History []oldVersion `json:"history,omitempty"`
 }
 
 const (
@@ -226,7 +231,7 @@ func (m *Module) createImport(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 404, "Credential not found")
 			return
 		}
-		opts.URL, opts.WorkspaceID, opts.CredentialID = base, in.WorkspaceID, in.CredentialID
+		opts.URL, opts.WorkspaceID, opts.CredentialID, opts.History = base, in.WorkspaceID, in.CredentialID, in.History
 		label = base
 	default:
 		platform.Error(w, 400, "source is git or api; upload an archive to /api/docs/imports/upload")
@@ -984,7 +989,7 @@ func hashOf(s string) string {
 }
 
 func insertPageItem(ctx context.Context, tx pgx.Tx, j *importRow, seq int, p sourcePage) error {
-	meta, _ := json.Marshal(itemMeta{Tags: p.Tags, Author: p.Author, Created: p.Created, Updated: p.Updated, Description: p.Description, Format: p.Format, Published: p.Published})
+	meta, _ := json.Marshal(itemMeta{Tags: p.Tags, Author: p.Author, Created: p.Created, Updated: p.Updated, Description: p.Description, Format: p.Format, Published: p.Published, History: p.History})
 	secrets := secretFindings(p.Body)
 	notes := append([]string{}, p.Notes...)
 	if !p.Published {
@@ -1047,6 +1052,17 @@ func (m *Module) readAPI(ctx context.Context, tx pgx.Tx, j *importRow) error {
 			p, err = api.apiPage(ctx, q.Pages[i])
 			if err != nil {
 				return plain("Reading %s: %s", printable(q.Pages[i].Path), err.Error())
+			}
+			if j.opts.History {
+				var notes []string
+				p.History, notes, err = api.apiHistory(ctx, q.Pages[i].ID)
+				if err != nil {
+					return plain("Reading the history of %s: %s", printable(q.Pages[i].Path), err.Error())
+				}
+				p.Notes = append(p.Notes, notes...)
+				if len(p.History) > 0 {
+					p.Notes = append(p.Notes, fmt.Sprintf("Brings %s when it is created here", plural(len(p.History), "earlier version", "earlier versions")))
+				}
 			}
 			if err = insertPageItem(ctx, tx, j, i+1, p); err != nil {
 				return err
@@ -1590,8 +1606,21 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 	if _, err := tx.Exec(ctx, `UPDATE docs_pages SET body=$3 WHERE tenant_id=$1 AND id=$2`, t, id, body); err != nil {
 		return "", "", err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7,$8)`,
-		id, t, title, slug, body, cutBytes(versionNote(it.meta), 300), j.createdBy, j.createdByName); err != nil {
+	// The wiki's earlier versions come first, as they were, then the text
+	// now.
+	rev, err := r.oldVersions(ctx, it, id, slug)
+	if err != nil {
+		return "", "", err
+	}
+	kind := "create"
+	if rev > 1 {
+		kind = "edit"
+		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET revision=$3 WHERE tenant_id=$1 AND id=$2`, t, id, rev); err != nil {
+			return "", "", err
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$9,$10,$3,$4,$5,$6,$7,$8)`,
+		id, t, title, slug, body, cutBytes(versionNote(it.meta), 300), j.createdBy, j.createdByName, rev, kind); err != nil {
 		return "", "", err
 	}
 	if err := indexPage(ctx, tx, t, id); err != nil {
@@ -1626,11 +1655,11 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 			}
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET page_id=$3,new_revision=1,alias=$4,placed=$5 WHERE tenant_id=$1 AND job_id=$2 AND seq=$6`, t, j.id, id, alias, wd.path(id), it.seq); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET page_id=$3,new_revision=$7,alias=$4,placed=$5 WHERE tenant_id=$1 AND job_id=$2 AND seq=$6`, t, j.id, id, alias, wd.path(id), it.seq, rev); err != nil {
 		return "", "", err
 	}
 	r.mapItem(ctx, it, id, "")
-	if _, err := tx.Exec(ctx, `UPDATE docs_import_map SET revision=1 WHERE tenant_id=$1 AND space_id=$2 AND kind='page' AND source_path=$3`, t, j.space, it.source); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE docs_import_map SET revision=$4 WHERE tenant_id=$1 AND space_id=$2 AND kind='page' AND source_path=$3`, t, j.space, it.source, rev); err != nil {
 		return "", "", err
 	}
 	// The wiki's home page becomes the space's home when it has none.
@@ -1638,6 +1667,62 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 		_, _ = tx.Exec(ctx, `UPDATE docs_spaces SET home_page_id=$3 WHERE tenant_id=$1 AND id=$2 AND home_page_id IS NULL`, t, j.space, id)
 	}
 	return "created", joinNote(at, note), nil
+}
+
+// oldVersions writes a new page's earlier versions from the wiki as its
+// first revisions, oldest first, with links between imported pages
+// pointing at them as in the text now (other links are left as they
+// were). It returns the revision the page's text now takes.
+func (r *importRun) oldVersions(ctx context.Context, it *runItem, page, slug string) (int, error) {
+	rev := 1
+	targets := map[string]string{}
+	for _, v := range it.meta.History {
+		var refs []string
+		rewriteLinks(v.Body, r.j.opts.Locale, func(p string) (string, bool) {
+			refs = append(refs, p)
+			return "", false
+		})
+		for _, p := range refs {
+			if _, done := targets[p]; done {
+				continue
+			}
+			var docsPath string
+			err := r.tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(placed,''),docs_path) FROM docs_import_items WHERE tenant_id=$1 AND job_id=$2 AND kind='page' AND (source_path=$3 OR lower(source_path)=lower($3)) AND docs_path<>'' ORDER BY source_path=$3 DESC LIMIT 1`, r.j.t, r.j.id, p).Scan(&docsPath)
+			switch {
+			case err == nil:
+				targets[p] = "/" + docsPath
+			case errors.Is(err, pgx.ErrNoRows):
+				targets[p] = ""
+			default:
+				return 0, err
+			}
+		}
+		body := rewriteLinks(v.Body, r.j.opts.Locale, func(p string) (string, bool) {
+			to := targets[p]
+			return to, to != ""
+		})
+		title := cleanTitle(v.Title)
+		if title == "" {
+			title = cleanTitle(it.title)
+		}
+		if r.m.checkContent(ctx, title, body) != nil {
+			continue
+		}
+		kind := "edit"
+		if rev == 1 {
+			kind = "create"
+		}
+		author := v.Author
+		if author == "" {
+			author = "Wiki.js"
+		}
+		if _, err := r.tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10)`,
+			page, r.j.t, rev, kind, title, slug, body, "Earlier version imported from Wiki.js", author, oldVersionTime(v.Date)); err != nil {
+			return 0, err
+		}
+		rev++
+	}
+	return rev, nil
 }
 
 // placedAt records the page an item stands for when the import leaves it.
