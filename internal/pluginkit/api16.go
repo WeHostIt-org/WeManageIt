@@ -115,3 +115,29 @@ func (m *Manifest) api16Problems(handler func(where, name, mode string), fields 
 		handler(w+" validate", f.Validate, "read")
 	}
 }
+
+// grants16 lists the Work places API 16 adds for consent, one key each:
+// work-field-type:<id>, work-card-badges, work-gadget:<id> and
+// work-request-form:<id>. Each is still used only where an administrator
+// grants it in Work Settings. The web's Marketplace lists the same
+// (grants.ts, grants.parity.json).
+func (m *Manifest) grants16() []string {
+	out := []string{}
+	c := m.Contributes
+	if c == nil || m.API < 16 {
+		return out
+	}
+	for _, f := range c.WorkFieldTypes {
+		out = append(out, "work-field-type:"+f.ID)
+	}
+	if c.WorkCardBadges != nil {
+		out = append(out, "work-card-badges")
+	}
+	for _, g := range c.WorkGadgets {
+		out = append(out, "work-gadget:"+g.ID)
+	}
+	for _, f := range c.WorkRequestForms {
+		out = append(out, "work-request-form:"+f.ID)
+	}
+	return out
+}

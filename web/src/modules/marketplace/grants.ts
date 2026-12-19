@@ -58,6 +58,30 @@ export function grants(m: Manifest) {
       for (const p of c.ports ?? []) out.push(`console:${c.id}:port:${p}`);
     }
   out.push(...nodeUnguarded(m));
+  // API 14 (pluginkit grants14): publishing through the plugin and
+  // reporting a mesh to Network Paths.
+  const later = m as Manifest & {
+    contributes?: {
+      publish?: unknown;
+      mesh?: unknown;
+      workFieldTypes?: { id: string }[];
+      workCardBadges?: unknown;
+      workGadgets?: { id: string }[];
+      workRequestForms?: { id: string }[];
+    };
+  };
+  const lc = later.contributes;
+  if (m.api >= 14 && lc?.publish) out.push("publish");
+  if (m.api >= 14 && lc?.mesh) out.push("mesh");
+  // API 16 (pluginkit grants16): each Work place the plugin adds.
+  if (m.api >= 16) {
+    for (const f of lc?.workFieldTypes ?? [])
+      out.push(`work-field-type:${f.id}`);
+    if (lc?.workCardBadges) out.push("work-card-badges");
+    for (const g of lc?.workGadgets ?? []) out.push(`work-gadget:${g.id}`);
+    for (const f of lc?.workRequestForms ?? [])
+      out.push(`work-request-form:${f.id}`);
+  }
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);
   return out.sort();

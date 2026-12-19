@@ -463,6 +463,8 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | `apps` (API 5) | Apps the plugin manages, such as Mailcow, so a release that fixes [vulnerability findings](VULNERABILITIES.md#apps-plugins-stacks-and-git) can be offered: `id`, `label`, the Compose `project` and `images` it runs (path patterns such as `mailcow*` and `ghcr.io/mailcow/*`), and optionally `update`, one of its `procedureSteps` | `releases` (read, given `{ environmentId, project, services }`, returns `{ version, releases: [{ version, date, security, url, notes, images: { service: reference } }] }`); `update`'s `run` is given `{ target, version, environmentId }` |
 | `images` (API 5) | The images the plugin's own deployment runs, `[{ service, reference }]`, so a newer catalog version that runs other images can fix their findings | |
 
+Installing or updating to a version that adds `publish` or `mesh` (API 14) lists it for consent, as `publish` and `mesh`, like the Work places of API 16.
+
 ### The handler context
 
 ```ts
@@ -1361,6 +1363,8 @@ API 16 adds four more Work extension points. Each needs its own grant in Work Se
 | Request form | `values` (only the form's own fields), `requestType`, `projectKey` | `{ valid, message }`; the answers are added to the request's description as "Label: value" lines |
 
 Up to 10 field types, gadgets and request forms each; ids are lowercase letters, digits and hyphens; labels up to 40 characters. A request form has 1 to 20 fields of type text, textarea, number, select, boolean, email or url, without `optionsFrom`: customers never run a plugin's handlers. Field types, gadgets and request forms are named `plugin/id` where Work asks for them, such as `example-plugin/serial`. Each person runs one plugin's extension at most 60 times a minute.
+
+Installing or updating to a version that adds a Work place lists it for consent, one key each: `work-field-type:<id>`, `work-card-badges`, `work-gadget:<id>` and `work-request-form:<id>`. Consent lets the plugin offer it; an administrator still grants each in Work Settings.
 
 Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
 

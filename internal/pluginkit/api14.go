@@ -80,3 +80,21 @@ func (m *Manifest) CoreContribution(handler string) string {
 	}
 	return ""
 }
+
+// grants14 lists what API 14 adds for consent: publishing through the
+// plugin (publish) and reporting a mesh to Network Paths (mesh). The web's
+// Marketplace lists the same (grants.ts, grants.parity.json).
+func (m *Manifest) grants14() []string {
+	out := []string{}
+	c := m.Contributes
+	if c == nil || m.API < 14 {
+		return out
+	}
+	if c.Publish != nil {
+		out = append(out, "publish")
+	}
+	if c.Mesh != nil {
+		out = append(out, "mesh")
+	}
+	return out
+}

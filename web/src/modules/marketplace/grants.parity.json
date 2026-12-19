@@ -13,10 +13,16 @@
     "hook:inbound:host:alerts",
     "host:alerts",
     "host:audit",
+    "mesh",
     "operation:servers.read",
+    "publish",
     "unguarded:loose:change",
     "unguarded:loose:right",
-    "unguarded:loose:switch"
+    "unguarded:loose:switch",
+    "work-card-badges",
+    "work-field-type:serial",
+    "work-gadget:deploys",
+    "work-request-form:access"
   ],
   "manifest": {
     "id": "dev.example.parity",
@@ -26,7 +32,7 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 15,
+    "api": 16,
     "permissions": { "operations": ["servers.read"] },
     "host": ["alerts", "audit"],
     "egress": ["{url}", "api.example.com"],
@@ -53,6 +59,26 @@
         "callerEmail": true
       },
       "loose": { "file": "h.ts", "export": "loose", "mode": "write" }
+    },
+    "contributes": {
+      "publish": {
+        "label": "Proxy",
+        "right": "power",
+        "options": "view",
+        "apply": "power",
+        "remove": "power"
+      },
+      "mesh": { "source": "view" },
+      "workFieldTypes": [
+        { "id": "serial", "label": "Serial", "validate": "view" }
+      ],
+      "workCardBadges": { "label": "Deploy State", "source": "view" },
+      "workGadgets": [
+        { "id": "deploys", "label": "Deploys", "source": "view" }
+      ],
+      "workRequestForms": [
+        { "id": "access", "label": "Access", "validate": "view" }
+      ]
     },
     "consoles": [
       { "id": "shell", "label": "Shell", "open": "view", "ports": [22] }
