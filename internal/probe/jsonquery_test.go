@@ -69,6 +69,29 @@ func TestJSONataTimeout(t *testing.T) {
 	}
 }
 
+// TestJSONataBudgetAfterLoad: loading JSONata into the VM does not count
+// against the expression's second, so a slow load (a busy machine, the
+// race detector) does not fail a quick expression; loading has its own
+// bound.
+func TestJSONataBudgetAfterLoad(t *testing.T) {
+	old := jsonataLoading
+	defer func() { jsonataLoading = old }()
+	jsonataLoading = func() { time.Sleep(jsonataTimeout + 300*time.Millisecond) }
+	if got, defined, err := evalJSONata(context.Background(), `$sum(n)`, []byte(`{"n":[1,2,3]}`)); err != nil || !defined || got != "6" {
+		t.Fatalf("slow load: %q %v %v", got, defined, err)
+	}
+	oldLoad := jsonataLoadTimeout
+	defer func() { jsonataLoadTimeout = oldLoad }()
+	jsonataLoadTimeout = 200 * time.Millisecond
+	jsonataLoading = func() { time.Sleep(400 * time.Millisecond) }
+	if _, _, err := evalJSONata(context.Background(), `1`, []byte(`{}`)); err == nil || !strings.Contains(err.Error(), "did not load") {
+		t.Fatalf("load bound: %v", err)
+	}
+	// The sleeping evaluation counted as stuck until it ends.
+	for deadline := time.Now().Add(5 * time.Second); jsonataStuck.Load() > 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	}
+}
+
 func TestJSONataConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan string, 8)

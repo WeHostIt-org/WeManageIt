@@ -86,8 +86,16 @@ const jsonataGlue = `(function (expr, input) {
 	});
 })`
 
-// jsonataTimeout bounds one evaluation.
+// jsonataTimeout bounds one evaluation of an expression; loading JSONata
+// into the evaluation's VM first is bounded by jsonataLoadTimeout.
 const jsonataTimeout = time.Second
+
+// jsonataLoadTimeout bounds loading JSONata into a fresh VM;
+// jsonataLoading runs at the end of loading (tests slow it down).
+var (
+	jsonataLoadTimeout = 15 * time.Second
+	jsonataLoading     = func() {}
+)
 
 const (
 	// jsonataMaxInput bounds the document a query runs over, like
@@ -255,28 +263,45 @@ func evalJSONata(ctx context.Context, expr string, body []byte) (result string, 
 	if jsonataStuck.Load() >= jsonataMaxStuck {
 		return "", false, errors.New("too many earlier evaluations are still running")
 	}
-	limit := jsonataTimeout
-	if d, has := ctx.Deadline(); has && time.Until(d) < limit {
-		limit = max(time.Until(d), time.Millisecond)
-	}
 	vm := goja.New()
 	done := make(chan jsonataOut, 1)
+	loaded := make(chan struct{})
 	go func() {
 		defer func() {
 			if v := recover(); v != nil {
 				done <- jsonataOut{err: fmt.Errorf("evaluation failed: %v", v)}
 			}
 		}()
-		r, d, err := runJSONata(vm, expr, body)
+		r, d, err := runJSONata(vm, expr, body, func() { close(loaded) })
 		done <- jsonataOut{r, d, err}
 	}()
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
+	// jsonataTimeout bounds the expression, not loading JSONata into the
+	// fresh VM, which is trusted and takes longer on a busy machine (or
+	// under the race detector); loading has its own, wider bound.
 	why := "timeout"
+	load := time.NewTimer(jsonataLoadTimeout)
+	defer load.Stop()
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
 	select {
 	case out := <-done:
 		return out.result, out.defined, out.err
-	case <-timer.C:
+	case <-loaded:
+		limit := jsonataTimeout
+		if d, has := ctx.Deadline(); has && time.Until(d) < limit {
+			limit = max(time.Until(d), time.Millisecond)
+		}
+		timer.Reset(limit)
+		select {
+		case out := <-done:
+			return out.result, out.defined, out.err
+		case <-timer.C:
+		case <-ctx.Done():
+			why = "canceled"
+		}
+	case <-load.C:
+		why = "load"
 	case <-ctx.Done():
 		why = "canceled"
 	}
@@ -293,14 +318,18 @@ func evalJSONata(ctx context.Context, expr string, body []byte) (result string, 
 		<-done
 		jsonataStuck.Add(-1)
 	}()
-	if why == "timeout" {
+	switch why {
+	case "timeout":
 		return "", false, fmt.Errorf("evaluation took longer than %s", jsonataTimeout)
+	case "load":
+		return "", false, fmt.Errorf("JSONata did not load within %s", jsonataLoadTimeout)
 	}
 	return "", false, errors.New("evaluation canceled")
 }
 
 // runJSONata loads JSONata into a fresh vm and evaluates expr over body.
-func runJSONata(vm *goja.Runtime, expr string, body []byte) (string, bool, error) {
+// loaded is called once JSONata is loaded, just before expr is evaluated.
+func runJSONata(vm *goja.Runtime, expr string, body []byte, loaded func()) (string, bool, error) {
 	p := &jsonataProgs
 	lv, err := vm.RunProgram(p.limit)
 	if err != nil {
@@ -324,6 +353,8 @@ func runJSONata(vm *goja.Runtime, expr string, body []byte) (string, bool, error
 	if !isFn {
 		return "", false, errors.New("JSONata did not load")
 	}
+	jsonataLoading()
+	loaded()
 	// Promise jobs run when the call returns to Go, so the promise is
 	// settled here unless the evaluation was interrupted.
 	pv, err := fn(goja.Undefined(), vm.ToValue(expr), vm.ToValue(string(body)))
