@@ -7330,7 +7330,7 @@ impl Client {
 
     /// Add a CrowdSec bouncer.
     ///
-    /// Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+    /// Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited. With sharedValue (and a recent browser sign-in) the key is saved straight into that secret Shared Value instead and not returned (stored true), for a stack or deployment that binds it; an existing Shared Value is replaced only with replaceSharedValue (409 otherwise). If saving fails, the key is returned once with a note.
     ///
     /// `POST /api/environments/{id}/crowdsec/bouncers` · requires administrator.
     ///
@@ -7341,7 +7341,7 @@ impl Client {
 
     /// Register a CrowdSec machine again.
     ///
-    /// Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited.
+    /// Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited. sharedValue and replaceSharedValue save it into a secret Shared Value instead, as for bouncers.
     ///
     /// `POST /api/environments/{id}/crowdsec/machines` · requires administrator.
     ///
@@ -7361,7 +7361,7 @@ impl Client {
 
     /// Make a CrowdSec plan.
     ///
-    /// Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, as a masked diff) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
+    /// Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, or a notification, notifications/wmi-<name>.yaml of type http or slack, as a masked diff; a notification names the secret Shared Values holding its https webhook address and Authorization header, read only when the plan runs and never part of the plan) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
     ///
     /// `POST /api/environments/{id}/crowdsec/plans` · requires administrator.
     ///
@@ -7431,11 +7431,29 @@ impl Client {
 
     /// Back up a Server's CrowdSec.
     ///
-    /// Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once. Older backups past the setting's count are removed. Audited.
+    /// Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep, and only once the copy was read back and matches; others are removed. A daily check marks copies gone from the repository (external: missing) and alerts. Audited.
     ///
     /// `POST /api/environments/{id}/crowdsec/backups` · requires administrator.
     pub async fn back_up_server_s_crowd_sec(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/crowdsec/backups", &[("id", id)]), &[], None).await
+    }
+
+    /// List Backup Repositories for CrowdSec copies.
+    ///
+    /// The S3 Backup Repositories copies of CrowdSec backups can go to: name, provider and bucket.
+    ///
+    /// `GET /api/crowdsec/backup-repositories` · requires administrator.
+    pub async fn list_backup_repositories_for_crowd_sec_copies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/crowdsec/backup-repositories", query, None).await
+    }
+
+    /// List secret Shared Values for CrowdSec notifications.
+    ///
+    /// Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.
+    ///
+    /// `GET /api/crowdsec/notify-values` · requires administrator.
+    pub async fn list_secret_shared_values_for_crowd_sec_notifications(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/crowdsec/notify-values", query, None).await
     }
 
     /// Read the fleet's CrowdSec.
@@ -7558,7 +7576,7 @@ impl Client {
 
     /// Read the CrowdSec settings.
     ///
-    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents.
+    /// How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents, and the S3 Backup Repository backups are copied to (backupRepository, checked against the repositories) with how many copies are kept past the count (externalKeep, 1–1000).
     ///
     /// `GET /api/crowdsec/settings` · requires administrator.
     pub async fn read_crowd_sec_settings(&self, query: &[(&str, &str)]) -> Result<Value> {

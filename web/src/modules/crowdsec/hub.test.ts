@@ -3,8 +3,11 @@ import {
   filterCatalog,
   hubActions,
   hubState,
+  externalText,
   kindText,
+  notificationName,
   templateValid,
+  type Backup,
   type HubEntry,
 } from "./hub";
 
@@ -82,4 +85,53 @@ test("templateValid refuses paths outside /var/log and odd names", () => {
     }),
   );
   assert.ok(!templateValid({ kind: "acquisition-remove", name: "Bad Name" }));
+});
+
+test("notification templates name secret Shared Values only", () => {
+  assert(
+    templateValid({
+      kind: "notification-http",
+      name: "ops",
+      secretValue: "CROWDSEC_HOOK",
+      headerValue: "AUTH",
+    }),
+    "http with header",
+  );
+  assert(
+    templateValid({
+      kind: "notification-slack",
+      name: "ops",
+      secretValue: "H",
+    }),
+    "slack",
+  );
+  assert(
+    !templateValid({
+      kind: "notification-slack",
+      name: "ops",
+      secretValue: "H",
+      headerValue: "A",
+    }),
+    "slack takes no header",
+  );
+  assert(
+    !templateValid({
+      kind: "notification-http",
+      name: "ops",
+      secretValue: "https://x",
+    }),
+    "an address instead of a name",
+  );
+  assert(notificationName("notifications/wmi-ops.yaml") === "ops", "own");
+  assert(notificationName("notifications/slack.yaml") === "", "not own");
+  assert(
+    notificationName("acquis.d/wmi-ops.yaml") === "",
+    "not a notification",
+  );
+});
+
+test("externalText says where a backup's copy is", () => {
+  const b = { external: "only" } as Backup;
+  assert(externalText(b).includes("only"), "only");
+  assert(externalText({} as Backup) === "", "none");
 });

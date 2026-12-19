@@ -118,6 +118,10 @@ export type Plan = {
   returning: string[];
   removeReturning: boolean;
   backupId?: string;
+  /** databaseTarget is the PostgreSQL database a restore writes into;
+   * allowSuperuser that it runs even when CrowdSec's role is a superuser. */
+  databaseTarget?: string;
+  allowSuperuser?: boolean;
   engine: string;
   state: string;
   expiresAt: string;
@@ -145,7 +149,29 @@ export type Backup = {
   note: string;
   createdBy: string;
   createdAt: string;
+  /** external is the copy in a Backup Repository. */
+  external?: "copied" | "only" | "failed" | "missing";
+  externalError?: string;
 };
+
+/** externalText says where a backup's copy is. */
+export function externalText(b: Backup): string {
+  return b.external === "missing"
+    ? "Its copy is missing from the Backup Repository"
+    : b.external === "only"
+      ? "Kept only in the Backup Repository"
+      : b.external === "copied"
+        ? "Copied to the Backup Repository"
+        : b.external === "failed"
+          ? "Not copied to the Backup Repository"
+          : "";
+}
+
+/** notificationName is the name of a WeManageIt notification file, or "". */
+export function notificationName(path: string): string {
+  const m = /^notifications\/wmi-([a-z0-9][a-z0-9-]{0,39})\.yaml$/.exec(path);
+  return m ? m[1] : "";
+}
 
 export type Registration = {
   kind: "bouncer" | "machine";
@@ -159,13 +185,27 @@ export type Template = {
     | "acquisition-file"
     | "acquisition-journald"
     | "acquisition-docker"
-    | "acquisition-remove";
+    | "acquisition-remove"
+    | "notification-http"
+    | "notification-slack"
+    | "notification-remove";
   name: string;
   type?: string;
   paths?: string[];
   unit?: string;
   containers?: string[];
+  /** secretValue and headerValue name secret Shared Values (notifications). */
+  secretValue?: string;
+  headerValue?: string;
 };
+
+/** sharedName is a Shared Value's name. */
+export const sharedName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/** isNotification says whether a template writes a notification. */
+export function isNotification(kind: Template["kind"]): boolean {
+  return kind.startsWith("notification-");
+}
 
 /** kindText names a hub kind in words. */
 export function kindText(kind: string): string {
@@ -250,7 +290,14 @@ export function reasonText(reason: Backup["reason"]): string {
 /** templateValid checks a template before it is sent; Core checks again. */
 export function templateValid(t: Template): boolean {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(t.name)) return false;
-  if (t.kind === "acquisition-remove") return true;
+  if (t.kind === "acquisition-remove" || t.kind === "notification-remove")
+    return true;
+  if (t.kind === "notification-http" || t.kind === "notification-slack")
+    return (
+      sharedName.test(t.secretValue ?? "") &&
+      (!t.headerValue ||
+        (t.kind === "notification-http" && sharedName.test(t.headerValue)))
+    );
   if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(t.type ?? "")) return false;
   switch (t.kind) {
     case "acquisition-file":

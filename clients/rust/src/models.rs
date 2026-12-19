@@ -17799,6 +17799,10 @@ pub struct CrowdSecBackup {
     pub created_by: ::std::string::String,
     #[serde(rename = "engine")]
     pub engine: ::std::string::String,
+    #[serde(rename = "external")]
+    pub external: ::std::string::String,
+    #[serde(rename = "externalError")]
+    pub external_error: ::std::string::String,
     #[serde(rename = "files")]
     pub files: i64,
     #[serde(rename = "id")]
@@ -17834,6 +17838,10 @@ pub struct CrowdSecBackupManifestItem {
 pub struct CrowdSecBouncerInput {
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "replaceSharedValue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub replace_shared_value: ::std::option::Option<bool>,
+    #[serde(rename = "sharedValue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shared_value: ::std::option::Option<::std::string::String>,
 }
 
 /// `CrowdSecChangeInput` in the OpenAPI contract.
@@ -18425,6 +18433,12 @@ pub struct CrowdSecNewBouncer {
     pub key: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "sharedValue")]
+    pub shared_value: ::std::string::String,
+    #[serde(rename = "stored")]
+    pub stored: bool,
 }
 
 /// `CrowdSecNewMachine` in the OpenAPI contract.
@@ -18435,12 +18449,20 @@ pub struct CrowdSecNewMachine {
     pub credentials: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "sharedValue")]
+    pub shared_value: ::std::string::String,
+    #[serde(rename = "stored")]
+    pub stored: bool,
 }
 
 /// `CrowdSecPlan` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecPlan {
+    #[serde(rename = "allowSuperuser")]
+    pub allow_superuser: bool,
     #[serde(rename = "approval")]
     pub approval: bool,
     #[serde(rename = "backupId")]
@@ -18453,6 +18475,8 @@ pub struct CrowdSecPlan {
     pub created_by: ::std::string::String,
     #[serde(rename = "database")]
     pub database: bool,
+    #[serde(rename = "databaseTarget")]
+    pub database_target: ::std::string::String,
     #[serde(rename = "effects", skip_serializing_if = "::std::option::Option::is_none")]
     pub effects: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "engine")]
@@ -18531,6 +18555,8 @@ pub struct CrowdSecPlanFilesItemDiffItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CrowdSecPlanInput {
+    #[serde(rename = "allowSuperuser", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_superuser: ::std::option::Option<bool>,
     #[serde(rename = "backupId", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "database", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18563,12 +18589,16 @@ pub struct CrowdSecPlanInputHubItem {
 pub struct CrowdSecPlanInputTemplate {
     #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
     pub containers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "headerValue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub header_value: ::std::option::Option<::std::string::String>,
     #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
     pub kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "paths", skip_serializing_if = "::std::option::Option::is_none")]
     pub paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "secretValue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_value: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#type: ::std::option::Option<::std::string::String>,
     #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18608,6 +18638,20 @@ pub struct CrowdSecRegistration {
     pub name: ::std::string::String,
     #[serde(rename = "present")]
     pub present: bool,
+}
+
+/// `CrowdSecRepository` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CrowdSecRepository {
+    #[serde(rename = "bucket")]
+    pub bucket: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
 }
 
 /// `CrowdSecRequest` in the OpenAPI contract.
@@ -18935,6 +18979,8 @@ pub struct CrowdSecSettings {
     pub backup_keep: ::std::option::Option<i64>,
     #[serde(rename = "backupLists", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_lists: ::std::option::Option<bool>,
+    #[serde(rename = "backupRepository", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_repository: ::std::option::Option<::std::string::String>,
     #[serde(rename = "backupSchedule", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_schedule: ::std::option::Option<bool>,
     #[serde(rename = "beforeChangeKeep", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18945,12 +18991,16 @@ pub struct CrowdSecSettings {
     pub config_approval: ::std::option::Option<bool>,
     #[serde(rename = "eventDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub event_days: ::std::option::Option<i64>,
+    #[serde(rename = "externalKeep", skip_serializing_if = "::std::option::Option::is_none")]
+    pub external_keep: ::std::option::Option<i64>,
     #[serde(rename = "holdDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub hold_days: ::std::option::Option<i64>,
     #[serde(rename = "hubAlerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub hub_alerts: ::std::option::Option<bool>,
     #[serde(rename = "machineStaleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub machine_stale_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "notifyValues", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify_values: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "planHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_hours: ::std::option::Option<i64>,
     #[serde(rename = "pollMinutes", skip_serializing_if = "::std::option::Option::is_none")]
