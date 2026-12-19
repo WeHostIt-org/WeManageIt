@@ -799,6 +799,8 @@ export function NetworkPanel({
                       {i.type}
                       {i.vlanId ? ` · VLAN ${i.vlanId}` : ""}
                       {i.bondMode ? ` · ${i.bondMode}` : ""}
+                      {i.vlanAware ? " · VLAN aware" : ""}
+                      {i.mtu ? ` · MTU ${i.mtu}` : ""}
                       {i.comments ? ` · ${i.comments}` : ""}
                     </small>
                   </td>
@@ -1021,6 +1023,8 @@ function InterfaceDialog({
       bondMode: current?.bondMode ?? "active-backup",
       vlanId: current?.vlanId ?? 0,
       vlanDevice: current?.vlanDevice ?? "",
+      vlanAware: current?.vlanAware ?? false,
+      mtu: current?.mtu ? String(current.mtu) : "",
       comments: current?.comments ?? "",
     }),
     [risk, setRisk] = useState(""),
@@ -1032,6 +1036,10 @@ function InterfaceDialog({
       ...form,
       ports: form.ports.split(/\s+/).filter(Boolean),
       vlanId: Number(form.vlanId) || 0,
+      // An empty MTU keeps what the interface has; VLAN awareness is a
+      // bridge's setting only.
+      mtu: Number(form.mtu) || 0,
+      vlanAware: form.type === "bridge" ? form.vlanAware : undefined,
       riskConfirm: risk.trim(),
     };
     try {
@@ -1131,6 +1139,29 @@ function InterfaceDialog({
               />
             </Field>
           </>
+        )}
+        <Field
+          label="MTU"
+          hint="1280 to 65520; empty keeps the current value, Proxmox's default is 1500."
+        >
+          <input
+            type="number"
+            min={1280}
+            max={65520}
+            value={form.mtu}
+            placeholder="1500"
+            onChange={(e) => set({ mtu: e.target.value })}
+          />
+        </Field>
+        {form.type === "bridge" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.vlanAware}
+              onChange={(e) => set({ vlanAware: e.target.checked })}
+            />
+            VLAN Aware
+          </label>
         )}
         <Field label="Comment">
           <input
